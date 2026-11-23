@@ -364,7 +364,8 @@ func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, rep
 		}
 		s.Reason, s.Mergeable = reason, reason == ""
 		in := autoMergeInput{mode: autoMerge, files: files, filesErr: filesErr, patterns: patterns,
-			prerequisite: first, mergeReason: mergeReason, check: checkFor(b, b.Merge.Tip)}
+			prerequisite: first, mergeReason: mergeReason, check: checkFor(b, b.Merge.Tip),
+			verdict: verdictFor(d, b.Merge.Tip)}
 		if sizer, ok := m.localGit().(BranchSize); ok {
 			in.size = func() (model.DiffSize, error) { return sizer.DiffSize(ctx, repo, b.Branch) }
 		}

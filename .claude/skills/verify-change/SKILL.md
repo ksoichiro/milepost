@@ -91,7 +91,25 @@ stand in for:
 ## 4. Record the result
 
 Post one comment on the task with `add_comment`, written in the project's
-language, with the screenshots in `images`:
+language, with the screenshots in `images`. Start it with one result line,
+alone on its line:
+
+```
+Verification: pass|fail|skip <tip sha>
+```
+
+`<tip sha>` is the full `git rev-parse HEAD` of the branch you verified, so
+commit first. Every commit after that makes the line stale and fuda ignores it:
+verify again and post a new line. fuda's gated auto-merge reads this line for
+code changes and takes it only from your own comment. Write:
+
+- `pass` when you operated the change and every check matched. It lets fuda
+  merge a code change without the owner's click.
+- `fail` when a check did not match. The owner is told to look at it.
+- `skip` when you could not verify, or when any item of step 3 applies to the
+  change, however well the rest went. The owner reviews it and merges by hand.
+
+The rest of the comment:
 
 - what you operated (screen, URL path, command) and at which widths,
 - expected versus actual for each check,

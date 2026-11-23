@@ -1212,7 +1212,7 @@
         "additionalProperties": false,
         "properties": {
           "gate": {
-            "description": "First unmet auto-merge gate (1 to 7), 0 when gates 1 to 6 pass",
+            "description": "First unmet auto-merge gate (1 to 8), 0 when gates 1 to 6 pass",
             "format": "int64",
             "type": "integer"
           },
@@ -3836,7 +3836,8 @@
           "auto_merge": {
             "enum": [
               "off",
-              "docs_tests"
+              "docs_tests",
+              "code"
             ],
             "type": "string"
           },
@@ -4094,7 +4095,8 @@
           "auto_merge": {
             "enum": [
               "off",
-              "docs_tests"
+              "docs_tests",
+              "code"
             ],
             "type": "string"
           },
@@ -4329,7 +4331,8 @@
           "auto_merge": {
             "enum": [
               "off",
-              "docs_tests"
+              "docs_tests",
+              "code"
             ],
             "type": "string"
           },

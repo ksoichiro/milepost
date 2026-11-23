@@ -141,8 +141,8 @@ type Project struct {
 	// "merge", "squash" or "rebase". Empty follows the server-wide setting.
 	MergeMethod string `json:"merge_method" required:"false" enum:",merge,squash,rebase"`
 	// AutoMerge is which finished work the gated auto-merge may take into
-	// main: "off" (default) or "docs_tests".
-	AutoMerge string `json:"auto_merge" required:"false" enum:"off,docs_tests"`
+	// main: "off" (default), "docs_tests" or "code".
+	AutoMerge string `json:"auto_merge" required:"false" enum:"off,docs_tests,code"`
 	// AutoMergeCheckCommand is the command that checks a branch before an
 	// automatic merge. Empty lets only documentation-only changes pass.
 	AutoMergeCheckCommand string `json:"auto_merge_check_command" required:"false"`
@@ -508,11 +508,12 @@ const (
 const (
 	AutoMergeOff       = "off"
 	AutoMergeDocsTests = "docs_tests"
+	AutoMergeCode      = "code"
 )
 
 // ValidAutoMerge reports whether s is an auto-merge mode. Empty is not one.
 func ValidAutoMerge(s string) bool {
-	return s == AutoMergeOff || s == AutoMergeDocsTests
+	return s == AutoMergeOff || s == AutoMergeDocsTests || s == AutoMergeCode
 }
 
 // ValidMergeMethod reports whether s is a merge method. Empty is not one:

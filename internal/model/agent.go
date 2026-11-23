@@ -29,6 +29,8 @@ const (
 	// leaves the work to the owner.
 	AttentionAutoMergeChecks = "Auto-merge checks failed"
 	AttentionAutoMergeFailed = "Auto-merge failed"
+	// The verification result of a code change says fail (stage 2).
+	AttentionAutoMergeVerification = "Auto-merge verification failed"
 )
 
 // How a session was started.

@@ -348,12 +348,17 @@ export function ProjectSection({ project }: { project: Project }) {
               label: "Documentation and tests only",
               description: "Merges changes that touch only documentation and tests",
             },
+            {
+              value: "code",
+              label: "Code too, after verification",
+              description:
+                "Also merges code changes when the agent left a passing verification result",
+            },
           ]}
         />
         <small className={styles.hint}>
-          Takes finished work into main without a click once every gate passes. This setting is
-          saved but nothing merges automatically yet: evaluating the gates and merging come in later
-          changes.
+          Takes finished work into main without a click once every gate passes. Code changes also
+          need the agent's passing verification result for the current commit.
         </small>
       </div>
       <div className={styles.field}>

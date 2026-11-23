@@ -228,7 +228,7 @@ func normalizeAutoMerge(s string) (string, error) {
 		return model.AutoMergeOff, nil
 	}
 	if !model.ValidAutoMerge(s) {
-		return "", fmt.Errorf("%w: auto_merge %q must be %q or %q", ErrInvalid, s, model.AutoMergeOff, model.AutoMergeDocsTests)
+		return "", fmt.Errorf("%w: auto_merge %q must be %q, %q or %q", ErrInvalid, s, model.AutoMergeOff, model.AutoMergeDocsTests, model.AutoMergeCode)
 	}
 	return s, nil
 }

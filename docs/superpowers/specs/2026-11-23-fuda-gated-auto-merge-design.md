@@ -157,6 +157,31 @@ SHA equals the branch tip and the comment actor is the session's agent. Stage 2
 is not implemented until the skill exists and emits this line. If the skill
 design needs another shape, this section changes, not the skill's usefulness.
 
+As built (implementation task 5):
+
+- The verify-change skill writes the line at the top of its comment. It writes
+  `skip` when any item of its "What an agent cannot verify" list touches the
+  change, so a change that needs the owner's eyes is never auto-merged.
+- "The session's agent" is the actor its backend writes with
+  (`model.RefineActorFor`: `claude-code` or `codex`). `AgentSession.Actor` is
+  who started the session (the owner or `fuda-auto-start`), so it cannot be used.
+  A comment by the owner or by fuda never counts. The actor is the name a
+  writer claims (`X-Fuda-Actor`), not an authenticated identity, so this stops
+  accidents and the owner's own comments, not a client that lies.
+- The line must be alone on its line, with the full branch tip (the local tip
+  for `local-merge`, the head GitHub reports for `pr`). Of the matching lines the
+  one in the newest comment wins, so a later `fail` overrides an earlier `pass`.
+- Gate 8 applies to code changes only. Documentation and test changes under
+  `code` still need gates 1 to 7 and the stage 1 limits. Code changes use the
+  stage 2 limits (15 files, 300 lines).
+- Gate 8 is read before the checks run: a code change without a passing result
+  stops there, so no check is run for it. `pass` goes on to gate 7.
+- No line for the tip, or `skip`: out of scope, the candidate stays for the
+  owner's click with `Verification: ...` as its reason. `fail`: nothing is
+  merged, the session gets the attention `Auto-merge verification failed` and a
+  comment.
+- The record comment says stage 2, gates 1-8 and repeats the verification line.
+
 ## 6. Outcomes and failure handling
 
 Evaluation runs when an agent session for the task ends with a recorded branch,

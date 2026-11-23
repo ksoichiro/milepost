@@ -283,7 +283,7 @@ func (m *Manager) autoMerge(ctx context.Context, id model.DisplayID) (AutoMergeR
 				return skip("%s: not evaluated", c.URL), nil
 			}
 			waiting := ev.Gate == GateMergeable && waitingOnCheckout(c.Reason)
-			if ev.Gate != 0 && ev.Gate != GateChecks && !waiting {
+			if ev.Gate != 0 && ev.Gate != GateChecks && !ev.verifyFailed && !waiting {
 				return skip("%s: %s", c.URL, ev.Reason), nil
 			}
 			b, tip, ok := candidateBranch(d, c)
@@ -291,6 +291,15 @@ func (m *Manager) autoMerge(ctx context.Context, id model.DisplayID) (AutoMergeR
 				return skip("%s: no recorded branch to check", c.URL), nil
 			}
 			list = append(list, autoMergeCandidate{PRStatus: c, branch: b, tip: tip})
+		}
+		// A fail result is the agent saying the change does not work: it is
+		// reported before any check would run for it.
+		for _, c := range list {
+			if c.AutoMerge.verifyFailed {
+				body := fmt.Sprintf("Auto-merge stopped: the verification of `%s` at %s says fail (%s). Merge it by hand or fix it.",
+					c.branch.Branch, shortSHA(c.tip), c.AutoMerge.Reason)
+				return m.autoMergeNeedsYou(ctx, d, model.AttentionAutoMergeVerification, body, c.AutoMerge.Reason)
+			}
 		}
 		for _, c := range list {
 			if c.AutoMerge.Gate == GateChecks {
@@ -438,6 +447,8 @@ type autoMergeRecord struct {
 	size  model.DiffSize
 	sized bool
 	check model.BranchCheck
+	// verification is the verification line a code change was merged on.
+	verification string
 }
 
 func (m *Manager) autoMergeFinish(ctx context.Context, id model.DisplayID, d *model.TaskDetail, list []autoMergeCandidate) (AutoMergeResult, error) {
@@ -486,7 +497,7 @@ func (m *Manager) autoMergeFinish(ctx context.Context, id model.DisplayID, d *mo
 // record. What cannot be read is left out of the comment rather than failing
 // a merge the gates already allowed.
 func (m *Manager) describeCandidate(ctx context.Context, d *model.TaskDetail, c autoMergeCandidate) autoMergeRecord {
-	r := autoMergeRecord{c: c}
+	r := autoMergeRecord{c: c, verification: c.AutoMerge.verification}
 	if ch := checkFor(c.branch, c.tip); ch != nil {
 		r.check = *ch
 	}
@@ -529,9 +540,15 @@ func (m *Manager) autoMergeComment(ctx context.Context, id model.DisplayID, d *m
 	if local {
 		how = "merge --no-ff (local)"
 	}
+	stage, mode, last := 1, model.AutoMergeDocsTests, GateChecks
+	for _, r := range records {
+		if r.verification != "" {
+			stage, mode, last = 2, model.AutoMergeCode, GateVerification
+		}
+	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "Auto-merged at %s, stage 1 (%s). Gates 1-7 passed: %s.\n",
-		m.am.clock().UTC().Format(time.RFC3339), model.AutoMergeDocsTests, passedGates())
+	fmt.Fprintf(&sb, "Auto-merged at %s, stage %d (%s). Gates 1-%d passed: %s.\n",
+		m.am.clock().UTC().Format(time.RFC3339), stage, mode, last, passedGates(last))
 	for _, r := range records {
 		commit := "unknown"
 		if local {
@@ -558,14 +575,17 @@ func (m *Manager) autoMergeComment(ctx context.Context, id model.DisplayID, d *m
 			fmt.Fprintf(&sb, "- Change: %d files, %d lines\n", r.size.Files, r.size.Lines)
 		}
 		fmt.Fprintf(&sb, "- Checks: %s\n", checkDetail(r.check))
+		if r.verification != "" {
+			fmt.Fprintf(&sb, "- Result line: %s\n", r.verification)
+		}
 	}
 	sb.WriteString("\nPush and deploy are left to the owner. To undo it, revert the merge commit.")
 	return sb.String()
 }
 
-func passedGates() string {
-	names := make([]string, 0, GateChecks)
-	for g := GateEnabled; g <= GateChecks; g++ {
+func passedGates(last int) string {
+	names := make([]string, 0, last)
+	for g := GateEnabled; g <= last; g++ {
 		names = append(names, gateNames[g])
 	}
 	return strings.Join(names, ", ")

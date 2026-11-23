@@ -34,7 +34,7 @@ type CreateProjectInput struct {
 	Integration *string `json:"integration,omitempty" required:"false"`
 	// MergeMethod is "merge", "squash" or "rebase"; empty (default) follows the server-wide setting.
 	MergeMethod *string `json:"merge_method,omitempty" required:"false"`
-	// AutoMerge is "off" (default) or "docs_tests".
+	// AutoMerge is "off" (default), "docs_tests" or "code".
 	AutoMerge *string `json:"auto_merge,omitempty" required:"false"`
 	// AutoMergeCheckCommand defaults to empty.
 	AutoMergeCheckCommand *string `json:"auto_merge_check_command,omitempty" required:"false"`
@@ -77,7 +77,7 @@ type UpdateProjectInput struct {
 	Integration *string `json:"integration,omitempty" required:"false"`
 	// MergeMethod is "merge", "squash" or "rebase"; empty clears it.
 	MergeMethod *string `json:"merge_method,omitempty" required:"false"`
-	// AutoMerge is "off" or "docs_tests"; empty means off.
+	// AutoMerge is "off", "docs_tests" or "code"; empty means off.
 	AutoMerge *string `json:"auto_merge,omitempty" required:"false"`
 	// AutoMergeCheckCommand replaces the command; empty clears it.
 	AutoMergeCheckCommand *string `json:"auto_merge_check_command,omitempty" required:"false"`

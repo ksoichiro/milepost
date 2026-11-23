@@ -368,3 +368,108 @@ func waitAutoMergeRecord(t *testing.T, e *finishEnv) {
 		return slices.ContainsFunc(e.commentsBy(t, agent.AutoMergeActor), func(b string) bool { return strings.HasPrefix(b, "Auto-merged at ") })
 	})
 }
+
+// codeEnv is newAutoMergeEnv with the mode code and a branch that changes
+// production code, and the tip the verification line must name.
+func codeEnv(t *testing.T) (*finishEnv, *fakeLocalGit, string) {
+	t.Helper()
+	e, lg := newAutoMergeEnv(t, "true")
+	setAutoMerge(t, e, model.AutoMergeCode)
+	lg.files[e.a.Branch] = []string{"internal/store/a.go", "internal/store/a_test.go"}
+	lg.sizes[e.a.Branch] = model.DiffSize{Files: 2, Lines: 120}
+	return e, lg, strings.TrimSpace(gitIn(t, e.repo, "rev-parse", e.a.Branch))
+}
+
+func (e *finishEnv) comment(t *testing.T, actor, body string) {
+	t.Helper()
+	if _, err := e.st.AddComment(t.Context(), actor, e.id, model.CreateCommentInput{Body: body}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAutoMergeCodeMergesOnPassingVerification(t *testing.T) {
+	e, lg, tip := codeEnv(t)
+	line := "Verification: pass " + tip
+	e.comment(t, model.RefineActorFor(e.a.Backend), "Operated the screen.\n"+line)
+
+	if res := e.autoMerge(t); res.Outcome != agent.AutoMergeMerged {
+		t.Fatalf("outcome = %+v", res)
+	}
+	if !slices.Equal(lg.merged, []string{e.a.Branch}) {
+		t.Errorf("merged = %v", lg.merged)
+	}
+	var record string
+	for _, b := range e.commentsBy(t, agent.AutoMergeActor) {
+		if strings.HasPrefix(b, "Auto-merged at ") {
+			record = b
+		}
+	}
+	for _, want := range []string{"stage 2 (code)", "Gates 1-8 passed", "Result line: Verification: pass " + tip, "Change: code"} {
+		if !strings.Contains(record, want) {
+			t.Errorf("record lacks %q:\n%s", want, record)
+		}
+	}
+}
+
+func TestAutoMergeCodeLeavesWorkWithoutAcceptedVerification(t *testing.T) {
+	cases := []struct{ name, actor, body string }{
+		{"no line", "claude-code", "done"},
+		{"skip", "claude-code", "Verification: skip TIP"},
+		{"other tip", "claude-code", "Verification: pass " + strings.Repeat("a", 40)},
+		{"written by the owner", "ksoichiro", "Verification: pass TIP"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e, lg, tip := codeEnv(t)
+			e.comment(t, c.actor, strings.ReplaceAll(c.body, "TIP", tip))
+			res := e.autoMerge(t)
+			if res.Outcome != agent.AutoMergeSkipped || !strings.Contains(res.Reason, "Verification: ") {
+				t.Fatalf("outcome = %+v", res)
+			}
+			if len(lg.merged) != 0 {
+				t.Errorf("merged %v", lg.merged)
+			}
+			// Gate 8 stops before the checks, so none ran.
+			if e.task(t).Branches[0].Check != nil {
+				t.Error("the checks ran for a change without a verification result")
+			}
+			if got := e.attention(t); got != "" {
+				t.Errorf("attention = %q, the owner just clicks", got)
+			}
+			if c := firstCandidate(t, e); c.AutoMerge == nil || c.AutoMerge.Gate != agent.GateVerification || !c.Mergeable {
+				t.Errorf("candidate = %+v, mergeable %v", c.AutoMerge, c.Mergeable)
+			}
+		})
+	}
+}
+
+func TestAutoMergeCodeFailedVerificationNeedsOwner(t *testing.T) {
+	e, lg, tip := codeEnv(t)
+	e.comment(t, model.RefineActorFor(e.a.Backend), "Verification: fail "+tip)
+
+	res := e.autoMerge(t)
+	if res.Outcome != agent.AutoMergeNeedsYou || !strings.Contains(res.Reason, "verification failed") {
+		t.Fatalf("outcome = %+v", res)
+	}
+	if len(lg.merged) != 0 {
+		t.Errorf("merged %v", lg.merged)
+	}
+	if got := e.attention(t); got != model.AttentionAutoMergeVerification {
+		t.Errorf("attention = %q", got)
+	}
+	if got := e.commentsBy(t, agent.AutoMergeActor); len(got) != 1 || !strings.Contains(got[0], "says fail") {
+		t.Errorf("comments = %q", got)
+	}
+}
+
+func TestAutoMergeDocsTestsIgnoresVerificationAndStaysOutOfCode(t *testing.T) {
+	e, lg, tip := codeEnv(t)
+	setAutoMerge(t, e, model.AutoMergeDocsTests)
+	e.comment(t, model.RefineActorFor(e.a.Backend), "Verification: pass "+tip)
+	if res := e.autoMerge(t); res.Outcome != agent.AutoMergeSkipped || !strings.Contains(res.Reason, "Scope: code change") {
+		t.Fatalf("outcome = %+v", res)
+	}
+	if len(lg.merged) != 0 {
+		t.Errorf("merged %v", lg.merged)
+	}
+}
