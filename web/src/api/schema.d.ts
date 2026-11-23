@@ -833,6 +833,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{prefix}/merged/{sha}/prevention-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Draft a task that would prevent a problem found in a merge commit; creates nothing */
+        get: operations["get-merged-prevention-draft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{prefix}/merged/{sha}/review": {
         parameters: {
             query?: never;
@@ -3052,6 +3069,17 @@ export interface components {
             readonly $schema?: string;
             items: components["schemas"]["Task"][] | null;
             next_cursor: string;
+        };
+        PreventionDraft: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/PreventionDraft.json
+             */
+            readonly $schema?: string;
+            body: string;
+            related_to: string[] | null;
+            title: string;
         };
         Project: {
             /**
@@ -6426,6 +6454,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MergedList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-merged-prevention-draft": {
+        parameters: {
+            query?: {
+                /** @description The owner's note on the problem, put in the draft body */
+                note?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+                /** @description Merge commit SHA, full or abbreviated */
+                sha: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreventionDraft"];
                 };
             };
             /** @description Error */

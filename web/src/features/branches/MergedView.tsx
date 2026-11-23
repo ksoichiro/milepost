@@ -4,8 +4,10 @@ import { useDeleteMergedReview, usePutMergedReview } from "../../api/mutations";
 import { useMerged } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { Skeleton } from "../../components/Skeleton";
+import { copyText } from "../../lib/clipboard";
 import { useViewport } from "../../lib/useViewport";
 import { Route } from "../../routes/p.$prefix.branches";
+import { PreventionTaskDialog } from "./PreventionTaskDialog";
 import { TaskLink } from "./TaskLink";
 import styles from "./BranchesScreen.module.css";
 
@@ -147,6 +149,8 @@ function MergedRow({
   const put = usePutMergedReview(prefix);
   const remove = useDeleteMergedReview(prefix);
   const busy = put.isPending || remove.isPending;
+  // The note the prevention task form was opened with; unset while it is closed.
+  const [draftNote, setDraftNote] = useState<string>();
   const verdict = item.review?.verdict;
   const savedNote = item.review?.note ?? "";
   // A failed write is toasted by the mutation; the row just stays as it was.
@@ -227,6 +231,24 @@ function MergedRow({
           busy={busy}
           onClose={() => setNoteOpen(false)}
           onSave={(note) => mark("problem", note, () => setNoteOpen(false))}
+          onCreateTask={(note) => {
+            // The note goes into the draft and is kept on the mark as well.
+            if (note !== savedNote) mark("problem", note);
+            setDraftNote(note);
+          }}
+          onCopyRevert={() => void copyText(item.revert_command)}
+        />
+      )}
+      {draftNote !== undefined && (
+        <PreventionTaskDialog
+          prefix={prefix}
+          sha={item.sha}
+          note={draftNote}
+          onClose={() => setDraftNote(undefined)}
+          onCreated={() => {
+            setDraftNote(undefined);
+            setNoteOpen(false);
+          }}
         />
       )}
     </li>
@@ -238,11 +260,15 @@ function NotePanel({
   busy,
   onClose,
   onSave,
+  onCreateTask,
+  onCopyRevert,
 }: {
   initial: string;
   busy: boolean;
   onClose: () => void;
   onSave: (note: string) => void;
+  onCreateTask: (note: string) => void;
+  onCopyRevert: () => void;
 }) {
   const [note, setNote] = useState(initial);
   return (
@@ -265,6 +291,12 @@ function NotePanel({
         onChange={(event) => setNote(event.target.value)}
       />
       <div className={styles.reviewActions}>
+        <button className={styles.button} onClick={() => onCreateTask(note)}>
+          Create prevention task
+        </button>
+        <button className={styles.button} onClick={onCopyRevert}>
+          Copy revert command
+        </button>
         <button className={styles.button} disabled={busy} onClick={() => onSave(note)}>
           Mark only
         </button>

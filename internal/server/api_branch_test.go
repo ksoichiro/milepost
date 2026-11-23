@@ -222,3 +222,43 @@ func TestMergedReviewOverHTTP(t *testing.T) {
 		t.Fatalf("after delete = %s, %v", body, err)
 	}
 }
+
+func TestMergedPreventionDraftOverHTTP(t *testing.T) {
+	t.Parallel()
+	ts, c := newTestServer(t)
+	ctx := context.Background()
+	dir, merge, plain := mergeRepo(t)
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "REV", Name: "Rev", RepoPath: &dir}); err != nil {
+		t.Fatal(err)
+	}
+	url := func(prefix, sha, query string) string {
+		return ts.URL + "/api/v1/projects/" + prefix + "/merged/" + sha + "/prevention-draft" + query
+	}
+
+	status, body := doAsAgent(t, http.MethodGet, url("rev", merge[:10], "?note=too%20big"), "")
+	if status != http.StatusOK {
+		t.Fatalf("GET = %d %s", status, body)
+	}
+	var d model.PreventionDraft
+	if err := json.Unmarshal(body, &d); err != nil || d.Title != "Prevent: Merge branch 'feat'" ||
+		d.RelatedTo == nil || len(d.RelatedTo) != 0 ||
+		!strings.Contains(d.Body, merge) || !strings.Contains(d.Body, "too big") || !strings.Contains(d.Body, "- Branch: `feat`") {
+		t.Fatalf("draft = %s, %v", body, err)
+	}
+	// Reading a draft creates nothing.
+	if l, err := c.ListTasks(ctx, model.ListOptions{Query: "project:REV"}); err != nil || len(l.Items) != 0 {
+		t.Fatalf("tasks = %+v, %v", l, err)
+	}
+
+	for name, tc := range map[string]struct {
+		url  string
+		want int
+	}{
+		"not a merge":     {url("REV", plain, ""), http.StatusNotFound},
+		"unknown project": {url("NOPE", merge, ""), http.StatusNotFound},
+	} {
+		if status, body := doAsAgent(t, http.MethodGet, tc.url, ""); status != tc.want {
+			t.Errorf("%s: %d %s, want %d", name, status, body, tc.want)
+		}
+	}
+}

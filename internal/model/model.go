@@ -987,3 +987,13 @@ type MergedList struct {
 	Items []MergedItem `json:"items"`
 	Error string       `json:"error,omitempty"`
 }
+
+// PreventionDraft is a filled-in new task for a problem found in a merge. It
+// is only a proposal: nothing is created until a client saves it with the
+// task create endpoint, passing RelatedTo as related_to.
+type PreventionDraft struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	// RelatedTo are the display IDs of the tasks the merge was made for.
+	RelatedTo []string `json:"related_to"`
+}

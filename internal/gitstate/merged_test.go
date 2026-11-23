@@ -152,3 +152,35 @@ func TestMainMerge(t *testing.T) {
 		t.Errorf("no repo path: got %q, %v", got, err)
 	}
 }
+
+func TestMergeCommit(t *testing.T) {
+	r := newRepo(t)
+	r.git("checkout", "-q", "-b", "feat")
+	r.commitFile("docs/a.md", "a\n")
+	r.commitFile("x.go", "b\nc\n")
+	r.git("checkout", "-q", "main")
+	r.git("merge", "-q", "--no-ff", "-m", "Merge branch 'feat'", "feat")
+	merge := r.git("rev-parse", "HEAD")
+	r.git("remote", "add", "origin", "git@github.com:o/r.git")
+
+	res := Git{}.MergeCommit(context.Background(), r.dir, merge)
+	if res.Error != "" || len(res.Commits) != 1 {
+		t.Fatalf("result = %+v", res)
+	}
+	c := res.Commits[0]
+	if c.SHA != merge || c.Subject != "Merge branch 'feat'" || c.MergedAt.IsZero() {
+		t.Fatalf("commit = %+v", c)
+	}
+	if c.FileCount != 2 || c.Additions != 3 || !slices.Equal(c.Files, []string{"docs/a.md", "x.go"}) {
+		t.Fatalf("diff = %+v", c)
+	}
+	if res.WebURL != "https://github.com/o/r" {
+		t.Fatalf("web url = %q", res.WebURL)
+	}
+	if res := (Git{}).MergeCommit(context.Background(), r.dir, strings.Repeat("0", 40)); res.Error == "" || len(res.Commits) != 0 {
+		t.Fatalf("unknown commit: %+v", res)
+	}
+	if res := (Git{}).MergeCommit(context.Background(), "", merge); res.Error == "" {
+		t.Fatal("empty repo path must be a note")
+	}
+}

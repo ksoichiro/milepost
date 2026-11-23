@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 
@@ -242,8 +242,6 @@ test("Problem saves the mark and opens a note panel", async () => {
     "aria-pressed",
     "true",
   );
-  // Neither the create-task nor the revert action belongs to this panel yet.
-  expect(screen.queryByRole("button", { name: /prevention task/i })).not.toBeInTheDocument();
 });
 
 test("Problem on a marked problem opens its note without saving again", async () => {
@@ -275,4 +273,112 @@ test("hide reviewed keeps the row whose note panel is open", async () => {
   expect(screen.getByText("first")).toBeInTheDocument();
   await user.click(within(first).getByRole("button", { name: "Mark only" }));
   await waitFor(() => expect(screen.queryByText("first")).not.toBeInTheDocument());
+});
+
+test("Copy revert command copies the command of the row", async () => {
+  const user = userEvent.setup();
+  serveReviews([mergedItem("aaa", "first")]);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  renderApp("/p/MOD/branches?view=merged");
+  const row = (await screen.findByText("first")).closest("li")!;
+  await user.click(within(row).getByRole("button", { name: "Problem" }));
+  await user.click(await within(row).findByRole("button", { name: "Copy revert command" }));
+  expect(writeText).toHaveBeenCalledWith("git revert -m 1 aaa");
+  expect(await screen.findByText("Copied")).toBeInTheDocument();
+});
+
+test("Create prevention task opens the draft and saves it only on Save", async () => {
+  const user = userEvent.setup();
+  const { calls } = serveReviews([mergedItem("aaa", "first")]);
+  const drafts: string[] = [];
+  const created: unknown[] = [];
+  server.use(
+    http.get("*/api/v1/projects/:prefix/merged/:sha/prevention-draft", ({ params, request }) => {
+      drafts.push(`${String(params.sha)} ${new URL(request.url).searchParams.get("note")}`);
+      return HttpResponse.json({
+        title: "Prevent: A task",
+        body: "## Merge\n\n- Merge commit: `aaa`\n",
+        related_to: ["MOD-1"],
+      });
+    }),
+    http.post("*/api/v1/projects/:prefix/tasks", async ({ request }) => {
+      created.push(await request.json());
+      return HttpResponse.json({ id: "t", display_id: "MOD-9", title: "x" }, { status: 201 });
+    }),
+  );
+  renderApp("/p/MOD/branches?view=merged");
+  const row = (await screen.findByText("first")).closest("li")!;
+  await user.click(within(row).getByRole("button", { name: "Problem" }));
+  await user.type(await within(row).findByRole("textbox", { name: "Note" }), "flaky");
+  await user.click(within(row).getByRole("button", { name: "Create prevention task" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "Create prevention task" });
+  const title = await within(dialog).findByRole("textbox", { name: "Title" });
+  expect(title).toHaveValue("Prevent: A task");
+  expect(within(dialog).getByText("Related: MOD-1")).toBeInTheDocument();
+  expect(drafts).toEqual(["aaa flaky"]);
+  // The note is kept on the mark too, and nothing is created yet.
+  await waitFor(() =>
+    expect(calls.at(-1)).toEqual({
+      method: "PUT",
+      sha: "aaa",
+      body: { verdict: "problem", note: "flaky" },
+    }),
+  );
+  expect(created).toEqual([]);
+
+  await user.clear(title);
+  await user.type(title, "Prevent: skipped tests");
+  await user.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(created).toHaveLength(1));
+  expect(created[0]).toEqual({
+    title: "Prevent: skipped tests",
+    body: "## Merge\n\n- Merge commit: `aaa`\n",
+    related_to: ["MOD-1"],
+  });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(within(row).queryByRole("textbox", { name: "Note" })).not.toBeInTheDocument();
+  expect(await screen.findByText("Created MOD-9")).toBeInTheDocument();
+});
+
+test("Cancel closes the draft without creating a task", async () => {
+  const user = userEvent.setup();
+  serveReviews([mergedItem("aaa", "first")]);
+  let created = 0;
+  server.use(
+    http.get("*/api/v1/projects/:prefix/merged/:sha/prevention-draft", () =>
+      HttpResponse.json({ title: "Prevent: Merge branch 'first'", body: "b\n", related_to: [] }),
+    ),
+    http.post("*/api/v1/projects/:prefix/tasks", () => {
+      created++;
+      return HttpResponse.json({}, { status: 201 });
+    }),
+  );
+  renderApp("/p/MOD/branches?view=merged");
+  const row = (await screen.findByText("first")).closest("li")!;
+  await user.click(within(row).getByRole("button", { name: "Problem" }));
+  await user.click(await within(row).findByRole("button", { name: "Create prevention task" }));
+  const dialog = await screen.findByRole("dialog", { name: "Create prevention task" });
+  expect(await within(dialog).findByText(/Related: none/)).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(created).toBe(0);
+  // The panel stays, so the owner can still copy the revert command or mark only.
+  expect(within(row).getByRole("textbox", { name: "Note" })).toBeInTheDocument();
+});
+
+test("a draft that cannot be built says so", async () => {
+  const user = userEvent.setup();
+  serveReviews([mergedItem("aaa", "first")]);
+  server.use(
+    http.get("*/api/v1/projects/:prefix/merged/:sha/prevention-draft", () =>
+      HttpResponse.json({ title: "Not Found", status: 404 }, { status: 404 }),
+    ),
+  );
+  renderApp("/p/MOD/branches?view=merged");
+  const row = (await screen.findByText("first")).closest("li")!;
+  await user.click(within(row).getByRole("button", { name: "Problem" }));
+  await user.click(await within(row).findByRole("button", { name: "Create prevention task" }));
+  expect(await screen.findByText("Could not build the draft.")).toBeInTheDocument();
 });

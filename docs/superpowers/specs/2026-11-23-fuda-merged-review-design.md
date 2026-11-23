@@ -184,6 +184,15 @@ The draft of the prevention task:
 Language of the draft follows the project's `refine_language`, as for other
 tasks.
 
+The server builds the draft, so that a later CLI prints the same text:
+`GET /api/v1/projects/{prefix}/merged/{sha}/prevention-draft?note=<note>`
+returns `title`, `body` and `related_to` (display IDs) and creates nothing.
+The form saves it with the task create endpoint, passing `related_to`. The
+note comes from the panel and may not be saved yet, so it is a parameter, and
+opening the form also saves it on the mark. The draft is written without a
+model: its fixed wording exists in English and Japanese, and any other
+`refine_language` gets English.
+
 Row actions are keyboard reachable and the view has a phone layout, as the
 other Branches views do. The Rail and the command palette already open
 Branches, so they get one more entry ("Merged") that opens the view.

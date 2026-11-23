@@ -514,6 +514,14 @@ type putMergedReviewInput struct {
 
 type mergedReviewOutput struct{ Body *model.MergedReview }
 
+type preventionDraftInput struct {
+	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	SHA    string `path:"sha" doc:"Merge commit SHA, full or abbreviated"`
+	Note   string `query:"note" maxLength:"10000" doc:"The owner's note on the problem, put in the draft body"`
+}
+
+type preventionDraftOutput struct{ Body *model.PreventionDraft }
+
 func (s *server) registerBranches(api huma.API) {
 	tags := []string{"branches"}
 	huma.Register(api, huma.Operation{OperationID: "put-merged-review", Method: http.MethodPut,
@@ -534,6 +542,20 @@ func (s *server) registerBranches(api huma.API) {
 				return nil, mapErr(err)
 			}
 			return &noContent{}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "get-merged-prevention-draft", Method: http.MethodGet,
+		Path: "/api/v1/projects/{prefix}/merged/{sha}/prevention-draft", Tags: tags,
+		Summary: "Draft a task that would prevent a problem found in a merge commit; creates nothing"},
+		func(ctx context.Context, in *preventionDraftInput) (*preventionDraftOutput, error) {
+			language := ""
+			if s.refine != nil {
+				language = s.refine.Language()
+			}
+			d, err := s.st.MergedPreventionDraft(ctx, upper(in.Prefix), in.SHA, in.Note, language)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &preventionDraftOutput{Body: d}, nil
 		})
 	huma.Register(api, huma.Operation{OperationID: "list-project-merged", Method: http.MethodGet,
 		Path: "/api/v1/projects/{prefix}/merged", Tags: tags,
