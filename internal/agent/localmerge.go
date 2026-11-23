@@ -167,6 +167,24 @@ func (g GitMerger) ChangedFiles(ctx context.Context, repo, branch string) ([]str
 	return files, nil
 }
 
+// DiffSize measures the change of branch against the main branch from
+// `git diff --numstat`. A pull request whose branch is not local gets its size
+// from the pull request itself, not from here.
+func (g GitMerger) DiffSize(ctx context.Context, repo, branch string) (model.DiffSize, error) {
+	main, err := gitstate.Git{}.MainBranch(ctx, repo)
+	if err != nil {
+		return model.DiffSize{}, err
+	}
+	out, code, err := g.run(ctx, repo, "diff", "--numstat", main+"...refs/heads/"+branch)
+	if err != nil {
+		return model.DiffSize{}, err
+	}
+	if code != 0 {
+		return model.DiffSize{}, fmt.Errorf("git diff: %s", strings.TrimSpace(out))
+	}
+	return model.ParseNumstat(out), nil
+}
+
 func (g GitMerger) Merge(ctx context.Context, repo, branch string) error {
 	defer lockRepo(repo)()
 	// Checked inside the lock: a merge that ran meanwhile changes the answer.

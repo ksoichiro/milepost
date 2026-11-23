@@ -1,7 +1,8 @@
 name: CI
 
-# Documentation-only changes start no jobs. Keep `paths-ignore` in sync with the
-# documentation-only list in AGENTS.md. If the jobs become required checks,
+# Documentation-only changes start no jobs. `paths-ignore` must equal
+# `model.DocPatterns` (internal/model/changeclass.go): a Go test checks it. Keep
+# the documentation-only list in AGENTS.md in step too. If the jobs become required checks,
 # switch to a path-filter job with `if` on each job: a skipped workflow leaves
 # required checks pending and blocks the merge.
 on:

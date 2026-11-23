@@ -34,6 +34,10 @@ type CreateProjectInput struct {
 	Integration *string `json:"integration,omitempty" required:"false"`
 	// MergeMethod is "merge", "squash" or "rebase"; empty (default) follows the server-wide setting.
 	MergeMethod *string `json:"merge_method,omitempty" required:"false"`
+	// AutoMerge is "off" (default) or "docs_tests".
+	AutoMerge *string `json:"auto_merge,omitempty" required:"false"`
+	// AutoMergeCheckCommand defaults to empty.
+	AutoMergeCheckCommand *string `json:"auto_merge_check_command,omitempty" required:"false"`
 	// WorkKinds are names of existing work kinds; omitted means none.
 	WorkKinds *[]string `json:"work_kinds,omitempty" required:"false"`
 }
@@ -73,6 +77,10 @@ type UpdateProjectInput struct {
 	Integration *string `json:"integration,omitempty" required:"false"`
 	// MergeMethod is "merge", "squash" or "rebase"; empty clears it.
 	MergeMethod *string `json:"merge_method,omitempty" required:"false"`
+	// AutoMerge is "off" or "docs_tests"; empty means off.
+	AutoMerge *string `json:"auto_merge,omitempty" required:"false"`
+	// AutoMergeCheckCommand replaces the command; empty clears it.
+	AutoMergeCheckCommand *string `json:"auto_merge_check_command,omitempty" required:"false"`
 	// Inbox true makes this project the inbox and clears the flag on the
 	// previous one. Refused for a project with repo_path or archived.
 	Inbox *bool `json:"inbox,omitempty" required:"false"`

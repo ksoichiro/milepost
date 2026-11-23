@@ -180,8 +180,11 @@ the PR-related rules above and the PR steps in `CLAUDE.md`.
   needs both checks. When you skip, say "documentation-only change, `make ci`
   and `make web-e2e` not run" in the report and list the changed files
   instead of quoting results. The other rules (trailing newline, English,
-  `docs:` commits) still apply. Keep this list in sync with `paths-ignore`
-  in `.github/workflows/ci.yml`.
+  `docs:` commits) still apply. The definition lives in
+  `model.DocPatterns` (`internal/model/changeclass.go`), which the gated
+  auto-merge also uses. A Go test keeps `paths-ignore` in
+  `.github/workflows/ci.yml` equal to it, so change both together and update
+  the list above.
 - Skip `link_pull_request`. Record the branch with `record_branch` (or
   `fuda branch add`) and comment the commit SHAs on the fuda task instead.
   fuda shows whether the branch reached `main` and `origin/main` from git.

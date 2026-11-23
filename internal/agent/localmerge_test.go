@@ -505,3 +505,31 @@ func TestGitMergerMasterBranch(t *testing.T) {
 		t.Errorf("not on master: %q", r)
 	}
 }
+
+func TestGitMergerDiffSize(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	t.Setenv("GIT_AUTHOR_NAME", "t")
+	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "t")
+	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
+	repo := newGitRepo(t)
+	gitIn(t, repo, "checkout", "-q", "-b", "feat")
+	commitFile(t, repo, "a.txt")
+	commitFile(t, repo, "b.txt")
+	gitIn(t, repo, "checkout", "-q", "main")
+	// Work that reached main after the branch point must not count.
+	commitFile(t, repo, "later.txt")
+
+	var g agent.GitMerger
+	got, err := g.DiffSize(t.Context(), repo, "feat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Files != 2 || got.Lines < 2 {
+		t.Errorf("DiffSize = %+v, want 2 files and at least 2 lines", got)
+	}
+	if _, err := g.DiffSize(t.Context(), repo, "nope"); err == nil {
+		t.Error("missing branch accepted")
+	}
+}

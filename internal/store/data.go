@@ -408,6 +408,9 @@ func validateSnapshot(snap *model.Snapshot) error {
 		if _, err := normalizeMergeMethod(p.MergeMethod); err != nil {
 			return invalid("project %s has unknown merge method %q", p.Prefix, p.MergeMethod)
 		}
+		if _, err := normalizeAutoMerge(p.AutoMerge); err != nil {
+			return invalid("project %s has unknown auto merge mode %q", p.Prefix, p.AutoMerge)
+		}
 		if _, err := normalizeInstructionPaths(p.InstructionPaths); err != nil {
 			return invalid("project %s: %v", p.Prefix, err)
 		}
@@ -674,9 +677,10 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 		if integration == "" {
 			integration = model.IntegrationPR
 		}
-		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		autoMerge, _ := normalizeAutoMerge(p.AutoMerge)
+		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			p.ID, p.Prefix, p.Name, p.Description, p.NextTaskNumber, optTime(p.ArchivedAt),
-			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, p.RefineReviewToTodo, string(localFiles), string(instructionPaths), integration, p.MergeMethod, p.LaunchTemplate, p.RepoManaged, p.RepoCloneURL, p.Inbox, p.InboxAutoMove, p.InboxAutoSort, p.AgentAutoStart, string(workKinds)); err != nil {
+			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, p.RefineReviewToTodo, string(localFiles), string(instructionPaths), integration, p.MergeMethod, p.LaunchTemplate, p.RepoManaged, p.RepoCloneURL, p.Inbox, p.InboxAutoMove, p.InboxAutoSort, p.AgentAutoStart, string(workKinds), autoMerge, p.AutoMergeCheckCommand); err != nil {
 			return fmt.Errorf("insert project %s: %w", p.Prefix, err)
 		}
 		for _, x := range p.TaskTypes {

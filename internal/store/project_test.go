@@ -1007,3 +1007,54 @@ func TestProjectInstructionPathsReplaceAndClear(t *testing.T) {
 		t.Fatalf("cleared InstructionPaths = %#v", p.InstructionPaths)
 	}
 }
+
+func TestProjectAutoMergeDefaultsAndUpdate(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	p := mustProject(t, s, "AAA")
+	if p.AutoMerge != model.AutoMergeOff || p.AutoMergeCheckCommand != "" {
+		t.Fatalf("defaults = %q, %q", p.AutoMerge, p.AutoMergeCheckCommand)
+	}
+	mode, cmd := model.AutoMergeDocsTests, "  make ci && make web-e2e "
+	p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMerge: &mode, AutoMergeCheckCommand: &cmd})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.AutoMerge != model.AutoMergeDocsTests || p.AutoMergeCheckCommand != "make ci && make web-e2e" {
+		t.Fatalf("updated = %q, %q", p.AutoMerge, p.AutoMergeCheckCommand)
+	}
+	// Other updates keep the settings.
+	name := "Renamed"
+	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	if p.AutoMerge != model.AutoMergeDocsTests {
+		t.Fatalf("AutoMerge lost: %q", p.AutoMerge)
+	}
+	// Empty resets to off. "code" is not accepted until the code stage exists.
+	empty := ""
+	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMerge: &empty}); err != nil || p.AutoMerge != model.AutoMergeOff {
+		t.Fatalf("empty: %v, %q", err, p.AutoMerge)
+	}
+	code := "code"
+	if _, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMerge: &code}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("code: err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestCreateProjectAutoMerge(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mode, cmd := model.AutoMergeDocsTests, "make ci"
+	p, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "AAA", Name: "A", AutoMerge: &mode, AutoMergeCheckCommand: &cmd})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.AutoMerge != model.AutoMergeDocsTests || p.AutoMergeCheckCommand != "make ci" {
+		t.Fatalf("created = %q, %q", p.AutoMerge, p.AutoMergeCheckCommand)
+	}
+	bad := "bogus"
+	if _, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "BBB", Name: "B", AutoMerge: &bad}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("bogus: err = %v, want ErrInvalid", err)
+	}
+}
