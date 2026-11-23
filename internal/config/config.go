@@ -58,6 +58,20 @@ type Config struct {
 	Updater  Updater `toml:"updater"`
 	Repos    Repos   `toml:"repos"`
 	Sort     Sort    `toml:"sort"`
+	Backup   Backup  `toml:"backup"`
+}
+
+// Backup is the retention of database backups (backups/fuda-*.db and the
+// fuda.db.replaced-* files that "fuda data restore" leaves). The server prunes
+// after each backup and "fuda data prune" does it on demand.
+type Backup struct {
+	// Daily, Weekly and Monthly are how many days, ISO weeks and months that
+	// have a backup keep their newest one.
+	Daily   int `toml:"daily"`
+	Weekly  int `toml:"weekly"`
+	Monthly int `toml:"monthly"`
+	// ReplacedRetention is how long a fuda.db.replaced-* file is kept.
+	ReplacedRetention Duration `toml:"replaced_retention"`
 }
 
 // Sort configures how inbox sorting reads the links of a task (design:
@@ -206,6 +220,7 @@ func Default() Config {
 		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(homeDir(), ".fuda", "worktrees"), AutoResume: true},
 		Repos:  Repos{Dir: filepath.Join(homeDir(), ".fuda", "repos")},
 		Sort:   Sort{Delay: Duration(model.DefaultSortDelay)},
+		Backup: Backup{Daily: 14, Weekly: 8, Monthly: 12, ReplacedRetention: Duration(30 * 24 * time.Hour)},
 	}
 }
 
@@ -401,6 +416,12 @@ func loadInto(n *loadNotes) (Config, error) {
 	// Stored in projects.repo_path, which must be absolute.
 	if c.Repos.Dir, err = absDir(c.Repos.Dir); err != nil {
 		return Config{}, fmt.Errorf("repos dir %q: %w", c.Repos.Dir, err)
+	}
+	if c.Backup.Daily < 0 || c.Backup.Weekly < 0 || c.Backup.Monthly < 0 || c.Backup.ReplacedRetention < 0 {
+		return Config{}, errors.New("backup daily, weekly, monthly and replaced_retention must not be negative")
+	}
+	if c.Backup.Daily+c.Backup.Weekly+c.Backup.Monthly == 0 {
+		return Config{}, errors.New("backup needs at least one of daily, weekly and monthly above zero, or every backup would be deleted")
 	}
 	// Checked after the env pass so the message names whichever source was wrong.
 	if c.Refine.Timeout <= 0 {

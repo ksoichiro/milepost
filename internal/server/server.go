@@ -48,6 +48,9 @@ type Options struct {
 	// caller sets it (the server command uses <DataDir>/backups) because New does
 	// not know the database path. When empty, the backup endpoint returns 500.
 	BackupDir string
+	// PruneBackups, when set, runs after each successful backup to apply the
+	// retention policy. Its error is logged and never fails the backup.
+	PruneBackups func() error
 	// UpdaterDir is where the update API and the updater agent exchange requests
 	// and status. UpdaterRepo is the main checkout an update builds from; empty
 	// turns the update API off.
@@ -116,12 +119,13 @@ type AutoStartScheduler interface {
 }
 
 type server struct {
-	st        *store.Store
-	backupDir string
-	refine    *refine.Manager
-	agent     *agent.Manager
-	agentStub bool
-	prwatch   *prwatch.Watcher
+	st           *store.Store
+	backupDir    string
+	pruneBackups func() error
+	refine       *refine.Manager
+	agent        *agent.Manager
+	agentStub    bool
+	prwatch      *prwatch.Watcher
 	// pushPublicKey is Options.PushPublicKey.
 	pushPublicKey string
 	// agentReason is Options.AgentReason.
@@ -236,7 +240,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	}
 	api := humachi.New(r, cfg)
 
-	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine,
+	s := &server{st: st, backupDir: opts.BackupDir, pruneBackups: opts.PruneBackups, refine: opts.Refine,
 		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, agentReasonFunc: opts.AgentReasonFunc, binaries: opts.Binaries, usageProbe: opts.UsageProbe, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart,
 		taskImages: opts.TaskImages, imageGrace: opts.TaskImageGrace, repos: opts.Repos,
 		version: opts.Version, updaterDir: opts.UpdaterDir, updaterRepo: opts.UpdaterRepo}

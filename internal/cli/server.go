@@ -20,6 +20,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/agent/images"
 	"github.com/ksoichiro/fuda/internal/autoresume"
 	"github.com/ksoichiro/fuda/internal/autostart"
+	"github.com/ksoichiro/fuda/internal/backupprune"
 	"github.com/ksoichiro/fuda/internal/binaries"
 	"github.com/ksoichiro/fuda/internal/config"
 	"github.com/ksoichiro/fuda/internal/model"
@@ -220,9 +221,13 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	go refine.NewAnalysisScheduler(st, manager, time.Now).Run(sigCtx, 10*time.Minute)
 	go schedule.New(st, time.Now).Run(sigCtx, time.Minute)
 	opts := server.Options{
-		Version:         Version,
-		Token:           cfg.Token,
-		BackupDir:       filepath.Join(cfg.DataDir, "backups"),
+		Version:   Version,
+		Token:     cfg.Token,
+		BackupDir: filepath.Join(cfg.DataDir, "backups"),
+		PruneBackups: func() error {
+			_, err := backupprune.Prune(cfg.DataDir, filepath.Join(cfg.DataDir, "backups"), backupPolicy(cfg), time.Now(), false)
+			return err
+		},
 		MCPAllowRemote:  cfg.MCPRemote,
 		Refine:          manager,
 		Agent:           agentMgr,

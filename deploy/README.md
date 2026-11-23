@@ -112,6 +112,7 @@ loaded into Codex sessions.
 `com.ksoichiro.fuda-backup.plist` runs `fuda data backup` every day at 03:30
 through `StartCalendarInterval`. The server must be running because the CLI
 asks it to write the backup. Output goes to the same log file.
+Backups are pruned after every run, see "Backup retention" below.
 For a nightly Markdown export as well, copy the backup plist under a new
 label and replace `data backup` with
 `data export --format markdown --out "$HOME/fuda-export"`
@@ -326,6 +327,30 @@ subdirectory.
   `images/<task ID>/` next to each task file.
 - `fuda data import fuda.json` loads a snapshot into an empty database and
   writes its task images back.
+
+### Backup retention
+
+Every backup (the nightly one, `make deploy` and the remote update) goes to
+`backups/`. After each one the server keeps the newest backup of each of the
+last 14 days, 8 ISO weeks and 12 months that have a backup, which is about 34
+files, and deletes the rest. Days without a backup do not use up a slot. The
+newest backup always stays. It also deletes `fuda.db.replaced-*` files older
+than 30 days. Change this in `config.toml`:
+
+```toml
+[backup]
+daily = 14
+weekly = 8
+monthly = 12
+replaced_retention = "720h"
+```
+
+`daily`, `weekly` and `monthly` may be 0 but not all three, and
+`fuda config check` rejects the file otherwise. Only files named
+`fuda-<YYYYMMDD-HHMMSS>.db` are pruned. `fuda data prune --dry-run` lists what
+would go and `fuda data prune` applies the policy on demand, for example after
+you lower a number. It reads the files only, so it works while the server is
+stopped.
 
 To restore, start a server on an empty data directory, then run
 `fuda data import` with the snapshot.
