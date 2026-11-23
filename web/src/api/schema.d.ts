@@ -816,6 +816,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{prefix}/merged": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the merge commits of a project's main branch in a date range, riskiest first */
+        get: operations["list-project-merged"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{prefix}/milestones": {
         parameters: {
             query?: never;
@@ -2830,6 +2847,53 @@ export interface components {
             readonly $schema?: string;
             merged: string[] | null;
             task: components["schemas"]["TaskDetail"];
+        };
+        MergedDiff: {
+            /** Format: int64 */
+            additions: number;
+            /** Format: int64 */
+            deletions: number;
+            /** Format: int64 */
+            files: number;
+        };
+        MergedItem: {
+            branch: string;
+            diff: components["schemas"]["MergedDiff"];
+            instruction_files: string[] | null;
+            kinds: string[] | null;
+            /** Format: date-time */
+            merged_at: string;
+            pull_requests: components["schemas"]["GraphPullRequest"][] | null;
+            revert_command: string;
+            review: components["schemas"]["MergedReview"];
+            risk: components["schemas"]["MergedRisk"];
+            sha: string;
+            subject: string;
+            tasks: components["schemas"]["ProjectBranchTask"][] | null;
+        };
+        MergedList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/MergedList.json
+             */
+            readonly $schema?: string;
+            error?: string;
+            from: string;
+            items: components["schemas"]["MergedItem"][] | null;
+            repo_path: string;
+            to: string;
+        };
+        MergedReview: {
+            note: string;
+            verdict: string;
+        };
+        MergedRisk: {
+            /** Format: int64 */
+            changes: number;
+            instruction: boolean;
+            no_task: boolean;
+            not_docs_only: boolean;
         };
         Milestone: {
             /**
@@ -6272,6 +6336,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Label"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-project-merged": {
+        parameters: {
+            query?: {
+                /** @description First day (YYYY-MM-DD, server time zone), inclusive; empty uses to, or yesterday when both are empty */
+                from?: string;
+                /** @description Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or yesterday when both are empty */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergedList"];
                 };
             };
             /** @description Error */

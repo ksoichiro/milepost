@@ -1,0 +1,185 @@
+package store
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/gitstate"
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+const mergedDateLayout = "2006-01-02"
+
+// ProjectMerged lists the merge commits of the project's main branch whose
+// committer date falls on a day from..to (YYYY-MM-DD in the server's time
+// zone, both inclusive), riskiest first. Empty from and to mean yesterday.
+// Git problems are notes in the result, never errors.
+func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to string) (*model.MergedList, error) {
+	start, end, err := mergedRange(time.Now(), from, to)
+	if err != nil {
+		return nil, err
+	}
+	p, records, _, err := s.projectBranchRecords(ctx, prefix)
+	if err != nil {
+		return nil, err
+	}
+	out := &model.MergedList{Items: []model.MergedItem{},
+		From: start.Format(mergedDateLayout), To: end.Format(mergedDateLayout)}
+	if p.RepoPath != nil {
+		out.RepoPath = *p.RepoPath
+	}
+	m, ok := s.git.(gitstate.MergedLister)
+	if !ok {
+		out.Error = "merged list is not available"
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, gitstate.ListDeadline)
+	defer cancel()
+	// until is the last second of the "to" day.
+	res := m.Merged(ctx, out.RepoPath, start, end.AddDate(0, 0, 1).Add(-time.Second))
+	out.Error = res.Error
+	if len(res.Commits) == 0 {
+		return out, nil
+	}
+	prs, err := s.projectPullRequests(ctx, p.ID, res.WebURL)
+	if err != nil {
+		return nil, err
+	}
+	// The graph code resolves tasks for its commits, so the merges ride on a
+	// graph that has no labels.
+	g := &model.BranchGraph{Commits: make([]model.GraphCommit, len(res.Commits))}
+	for i, c := range res.Commits {
+		g.Commits[i] = model.GraphCommit{SHA: c.SHA, Subject: c.Subject}
+	}
+	fillCommitTasks(g, records, prs)
+	patterns := model.EffectiveInstructionPaths(p.InstructionPaths)
+	for i, c := range res.Commits {
+		kinds, instruction := classifyMergedFiles(patterns, c.Files)
+		item := model.MergedItem{
+			SHA: c.SHA, Subject: c.Subject, MergedAt: c.MergedAt,
+			Tasks: g.Commits[i].Tasks, PullRequests: g.Commits[i].PullRequests,
+			Branch:           mergedBranchName(c.Subject),
+			Diff:             model.MergedDiff{Files: c.FileCount, Additions: c.Additions, Deletions: c.Deletions},
+			Kinds:            kinds,
+			InstructionFiles: instruction,
+			RevertCommand:    "git revert -m 1 " + c.SHA,
+		}
+		item.Risk = model.MergedRisk{
+			Instruction: len(instruction) > 0,
+			NoTask:      len(item.Tasks) == 0,
+			Changes:     c.Additions + c.Deletions,
+			NotDocsOnly: !slices.Equal(kinds, []string{model.MergedKindDocs}),
+		}
+		out.Items = append(out.Items, item)
+	}
+	slices.SortStableFunc(out.Items, func(a, b model.MergedItem) int {
+		if c := compareRisk(b.Risk, a.Risk); c != 0 {
+			return c
+		}
+		return b.MergedAt.Compare(a.MergedAt)
+	})
+	return out, nil
+}
+
+// mergedRange resolves from and to into the first and last day of the range
+// at midnight in the server's time zone. Empty values fall back to the other
+// one, and to yesterday when both are empty.
+func mergedRange(now time.Time, from, to string) (time.Time, time.Time, error) {
+	if from == "" && to == "" {
+		y := now.In(time.Local).AddDate(0, 0, -1).Format(mergedDateLayout)
+		from, to = y, y
+	}
+	if from == "" {
+		from = to
+	}
+	if to == "" {
+		to = from
+	}
+	start, err := time.ParseInLocation(mergedDateLayout, from, time.Local)
+	if err != nil {
+		return start, start, fmt.Errorf("%w: from must be a date like 2006-01-02", ErrInvalid)
+	}
+	end, err := time.ParseInLocation(mergedDateLayout, to, time.Local)
+	if err != nil {
+		return start, end, fmt.Errorf("%w: to must be a date like 2006-01-02", ErrInvalid)
+	}
+	if end.Before(start) {
+		return start, end, fmt.Errorf("%w: to must not be before from", ErrInvalid)
+	}
+	return start, end, nil
+}
+
+// compareRisk orders risks from low to high, field by field in the order of
+// the design: instruction files, no task, size, not docs only.
+func compareRisk(a, b model.MergedRisk) int {
+	return cmp.Or(
+		compareBool(a.Instruction, b.Instruction),
+		compareBool(a.NoTask, b.NoTask),
+		cmp.Compare(a.Changes, b.Changes),
+		compareBool(a.NotDocsOnly, b.NotDocsOnly),
+	)
+}
+
+func compareBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case b:
+		return -1
+	}
+	return 1
+}
+
+// classifyMergedFiles puts each file in the first class whose rule matches
+// and returns the classes present in a fixed order, with the files that match
+// the instruction globs. The rules are code, not configuration, because fuda
+// tracks its own layout here.
+func classifyMergedFiles(instructionPatterns, files []string) (kinds, instruction []string) {
+	instruction = model.MatchInstructionPaths(instructionPatterns, files)
+	isInstruction := make(map[string]bool, len(instruction))
+	for _, f := range instruction {
+		isInstruction[f] = true
+	}
+	present := map[string]bool{}
+	for _, f := range files {
+		present[mergedKind(f, isInstruction[f])] = true
+	}
+	kinds = []string{}
+	for _, k := range []string{model.MergedKindInstruction, model.MergedKindDocs, model.MergedKindWeb,
+		model.MergedKindGo, model.MergedKindOther} {
+		if present[k] {
+			kinds = append(kinds, k)
+		}
+	}
+	return kinds, instruction
+}
+
+func mergedKind(file string, instruction bool) string {
+	base := path.Base(file)
+	switch {
+	case instruction:
+		return model.MergedKindInstruction
+	case strings.HasPrefix(file, "docs/") || strings.HasSuffix(file, ".md"):
+		return model.MergedKindDocs
+	case strings.HasPrefix(file, "web/"):
+		return model.MergedKindWeb
+	case strings.HasSuffix(file, ".go") || base == "go.mod" || base == "go.sum":
+		return model.MergedKindGo
+	}
+	return model.MergedKindOther
+}
+
+// mergedBranchName reads the merged branch from a merge subject.
+func mergedBranchName(subject string) string {
+	for _, re := range mergedBranchRes {
+		if m := re.FindStringSubmatch(subject); m != nil {
+			return m[1]
+		}
+	}
+	return ""
+}

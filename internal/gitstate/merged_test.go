@@ -1,0 +1,109 @@
+package gitstate
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+)
+
+// commitFile commits one file with the given path and content.
+func (r *repo) commitFile(path, content string) {
+	r.t.Helper()
+	full := filepath.Join(r.dir, path)
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+	r.git("add", path)
+	r.git("commit", "-q", "-m", "change "+path)
+}
+
+var wide = struct{ since, until time.Time }{time.Unix(0, 0), time.Now().Add(time.Hour)}
+
+func TestMergedListsOnlyMergeCommits(t *testing.T) {
+	r := newRepo(t)
+	r.git("checkout", "-q", "-b", "feat")
+	r.commitFile("CLAUDE.md", "a\nb\n")
+	r.commitFile("web/x.ts", "c\n")
+	r.git("checkout", "-q", "main")
+	r.git("merge", "-q", "--no-ff", "-m", "Merge branch 'feat'", "feat")
+	merge := r.git("rev-parse", "HEAD")
+	// A squash merge is a plain commit with one parent.
+	r.git("checkout", "-q", "-b", "sq")
+	r.commit("sq work")
+	r.git("checkout", "-q", "main")
+	r.git("merge", "-q", "--squash", "sq")
+	r.git("commit", "-q", "-m", "squashed sq")
+	// A fast-forward adds no merge commit either.
+	r.git("checkout", "-q", "-b", "ff")
+	r.commit("ff work")
+	r.git("checkout", "-q", "main")
+	r.git("merge", "-q", "--ff-only", "ff")
+
+	res := Git{}.Merged(context.Background(), r.dir, wide.since, wide.until)
+	if res.Error != "" || len(res.Commits) != 1 {
+		t.Fatalf("result = %+v", res)
+	}
+	c := res.Commits[0]
+	if c.SHA != merge || c.Subject != "Merge branch 'feat'" || c.MergedAt.IsZero() {
+		t.Fatalf("commit = %+v", c)
+	}
+	if c.FileCount != 2 || c.Additions != 3 || c.Deletions != 0 {
+		t.Fatalf("size = %+v", c)
+	}
+	if !slices.Equal(c.Files, []string{"CLAUDE.md", "web/x.ts"}) {
+		t.Fatalf("files = %v", c.Files)
+	}
+}
+
+func TestMergedRangeIsByCommitterDate(t *testing.T) {
+	r := newRepo(t)
+	r.feature("old")
+	r.feature("new")
+	t.Setenv("GIT_COMMITTER_DATE", "2026-11-20T12:00:00+00:00")
+	r.git("merge", "-q", "--no-ff", "-m", "merge old", "old")
+	t.Setenv("GIT_COMMITTER_DATE", "2026-11-22T12:00:00+00:00")
+	r.git("merge", "-q", "--no-ff", "-m", "merge new", "new")
+
+	at := func(s string) time.Time {
+		v, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	subjects := func(since, until string) []string {
+		res := Git{}.Merged(context.Background(), r.dir, at(since), at(until))
+		if res.Error != "" {
+			t.Fatal(res.Error)
+		}
+		var out []string
+		for _, c := range res.Commits {
+			out = append(out, c.Subject)
+		}
+		return out
+	}
+	if got := subjects("2026-11-20T12:00:00Z", "2026-11-22T12:00:00Z"); !slices.Equal(got, []string{"merge new", "merge old"}) {
+		t.Fatalf("both edges = %v", got)
+	}
+	if got := subjects("2026-11-21T00:00:00Z", "2026-11-22T23:59:59Z"); !slices.Equal(got, []string{"merge new"}) {
+		t.Fatalf("later day = %v", got)
+	}
+	if got := subjects("2026-11-23T00:00:00Z", "2026-11-23T23:59:59Z"); len(got) != 0 {
+		t.Fatalf("after = %v", got)
+	}
+}
+
+func TestMergedNotes(t *testing.T) {
+	if res := (Git{}).Merged(context.Background(), "", wide.since, wide.until); res.Error == "" {
+		t.Fatal("empty repo path must be a note")
+	}
+	if res := (Git{}).Merged(context.Background(), t.TempDir(), wide.since, wide.until); res.Error == "" || len(res.Commits) != 0 {
+		t.Fatalf("not a repository: %+v", res)
+	}
+}

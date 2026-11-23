@@ -491,8 +491,26 @@ type branchGraphInput struct {
 	Limit  int    `query:"limit" doc:"Commits to read, at most 3000; 0 uses the default of 300"`
 }
 
+type mergedOutput struct{ Body *model.MergedList }
+
+type mergedInput struct {
+	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	From   string `query:"from" doc:"First day (YYYY-MM-DD, server time zone), inclusive; empty uses to, or yesterday when both are empty"`
+	To     string `query:"to" doc:"Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or yesterday when both are empty"`
+}
+
 func (s *server) registerBranches(api huma.API) {
 	tags := []string{"branches"}
+	huma.Register(api, huma.Operation{OperationID: "list-project-merged", Method: http.MethodGet,
+		Path: "/api/v1/projects/{prefix}/merged", Tags: tags,
+		Summary: "List the merge commits of a project's main branch in a date range, riskiest first"},
+		func(ctx context.Context, in *mergedInput) (*mergedOutput, error) {
+			l, err := s.st.ProjectMerged(ctx, upper(in.Prefix), in.From, in.To)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &mergedOutput{Body: l}, nil
+		})
 	huma.Register(api, huma.Operation{OperationID: "get-project-branch-graph", Method: http.MethodGet,
 		Path: "/api/v1/projects/{prefix}/branches/graph", Tags: tags,
 		Summary: "Get the commit graph of a project's local branches with the branches as labels"},

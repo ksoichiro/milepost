@@ -119,3 +119,21 @@ func TestBranchGraphOverHTTP(t *testing.T) {
 		t.Errorf("unknown project = %d, want 404", status)
 	}
 }
+
+func TestMergedOverHTTP(t *testing.T) {
+	t.Parallel()
+	ts, c := newTestServer(t)
+	setupProject(t, c)
+	url := ts.URL + "/api/v1/projects/MOD/merged"
+	status, body := doAsAgent(t, http.MethodGet, url+"?from=2026-11-20&to=2026-11-21", "")
+	// The test project has no repository: a note, not a failure.
+	if status != http.StatusOK || !strings.Contains(string(body), `"from":"2026-11-20"`) || !strings.Contains(string(body), `"items":[]`) {
+		t.Errorf("merged = %d %s", status, body)
+	}
+	if status, body := doAsAgent(t, http.MethodGet, url+"?from=nope", ""); status != http.StatusUnprocessableEntity {
+		t.Errorf("bad from = %d %s, want 422", status, body)
+	}
+	if status, _ := doAsAgent(t, http.MethodGet, ts.URL+"/api/v1/projects/NOPE/merged", ""); status != http.StatusNotFound {
+		t.Errorf("unknown project = %d, want 404", status)
+	}
+}
