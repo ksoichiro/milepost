@@ -112,4 +112,7 @@ The shared image dialog also serves agent conversation images. It fits the
 image initially and supports zoom up to eight times the fitted size with
 buttons, a wheel, or a pinch gesture. Dragging pans the image and a double
 click or double tap toggles zoom. On phones the dialog fills the screen and
-respects safe-area insets.
+respects safe-area insets. While it is open the page itself cannot be pinch
+zoomed and a zoom the page already had is dropped, so a pinch anywhere in the
+dialog zooms the image and the header stays on screen. The rest of the app
+keeps page zoom.

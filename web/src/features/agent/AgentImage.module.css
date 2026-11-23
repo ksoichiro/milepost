@@ -58,6 +58,8 @@
   background: var(--bg);
   color: var(--fg);
   transform: translateX(-50%);
+  /* A pinch that starts on the header or the padding must not zoom the page. */
+  touch-action: none;
 }
 
 .dialogHead {
