@@ -417,6 +417,12 @@ the floating buttons, toasts and the conversation dock make room for the bar
 through the `--bar-top`, `--bar-bottom` and `--safe-bottom` variables that
 `AppLayout.module.css` sets on the shell.
 
+Nothing on a phone may make the page wider than the screen. A mobile browser
+widens (and lengthens) the layout viewport to fit such content, and the bar and
+the detail header, both sticky, then hold to that larger box and leave the
+screen. Rows with many parts wrap, and the main area clips what still sticks
+out.
+
 Tablet (768–1023px): the icon rail stays; an open task replaces the list
 area and its close control returns to the list. The side-by-side pane
 needs the 1024px breakpoint.

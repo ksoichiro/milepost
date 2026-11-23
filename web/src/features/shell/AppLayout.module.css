@@ -181,8 +181,14 @@
     justify-content: flex-start;
   }
 
+  /* Content wider than the screen makes a mobile browser widen the layout
+     viewport (and lengthen it in proportion), and the sticky bar and detail
+     header then hold to that larger box, partly off screen. Clip keeps the
+     page as wide as the screen without making main a scroll container, which
+     would stop the sticky header. */
   .main {
     padding: 12px 16px;
+    overflow-x: clip;
   }
 }
 

@@ -1,3 +1,10 @@
+/* A row holds the number, repository, branch, session, status, check time and
+   actions: wider than a phone, so it wraps rather than widen the page. */
+.row {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
 .number {
   display: inline-flex;
   flex: none;
