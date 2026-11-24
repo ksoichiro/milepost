@@ -553,7 +553,7 @@ func (m *Manager) autoMergeComment(ctx context.Context, id model.DisplayID, d *m
 	}
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Auto-merged at %s, stage %d (%s). Gates 1-%d passed: %s.\n",
-		m.am.clock().UTC().Format(time.RFC3339), stage, mode, last, passedGates(last))
+		m.am.clock().UTC().Format(time.RFC3339), stage, mode, last, passedGates(last, !local))
 	for _, r := range records {
 		commit := "unknown"
 		if local {
@@ -570,6 +570,9 @@ func (m *Manager) autoMergeComment(ctx context.Context, id model.DisplayID, d *m
 			fmt.Fprintf(&sb, " (%s)", r.c.URL)
 		}
 		fmt.Fprintf(&sb, "\n- Merge commit: %s\n- Method: %s\n", commit, how)
+		if !local {
+			fmt.Fprintf(&sb, "- Author: %s\n", r.c.Author)
+		}
 		if r.kind != "" {
 			fmt.Fprintf(&sb, "- Change: %s", r.kind)
 			if r.sized {
@@ -588,10 +591,15 @@ func (m *Manager) autoMergeComment(ctx context.Context, id model.DisplayID, d *m
 	return sb.String()
 }
 
-func passedGates(last int) string {
-	names := make([]string, 0, last)
+// passedGates names gates 1 to last, and the author gate for a pull request
+// (numbered 9, but it passed before gate 2).
+func passedGates(last int, author bool) string {
+	names := make([]string, 0, last+1)
 	for g := GateEnabled; g <= last; g++ {
 		names = append(names, gateNames[g])
+	}
+	if author {
+		names = append(names, gateNames[GateAuthor])
 	}
 	return strings.Join(names, ", ")
 }

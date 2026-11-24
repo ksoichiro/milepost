@@ -199,6 +199,9 @@ the PR-related rules above and the PR steps in `CLAUDE.md`.
   `docs/superpowers/specs/2026-11-06-fuda-branch-tracking-design.md`.
 - Dependabot keeps opening weekly update PRs. They get no checks. Run
   `make ci` and `make web-e2e` on the PR branch before merging one, or close it.
+  Auto-merge never takes them: a pull request not created by the account gh is
+  signed in as is left to the owner (gate 9 of the gated auto-merge design), and
+  `fuda agent guard` stops an agent's `gh pr merge` of one.
 
 ### Returning to CI and PRs
 

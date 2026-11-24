@@ -2237,7 +2237,7 @@ export interface components {
         AutoMergeEval: {
             /**
              * Format: int64
-             * @description First unmet auto-merge gate (1 to 8), 0 when gates 1 to 6 pass
+             * @description First unmet auto-merge gate (1 to 9), 0 when gates 1 to 6 and 9 pass
              */
             gate: number;
             /** @description Unmet gate and why, that gates 1 to 6 pass and the checks have not run, or that all gates pass */

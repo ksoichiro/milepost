@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
@@ -55,6 +56,11 @@ type PRStatus struct {
 	// Checks is the CI state of that head (model.PRChecks*), for gate 7 of a
 	// project that takes its check result from GitHub CI.
 	Checks string `json:"-"`
+	// Author is the login of the pull request's creator and Owner the login
+	// gh is signed in as, for gate 9 of the auto-merge. Either is empty when
+	// it could not be read.
+	Author string `json:"-"`
+	Owner  string `json:"-"`
 }
 
 // GitHub is the part of GitHub that finishing a task needs.
@@ -186,11 +192,19 @@ func ResolveGH(configured string, lookPath func(string) (string, error)) (string
 type ghCLI struct {
 	path string
 	env  []string
+	// who caches the login gh is signed in as, which does not change while
+	// the server runs. A failed lookup is not cached.
+	who *ghWho
+}
+
+type ghWho struct {
+	mu    sync.Mutex
+	login string
 }
 
 // NewGH runs the gh binary at path with the environment env; nil means the
 // server's own.
-func NewGH(path string, env []string) GitHubClient { return ghCLI{path: path, env: env} }
+func NewGH(path string, env []string) GitHubClient { return ghCLI{path: path, env: env, who: &ghWho{}} }
 
 func (g ghCLI) run(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, g.path, args...)
@@ -221,7 +235,10 @@ type ghView struct {
 	Additions        int    `json:"additions"`
 	Deletions        int    `json:"deletions"`
 	ChangedFiles     int    `json:"changedFiles"`
-	Rollup           []struct {
+	Author           struct {
+		Login string `json:"login"`
+	} `json:"author"`
+	Rollup []struct {
 		// A CheckRun has status and conclusion, a StatusContext has state.
 		Status     string `json:"status"`
 		Conclusion string `json:"conclusion"`
@@ -231,7 +248,7 @@ type ghView struct {
 	} `json:"statusCheckRollup"`
 }
 
-const ghViewFields = "number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName,additions,deletions,changedFiles"
+const ghViewFields = "number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName,additions,deletions,changedFiles,author"
 
 func (g ghCLI) view(ctx context.Context, url string) (ghView, error) {
 	out, err := g.run(ctx, "pr", "view", url, "--json", ghViewFields)
@@ -250,7 +267,28 @@ func (g ghCLI) View(ctx context.Context, url string) (PRStatus, error) {
 	if err != nil {
 		return PRStatus{}, err
 	}
-	return v.status(url), nil
+	s := v.status(url)
+	s.Author = v.Author.Login
+	// Only a pull request that has an author needs the owner to compare with.
+	if s.Author != "" {
+		s.Owner = g.owner(ctx)
+	}
+	return s, nil
+}
+
+// owner is the login gh is signed in as, or "" when it cannot be read.
+func (g ghCLI) owner(ctx context.Context) string {
+	if g.who == nil {
+		return ""
+	}
+	g.who.mu.Lock()
+	defer g.who.mu.Unlock()
+	if g.who.login == "" {
+		if out, err := g.run(ctx, "api", "user", "--jq", ".login"); err == nil {
+			g.who.login = strings.TrimSpace(string(out))
+		}
+	}
+	return g.who.login
 }
 
 func (g ghCLI) Check(ctx context.Context, url string) (model.PRCheck, error) {

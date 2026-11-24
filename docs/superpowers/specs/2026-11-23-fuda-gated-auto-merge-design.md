@@ -64,8 +64,41 @@ outcome (section 6).
 8. **Verification passed** (stage 2 only, section 5), for the current branch
    tip.
 
-Gates 1 to 6 are cheap and read git only. Gates 7 and 8 are the expensive ones
+9. **Author** (`pr` only, added later, section 3.1). The pull request was
+   created by the account that gh is signed in as, the owner. It is numbered 9
+   so that the numbers above stay as they were, but it is evaluated right after
+   gate 1.
+
+Gates 1 to 6 are cheap and read git only (gate 9 reads the `gh pr view` result that gate 5 needs anyway). Gates 7 and 8 are the expensive ones
 and run last, so a change that fails early costs nothing.
+
+### 3.1 Author gate
+
+A pull request from anyone but the owner is never auto-merged, even when every
+other gate holds. Merging a change nobody on the team wrote, without a person
+reading it, is how malicious code or a poisoned dependency gets in.
+
+- "The owner" is the login that gh is authenticated as on the machine that runs
+  fuda (`gh api user`). Every other author is external: a fork contributor, a
+  collaborator, and a bot such as Dependabot, whose dependency updates carry the
+  most supply-chain risk. Comparing against the repository's fork status
+  (`isCrossRepository`) was rejected, because it lets those bots through.
+- The author comes from `gh pr view --json author`. A pull request whose author
+  or owner cannot be read does not pass: what is unknown is not let through,
+  like the other gates.
+- The gate is evaluated after gate 1 and before gate 2, since it needs only the
+  `gh pr view` result that gate 5 reads anyway. A failure is out of scope
+  (section 6): the candidate stays for the owner's click, with `Author: <login>
+  is not the owner` as its reason. There is no attention mark and no comment,
+  because an owner reviewing someone else's pull request is the normal flow.
+- `local-merge` has no gate 9: its branches are made on the owner's machine.
+- `fuda agent guard` applies the same rule to `gh pr merge` run by an agent: it
+  denies the merge of a pull request the owner did not create and tells the agent
+  to ask the owner. The owner's escape hatch is `FUDA_ALLOW_EXTERNAL_PR=1` in
+  front of the command, the counterpart of `FUDA_ALLOW_INSTRUCTION_CHANGES`.
+  A guard that cannot read the author lets the merge through, like the
+  instruction check, so a broken gh does not block all work.
+- The auto-merge record comment (section 8) names the pull request's author.
 
 ## 4. Where the check results come from
 
@@ -231,7 +264,7 @@ As built (implementation task 5):
 Evaluation runs when an agent session for the task ends with a recorded branch,
 and again on a periodic sweep for candidates that were deferred.
 
-- **Out of scope** (gates 1, 2, 3, 4, 6, 8 when the result is simply absent): the
+- **Out of scope** (gates 1, 2, 3, 4, 6, 9, and 8 when the result is simply absent): the
   normal flow continues. The candidate stays for the owner's click, with the
   reason shown. No alarm, because this is the common case.
 - **Waiting on the environment** (gate 5: main checkout dirty or busy): deferred
@@ -300,7 +333,7 @@ needs no new surface.
 Every auto-merge writes:
 
 - a task comment by the actor `fuda-auto-merge`: time, branch, merge commit,
-  method, which stage and which gates passed, changed files and lines, the check
+  method, the pull request's author (`pr` only), which stage and which gates passed, changed files and lines, the check
   result (command, exit status) and the verification line used,
 - an activity entry with the same actor, so queries by actor list them. The
   sampling view builds on this.

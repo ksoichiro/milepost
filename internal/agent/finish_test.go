@@ -92,7 +92,7 @@ func (f *fakeGitHub) Merge(_ context.Context, u, method string) error {
 }
 
 func open(n int64, mergeable bool) agent.PRStatus {
-	s := agent.PRStatus{Number: n, Title: "PR", State: "OPEN", Mergeable: mergeable}
+	s := agent.PRStatus{Number: n, Title: "PR", State: "OPEN", Mergeable: mergeable, Author: "owner", Owner: "owner"}
 	if !mergeable {
 		s.Reason = agent.ReasonChecksFailing
 	}

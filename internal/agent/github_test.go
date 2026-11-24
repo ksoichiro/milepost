@@ -56,7 +56,7 @@ func TestViewParsesChecks(t *testing.T) {
 				t.Errorf("View = %+v", got)
 			}
 			b, _ := os.ReadFile(args)
-			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName,additions,deletions,changedFiles\n"
+			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName,additions,deletions,changedFiles,author\n"
 			if string(b) != want {
 				t.Errorf("args = %q, want %q", b, want)
 			}
@@ -126,7 +126,7 @@ func TestCheckParses(t *testing.T) {
 				t.Errorf("Check = %+v, want %+v", got, tc.want)
 			}
 			b, _ := os.ReadFile(args)
-			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName,additions,deletions,changedFiles\n"
+			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName,additions,deletions,changedFiles,author\n"
 			if string(b) != want {
 				t.Errorf("args = %q, want %q", b, want)
 			}
@@ -243,5 +243,51 @@ func TestMergeCommitReadsOID(t *testing.T) {
 	gh, _ = stubGH(t, "pr_success")
 	if got, err := gh.(agent.PRMergeCommit).MergeCommit(t.Context(), prURL); err != nil || got != "" {
 		t.Errorf("MergeCommit of an open PR = %q, %v", got, err)
+	}
+}
+
+func TestViewReadsAuthorAndOwner(t *testing.T) {
+	cases := []struct {
+		name, fixture string
+		env           []string
+		author, owner string
+	}{
+		{"owner", "pr_authored", nil, "Owner", "owner"},
+		{"bot", "pr_bot", []string{"GH_USER=owner"}, "app/dependabot", "owner"},
+		// gh could not say who is signed in: Owner stays empty so gate 9 stops.
+		{"owner unknown", "pr_bot", []string{"GH_USER_FAIL=1"}, "app/dependabot", ""},
+		// No author in the output: nothing to compare, and no extra gh call.
+		{"no author", "pr_success", nil, "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ghPath, _ := filepath.Abs("testdata/gh")
+			fx, _ := filepath.Abs(filepath.Join("testdata", tc.fixture+".json"))
+			args := filepath.Join(t.TempDir(), "args")
+			gh := agent.NewGH(ghPath, append([]string{"GH_FIXTURE=" + fx, "GH_ARGS_FILE=" + args}, tc.env...))
+			got, err := gh.View(t.Context(), prURL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Author != tc.author || got.Owner != tc.owner {
+				t.Errorf("author, owner = %q, %q; want %q, %q", got.Author, got.Owner, tc.author, tc.owner)
+			}
+		})
+	}
+}
+
+func TestOwnerLookedUpOnce(t *testing.T) {
+	ghPath, _ := filepath.Abs("testdata/gh")
+	fx, _ := filepath.Abs("testdata/pr_authored.json")
+	args := filepath.Join(t.TempDir(), "args")
+	gh := agent.NewGH(ghPath, []string{"GH_FIXTURE=" + fx, "GH_ARGS_FILE=" + args})
+	for range 3 {
+		if _, err := gh.View(t.Context(), prURL); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, _ := os.ReadFile(args)
+	if n := strings.Count(string(b), "api user"); n != 1 {
+		t.Errorf("api user ran %d times, want 1", n)
 	}
 }

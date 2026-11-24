@@ -75,7 +75,8 @@ func runAgentGuard(cmd *cobra.Command, a *app) (string, error) {
 	checkIDs := !idguard.Allowed(command, os.Getenv(idguard.EnvAllow)) && (check.Push || check.Text != "")
 	merge := classifyMerge(command)
 	checkMerge := merge.any() && !instructionMergeAllowed(command, os.Getenv(instructionEnvAllow))
-	if !checkIDs && !checkMerge {
+	checkAuthor := merge.pr && !externalPRAllowed(command, os.Getenv(externalPREnvAllow))
+	if !checkIDs && !checkMerge && !checkAuthor {
 		return "", nil
 	}
 
@@ -103,6 +104,11 @@ func runAgentGuard(cmd *cobra.Command, a *app) (string, error) {
 	var reasons []string
 	if checkMerge {
 		if r := instructionMergeReason(c, dir, p, merge); r != "" {
+			reasons = append(reasons, r)
+		}
+	}
+	if checkAuthor {
+		if r := externalPRReason(c, dir, merge); r != "" {
 			reasons = append(reasons, r)
 		}
 	}
