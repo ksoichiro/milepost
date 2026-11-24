@@ -29,8 +29,13 @@ own Merge and Merge and finish.
   (local-merge) or `gh pr diff --name-only` (pull requests). When the list
   cannot be read, the candidate is not mergeable ("Could not check").
 - Agent side: the plugin's PreToolUse hook `fuda agent guard` also examines
-  `git merge <ref>` and `gh pr merge`, lists the changed files the same way and
-  denies the command when any matches. An agent's local main often lags its
+  `git merge <ref>` and `gh pr merge`, lists the changed files and
+  denies the command when any matches. Only the `merge` subcommand counts
+  (`git merge-base` and `git merge-file` do not), and the bodies of here-documents
+  are not read, since the command only writes them out. Quoted text elsewhere
+  is still read, because `bash -c "git merge feat"` runs. The files are those of
+  `git diff --name-only HEAD...<ref>`: what the merge brings into the
+  checked-out branch. An agent's local main often lags its
   upstream, so the hook also diffs against `main@{upstream}` (or `origin/main`)
   and counts only the files that the ref changes against both bases. Merging
   `origin/main`, or a branch cut from it, is then not stopped for changes the
