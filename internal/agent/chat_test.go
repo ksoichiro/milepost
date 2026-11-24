@@ -237,6 +237,10 @@ func TestHostInfoTaskSessionAsksWithAskUserQuestion(t *testing.T) {
 	if info.AppendSystemPrompt != agent.AskInstruction || !strings.Contains(info.AppendSystemPrompt, "AskUserQuestion") {
 		t.Errorf("prompt = %q, want exactly the ask instruction", info.AppendSystemPrompt)
 	}
+	// The web UI draws Mermaid fences, so every session is told to use them.
+	if !strings.Contains(info.AppendSystemPrompt, "```mermaid") {
+		t.Errorf("prompt = %q, want the diagram guidance", info.AppendSystemPrompt)
+	}
 	if strings.Contains(info.AppendSystemPrompt, "Do not implement anything") {
 		t.Errorf("prompt = %q, must not carry the chat rules", info.AppendSystemPrompt)
 	}

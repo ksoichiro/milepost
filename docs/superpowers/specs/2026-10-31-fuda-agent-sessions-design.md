@@ -617,6 +617,9 @@ only). In words:
   opens from the newest events and loads older ones as the owner scrolls
   up (`docs/superpowers/specs/2026-11-01-fuda-agent-tail-load-design.md`):
   - Owner messages and agent text as Markdown (the existing renderer).
+    A ```mermaid fence in agent text is drawn as a diagram; raw HTML is
+    still not rendered
+    (`docs/superpowers/specs/2026-11-24-fuda-agent-diagrams-design.md`).
   - Each tool call as one collapsed line: tool name and its main
     argument (`Bash: go test ./...`, `Edit: internal/agent/host.go`).
     Expanding shows the input and the result.

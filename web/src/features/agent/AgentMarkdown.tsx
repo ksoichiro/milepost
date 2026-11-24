@@ -40,7 +40,7 @@ function decodePath(href: string): string {
 // text or in `code`, opens in the File tab. Without a viewer it is Markdown.
 export function AgentMarkdown({ children }: { children: string }) {
   const opener = useOpenFile();
-  if (opener === undefined) return <Markdown>{children}</Markdown>;
+  if (opener === undefined) return <Markdown diagrams>{children}</Markdown>;
   const { open, worktree } = opener;
   const components: Components = {
     a: ({ href, title, children: label }) => {
@@ -72,6 +72,7 @@ export function AgentMarkdown({ children }: { children: string }) {
   };
   return (
     <Markdown
+      diagrams
       components={components}
       remarkPlugins={[[remarkFileLinks, { worktree }]]}
       urlTransform={(url) => (url.startsWith(fileLinkScheme) ? url : defaultUrlTransform(url))}

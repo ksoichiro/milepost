@@ -57,3 +57,18 @@
   cursor: pointer;
   color: var(--fg-muted);
 }
+
+.markdown .diagram {
+  margin: 8px 0;
+}
+
+/* A wide diagram shrinks to the column instead of widening the reply. */
+.markdown .diagram img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown .diagram details {
+  margin: 4px 0 0;
+}
