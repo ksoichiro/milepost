@@ -365,3 +365,38 @@ test("agent: the working agents indicator shows while a turn runs and goes when 
   // The list is polled every 10 seconds, so allow a full cycle.
   await expect(indicator).toHaveCount(0, { timeout: 20_000 });
 });
+
+test("agent: start an independent review while the implementation session is live", async ({
+  page,
+  request,
+}, testInfo) => {
+  const id = await createTask(request, `review flow ${Date.now()}-${testInfo.retry}`);
+  await startAgent(page, id, "hello stub");
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Review changes" });
+  await expect(dialog.getByRole("textbox", { name: "Prompt" })).toHaveValue(
+    /Try to disprove/,
+    timeout,
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("combobox").fill("Review this task's changes");
+  await palette.getByRole("option", { name: "Review this task's changes" }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("textbox", { name: "Prompt" }).fill("review flow stub");
+  await dialog.getByRole("button", { name: "Start review" }).click();
+  await expect(page.getByRole("tab", { name: /^Ask/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+    timeout,
+  );
+  await expect(page.getByText("Stub reply to: review flow stub")).toBeVisible(timeout);
+  const chats = await request.get(`${serverUrl()}/api/v1/projects/MOD/chats?task=${id}`);
+  const { items } = (await chats.json()) as { items: { id: string }[] };
+  expect(items).toHaveLength(1);
+  await request.delete(`${serverUrl()}/api/v1/agent-sessions/${items[0].id}`, {
+    headers: { "X-Fuda-Actor": "e2e" },
+  });
+});

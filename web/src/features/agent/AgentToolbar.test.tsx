@@ -119,6 +119,7 @@ test("changesHiddenWhenFinished", async () => {
   await screen.findByText("Finished");
   expect(screen.queryByRole("button", { name: /Changes/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Copy path" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Review" })).not.toBeInTheDocument();
 });
 
 test("mergeAndFinishNeedsASessionThatIsNotFinished", async () => {
@@ -297,4 +298,34 @@ test("mergeAndFinishAreDisabledWhileASessionIsStarting", async () => {
   expect(button).toBeDisabled();
   expect(button).toHaveAttribute("title", "An agent session is still starting");
   expect(screen.getByRole("button", { name: "Merge" })).toBeDisabled();
+});
+
+test("opens an editable review prompt", async () => {
+  const user = userEvent.setup();
+  serve();
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1/agent-sessions/s1/review-prompt", () =>
+      HttpResponse.json({ prompt: "Inspect the changes" }),
+    ),
+  );
+  renderToolbar();
+  await user.click(await screen.findByRole("button", { name: "Review" }));
+  expect(await screen.findByDisplayValue("Inspect the changes")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Start review" })).toBeEnabled();
+});
+
+test("review explains the Codex command restriction", async () => {
+  const user = userEvent.setup();
+  serve();
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1/agent-sessions/s1/review-prompt", () =>
+      HttpResponse.json({ prompt: "Inspect" }),
+    ),
+  );
+  renderToolbar();
+  await user.click(await screen.findByRole("button", { name: "Review" }));
+  await selectOption(user, screen.getByRole("combobox", { name: "Backend" }), "codex");
+  expect(
+    screen.getByText("Codex chats run commands in a read-only sandbox without approvals."),
+  ).toBeInTheDocument();
 });

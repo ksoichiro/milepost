@@ -1283,6 +1283,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/agent-sessions/{sid}/review-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Prepare a review prompt for a task session */
+        get: operations["get-review-prompt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/branches": {
         parameters: {
             query?: never;
@@ -3559,6 +3576,15 @@ export interface components {
             /** @enum {string} */
             state: "running" | "succeeded" | "failed";
             task_id: string;
+        };
+        ReviewPromptOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ReviewPromptOutputBody.json
+             */
+            readonly $schema?: string;
+            prompt: string;
         };
         RunningRefinement: {
             display_id: string;
@@ -7895,6 +7921,40 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-review-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task display ID */
+                id: string;
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPromptOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };

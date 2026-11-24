@@ -1650,3 +1650,36 @@ func TestStubRestrictedRepositoryEndpoints(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewPromptEndpoint(t *testing.T) {
+	t.Parallel()
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+	path := "/api/v1/tasks/MOD-1/agent-sessions/" + a.ID + "/review-prompt"
+	status, body := e.do(t, http.MethodGet, path, agentToken, nil)
+	if status != http.StatusOK {
+		t.Fatalf("review prompt status = %d, body = %v", status, body)
+	}
+	prompt, _ := body["prompt"].(string)
+	for _, want := range []string{"MOD-1", "add_comment", "git diff"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt lacks %q: %s", want, prompt)
+		}
+	}
+	if status, _ := e.do(t, http.MethodGet, "/api/v1/tasks/MOD-999/agent-sessions/"+a.ID+"/review-prompt", agentToken, nil); status != http.StatusNotFound {
+		t.Errorf("unknown task status = %d", status)
+	}
+	if _, err := e.st.CreateTask(t.Context(), "tester", "MOD", model.CreateTaskInput{Title: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := e.do(t, http.MethodGet, "/api/v1/tasks/MOD-2/agent-sessions/"+a.ID+"/review-prompt", agentToken, nil); status != http.StatusUnprocessableEntity {
+		t.Errorf("other task status = %d", status)
+	}
+	finished := model.AgentFinished
+	if err := e.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &finished}); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := e.do(t, http.MethodGet, path, agentToken, nil); status != http.StatusUnprocessableEntity {
+		t.Errorf("finished session status = %d", status)
+	}
+}

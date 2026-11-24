@@ -1027,3 +1027,17 @@ func TestChatHostInfoCarriesMapAndAddDirs(t *testing.T) {
 		t.Errorf("plain chat AddDirs = %q, %v", info.AddDirs, err)
 	}
 }
+
+func TestReviewPrompt(t *testing.T) {
+	t.Parallel()
+	language := "Japanese"
+	project := &model.Project{RefineLanguage: &language}
+	task := &model.Task{DisplayID: "MOD-1", Title: "Review target"}
+	session := &model.AgentSession{Branch: "feature", BaseCommit: "abcdef", WorktreePath: "/work tree"}
+	got := agent.ReviewPrompt(project, "English", task, session)
+	for _, want := range []string{"MOD-1", "Review target", "feature", "abcdef", "/work tree", "Japanese", "add_comment", "git diff", "diff --cached", "status"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("review prompt lacks %q:\n%s", want, got)
+		}
+	}
+}

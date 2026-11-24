@@ -1,8 +1,19 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState, type KeyboardEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useClearAutoStartOverride } from "../../api/mutations";
-import { useInbox, useProjectChats, useProjects, useSearch, useSettings } from "../../api/queries";
+import {
+  taskQueryOptions,
+  useAgentStatus,
+  useInbox,
+  useProjectChats,
+  useProjects,
+  useSearch,
+  useSettings,
+} from "../../api/queries";
+import { useOnline } from "../../lib/online";
+import { requestReview } from "../agent/reviewRequest";
 import type { Project, SearchHit } from "../../api/types";
 import { toast } from "../../components/Toast";
 import { getPreferences, setPreferences } from "../../lib/preferences";
@@ -42,7 +53,18 @@ function PaletteBody({
   const navigate = useNavigate();
   const overrideActive = useSettings().data?.agent_auto_start_status.override != null;
   const clearOverride = useClearAutoStartOverride();
-  const { prefix } = useParams({ strict: false });
+  const { prefix, id: taskId } = useParams({ strict: false });
+  const task = useQuery({ ...taskQueryOptions(taskId ?? ""), enabled: taskId !== undefined }).data;
+  const online = useOnline();
+  const agentStatus = useAgentStatus().data;
+  const latestSession = [...(task?.agent_sessions ?? [])].sort((a, b) =>
+    b.created_at.localeCompare(a.created_at),
+  )[0];
+  const canReview =
+    online &&
+    agentStatus?.available !== false &&
+    latestSession !== undefined &&
+    latestSession.state !== "finished";
   const projects = (useProjects().data ?? []).filter((project) => project.archived_at === null);
   const hasInbox = useInbox() !== undefined;
   // Sorted as the Ask page's list sorts them, so "most recent" means the same there.
@@ -78,7 +100,7 @@ function PaletteBody({
     }
   } else {
     for (const hit of hits) items.push({ kind: "hit", id: `hit-${hit.task.id}`, hit });
-    for (const command of commandsFor(prefix, text, overrideActive, chats, hasInbox)) {
+    for (const command of commandsFor(prefix, text, overrideActive, chats, hasInbox, canReview)) {
       const id =
         command.sessionId === undefined ? command.id : `${command.id}-${command.sessionId}`;
       items.push({ kind: "command", id: `command-${id}`, command });
@@ -135,6 +157,21 @@ function PaletteBody({
     } else if (command.id === "new-task") {
       requestCreate();
       openList(prefix);
+    } else if (command.id === "review" && taskId !== undefined && latestSession !== undefined) {
+      requestReview(task?.display_id ?? taskId, latestSession.id);
+      go(() =>
+        navigate({
+          to: "/p/$prefix/tasks/$id",
+          params: { prefix, id: taskId },
+          search: (prev: Record<string, unknown>) => ({
+            ...prev,
+            tab: "agent",
+            session: latestSession?.id,
+            file: undefined,
+          }),
+          replace: true,
+        }),
+      );
     } else if (command.id === "ask") {
       go(() => navigate({ to: "/p/$prefix/ask", params: { prefix }, search: { new: true } }));
     } else if (command.id === "open-chat" && command.sessionId !== undefined) {
