@@ -72,3 +72,22 @@
 .markdown .diagram details {
   margin: 4px 0 0;
 }
+
+/* The frame is as tall as its content, up to 80% of the screen, then scrolls. */
+.markdown .htmlFrame {
+  margin: 8px 0;
+}
+
+.markdown .htmlFrame iframe {
+  display: block;
+  width: 100%;
+  height: 120px;
+  max-height: 80vh;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.markdown .htmlFrame details {
+  margin: 4px 0 0;
+}

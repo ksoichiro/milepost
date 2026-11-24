@@ -95,3 +95,66 @@ test("diagrams: a mermaid fence fits a phone", async ({ page, request }) => {
   const id = await taskWithComments(request, [chart, hostile, broken]);
   await expectDiagrams(page, id);
 });
+
+// Everything an agent's HTML could try from inside the frame. The frame writes
+// each outcome into its own body, so the test reads it back.
+const probe = [
+  "```html",
+  '<h1 id="title">Hello frame</h1>',
+  '<div id="tall" style="height:3000px"></div>',
+  '<img src="https://example.invalid/x.png" alt="external">',
+  '<pre id="out"></pre>',
+  "<script>",
+  'const out = document.getElementById("out");',
+  "const log = (k, v) => { out.textContent += k + '=' + v + '\\n'; };",
+  'try { localStorage.getItem("x"); log("storage", "reached"); } catch { log("storage", "blocked"); }',
+  'try { log("parent", typeof parent.document.body); } catch { log("parent", "blocked"); }',
+  'try { parent.pwned = 1; log("pwn", "reached"); } catch { log("pwn", "blocked"); }',
+  'fetch("/api/v1/projects").then(() => log("fetch", "reached"), () => log("fetch", "blocked"));',
+  "</script>",
+  "```",
+].join("\n");
+
+test("html: a fence is drawn in an isolated frame", async ({ page, request }) => {
+  const id = await taskWithComments(request, [probe, "```html\n<b>second</b>\n```", broken]);
+  await page.goto(`/p/MOD/tasks/${id}`);
+
+  const frames = page.locator("iframe[title='HTML']");
+  await expect(frames).toHaveCount(2);
+  const frame = page.frameLocator("iframe[title='HTML']").first();
+  await expect(frame.locator("#title")).toHaveText("Hello frame");
+  await expect(frame.locator("#out")).toContainText("fetch=blocked");
+  const out = (await frame.locator("#out").textContent())!;
+  expect(out).toContain("storage=blocked");
+  expect(out).toContain("parent=blocked");
+  expect(out).toContain("pwn=blocked");
+  expect(
+    await page.evaluate(() => (window as unknown as { pwned?: number }).pwned),
+  ).toBeUndefined();
+
+  // The frame grew to the content but stops at 80% of the viewport and scrolls.
+  const viewport = page.viewportSize()!;
+  await expect
+    .poll(async () => (await frames.first().boundingBox())!.height)
+    .toBeGreaterThan(viewport.height * 0.5);
+  expect((await frames.first().boundingBox())!.height).toBeLessThanOrEqual(
+    viewport.height * 0.8 + 2,
+  );
+  // A short block is as tall as its content, not the cap.
+  await expect.poll(async () => (await frames.last().boundingBox())!.height).toBeLessThan(120);
+  // The rest of the comment still renders.
+  await expect(page.getByText("After the broken one")).toBeVisible();
+});
+
+test("html: the frame follows the theme", async ({ page, request }) => {
+  const id = await taskWithComments(request, ["```html\n<p id='p'>themed</p>\n```"]);
+  await page.goto(`/p/MOD/tasks/${id}`);
+  const frame = page.frameLocator("iframe[title='HTML']");
+  const background = () =>
+    frame.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor);
+  await expect(frame.locator("#p")).toBeVisible();
+  const light = await background();
+
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  await expect.poll(background).not.toBe(light);
+});

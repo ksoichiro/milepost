@@ -3,6 +3,7 @@ import { createElement, useContext } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { HighlightedCode } from "./HighlightedCode";
+import { HtmlBlock } from "./HtmlBlock";
 import { MermaidBlock } from "./MermaidBlock";
 import styles from "./Markdown.module.css";
 import { remarkOriginalFold } from "./remarkOriginalFold";
@@ -57,24 +58,33 @@ function textOf(node: HastNode): string {
   return (node.children ?? []).map(textOf).join("");
 }
 
-// The source of a ```mermaid fence, from the pre element react-markdown passes.
-function mermaidSource(node: HastNode | undefined): string | undefined {
+// The source of a fenced block in `language`, from the pre element
+// react-markdown passes.
+function fenceSource(node: HastNode | undefined, language: string): string | undefined {
   const code = node?.children?.find((child) => child.type === "element");
   if (code?.tagName !== "code") return undefined;
   const classes = code.properties?.className;
-  if (!Array.isArray(classes) || !classes.includes("language-mermaid")) return undefined;
+  if (!Array.isArray(classes) || !classes.includes(`language-${language}`)) return undefined;
   return textOf(code);
 }
 
 const DiagramPre: NonNullable<Components["pre"]> = ({ node, ...rest }) => {
   const fallback = <pre {...rest} />;
-  const source = mermaidSource(node as HastNode | undefined);
-  if (source === undefined || source.trim() === "") return fallback;
-  return <MermaidBlock source={source} fallback={fallback} />;
+  const mermaid = fenceSource(node as HastNode | undefined, "mermaid");
+  if (mermaid !== undefined && mermaid.trim() !== "") {
+    return <MermaidBlock source={mermaid} fallback={fallback} />;
+  }
+  const html = fenceSource(node as HastNode | undefined, "html");
+  if (html !== undefined && html.trim() !== "") {
+    return <HtmlBlock source={html} fallback={fallback} />;
+  }
+  return fallback;
 };
 
 // react-markdown does not render raw HTML, so agent-written text cannot inject
-// markup. The one block the server writes itself is rebuilt by remarkOriginalFold.
+// markup. A ```html fence is the exception that stays safe: HtmlBlock puts it in
+// a sandboxed frame. The one block the server writes itself is rebuilt by
+// remarkOriginalFold.
 export function Markdown(props: MarkdownProps) {
   // Some tests and previews render Markdown outside a router. Then there is no
   // current project, so task IDs stay plain text.
@@ -96,7 +106,7 @@ type MarkdownProps = {
   urlTransform?: Options["urlTransform"];
   taskPrefix?: string;
   onTaskClick?(id: string): void;
-  // Draw ```mermaid fences as diagrams. Off for text anyone edits in place
+  // Draw ```mermaid fences as diagrams and ```html fences in a sandboxed frame. Off for text anyone edits in place
   // (the task description), where the editor shows the source.
   diagrams?: boolean;
 };
