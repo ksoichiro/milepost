@@ -15,6 +15,10 @@ import (
 // changes the files that tell agents what to do. Only the owner may say so.
 const instructionEnvAllow = "FUDA_ALLOW_INSTRUCTION_CHANGES"
 
+// externalPREnvAllow lets an agent merge a pull request that the owner did not
+// create. Only the owner may say so.
+const externalPREnvAllow = "FUDA_ALLOW_EXTERNAL_PR"
+
 var (
 	gitMergeRe = regexp.MustCompile(`(?:\bcd\s+("[^"]*"|'[^']*'|[^\s;&|]+)\s*&&\s*)?\bgit\s+((?:-C\s+(?:"[^"]*"|'[^']*'|\S+)\s+)?)merge\b([^;&|\n]*)`)
 	ghMergeRe  = regexp.MustCompile(`\bgh\s+pr\s+merge\b([^;&|\n]*)`)
@@ -128,6 +132,37 @@ func shellFields(s string) []string {
 // variable in the hook's own environment, or set inline in the command.
 func instructionMergeAllowed(command, env string) bool {
 	return env == "1" || strings.Contains(command, instructionEnvAllow+"=1")
+}
+
+// externalPRAllowed reports whether the owner's escape hatch for pull requests
+// of other authors is on: the variable in the hook's environment, or inline.
+func externalPRAllowed(command, env string) bool {
+	return env == "1" || strings.Contains(command, externalPREnvAllow+"=1")
+}
+
+// externalPRReason is the denial for merging a pull request that the account
+// gh is signed in as did not create (the owner, design section 3.1 of the gated
+// auto-merge). It is empty for the owner's own pull request, and also when the
+// author or the owner cannot be read: like the instruction check, a broken gh
+// must not block all work.
+func externalPRReason(c context.Context, dir string, m mergeCheck) string {
+	if !m.pr {
+		return ""
+	}
+	args := append([]string{"pr", "view"}, m.prArgs...)
+	author, err := commandOut(c, dir, "gh", append(args, "--json", "author", "--jq", ".author.login")...)
+	if err != nil || author == "" {
+		return ""
+	}
+	owner, err := commandOut(c, dir, "gh", "api", "user", "--jq", ".login")
+	if err != nil || owner == "" || strings.EqualFold(author, owner) {
+		return ""
+	}
+	return fmt.Sprintf("This pull request was created by %s, not by the owner (%s). "+
+		"Merging a change from someone else without the owner reading it is not allowed.\n"+
+		"Do not merge it. Tell the owner which pull request it is and stop until they confirm. "+
+		"Only if the owner explicitly says to let it through, run the same command with %s=1 in front.",
+		author, owner, externalPREnvAllow)
 }
 
 // instructionMergeReason lists what the merge would change among the project's

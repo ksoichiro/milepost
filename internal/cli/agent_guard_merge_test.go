@@ -175,3 +175,55 @@ func TestGuardMergeIgnoresChangesAlreadyOnUpstreamMain(t *testing.T) {
 		})
 	}
 }
+
+// fakeGH puts a gh on PATH that answers the two calls of the author check:
+// pr view prints author, api user prints owner. An empty value makes the call fail.
+func fakeGH(t *testing.T, author, owner string) {
+	t.Helper()
+	dir := t.TempDir()
+	script := "#!/bin/sh\n" +
+		"case \"$1 $2\" in\n" +
+		"\"pr view\") [ -n \"" + author + "\" ] && echo \"" + author + "\" || exit 1 ;;\n" +
+		"\"api user\") [ -n \"" + owner + "\" ] && echo \"" + owner + "\" || exit 1 ;;\n" +
+		"*) exit 1 ;;\n" +
+		"esac\n"
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestGuardStopsMergeOfPullRequestFromAnotherAuthor(t *testing.T) {
+	srv := newTestServer(t)
+	repo := instructionRepo(t, "main.go")
+	agentProject(t, srv, repo, "")
+
+	fakeGH(t, "app/dependabot", "owner")
+	d, r := runGuard(t, srv, repo, "gh pr merge 5 --squash")
+	if d != "deny" || !strings.Contains(r, "app/dependabot") || !strings.Contains(r, "owner") || !strings.Contains(r, externalPREnvAllow) {
+		t.Errorf("another author: decision = %q, reason = %q", d, r)
+	}
+	if d, r := runGuard(t, srv, repo, externalPREnvAllow+"=1 gh pr merge 5 --squash"); d != "" {
+		t.Errorf("inline escape hatch: decision = %q (%s)", d, r)
+	}
+
+	fakeGH(t, "Owner", "owner")
+	if d, r := runGuard(t, srv, repo, "gh pr merge 5 --squash"); d != "" {
+		t.Errorf("the owner's own pull request: decision = %q (%s)", d, r)
+	}
+}
+
+func TestGuardPullRequestAuthorFailsOpen(t *testing.T) {
+	srv := newTestServer(t)
+	repo := instructionRepo(t, "main.go")
+	agentProject(t, srv, repo, "")
+	for _, tc := range []struct{ name, author, owner string }{
+		{"author unreadable", "", "owner"},
+		{"owner unreadable", "alice", ""},
+	} {
+		fakeGH(t, tc.author, tc.owner)
+		if d, r := runGuard(t, srv, repo, "gh pr merge 5"); d != "" {
+			t.Errorf("%s: decision = %q (%s)", tc.name, d, r)
+		}
+	}
+}

@@ -4,3 +4,8 @@ printf '%s\n' "$*" >> "$GH_ARGS_FILE"
 if [ "$1 $2" = "pr view" ]; then
 	cat "$GH_FIXTURE"
 fi
+# The login gh is signed in as; GH_USER_FAIL makes the lookup fail.
+if [ "$1 $2" = "api user" ]; then
+	[ -n "$GH_USER_FAIL" ] && exit 1
+	echo "${GH_USER:-owner}"
+fi

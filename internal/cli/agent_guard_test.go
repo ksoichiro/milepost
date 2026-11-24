@@ -23,7 +23,7 @@ func runGuard(t *testing.T, srv *httptest.Server, cwd, command string) (decision
 		"tool_input":      map[string]any{"command": command},
 	})
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, k := range []string{"FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", idguardEnv, instructionEnvAllow} {
+	for _, k := range []string{"FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", idguardEnv, instructionEnvAllow, externalPREnvAllow} {
 		t.Setenv(k, "")
 	}
 	cmd := NewRootCmd()

@@ -232,3 +232,62 @@ func TestPullRequestAutoMergeUncheckedAndPrerequisite(t *testing.T) {
 		t.Errorf("prerequisite: %+v, AutoMerge %+v", c, c.AutoMerge)
 	}
 }
+
+// Gate 9: only a pull request the owner created can be auto-merged. The
+// other gates all hold for these candidates.
+func TestPullRequestAutoMergeAuthorGate(t *testing.T) {
+	cases := []struct {
+		name, author, owner string
+		gate                int
+		reason              string
+	}{
+		{"owner", "owner", "owner", 0, agent.ReasonAutoMergeGatesPassed},
+		{"owner with other case", "Owner", "owner", 0, agent.ReasonAutoMergeGatesPassed},
+		{"contributor", "alice", "owner", agent.GateAuthor, "Author: alice is not the owner"},
+		{"bot", "app/dependabot", "owner", agent.GateAuthor, "Author: app/dependabot is not the owner"},
+		{"author unknown", "", "owner", agent.GateAuthor, "Author: could not read the author of the pull request"},
+		{"owner unknown", "alice", "", agent.GateAuthor, "Author: could not tell who the owner is (alice created it)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newFinishEnv(t)
+			setAutoMerge(t, e, model.AutoMergeDocsTests)
+			e.link(t, 1, "", e.a.ID)
+			s := open(1, true)
+			s.Author, s.Owner = tc.author, tc.owner
+			e.gh.set(1, s)
+			e.gh.files = map[string][]string{prURLOf(1): {"docs/a.md"}}
+			got, err := e.m.FinishCandidates(t.Context(), e.id)
+			if err != nil || len(got) != 1 {
+				t.Fatalf("candidates = %+v, %v", got, err)
+			}
+			c := got[0]
+			if c.AutoMerge == nil || c.AutoMerge.Gate != tc.gate || c.AutoMerge.Reason != tc.reason {
+				t.Errorf("AutoMerge = %+v, want gate %d %q", c.AutoMerge, tc.gate, tc.reason)
+			}
+			// The owner's own click stays possible whoever wrote the pull request.
+			if !c.Mergeable {
+				t.Errorf("Mergeable = false (%q), the owner may still merge it", c.Reason)
+			}
+		})
+	}
+}
+
+// The author gate is evaluated before the scope gate, so a code change from
+// someone else reports the author.
+func TestAuthorGateComesBeforeScope(t *testing.T) {
+	e := newFinishEnv(t)
+	setAutoMerge(t, e, model.AutoMergeDocsTests)
+	e.link(t, 1, "", e.a.ID)
+	s := open(1, true)
+	s.Author = "alice"
+	e.gh.set(1, s)
+	e.gh.files = map[string][]string{prURLOf(1): {"main.go"}}
+	got, err := e.m.FinishCandidates(t.Context(), e.id)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("candidates = %+v, %v", got, err)
+	}
+	if ev := got[0].AutoMerge; ev == nil || ev.Gate != agent.GateAuthor {
+		t.Errorf("AutoMerge = %+v", ev)
+	}
+}

@@ -11,7 +11,9 @@ import (
 )
 
 // Gates of the gated auto-merge, in evaluation order (design section 3 of the
-// gated auto-merge). Gate 8 applies to code changes only (stage 2).
+// gated auto-merge). Gate 8 applies to code changes only (stage 2). GateAuthor
+// was added last and is numbered 9 to keep the other numbers, but it is
+// evaluated right after GateEnabled.
 const (
 	GateEnabled = iota + 1
 	GateScope
@@ -21,6 +23,7 @@ const (
 	GateSize
 	GateChecks
 	GateVerification
+	GateAuthor
 )
 
 var gateNames = map[int]string{
@@ -32,9 +35,10 @@ var gateNames = map[int]string{
 	GateSize:             "Size",
 	GateChecks:           "Checks",
 	GateVerification:     "Verification",
+	GateAuthor:           "Author",
 }
 
-// ReasonAutoMergeGatesPassed is shown when gates 1 to 6 hold and no check ran
+// ReasonAutoMergeGatesPassed is shown when gates 1 to 6 (and 9) hold and no check ran
 // for the current tip yet: the next evaluation runs it.
 const ReasonAutoMergeGatesPassed = "Gates 1-6 pass (checks not run yet)"
 
@@ -48,7 +52,7 @@ const ReasonAutoMergeReady = "All gates pass"
 type AutoMergeEval struct {
 	// Gate is the first gate the candidate does not pass, 0 when it passes
 	// all evaluated gates.
-	Gate   int    `json:"gate" doc:"First unmet auto-merge gate (1 to 8), 0 when gates 1 to 6 pass"`
+	Gate   int    `json:"gate" doc:"First unmet auto-merge gate (1 to 9), 0 when gates 1 to 6 and 9 pass"`
 	Reason string `json:"reason" doc:"Unmet gate and why, that gates 1 to 6 pass and the checks have not run, or that all gates pass"`
 	// ready is set when gates 1 to 7 pass. The reason says so to the owner;
 	// this keeps the auto-merge from reading it back.
@@ -95,9 +99,32 @@ type autoMergeInput struct {
 	// of the command's result.
 	checkSource string
 	ci          string
+	// author is who created the pull request and who the owner is (gate 9);
+	// nil for a local branch, which has no author to check.
+	author *prAuthor
 }
 
-// evaluateAutoMerge evaluates gates 1 to 7 in order and stops at the first
+// prAuthor is the author of a pull request and the account gh is signed in
+// as, both as logins; either is "" when it could not be read.
+type prAuthor struct{ login, owner string }
+
+// stop is gate 9: nil when the owner created the pull request. A pull
+// request from anyone else, or one whose author is unknown, is left to the
+// owner (design section 3.1).
+func (a prAuthor) stop(stop func(int, string, ...any) *AutoMergeEval) *AutoMergeEval {
+	switch {
+	case a.login == "":
+		return stop(GateAuthor, "could not read the author of the pull request")
+	case a.owner == "":
+		return stop(GateAuthor, "could not tell who the owner is (%s created it)", a.login)
+	case !strings.EqualFold(a.login, a.owner):
+		return stop(GateAuthor, "%s is not the owner", a.login)
+	}
+	return nil
+}
+
+// evaluateAutoMerge evaluates gates 1 to 7 (and 9 for a pull request, right
+// after gate 1) in order and stops at the first
 // unmet one. It returns nil when auto-merge is off for the project: a project
 // that does not use it gets no extra line on every candidate.
 func evaluateAutoMerge(in autoMergeInput) *AutoMergeEval {
@@ -106,6 +133,13 @@ func evaluateAutoMerge(in autoMergeInput) *AutoMergeEval {
 	}
 	stop := func(gate int, format string, args ...any) *AutoMergeEval {
 		return &AutoMergeEval{Gate: gate, Reason: gateNames[gate] + ": " + fmt.Sprintf(format, args...)}
+	}
+	// Nothing else is looked at for a pull request the owner did not create:
+	// it is the owner's to read, so it is not a failure to report.
+	if in.author != nil {
+		if ev := in.author.stop(stop); ev != nil {
+			return ev
+		}
 	}
 	if in.filesErr != nil {
 		// A branch that is gone or a pull request gh cannot read also fails

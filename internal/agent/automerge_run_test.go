@@ -317,7 +317,7 @@ func TestAutoMergePullRequest(t *testing.T) {
 	}
 	got := e.commentsBy(t, agent.AutoMergeActor)
 	if !slices.ContainsFunc(got, func(b string) bool {
-		return strings.Contains(b, "Method: squash") && strings.Contains(b, prURLOf(1)) && strings.Contains(b, "Change: tests")
+		return strings.Contains(b, "Method: squash") && strings.Contains(b, "Author: owner") && strings.Contains(b, prURLOf(1)) && strings.Contains(b, "Change: tests")
 	}) {
 		t.Errorf("comments = %q", got)
 	}
@@ -471,5 +471,41 @@ func TestAutoMergeDocsTestsIgnoresVerificationAndStaysOutOfCode(t *testing.T) {
 	}
 	if len(lg.merged) != 0 {
 		t.Errorf("merged %v", lg.merged)
+	}
+}
+
+// A pull request that the owner did not create is never merged by the
+// auto-merge, even when every other gate holds, and nobody is alarmed.
+func TestAutoMergePullRequestOfAnotherAuthorStaysForOwner(t *testing.T) {
+	for _, author := range []string{"alice", "app/dependabot", ""} {
+		t.Run("author "+author, func(t *testing.T) {
+			e, _ := newAutoMergeEnv(t, "true")
+			mode := model.IntegrationPR
+			method := model.MergeMethodSquash
+			if _, err := e.st.UpdateProject(t.Context(), "tester", "MOD", model.UpdateProjectInput{Integration: &mode, MergeMethod: &method}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.st.LinkPullRequest(t.Context(), "tester", e.id, model.LinkPullRequestInput{URL: prURLOf(1), Branch: e.a.Branch, AgentID: e.a.ID}); err != nil {
+				t.Fatal(err)
+			}
+			s := open(1, true)
+			s.Author = author
+			s.HeadSHA = strings.TrimSpace(gitIn(t, e.repo, "rev-parse", e.a.Branch))
+			e.gh.set(1, s)
+			e.gh.files = map[string][]string{prURLOf(1): {"internal/x_test.go"}}
+
+			if res := e.autoMerge(t); res.Outcome != agent.AutoMergeSkipped {
+				t.Fatalf("outcome = %+v, want skipped", res)
+			}
+			if len(e.gh.merged) != 0 {
+				t.Errorf("merged %v", e.gh.merged)
+			}
+			if got := e.commentsBy(t, agent.AutoMergeActor); len(got) != 0 {
+				t.Errorf("comments = %q", got)
+			}
+			if got := e.attention(t); got != "" {
+				t.Errorf("attention = %q", got)
+			}
+		})
 	}
 }
