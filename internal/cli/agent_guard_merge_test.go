@@ -106,3 +106,72 @@ func TestGuardMergeFailsOpen(t *testing.T) {
 		t.Errorf("outside a tracked repository: decision = %q (%s)", d, r)
 	}
 }
+
+// staleMainRepo is a clone whose local main lags origin/main: origin/main has
+// since merged a change to CLAUDE.md, fetched but never pulled, like an agent
+// worktree's repository usually is.
+func staleMainRepo(t *testing.T) string {
+	t.Helper()
+	origin := gitInit(t)
+	gitRun(t, origin, "branch", "-M", "main")
+	clone := filepath.Join(t.TempDir(), "clone")
+	gitRun(t, origin, "clone", "-q", origin, clone)
+	if err := os.WriteFile(filepath.Join(origin, "CLAUDE.md"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, origin, "add", "CLAUDE.md")
+	gitRun(t, origin, "commit", "-m", "instructions")
+	gitRun(t, clone, "fetch", "-q", "origin")
+	return clone
+}
+
+// branchFrom creates branch name from base in repo with one commit writing files.
+func branchFrom(t *testing.T, repo, name, base string, files ...string) {
+	t.Helper()
+	gitRun(t, repo, "checkout", "-q", "-b", name, base)
+	for _, f := range files {
+		path := filepath.Join(repo, f)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(name+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		gitRun(t, repo, "add", f)
+	}
+	gitRun(t, repo, "commit", "-m", name)
+	gitRun(t, repo, "checkout", "-q", "main")
+}
+
+func TestGuardMergeIgnoresChangesAlreadyOnUpstreamMain(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		setup func(t *testing.T, repo string)
+	}{
+		{"main tracks origin/main", func(*testing.T, string) {}},
+		// Without tracking configuration origin/main is the fallback.
+		{"no upstream configured", func(t *testing.T, repo string) {
+			gitRun(t, repo, "branch", "--unset-upstream", "main")
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := newTestServer(t)
+			repo := staleMainRepo(t)
+			tt.setup(t, repo)
+			agentProject(t, srv, repo, "")
+			branchFrom(t, repo, "code", "origin/main", "main.go")
+			branchFrom(t, repo, "skill", "origin/main", "main.go", ".claude/skills/x/SKILL.md")
+
+			if d, r := runGuard(t, srv, repo, "git merge origin/main"); d != "" {
+				t.Errorf("merging origin/main: decision = %q (%s)", d, r)
+			}
+			if d, r := runGuard(t, srv, repo, "git merge --no-ff code"); d != "" {
+				t.Errorf("branch from origin/main without instruction changes: decision = %q (%s)", d, r)
+			}
+			d, r := runGuard(t, srv, repo, "git merge --no-ff skill")
+			if d != "deny" || !strings.Contains(r, ".claude/skills/x/SKILL.md") || strings.Contains(r, "CLAUDE.md (") {
+				t.Errorf("branch changing a skill: decision = %q, reason = %q", d, r)
+			}
+		})
+	}
+}

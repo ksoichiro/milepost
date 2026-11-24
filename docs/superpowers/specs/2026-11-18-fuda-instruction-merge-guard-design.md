@@ -30,7 +30,11 @@ own Merge and Merge and finish.
   cannot be read, the candidate is not mergeable ("Could not check").
 - Agent side: the plugin's PreToolUse hook `fuda agent guard` also examines
   `git merge <ref>` and `gh pr merge`, lists the changed files the same way and
-  denies the command when any matches. `FUDA_ALLOW_INSTRUCTION_CHANGES=1`, in
+  denies the command when any matches. An agent's local main often lags its
+  upstream, so the hook also diffs against `main@{upstream}` (or `origin/main`)
+  and counts only the files that the ref changes against both bases. Merging
+  `origin/main`, or a branch cut from it, is then not stopped for changes the
+  upstream already merged. `FUDA_ALLOW_INSTRUCTION_CHANGES=1`, in
   the environment or inline, lets it through when the owner says so. Like the
   task ID check, it fails open when it cannot tell.
 - The fuda-workflow skill and AGENTS.md tell agents to stop and ask.
