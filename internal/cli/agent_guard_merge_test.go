@@ -28,6 +28,16 @@ func TestClassifyMerge(t *testing.T) {
 		{"gh pr merge without argument", "gh pr merge --merge", nil, "", true, nil},
 		{"gh pr merge with repo and body", `gh pr merge https://github.com/o/r/pull/5 -b "x y" -R o/r`, nil, "", true, []string{"https://github.com/o/r/pull/5", "-R", "o/r"}},
 		{"gh pr view is ignored", "gh pr view 5", nil, "", false, nil},
+		{"merge-base is not a merge", "git merge-base origin/main HEAD", nil, "", false, nil},
+		{"merge-base in substitution", `git diff "$(git merge-base origin/main HEAD)" HEAD > out.patch`, nil, "", false, nil},
+		{"merge-file is not a merge", "git merge-file a b c", nil, "", false, nil},
+		{"merge at end of line", "git merge", nil, "", false, nil},
+		{"merge before newline", "git merge feat\nmake ci", []string{"feat"}, "", false, nil},
+		{"heredoc body is ignored", "cat > f <<'EOF'\ngit merge feat\nEOF\nls", nil, "", false, nil},
+		{"indented heredoc body is ignored", "cat <<-EOF\n\tgit merge feat\n\tEOF\n", nil, "", false, nil},
+		{"command after heredoc still counts", "cat <<EOF > f\nx\nEOF\ngit merge feat", []string{"feat"}, "", false, nil},
+		{"here-string is not a heredoc", "cat <<< x\ngit merge feat", []string{"feat"}, "", false, nil},
+		{"quoted merge still counts", `bash -c "git merge feat"`, []string{"feat"}, "", false, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -225,5 +235,25 @@ func TestGuardPullRequestAuthorFailsOpen(t *testing.T) {
 		if d, r := runGuard(t, srv, repo, "gh pr merge 5"); d != "" {
 			t.Errorf("%s: decision = %q (%s)", tc.name, d, r)
 		}
+	}
+}
+
+func TestGuardMergeBaseIsHEAD(t *testing.T) {
+	srv := newTestServer(t)
+	repo := instructionRepo(t, "CLAUDE.md")
+	agentProject(t, srv, repo, "")
+	// A worktree branch cut from feat already has its CLAUDE.md change, so
+	// merging feat brings in nothing even though main lacks the file.
+	wt := filepath.Join(t.TempDir(), "wt")
+	gitRun(t, repo, "worktree", "add", "-q", wt, "-b", "work", "feat")
+	if d, r := runGuard(t, srv, wt, "git merge feat"); d != "" {
+		t.Errorf("merging what HEAD already has: decision = %q (%s)", d, r)
+	}
+	if d, r := runGuard(t, srv, wt, "git diff \"$(git merge-base feat HEAD)\" HEAD"); d != "" {
+		t.Errorf("merge-base: decision = %q (%s)", d, r)
+	}
+	// From main the same merge still stops.
+	if d, _ := runGuard(t, srv, repo, "git merge --no-ff feat"); d != "deny" {
+		t.Errorf("merging into main: decision = %q", d)
 	}
 }

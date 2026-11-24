@@ -20,7 +20,7 @@ const instructionEnvAllow = "FUDA_ALLOW_INSTRUCTION_CHANGES"
 const externalPREnvAllow = "FUDA_ALLOW_EXTERNAL_PR"
 
 var (
-	gitMergeRe = regexp.MustCompile(`(?:\bcd\s+("[^"]*"|'[^']*'|[^\s;&|]+)\s*&&\s*)?\bgit\s+((?:-C\s+(?:"[^"]*"|'[^']*'|\S+)\s+)?)merge\b([^;&|\n]*)`)
+	gitMergeRe = regexp.MustCompile(`(?:\bcd\s+("[^"]*"|'[^']*'|[^\s;&|]+)\s*&&\s*)?\bgit\s+((?:-C\s+(?:"[^"]*"|'[^']*'|\S+)\s+)?)merge((?:[ \t][^;&|\n]*)?)(?:$|[\n;&|)])`)
 	ghMergeRe  = regexp.MustCompile(`\bgh\s+pr\s+merge\b([^;&|\n]*)`)
 	gitCFlagRe = regexp.MustCompile(`-C\s+("[^"]*"|'[^']*'|\S+)`)
 )
@@ -47,8 +47,36 @@ var (
 	ghMergeValueFlags  = map[string]bool{"-t": true, "--subject": true, "-b": true, "--body": true, "-F": true, "--body-file": true, "-A": true, "--author-email": true, "--match-head-commit": true}
 )
 
+var heredocRe = regexp.MustCompile(`(?:^|[^<])<<(-?)[ \t]*(?:'([A-Za-z_]\w*)'|"([A-Za-z_]\w*)"|\\?([A-Za-z_]\w*))`)
+
+// stripHeredocBodies drops the text of here-documents: the command only
+// writes it somewhere, so a "git merge" inside it merges nothing. Quoted
+// strings elsewhere stay, because bash -c "git merge feat" does run.
+func stripHeredocBodies(command string) string {
+	var out []string
+	delim, dash := "", false
+	for _, line := range strings.Split(command, "\n") {
+		if delim != "" {
+			end := line
+			if dash {
+				end = strings.TrimLeft(end, "\t")
+			}
+			if end == delim {
+				delim = ""
+			}
+			continue
+		}
+		out = append(out, line)
+		if m := heredocRe.FindStringSubmatch(line); m != nil {
+			delim, dash = m[2]+m[3]+m[4], m[1] == "-"
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 // classifyMerge reads a Bash command line for git merge and gh pr merge.
 func classifyMerge(command string) mergeCheck {
+	command = stripHeredocBodies(command)
 	var c mergeCheck
 	if m := gitMergeRe.FindStringSubmatch(command); m != nil {
 		args := shellFields(m[3])
@@ -180,16 +208,16 @@ func instructionMergeReason(c context.Context, dir string, p *model.Project, m m
 	var found []string
 	upstream := mainUpstream(c, dir)
 	for _, ref := range m.refs {
-		// main is what fuda merges into; HEAD covers a repository without it.
-		out, err := commandOut(c, dir, "git", "diff", "--name-only", "-z", "main..."+ref)
+		// git merge brings the ref's changes into the checked-out branch, so
+		// the base is HEAD: in a worktree, changes HEAD already has (an
+		// origin/main merged in earlier) must not stop the merge.
+		out, err := commandOut(c, dir, "git", "diff", "--name-only", "-z", "HEAD..."+ref)
 		if err != nil {
-			if out, err = commandOut(c, dir, "git", "diff", "--name-only", "-z", "HEAD..."+ref); err != nil {
-				continue
-			}
+			continue
 		}
 		files := model.MatchInstructionPaths(patterns, strings.Split(out, "\x00"))
 		// Local main often lags its upstream in an agent's repository, so
-		// main...ref also lists what the upstream already merged (merging
+		// HEAD...ref (HEAD being main there) also lists what the upstream already merged (merging
 		// origin/main itself, or a branch cut from it). Only a file that the
 		// ref changes against both bases is the ref's own change.
 		if upstream != "" && len(files) > 0 {
