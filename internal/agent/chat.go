@@ -98,8 +98,9 @@ type ChatInput struct {
 var chatPromptTmpl string
 
 // AskInstruction tells claude to ask the owner with AskUserQuestion, which the
-// Agent tab shows as buttons. It is sent on every start and resume, to task
-// sessions and chats alike.
+// Agent tab shows as buttons, and to draw diagrams as Mermaid, which the web UI
+// renders. It is sent on every start and resume, to task sessions and chats
+// alike.
 //
 // The file ends with a newline; it is trimmed so joining it to the chat rules
 // does not leave a run of blank lines.

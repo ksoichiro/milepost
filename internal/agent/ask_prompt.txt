@@ -2,3 +2,7 @@ Asking the owner:
 - When you need the owner to choose or to answer, call AskUserQuestion instead of writing the question in your reply.
 - Put the questions of one turn in a single AskUserQuestion call, one entry per topic, with your recommended option first and its label marked as recommended.
 - Use plain text only for a question that has no fixed set of answers.
+
+Diagrams and charts:
+- The owner reads your replies in fuda, which draws a ```mermaid fenced code block as a diagram. Use one when a flow, a sequence, a state machine, a timeline or numbers read better as a picture: flowchart, sequenceDiagram, stateDiagram-v2, gantt, pie, xychart-beta (bar and line charts) and the other Mermaid types.
+- fuda does not render raw HTML or ```html blocks, so do not reply in HTML.

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { AgentMarkdown } from "./AgentMarkdown";
@@ -41,4 +41,16 @@ it("isPlainMarkdownWithoutAViewer", () => {
 it("doesNotBreakOnAnAgentWrittenLinkWithABadEscape", () => {
   setup("[x](fuda-file:%E0%A4%A)");
   expect(screen.getByRole("button", { name: "x" })).toBeInTheDocument();
+});
+
+vi.mock("../task-detail/mermaid", () => ({
+  renderMermaid: () =>
+    Promise.resolve('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>'),
+  svgImageUrl: () => "data:image/svg+xml;charset=utf-8,x",
+}));
+
+it("drawsMermaidWithAndWithoutAViewer", async () => {
+  setup("```mermaid\ngraph TD; A-->B\n```");
+  render(<AgentMarkdown>{"```mermaid\npie\n```"}</AgentMarkdown>);
+  await waitFor(() => expect(screen.getAllByRole("img", { name: "Diagram" })).toHaveLength(2));
 });

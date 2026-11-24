@@ -3,6 +3,7 @@ import { createElement, useContext } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { HighlightedCode } from "./HighlightedCode";
+import { MermaidBlock } from "./MermaidBlock";
 import styles from "./Markdown.module.css";
 import { remarkOriginalFold } from "./remarkOriginalFold";
 import { remarkPrLinks } from "./remarkPrLinks";
@@ -43,6 +44,35 @@ function TaskLink({
   );
 }
 
+type HastNode = {
+  type: string;
+  tagName?: string;
+  value?: string;
+  children?: HastNode[];
+  properties?: { className?: unknown };
+};
+
+function textOf(node: HastNode): string {
+  if (node.type === "text") return node.value ?? "";
+  return (node.children ?? []).map(textOf).join("");
+}
+
+// The source of a ```mermaid fence, from the pre element react-markdown passes.
+function mermaidSource(node: HastNode | undefined): string | undefined {
+  const code = node?.children?.find((child) => child.type === "element");
+  if (code?.tagName !== "code") return undefined;
+  const classes = code.properties?.className;
+  if (!Array.isArray(classes) || !classes.includes("language-mermaid")) return undefined;
+  return textOf(code);
+}
+
+const DiagramPre: NonNullable<Components["pre"]> = ({ node, ...rest }) => {
+  const fallback = <pre {...rest} />;
+  const source = mermaidSource(node as HastNode | undefined);
+  if (source === undefined || source.trim() === "") return fallback;
+  return <MermaidBlock source={source} fallback={fallback} />;
+};
+
 // react-markdown does not render raw HTML, so agent-written text cannot inject
 // markup. The one block the server writes itself is rebuilt by remarkOriginalFold.
 export function Markdown(props: MarkdownProps) {
@@ -66,6 +96,9 @@ type MarkdownProps = {
   urlTransform?: Options["urlTransform"];
   taskPrefix?: string;
   onTaskClick?(id: string): void;
+  // Draw ```mermaid fences as diagrams. Off for text anyone edits in place
+  // (the task description), where the editor shows the source.
+  diagrams?: boolean;
 };
 
 function MarkdownView({
@@ -74,6 +107,7 @@ function MarkdownView({
   remarkPlugins = [],
   urlTransform,
   onTaskClick,
+  diagrams = false,
   prefix,
 }: MarkdownProps & { prefix?: string }) {
   const repoUrl = useContext(RepoUrlContext);
@@ -120,7 +154,13 @@ function MarkdownView({
             ? url
             : (urlTransform ?? defaultUrlTransform)(url, key, node)
         }
-        components={{ code: HighlightedCode, ...components, a: Anchor, img: ImageLink }}
+        components={{
+          code: HighlightedCode,
+          ...(diagrams ? { pre: DiagramPre } : {}),
+          ...components,
+          a: Anchor,
+          img: ImageLink,
+        }}
       >
         {children}
       </ReactMarkdown>

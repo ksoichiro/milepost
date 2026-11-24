@@ -122,7 +122,7 @@ export function CommentBody({ taskId, comment, editable }: Props) {
 
   return (
     <>
-      <Markdown>{comment.body}</Markdown>
+      <Markdown diagrams>{comment.body}</Markdown>
       <AttachmentList taskId={taskId} images={comment.images ?? []} />
       {editable && (
         <div className={styles.buttons}>

@@ -54,7 +54,7 @@ export function FileTab({
             This file is too large to show here ({formatSize(file.data.size)}).
           </p>
         ) : isMarkdownPath(path) ? (
-          <Markdown>{file.data.content}</Markdown>
+          <Markdown diagrams>{file.data.content}</Markdown>
         ) : (
           <CodeView
             path={path}
