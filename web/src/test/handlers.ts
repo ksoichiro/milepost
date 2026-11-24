@@ -826,6 +826,9 @@ const lookupHandlers = [
       target.refine_instructions = body.refine_instructions;
     if (body.launch_template !== undefined) target.launch_template = body.launch_template;
     if (body.integration !== undefined) target.integration = body.integration;
+    if (body.auto_merge_check_source !== undefined)
+      target.auto_merge_check_source =
+        body.auto_merge_check_source as typeof target.auto_merge_check_source;
     if (body.work_kinds !== undefined) target.work_kinds = body.work_kinds;
     if (body.archived !== undefined) {
       if (body.archived && target.inbox) {

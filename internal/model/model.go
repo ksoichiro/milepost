@@ -146,6 +146,10 @@ type Project struct {
 	// AutoMergeCheckCommand is the command that checks a branch before an
 	// automatic merge. Empty lets only documentation-only changes pass.
 	AutoMergeCheckCommand string `json:"auto_merge_check_command" required:"false"`
+	// AutoMergeCheckSource is where gate 7 of the auto-merge gets its
+	// evidence: "command" (default, fuda runs the command) or "github_ci"
+	// (the pull request's CI result; only for integration "pr").
+	AutoMergeCheckSource string `json:"auto_merge_check_source" required:"false" enum:"command,github_ci"`
 	// RepoManaged means fuda created or cloned RepoPath under its repos
 	// directory (Create repository).
 	RepoManaged bool `json:"repo_managed" required:"false"`
@@ -514,6 +518,18 @@ const (
 // ValidAutoMerge reports whether s is an auto-merge mode. Empty is not one.
 func ValidAutoMerge(s string) bool {
 	return s == AutoMergeOff || s == AutoMergeDocsTests || s == AutoMergeCode
+}
+
+// Sources of the auto-merge check (gate 7) of a project.
+const (
+	CheckSourceCommand  = "command"
+	CheckSourceGitHubCI = "github_ci"
+)
+
+// ValidCheckSource reports whether s is an auto-merge check source. Empty is
+// not one.
+func ValidCheckSource(s string) bool {
+	return s == CheckSourceCommand || s == CheckSourceGitHubCI
 }
 
 // ValidMergeMethod reports whether s is a merge method. Empty is not one:

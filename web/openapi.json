@@ -2002,6 +2002,9 @@
           "auto_merge_check_command": {
             "type": "string"
           },
+          "auto_merge_check_source": {
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -3844,6 +3847,13 @@
           "auto_merge_check_command": {
             "type": "string"
           },
+          "auto_merge_check_source": {
+            "enum": [
+              "command",
+              "github_ci"
+            ],
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -4103,6 +4113,13 @@
           "auto_merge_check_command": {
             "type": "string"
           },
+          "auto_merge_check_source": {
+            "enum": [
+              "command",
+              "github_ci"
+            ],
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -4337,6 +4354,13 @@
             "type": "string"
           },
           "auto_merge_check_command": {
+            "type": "string"
+          },
+          "auto_merge_check_source": {
+            "enum": [
+              "command",
+              "github_ci"
+            ],
             "type": "string"
           },
           "created_at": {
@@ -7148,6 +7172,9 @@
             "type": "string"
           },
           "auto_merge_check_command": {
+            "type": "string"
+          },
+          "auto_merge_check_source": {
             "type": "string"
           },
           "description": {

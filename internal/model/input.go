@@ -38,6 +38,9 @@ type CreateProjectInput struct {
 	AutoMerge *string `json:"auto_merge,omitempty" required:"false"`
 	// AutoMergeCheckCommand defaults to empty.
 	AutoMergeCheckCommand *string `json:"auto_merge_check_command,omitempty" required:"false"`
+	// AutoMergeCheckSource is "command" (default) or "github_ci", which needs
+	// integration "pr".
+	AutoMergeCheckSource *string `json:"auto_merge_check_source,omitempty" required:"false"`
 	// WorkKinds are names of existing work kinds; omitted means none.
 	WorkKinds *[]string `json:"work_kinds,omitempty" required:"false"`
 }
@@ -81,6 +84,9 @@ type UpdateProjectInput struct {
 	AutoMerge *string `json:"auto_merge,omitempty" required:"false"`
 	// AutoMergeCheckCommand replaces the command; empty clears it.
 	AutoMergeCheckCommand *string `json:"auto_merge_check_command,omitempty" required:"false"`
+	// AutoMergeCheckSource is "command" or "github_ci"; empty means command.
+	// "github_ci" needs integration "pr".
+	AutoMergeCheckSource *string `json:"auto_merge_check_source,omitempty" required:"false"`
 	// Inbox true makes this project the inbox and clears the flag on the
 	// previous one. Refused for a project with repo_path or archived.
 	Inbox *bool `json:"inbox,omitempty" required:"false"`

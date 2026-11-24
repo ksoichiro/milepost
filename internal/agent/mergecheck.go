@@ -41,6 +41,16 @@ const (
 	ReasonCheckMerge     = "Merge into the main branch failed"
 )
 
+// Reasons of a check that reads the pull request's GitHub CI instead of
+// running the project's command (BranchCheck.Reason).
+const (
+	ReasonCIPassed   = "GitHub CI passed"
+	ReasonCIDocsOnly = "GitHub CI not required for a documentation-only change"
+	ReasonCINotRun   = "GitHub CI has not run for this head yet"
+	ReasonCIPending  = "GitHub CI is still running"
+	ReasonCIFailing  = "GitHub CI is failing"
+)
+
 // MergeCheck runs the auto-merge check of a branch (gated auto-merge design,
 // section 4): it merges the branch tip into the main branch in a throwaway
 // detached worktree and runs the project's check command there, so the check
@@ -322,6 +332,9 @@ func (m *Manager) RunAutoMergeCheck(ctx context.Context, id model.DisplayID, bra
 	if !slices.ContainsFunc(d.Branches, func(b model.TaskBranch) bool { return b.Branch == branch }) {
 		return model.BranchCheck{}, fmt.Errorf("%w: branch %s is not recorded on %s", store.ErrNotFound, branch, d.DisplayID)
 	}
+	if p.AutoMergeCheckSource == model.CheckSourceGitHubCI {
+		return m.runCICheck(ctx, id, d, p, branch)
+	}
 	release, err := takeCheckSlot(ctx, p.ID)
 	if err != nil {
 		return model.BranchCheck{}, err
@@ -338,4 +351,64 @@ func (m *Manager) RunAutoMergeCheck(ctx context.Context, id model.DisplayID, bra
 		return model.BranchCheck{}, err
 	}
 	return res, nil
+}
+
+// runCICheck is RunAutoMergeCheck for a project that takes its check result
+// from GitHub CI: it reads the open pull request of the branch and stores the
+// result for the head GitHub reports. Nothing runs here, so no slot is taken.
+// A CI that has not run or is still running is a wait, not a result: it is
+// reported as ErrConflict and nothing is stored, so the CI's outcome is not
+// pinned to a head it has not finished for.
+func (m *Manager) runCICheck(ctx context.Context, id model.DisplayID, d *model.TaskDetail, p *model.Project, branch string) (model.BranchCheck, error) {
+	if p.Integration != model.IntegrationPR {
+		return model.BranchCheck{}, fmt.Errorf("%w: GitHub CI needs integration %q", store.ErrInvalid, model.IntegrationPR)
+	}
+	var s PRStatus
+	found := false
+	for _, pr := range d.PullRequests {
+		if b, ok := prBranch(d, pr); !ok || b.Branch != branch {
+			continue
+		}
+		v, err := m.github().View(ctx, pr.URL)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return model.BranchCheck{}, err
+		}
+		if v.State == "OPEN" {
+			s, found = v, true
+			break
+		}
+	}
+	if !found || s.HeadSHA == "" {
+		return model.BranchCheck{}, fmt.Errorf("%w: no open pull request with a head for branch %s", store.ErrNotFound, branch)
+	}
+	res := model.BranchCheck{SHA: s.HeadSHA, ExitCode: -1}
+	done := func(outcome, reason string) (model.BranchCheck, error) {
+		res.Outcome, res.Reason, res.FinishedAt = outcome, reason, time.Now().UTC()
+		if err := m.st.SetBranchCheck(context.WithoutCancel(ctx), id, branch, res); err != nil {
+			return model.BranchCheck{}, err
+		}
+		return res, nil
+	}
+	// The CI workflow does not run for a documentation-only change (the same
+	// list), so no CI result is the normal state of one. A file list gh cannot
+	// give leaves the change unclassified, so only a known one skips CI.
+	if lister, ok := m.github().(PRFiles); ok {
+		if files, err := lister.Files(ctx, s.URL); err == nil && model.ClassifyChange(files) == model.ChangeDocs {
+			res.ExitCode = 0
+			return done(model.CheckSkipped, ReasonCIDocsOnly)
+		}
+	}
+	switch s.Checks {
+	case model.PRChecksPassing:
+		res.ExitCode = 0
+		return done(model.CheckPassed, ReasonCIPassed)
+	case model.PRChecksFailing:
+		return done(model.CheckFailed, ReasonCIFailing)
+	case model.PRChecksPending:
+		return model.BranchCheck{}, fmt.Errorf("%w: %s", store.ErrConflict, ReasonCIPending)
+	}
+	return model.BranchCheck{}, fmt.Errorf("%w: %s", store.ErrConflict, ReasonCINotRun)
 }

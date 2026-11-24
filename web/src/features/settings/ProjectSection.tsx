@@ -50,6 +50,10 @@ export function ProjectSection({ project }: { project: Project }) {
   const [confirm, setConfirm] = useState<Confirm>(null);
   const newPrefix = prefixDraft.trim().toUpperCase();
   const prefixChanged = newPrefix !== project.prefix;
+  // The server refuses the pair "local-merge" and "github_ci", so each select
+  // disables the choice that would make it.
+  const localMerge = (project.integration ?? "pr") === "local-merge";
+  const usesGitHubCI = project.auto_merge_check_source === "github_ci";
 
   async function apply(patch: { prefix: string } | { archived: true }) {
     try {
@@ -292,7 +296,10 @@ export function ProjectSection({ project }: { project: Project }) {
             {
               value: "local-merge",
               label: "Local merge",
-              description: "Merge the recorded branch into main in the local repository",
+              description: usesGitHubCI
+                ? "Not while the automatic merge check source is GitHub CI"
+                : "Merge the recorded branch into main in the local repository",
+              disabled: usesGitHubCI,
             },
           ]}
         />
@@ -362,6 +369,36 @@ export function ProjectSection({ project }: { project: Project }) {
         </small>
       </div>
       <div className={styles.field}>
+        <label htmlFor="project-auto-merge-check-source">Automatic merge check source</label>
+        <Select
+          id="project-auto-merge-check-source"
+          // Servers that predate the setting omit it, and the default is the command.
+          value={project.auto_merge_check_source ?? "command"}
+          disabled={update.isPending}
+          onChange={(next) => update.mutate({ auto_merge_check_source: next })}
+          options={[
+            {
+              value: "command",
+              label: "Command run by fuda",
+              description: "Runs the check command on the merge result in a throwaway worktree",
+            },
+            {
+              value: "github_ci",
+              label: "GitHub CI of the pull request",
+              description: localMerge
+                ? "Needs the Pull requests integration"
+                : "Merges once the pull request's checks have passed",
+              disabled: localMerge,
+            },
+          ]}
+        />
+        <small className={styles.hint}>
+          Where an automatic merge gets the proof that the change works. With GitHub CI nothing runs
+          on this machine: every check of the pull request's latest commit must pass, and one that
+          has not started or is still running makes the merge wait.
+        </small>
+      </div>
+      <div className={styles.field}>
         <span>Automatic merge check command</span>
         <AutosaveInput
           className={styles.input}
@@ -372,8 +409,9 @@ export function ProjectSection({ project }: { project: Project }) {
           }
         />
         <small className={styles.hint}>
-          Run in the branch before an automatic merge, for example make ci &amp;&amp; make web-e2e.
-          Empty means only documentation-only changes pass the check.
+          {usesGitHubCI
+            ? "Not used while the check source is GitHub CI."
+            : "Run in the branch before an automatic merge, for example make ci && make web-e2e. Empty means only documentation-only changes pass the check."}
         </small>
       </div>
       <div className={styles.field}>

@@ -124,6 +124,50 @@ As built (implementation task 3):
 - An empty command fails the check, except for a documentation-only change.
   A merge conflict also fails it, without running the command.
 
+### Check source: fuda's command or GitHub CI
+
+Added later (a `pr` project that already runs GitHub Actions ran the same
+checks twice, and with an empty command no code change could pass gate 7).
+The project setting `auto_merge_check_source` picks where gate 7 gets its
+evidence:
+
+- `command` (default): everything above. Existing projects keep it, so nothing
+  changes until the owner picks the other value. An empty command still fails
+  gate 7 for anything but a documentation-only change.
+- `github_ci`: the pull request's own CI result. Only a project whose
+  `integration` is `pr` can have it. The API refuses it for `local-merge`, and
+  refuses switching a `github_ci` project to `local-merge`. The settings page
+  shows the option disabled with the reason. `auto_merge_check_command` is kept
+  but not used.
+
+The `github_ci` rules, which read the same `statusCheckRollup` as gate 5 (every
+job counts, `SUCCESS`, `NEUTRAL` and `SKIPPED` are success, no distinction
+between required and optional jobs, so both gates explain themselves the same
+way):
+
+- Passed: the rollup of the pull request's head commit is not empty and has no
+  failing or pending entry. The result is stored on the branch record for that
+  head SHA, like any check.
+- A documentation-only change is `skipped` as before: the CI workflow's
+  `paths-ignore` is the same list, so no CI run is normal for it.
+- Rollup empty (CI did not run for this head): gate 7 stops with `Checks: GitHub
+  CI has not run for this head yet`. Gate 5 does not stop it, because it treats
+  an empty rollup as mergeable. Running (`GitHub CI is still running`) stops the
+  same way. Both are waiting states, not failures: nothing is stored, the
+  session is not marked for the owner, and the next sweep looks again.
+- Failing: gate 5 already stops with `Mergeable: Checks are failing`, and gate 7
+  repeats it with `Checks: GitHub CI is failing` if a result slips in between.
+- The head moving: the result belongs to its head SHA and is never reused for
+  another. The merge is `gh pr merge --match-head-commit <evaluated head>`, so
+  a push after the evaluation makes the merge fail instead of merging
+  unchecked work.
+- The record: `check` on the branch has the head SHA, `passed`/`skipped`/
+  `failed`, and a reason that starts with `GitHub CI`. `command` is empty and
+  the exit status is 0 for passed or skipped, -1 for failed. The auto-merge
+  comment names the check by that reason.
+- Nothing runs on this machine, so the per-project slot, the worktree and the
+  timeout of the `command` source do not apply.
+
 ## 5. Scope and stages
 
 `auto_merge` takes one of `off`, `docs_tests` and `code`.

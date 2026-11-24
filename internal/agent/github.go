@@ -52,6 +52,9 @@ type PRStatus struct {
 	// HeadSHA is the pull request's head commit. Finish compares it with the
 	// local branch before deleting the branch, so it stays out of the API.
 	HeadSHA string `json:"-"`
+	// Checks is the CI state of that head (model.PRChecks*), for gate 7 of a
+	// project that takes its check result from GitHub CI.
+	Checks string `json:"-"`
 }
 
 // GitHub is the part of GitHub that finishing a task needs.
@@ -308,21 +311,27 @@ func (v ghView) failedRuns() []int64 {
 	return slices.Compact(ids)
 }
 
-func (v ghView) check() model.PRCheck {
+// checksState is the rollup as one model.PRChecks* value. An empty rollup is
+// "none": gate 5 lets such a pull request through, so gate 7 has to tell it
+// from a pass.
+func (v ghView) checksState() string {
 	failing, pending := v.rollup()
-	c := model.PRCheck{State: v.State, IsDraft: v.IsDraft, Mergeable: v.Mergeable,
-		HeadSHA: v.HeadRefOid, BaseRef: v.BaseRefName, FailedRuns: v.failedRuns(),
-		Running: pending}
 	switch {
 	case failing:
-		c.Checks = model.PRChecksFailing
+		return model.PRChecksFailing
 	case pending:
-		c.Checks = model.PRChecksPending
+		return model.PRChecksPending
 	case len(v.Rollup) == 0:
-		c.Checks = model.PRChecksNone
-	default:
-		c.Checks = model.PRChecksPassing
+		return model.PRChecksNone
 	}
+	return model.PRChecksPassing
+}
+
+func (v ghView) check() model.PRCheck {
+	_, pending := v.rollup()
+	c := model.PRCheck{State: v.State, IsDraft: v.IsDraft, Mergeable: v.Mergeable,
+		HeadSHA: v.HeadRefOid, BaseRef: v.BaseRefName, FailedRuns: v.failedRuns(),
+		Running: pending, Checks: v.checksState()}
 	switch c.Mergeable {
 	case model.PRMergeable, model.PRConflicting:
 	default:
@@ -332,7 +341,7 @@ func (v ghView) check() model.PRCheck {
 }
 
 func (v ghView) status(url string) PRStatus {
-	s := PRStatus{URL: url, Number: v.Number, Title: v.Title, State: v.State, HeadSHA: v.HeadRefOid,
+	s := PRStatus{URL: url, Number: v.Number, Title: v.Title, State: v.State, HeadSHA: v.HeadRefOid, Checks: v.checksState(),
 		Size: model.DiffSize{Files: v.ChangedFiles, Lines: v.Additions + v.Deletions}}
 	failing, pending := v.rollup()
 	switch {

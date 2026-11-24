@@ -2116,7 +2116,7 @@ func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStat
 			s.AutoMerge = evaluateAutoMerge(autoMergeInput{mode: proj.AutoMerge, files: files, filesErr: filesErr,
 				patterns: patterns, prerequisite: first, mergeReason: mergeReason,
 				size: func() (model.DiffSize, error) { return size, nil }, check: check,
-				verdict: verdictFor(d, s.HeadSHA)})
+				verdict: verdictFor(d, s.HeadSHA), checkSource: proj.AutoMergeCheckSource, ci: s.Checks})
 			out = append(out, s)
 		}
 	}

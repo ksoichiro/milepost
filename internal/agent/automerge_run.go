@@ -282,6 +282,11 @@ func (m *Manager) autoMerge(ctx context.Context, id model.DisplayID) (AutoMergeR
 			if ev == nil {
 				return skip("%s: not evaluated", c.URL), nil
 			}
+			// CI that has not run or is still running is a wait like a busy
+			// checkout: the sweep looks again, and the owner is not called.
+			if ev.waitingCI {
+				return skip("%s: %s", c.URL, ev.Reason), nil
+			}
 			waiting := ev.Gate == GateMergeable && waitingOnCheckout(c.Reason)
 			if ev.Gate != 0 && ev.Gate != GateChecks && !ev.verifyFailed && !waiting {
 				return skip("%s: %s", c.URL, ev.Reason), nil

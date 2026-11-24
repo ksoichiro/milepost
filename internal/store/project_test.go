@@ -1062,3 +1062,57 @@ func TestCreateProjectAutoMerge(t *testing.T) {
 		t.Fatalf("bogus: err = %v, want ErrInvalid", err)
 	}
 }
+
+func TestProjectAutoMergeCheckSource(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	p := mustProject(t, s, "AAA")
+	if p.AutoMergeCheckSource != model.CheckSourceCommand {
+		t.Fatalf("default = %q", p.AutoMergeCheckSource)
+	}
+	ci, command, local, bad, empty := model.CheckSourceGitHubCI, model.CheckSourceCommand, model.IntegrationLocalMerge, "bogus", ""
+
+	// github_ci is for pull request projects only.
+	if p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMergeCheckSource: &ci}); err != nil || p.AutoMergeCheckSource != model.CheckSourceGitHubCI {
+		t.Fatalf("github_ci on a pr project: %v, %q", err, p.AutoMergeCheckSource)
+	}
+	// An unrelated update keeps it.
+	name := "Renamed"
+	if p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{Name: &name}); err != nil || p.AutoMergeCheckSource != model.CheckSourceGitHubCI {
+		t.Fatalf("kept: %v, %q", err, p.AutoMergeCheckSource)
+	}
+	// The integration cannot leave pr while github_ci is chosen, in one update or two.
+	if _, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{Integration: &local}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("local-merge with github_ci: err = %v, want ErrInvalid", err)
+	}
+	if _, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{Integration: &local, AutoMergeCheckSource: &ci}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("local-merge and github_ci together: err = %v, want ErrInvalid", err)
+	}
+	// Both in one update is fine once the source goes back.
+	if p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{Integration: &local, AutoMergeCheckSource: &command}); err != nil || p.Integration != model.IntegrationLocalMerge || p.AutoMergeCheckSource != model.CheckSourceCommand {
+		t.Fatalf("local-merge with command: %v, %+v", err, p)
+	}
+	if _, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMergeCheckSource: &ci}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("github_ci on a local-merge project: err = %v, want ErrInvalid", err)
+	}
+	if _, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMergeCheckSource: &bad}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("bogus: err = %v, want ErrInvalid", err)
+	}
+	// Empty means the default.
+	if p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMergeCheckSource: &empty}); err != nil || p.AutoMergeCheckSource != model.CheckSourceCommand {
+		t.Fatalf("empty: %v, %q", err, p.AutoMergeCheckSource)
+	}
+}
+
+func TestCreateProjectAutoMergeCheckSource(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ci, local := model.CheckSourceGitHubCI, model.IntegrationLocalMerge
+	p, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "AAA", Name: "A", AutoMergeCheckSource: &ci})
+	if err != nil || p.AutoMergeCheckSource != model.CheckSourceGitHubCI {
+		t.Fatalf("created: %v, %+v", err, p)
+	}
+	if _, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "BBB", Name: "B", Integration: &local, AutoMergeCheckSource: &ci}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("github_ci with local-merge: err = %v, want ErrInvalid", err)
+	}
+}
