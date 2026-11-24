@@ -34,6 +34,7 @@ export function ProjectMenu({
   const attention = useAttentionCounts();
   const here = attention.get(currentPrefix ?? "");
   const current = projects.find((project) => project.prefix === currentPrefix);
+  const pendingSuggestions = current?.pending_suggestion_count ?? 0;
 
   return (
     <DropdownMenu.Root>
@@ -57,7 +58,9 @@ export function ProjectMenu({
                   <ProjectChip project={project} className={styles.prefix} />
                   <span className={styles.name}>{project.name}</span>
                   <AttentionBadge
-                    count={(needs?.tasks ?? 0) + (needs?.chats ?? 0)}
+                    count={
+                      (needs?.tasks ?? 0) + (needs?.chats ?? 0) + project.pending_suggestion_count
+                    }
                     className={styles.attention}
                   />
                   <span className={styles.count}>{project.open_task_count}</span>
@@ -119,7 +122,12 @@ export function ProjectMenu({
               <DropdownMenu.Item className={styles.item} asChild>
                 <Link to="/p/$prefix/refine" params={{ prefix: currentPrefix }}>
                   <Sparkles size={14} aria-hidden />
-                  Refine
+                  <span className={styles.name}>Refine</span>
+                  <AttentionBadge
+                    count={pendingSuggestions}
+                    label="Pending suggestions"
+                    className={styles.attention}
+                  />
                 </Link>
               </DropdownMenu.Item>
               <DropdownMenu.Item className={styles.item} asChild>

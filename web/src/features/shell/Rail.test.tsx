@@ -192,3 +192,36 @@ test("listsTheInboxFirstWithAnInboxIcon", async () => {
   expect(within(links[0]!).getByTestId("open-count")).toHaveTextContent("0");
   expect(within(links[1]!).queryByRole("img")).not.toBeInTheDocument();
 });
+
+function withPending(counts: Record<string, number>) {
+  server.use(
+    http.get("*/api/v1/projects", () =>
+      HttpResponse.json(
+        projects.map((project) => ({
+          ...project,
+          pending_suggestion_count: counts[project.prefix] ?? 0,
+        })),
+      ),
+    ),
+  );
+}
+
+test("showsPendingSuggestionsOnRefineAndOnTheProjectRow", async () => {
+  withPending({ MOD: 3, FUDA: 2 });
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  const sections = await screen.findByRole("navigation", { name: "Project sections" });
+  const refine = within(sections).getByRole("link", { name: /^Refine/ });
+  expect(await within(refine).findByLabelText("Pending suggestions: 3")).toHaveTextContent("3");
+  const rows = screen.getByRole("navigation", { name: "Projects" });
+  expect(within(rows).getByLabelText("Needs you: 3")).toBeInTheDocument();
+  expect(within(rows).getByLabelText("Needs you: 2")).toBeInTheDocument();
+});
+
+test("showsNoRefineBadgeWithoutPendingSuggestions", async () => {
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  const sections = await screen.findByRole("navigation", { name: "Project sections" });
+  expect(within(sections).getByRole("link", { name: "Refine" })).toBeInTheDocument();
+  expect(screen.queryByLabelText(/^Pending suggestions/)).toBeNull();
+});

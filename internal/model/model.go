@@ -187,6 +187,9 @@ type MovedOutTask struct {
 type ProjectSummary struct {
 	Project
 	OpenTaskCount int64 `json:"open_task_count"`
+	// PendingSuggestionCount is the Refine analysis suggestions still waiting
+	// for the owner's decision. The web UI shows it as a badge.
+	PendingSuggestionCount int64 `json:"pending_suggestion_count"`
 	// RepoURL is the GitHub URL of the origin remote of RepoPath, or empty when
 	// it cannot be determined. The web UI links "#123" to its pull/123.
 	RepoURL string `json:"repo_url" required:"false"`

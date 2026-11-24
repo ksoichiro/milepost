@@ -26,7 +26,11 @@ function plural(count: number, noun: string): string {
 function AnalysisItem({ prefix, analysis }: { prefix: string; analysis: Analysis }) {
   const suggestions = analysis.suggestions ?? [];
   return (
-    <li className={styles.analysis} aria-label={`Analysis ${analysis.created_at}`}>
+    <li
+      id={`analysis-${analysis.id}`}
+      className={styles.analysis}
+      aria-label={`Analysis ${analysis.created_at}`}
+    >
       <div className={styles.analysisHead}>
         <span className={styles.state} data-state={analysis.state}>
           {stateLabel[analysis.state]}
@@ -74,6 +78,16 @@ export function RefineAnalysisScreen({ prefix }: { prefix: string }) {
   const analyses = query.data;
   const running = analyses.some((analysis) => analysis.state === "running");
   const valid = inRange(days, 1, 90) && inRange(maxRuns, 1, 500);
+  // Which analyses hold suggestions that still wait for a decision, so the
+  // owner need not scan the whole list for them.
+  const pendingByAnalysis = analyses
+    .map((analysis) => ({
+      analysis,
+      count: (analysis.suggestions ?? []).filter((suggestion) => suggestion.status === "pending")
+        .length,
+    }))
+    .filter((entry) => entry.count > 0);
+  const pendingTotal = pendingByAnalysis.reduce((sum, entry) => sum + entry.count, 0);
   const inEffect = analyses
     .flatMap((analysis) => analysis.suggestions ?? [])
     .filter((suggestion) => suggestion.status === "approved");
@@ -125,6 +139,31 @@ export function RefineAnalysisScreen({ prefix }: { prefix: string }) {
         <p role="alert" className={styles.error}>
           {errorMessage(start.error)}
         </p>
+      )}
+
+      {pendingTotal > 0 && (
+        <section aria-labelledby="pending-heading" className={styles.block}>
+          <h2 id="pending-heading" className={styles.subheading}>
+            Waiting for your decision ({pendingTotal})
+          </h2>
+          <ul className={styles.suggestions} aria-label="Analyses with pending suggestions">
+            {pendingByAnalysis.map(({ analysis, count }) => (
+              <li key={analysis.id}>
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={() =>
+                    document
+                      .getElementById(`analysis-${analysis.id}`)
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                  }
+                >
+                  {plural(count, "pending suggestion")} from {relativeTime(analysis.created_at)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section aria-labelledby="in-effect-heading" className={styles.block}>

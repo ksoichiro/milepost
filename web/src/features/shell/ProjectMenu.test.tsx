@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { expect, test } from "vitest";
@@ -81,4 +81,24 @@ test("listsTheInboxFirst", async () => {
   const items = await screen.findAllByRole("menuitem");
   expect(items[0]).toHaveAttribute("href", "/p/FUDA");
   expect(screen.getByRole("img", { name: "Inbox FUDA" })).toBeInTheDocument();
+});
+
+test("showsPendingSuggestionsOnRefineAndOnTheProjectRow", async () => {
+  server.use(
+    http.get("*/api/v1/projects", () =>
+      HttpResponse.json(
+        projects.map((project) => ({
+          ...project,
+          pending_suggestion_count: project.prefix === "MOD" ? 4 : 0,
+        })),
+      ),
+    ),
+  );
+  renderWithProviders(<ProjectMenu currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  await userEvent.click(await screen.findByRole("button", { name: "Project menu" }));
+
+  const refine = await screen.findByRole("menuitem", { name: /^Refine/ });
+  expect(await within(refine).findByLabelText("Pending suggestions: 4")).toBeInTheDocument();
+  expect(screen.getByLabelText("Needs you: 4")).toBeInTheDocument();
 });

@@ -235,3 +235,28 @@ test("saveIsDisabledForEmptyOrOverlongText", async () => {
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.queryByLabelText("Suggestion text")).toBeNull();
 });
+
+test("summarizesPendingSuggestionsPerAnalysisAtTheTop", async () => {
+  analyses = [
+    analysis({
+      suggestions: [
+        suggestion(),
+        suggestion({ id: "s2", text: "Other" }),
+        suggestion({ id: "s3", text: "Done", status: "approved" }),
+      ],
+    }),
+  ];
+  renderApp("/p/MOD/refine");
+
+  const section = await screen.findByRole("region", { name: /Waiting for your decision/ });
+  expect(section).toHaveTextContent("(2)");
+  expect(within(section).getByRole("button")).toHaveTextContent("2 pending suggestions");
+});
+
+test("hidesThePendingSummaryWhenNothingWaits", async () => {
+  analyses = [analysis({ suggestions: [suggestion({ status: "approved" })] })];
+  renderApp("/p/MOD/refine");
+
+  await screen.findByRole("region", { name: "In effect" });
+  expect(screen.queryByRole("region", { name: /Waiting for your decision/ })).toBeNull();
+});
