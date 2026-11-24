@@ -55,6 +55,20 @@ answer to a question or feedback from a user.
   task in the new task's body. A reader of the new task (the owner
   triaging, or refine) cannot see where it came from otherwise. Use
   `link_tasks` only to relate tasks that already exist.
+- Write a follow-up task so that refine is not needed: a short title that
+  says what to do, and a body under headings that fit (for a bug: summary,
+  steps, expected and actual; otherwise: purpose, what is known, what to
+  do). Give known facts such as file paths, observed behavior and decisions
+  with their reasons. Do not guess, and leave out what the implementer can
+  decide while working (names, internal conditions).
+- Choose the status by whether an agent may pick the task up on its own.
+  When the work is clear, needs no decision from the owner and has a low
+  priority (adding or fixing a test, a documentation fix, a small bug whose
+  cause and place are known), pass a status of category `todo` (see
+  `list_statuses`) to `create_task`. When something is left for the owner to
+  decide, keep the default Backlog status and write each open point in the
+  body as `**[TBD: question]**`, translated to the task language. Tell the
+  owner which you chose and why.
 - Use `update_task` for title, body, priority, or status changes the
   user asked for.
 - MCP servers, `CLAUDE.md`, plugins and hooks are read only when the
@@ -101,7 +115,8 @@ explicitly says to let it through.
 Before the session ends, list unfinished items: work left half done,
 deferred follow-ups, known issues. Register each one with `create_task`
 (or a comment on an existing task), after confirming the list with the
-user if unsure.
+user if unsure. Write and set the status of each as described under
+"During the work".
 
 ## CLI fallback
 

@@ -302,7 +302,8 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 		})
 
 	add(s, c, "create_task", "Create a task in a project. When the task came out of another task, pass that task in `related_to` "+
-		"to link them. Inside a fuda agent session the session's task is linked when `related_to` is empty. "+idNote+nameNote+finishNote,
+		"to link them. Inside a fuda agent session the session's task is linked when `related_to` is empty. "+
+		"`status` defaults to Backlog (refine runs and the owner reviews it); pass a status of category todo only for clear work that needs no owner decision. "+idNote+nameNote+finishNote,
 		func(ctx context.Context, c *client.Client, in createTaskIn) (result, error) {
 			t, err := c.CreateTask(ctx, in.Project, local.FillTask(model.CreateTaskInput{
 				Title: in.Title, Body: opt(in.Body), Type: opt(in.Type), Status: opt(in.Status),

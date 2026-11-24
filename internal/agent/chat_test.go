@@ -26,7 +26,7 @@ func TestChatSystemPrompt(t *testing.T) {
 	p := &model.Project{Prefix: "MOD", Name: "Module", RefineLanguage: &lang}
 	got := agent.ChatSystemPrompt(p, "English", nil)
 	for _, want := range []string{"Module", "MOD", "Japanese", "do not implement", "task IDs", "list_tasks",
-		"search_tasks", "get_task", "list_milestones", "fuda task list -p MOD"} {
+		"search_tasks", "get_task", "list_milestones", "fuda task list -p MOD", "category todo", "TBD"} {
 		if !strings.Contains(strings.ToLower(got), strings.ToLower(want)) {
 			t.Errorf("prompt lacks %q:\n%s", want, got)
 		}
@@ -895,7 +895,7 @@ func TestHostInfoCodexTaskSessionGetsFudaContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{agent.AskInstruction, "project MOD", "related_to", "## Starting work on a task", "link_pull_request"} {
+	for _, want := range []string{agent.AskInstruction, "project MOD", "related_to", "category todo", "## Starting work on a task", "link_pull_request", "so refine is not needed"} {
 		if !strings.Contains(info.AppendSystemPrompt, want) {
 			t.Errorf("codex prompt lacks %q: %q", want, info.AppendSystemPrompt)
 		}

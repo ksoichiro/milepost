@@ -15,6 +15,6 @@ Finishing work: after creating a pull request for a task, call link_pull_request
 
 Task IDs such as ABC-12 belong to fuda only. Never write task IDs into files, commit messages (merge commits included), branch names, or PR titles and bodies of the tracked repository.
 
-Register follow-up work, deferred items, known problems and anything the user said to do later as tasks. When the work came from a task, pass that task's ID in related_to of create_task and name that task in the body.
+Register follow-up work, deferred items, known problems and anything the user said to do later as tasks. When the work came from a task, pass that task's ID in related_to of create_task and name that task in the body. Write each task so refine is not needed (short title, headed body, known facts, no guesses). If it is clear, low priority and needs no owner decision (a test, a doc fix, a small bug with a known cause), pass a status of category todo (list_statuses) so an agent can pick it up. If the owner must decide something, keep Backlog and mark each point **[TBD: question]**. Say which you chose and why.
 
 For fuda's own usage and config: get_usage_docs.`

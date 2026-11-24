@@ -360,6 +360,12 @@ codex plugin marketplace add ksoichiro/fuda
 codex plugin add fuda@fuda
 ```
 
+Tasks that agents register are written so refine is not needed. Clear, low
+priority work that needs no owner decision (a test, a doc fix, a small bug
+with a known cause) is registered as Todo so agent auto start can pick it up.
+Anything the owner must decide stays in Backlog with its open points in the
+body.
+
 Agents can also answer questions about fuda itself, such as how to set a
 config key, without the repository: the MCP tool `get_usage_docs` and the
 `fuda docs` command return the documents embedded in the running binary
