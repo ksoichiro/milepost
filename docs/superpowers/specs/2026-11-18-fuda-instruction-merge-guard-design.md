@@ -29,7 +29,7 @@ own Merge and Merge and finish.
   (local-merge) or `gh pr diff --name-only` (pull requests). When the list
   cannot be read, the candidate is not mergeable ("Could not check").
 - Agent side: the plugin's PreToolUse hook `fuda agent guard` also examines
-  `git merge <ref>` and `gh pr merge`, lists the changed files and
+  `git merge <ref>`, `git pull` and `gh pr merge`, lists the changed files and
   denies the command when any matches. Only the `merge` subcommand counts
   (`git merge-base` and `git merge-file` do not), and the bodies of here-documents
   are not read, since the command only writes them out. Quoted text elsewhere
