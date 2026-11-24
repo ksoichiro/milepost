@@ -63,6 +63,9 @@ func TestAgentContextMainCheckout(t *testing.T) {
 	if !strings.Contains(out, "related_to") {
 		t.Errorf("stdout lacks the derived-task linking line: %q", out)
 	}
+	if !strings.Contains(out, "category todo") || !strings.Contains(out, "TBD") {
+		t.Errorf("stdout lacks the task status guidance: %q", out)
+	}
 }
 
 func TestAgentContextWorktree(t *testing.T) {

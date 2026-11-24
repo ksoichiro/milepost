@@ -24,6 +24,7 @@ func ProjectContext(p *model.Project, defaultLanguage string) string {
 		fmt.Fprintf(&b, "Write fuda task titles, bodies and comments in %s.\n", lang)
 	}
 	b.WriteString("When you register a task that came out of the task you are working on, pass that task's ID in related_to of create_task (--related-to of fuda task create) and name that task in its body.\n")
+	b.WriteString("Write each task you register so refine is not needed: a short title, a body under fitting headings, known facts, no guesses. When the work is clear, low priority and needs no decision from the owner (a test, a doc fix, a small bug with a known cause), register it with a status of category todo (list_statuses, --status of fuda task create) so an agent can pick it up. When the owner must decide something, keep the default Backlog status and write each open point as **[TBD: question]** in the task language. Tell the owner which you chose and why.\n")
 	return b.String()
 }
 
