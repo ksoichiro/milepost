@@ -4417,6 +4417,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "pending_suggestion_count": {
+            "format": "int64",
+            "type": "integer"
+          },
           "prefix": {
             "type": "string"
           },
@@ -4475,6 +4479,7 @@
         },
         "required": [
           "open_task_count",
+          "pending_suggestion_count",
           "id",
           "prefix",
           "name",

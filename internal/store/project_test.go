@@ -595,6 +595,37 @@ func TestListProjectSummariesCountsOpenTasks(t *testing.T) {
 	}
 }
 
+func TestListProjectSummariesCountsPendingSuggestions(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedTasks(t, s, "AA", 0)
+	seedTasks(t, s, "BB", 0)
+	// Two tasks make the open-task join fan out, which must not inflate the count.
+	mustTask(t, s, "AA", model.CreateTaskInput{Title: "one"})
+	mustTask(t, s, "AA", model.CreateTaskInput{Title: "two"})
+	a, err := s.CreateRefineAnalysis(t.Context(), "o", "AA", model.AnalysisManual, "claude", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.FinishRefineAnalysis(t.Context(), a.ID, 0, 0, []RefineSuggestionDraft{{Text: "x"}, {Text: "y"}, {Text: "z"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetRefineAnalysis(t.Context(), a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateRefineSuggestion(t.Context(), got.Suggestions[0].ID, model.UpdateRefineSuggestionInput{Status: ptr(model.SuggestionApproved)}); err != nil {
+		t.Fatal(err)
+	}
+	sums, err := s.ListProjectSummaries(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sums[0].PendingSuggestionCount != 2 || sums[1].PendingSuggestionCount != 0 {
+		t.Fatalf("pending counts = %d, %d, want 2, 0", sums[0].PendingSuggestionCount, sums[1].PendingSuggestionCount)
+	}
+}
+
 func TestProjectRepoPathRoundTrip(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

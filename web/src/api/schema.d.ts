@@ -3264,6 +3264,8 @@ export interface components {
             next_task_number: number;
             /** Format: int64 */
             open_task_count: number;
+            /** Format: int64 */
+            pending_suggestion_count: number;
             prefix: string;
             refine_analysis_enabled?: boolean;
             refine_auto_apply?: boolean;

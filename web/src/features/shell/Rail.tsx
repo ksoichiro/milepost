@@ -79,6 +79,8 @@ export function Rail({
   const here = attention.get(currentPrefix ?? "");
   const taskAttention = here?.tasks ?? 0;
   const chatAttention = here?.chats ?? 0;
+  const pendingSuggestions =
+    projects.find((project) => project.prefix === currentPrefix)?.pending_suggestion_count ?? 0;
   const { pathname, search } = useLocation();
   const merged = sectionOf(pathname) === "branches" && "view" in search && search.view === "merged";
   const section = sectionOf(pathname);
@@ -106,7 +108,8 @@ export function Rail({
           <ul className={styles.list}>
             {projects.map((project) => {
               const needs = attention.get(project.prefix);
-              const needsCount = (needs?.tasks ?? 0) + (needs?.chats ?? 0);
+              const needsCount =
+                (needs?.tasks ?? 0) + (needs?.chats ?? 0) + project.pending_suggestion_count;
               return (
                 <li key={project.id}>
                   <RailTip
@@ -234,7 +237,7 @@ export function Rail({
                 </RailTip>
               </li>
               <li>
-                <RailTip label="Refine">
+                <RailTip label={attentionLabel("Refine", pendingSuggestions, "Pending")}>
                   <Link
                     to="/p/$prefix/refine"
                     params={{ prefix: currentPrefix }}
@@ -243,6 +246,11 @@ export function Rail({
                   >
                     <Sparkles size={16} aria-hidden className={styles.icon} />
                     <span className={styles.label}>Refine</span>
+                    <AttentionBadge
+                      count={pendingSuggestions}
+                      label="Pending suggestions"
+                      className={styles.attention}
+                    />
                   </Link>
                 </RailTip>
               </li>

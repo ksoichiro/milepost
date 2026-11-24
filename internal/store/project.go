@@ -629,7 +629,8 @@ const (
 
 // ListProjectSummaries is ListProjects plus each project's open task count.
 func (s *Store) ListProjectSummaries(ctx context.Context, includeArchived bool) ([]model.ProjectSummary, error) {
-	q := `SELECT ` + aliasCols("p", projectCols) + `, ` + openCountExpr + `
+	q := `SELECT ` + aliasCols("p", projectCols) + `, ` + openCountExpr + `,
+  (SELECT COUNT(*) FROM refine_suggestions rs WHERE rs.project_id = p.id AND rs.status = 'pending')
 FROM projects p
 LEFT JOIN tasks t ON t.project_id = p.id AND ` + scheduleTemplateCond + `
 LEFT JOIN statuses s ON s.id = t.status_id`
@@ -645,12 +646,12 @@ LEFT JOIN statuses s ON s.id = t.status_id`
 		}
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
-			var open int64
-			p, err := scanProject(extraScanner{rows, []any{&open}})
+			var open, pending int64
+			p, err := scanProject(extraScanner{rows, []any{&open, &pending}})
 			if err != nil {
 				return err
 			}
-			out = append(out, model.ProjectSummary{Project: *p, OpenTaskCount: open})
+			out = append(out, model.ProjectSummary{Project: *p, OpenTaskCount: open, PendingSuggestionCount: pending})
 		}
 		return rows.Err()
 	})

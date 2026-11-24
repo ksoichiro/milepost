@@ -59,6 +59,9 @@ export function useUpdateProject(prefix: string, opts: WriteOptions = {}) {
 
 function invalidateAnalyses(qc: QueryClient, prefix: string) {
   void qc.invalidateQueries({ queryKey: queryKeys.refineAnalyses(prefix) });
+  // The pending suggestion count of the rail badge comes with the project list,
+  // which sits at exactly this key (the prefixed keys below it are other data).
+  void qc.invalidateQueries({ queryKey: queryKeys.projects, exact: true });
 }
 
 // git's message (bad URL, no access, directory exists) is shown next to the
