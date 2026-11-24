@@ -85,8 +85,9 @@ func renderTask(d *model.TaskDetail) string {
 		log = append(log, entry{c.CreatedAt, fmt.Sprintf("### Comment by %s, %s (comment ID %s)\n\n%s\n", c.Actor, c.CreatedAt.Format(timeLayout), c.ID, c.Body+renderImages(c.Images))})
 	}
 	for _, a := range d.Activity {
-		// Body rows carry no values (the store does not copy the body into
-		// activity), so "from (none) to (none)" would be misleading.
+		// The store keeps the whole body before and after in these rows (the web
+		// UI draws its diff from them), but a full copy would only repeat the
+		// body here, so show the change without values.
 		if a.Field == "body" {
 			log = append(log, entry{a.At, fmt.Sprintf("- Activity: %s changed description, %s\n",
 				a.Actor, a.At.Format(timeLayout))})

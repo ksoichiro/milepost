@@ -158,6 +158,41 @@ func TestCreateAndGetTaskTool(t *testing.T) {
 	}
 }
 
+// The body rows of activity carry the whole description before and after, which
+// get_task would send a second time next to body. The structured output leaves
+// them out (the Markdown already says only "changed description"), other rows keep
+// their values.
+func TestGetTaskStructuredOmitsBodyActivityValues(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Old title", "body": "first body text"})
+	if res := call(t, cs, "update_task", map[string]any{"id": "MOD-1", "body": "second body text", "title": "New title"}); res.IsError {
+		t.Fatalf("update: %s", text(t, res))
+	}
+	res := call(t, cs, "get_task", map[string]any{"id": "MOD-1"})
+	if res.IsError {
+		t.Fatalf("get: %s", text(t, res))
+	}
+	var sawBody, sawTitle bool
+	for _, row := range structured(t, res)["activity"].([]any) {
+		a := row.(map[string]any)
+		switch a["field"] {
+		case "body":
+			sawBody = true
+			if a["old_value"] != nil || a["new_value"] != nil {
+				t.Errorf("body activity keeps values: %v", a)
+			}
+		case "title":
+			sawTitle = true
+			if a["old_value"] != "Old title" || a["new_value"] != "New title" {
+				t.Errorf("title activity lost its values: %v", a)
+			}
+		}
+	}
+	if !sawBody || !sawTitle {
+		t.Errorf("activity lacks a body or title row (body=%v title=%v): %v", sawBody, sawTitle, structured(t, res)["activity"])
+	}
+}
+
 func TestCreateTaskRelatedToTool(t *testing.T) {
 	cs, _ := newSession(t, "claude-code")
 	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Source"})
