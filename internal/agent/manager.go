@@ -1401,7 +1401,7 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 	if !m.hostGone(cur, time.Now()) || m.hostAlive(a.ID) {
 		return nil
 	}
-	return m.resumeLocked(bg, cur)
+	return m.resumeLocked(bg, cur, false)
 }
 
 // lockResume waits until no resume or restart of the session is in flight and
@@ -1433,7 +1433,7 @@ func (m *Manager) lockResume(ctx context.Context, sessionID string) (func(), err
 
 // resumeLocked starts the host that resumes session a. The caller holds the
 // resume claim (lockResume) and has checked that the session has no host.
-func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error {
+func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession, restart bool) error {
 	upd := model.AgentSessionUpdate{}
 	var recreated *Worktree
 	var warnings []string
@@ -1504,6 +1504,9 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 		}
 	}
 	starting, empty, now := model.AgentStarting, "", time.Now()
+	if restart {
+		empty = store.RestartStartingDetail
+	}
 	upd.State, upd.StateDetail, upd.HostSeenAt = &starting, &empty, &now
 	if err := m.st.UpdateAgentSession(bg, a.ID, upd); err != nil {
 		return err
@@ -1676,7 +1679,7 @@ func (m *Manager) Restart(ctx context.Context, sessionID string) error {
 	if err != nil {
 		return err
 	}
-	return m.resumeLocked(bg, cur)
+	return m.resumeLocked(bg, cur, true)
 }
 
 // RestartAfterTurn restarts the session once its turn is over (restart design

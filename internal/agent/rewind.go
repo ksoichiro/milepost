@@ -139,7 +139,7 @@ func (m *Manager) Rewind(ctx context.Context, sessionID, text string, imageIDs [
 	m.mu.Lock()
 	m.rewinds[sessionID] = rw
 	m.mu.Unlock()
-	if err := m.resumeLocked(bg, cur); err != nil {
+	if err := m.resumeLocked(bg, cur, false); err != nil {
 		m.takeRewind(sessionID)
 		return err
 	}

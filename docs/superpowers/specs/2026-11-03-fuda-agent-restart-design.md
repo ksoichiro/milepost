@@ -69,9 +69,10 @@ These were settled by the owner on the task.
    way), so also wait with `waitHostGone` until the session counts as gone,
    and fail if it does not.
 4. Clear a pending `resume_at` (as Interrupt does), then call `resumeLocked`.
-   The session goes `idle`, `stopped`, `starting`, then `running` or `idle` as
-   the host reports. `Restart` returns once the host is spawned and does not
-   wait for `system/init`, like `Send`.
+   The session goes `idle`, `stopped`, `starting`, then `idle` when the new
+   host reports its start. A later owner message moves it to `running`.
+   `Restart` returns once the host is spawned and does not wait for
+   `system/init`, like `Send`.
 
 Nothing is added to the timeline: the host records `host/exit` and then
 `host/start` with `--resume`, which the tab already shows as "Agent exited" and

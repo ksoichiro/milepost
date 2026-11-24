@@ -770,14 +770,20 @@ func (s *Store) AppendHostEvent(ctx context.Context, sessionID, typ string, payl
 	})
 }
 
+// RestartStartingDetail marks a restart awaiting its new host start event.
+const RestartStartingDetail = "restart_pending_host_start"
+
 // derivedState is the state an event moves a session to. ok is false when the
 // event leaves the state alone. stateEvents tells that the session already
 // sent a session_state_changed event. background tells that claude reported
 // a background task that has not ended.
-func derivedState(cur model.AgentState, ev model.AgentEvent, stateEvents, background bool) (st model.AgentState, detail string, ok bool) {
+func derivedState(cur model.AgentState, currentDetail string, ev model.AgentEvent, stateEvents, background bool) (st model.AgentState, detail string, ok bool) {
 	if ev.Source == "host" {
 		switch ev.Type {
 		case "host/start":
+			if cur == model.AgentStarting && currentDetail == RestartStartingDetail {
+				return model.AgentIdle, "", true
+			}
 			return model.AgentStarting, "", true
 		case "host/exit":
 			// A session that already stopped or failed keeps that outcome.
@@ -1035,7 +1041,7 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 					resumeAt, resumeKind = t, model.ResumeKindUsageLimit
 				}
 			}
-			if st, d, ok := derivedState(state, ev, stateEvents, background); ok {
+			if st, d, ok := derivedState(state, detail, ev, stateEvents, background); ok {
 				state, detail = st, d
 			}
 			// Claude can run a tool without waiting for the owner (auto mode
