@@ -74,6 +74,39 @@ fuda draws ```mermaid fences and does not render HTML.
 
 ### 3.4 HTML
 
-Raw HTML stays unrendered. Rendering agent-written HTML, either isolated in
-a sandboxed iframe or sanitized into the page, is a separate decision with
-its own trade-offs and is not part of this design.
+A fenced code block with the language `html` is drawn in a sandboxed
+iframe, for the cases Mermaid cannot express. Sanitizing agent HTML into the
+page was rejected: the iframe keeps whatever the agent writes away from the
+page instead of trusting a filter.
+
+- `<iframe sandbox="allow-scripts" srcdoc=...>` with no `allow-same-origin`.
+  The frame has an opaque origin, so its scripts cannot reach the page, the
+  token, `localStorage`, cookies or the API. Without `allow-forms`,
+  `allow-popups` and `allow-top-navigation` it cannot submit, open or
+  navigate anything either.
+- The srcdoc starts with a `<meta http-equiv="Content-Security-Policy">`
+  (`default-src 'none'; script-src 'unsafe-inline'; style-src
+  'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'`).
+  The server sends no CSP header, and a header on the page would not
+  govern a srcdoc frame anyway. Loads that break the policy only log a
+  console warning, the rest of the reply still renders.
+- Scope is the same as 3.2 (the `diagrams` flag). An empty fence stays an
+  ordinary code block, and a drawn block keeps its source in a collapsed
+  "Source" block under it.
+- Height: a script fuda appends to the srcdoc posts the body height to the
+  page with `postMessage`. The page accepts a message only when
+  `event.source` is that iframe's `contentWindow` (the origin is `"null"`,
+  so it cannot tell frames apart). The frame is capped at 80% of the
+  viewport height and scrolls inside.
+- Theme: the CSS variables of `tokens.css` that are set at that moment
+  (`--bg`, `--fg`, `--accent`, ...) are copied into the srcdoc with
+  `color-scheme`, and the body uses them. A change of theme rebuilds the
+  srcdoc, with the same subscription the Mermaid block uses. The agent can
+  use `var(--accent)` and so on to follow the theme.
+- No chart library is bundled. External loads are blocked, so the agent
+  writes plain HTML, CSS, inline script, SVG or canvas. Bundling a library
+  (Chart.js, say) is a separate task if Mermaid plus plain HTML proves not
+  enough, because every frame would carry the whole library.
+- The agent instruction (3.3) says that `html` fences are drawn in an
+  isolated frame without network access, and that Mermaid is preferred for
+  anything it can draw.
