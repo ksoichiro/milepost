@@ -14,4 +14,4 @@
 - [x] Test and implement the toolbar dialog, saved Ask choices, Codex notice and navigation to the new chat.
 - [x] Add the task-scoped command palette action and test its availability.
 - [x] Add a stub-agent E2E flow alongside a live implementation session.
-- [ ] Run the project checks and review the complete diff.
+- [x] Run the project checks and review the complete diff.
