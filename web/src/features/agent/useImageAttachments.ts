@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import { acceptedImageTypes, downscaleImage } from "../../lib/downscaleImage";
+import { extractVideoFrames, isVideo, videoFrameCount } from "../../lib/videoFrames";
 
 export const maxImages = 5;
 
@@ -20,6 +21,10 @@ export type Attachment = {
 export function useImageAttachments(upload: (file: File) => Promise<{ id: string }>) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  // Videos whose frames are still being read, and the slots they have claimed.
+  // A claimed slot counts as taken so a second drop cannot overfill the message.
+  const [reading, setReading] = useState(0);
+  const claimed = useRef(0);
   const nextId = useRef(0);
   // The attachments as of now, not as of the last render: two drops before a
   // render must both see the first one's files when counting free slots, and
@@ -92,23 +97,9 @@ export function useImageAttachments(upload: (file: File) => Promise<{ id: string
     }
   }
 
-  function addFiles(all: File[]) {
-    if (all.length === 0) return;
-    // A file that is not an image never becomes an attachment: it would sit in
-    // the list as a failed thumbnail that blocks sending until removed.
-    const files = all.filter((file) => acceptedImageTypes.includes(file.type));
-    const refused = all.filter((file) => !acceptedImageTypes.includes(file.type));
-    const room = Math.max(0, maxImages - attachmentsRef.current.length);
-    const [firstRefused] = refused;
-    if (firstRefused !== undefined) {
-      const more = refused.length > 1 ? ` (and ${refused.length - 1} more)` : "";
-      setNotice(`${firstRefused.name} is not a PNG, JPEG, GIF or WebP image${more}`);
-    } else {
-      setNotice(
-        files.length > room ? `At most ${maxImages} images can be attached to a message` : null,
-      );
-    }
-    const added = files.slice(0, room).map((file) => ({
+  // Starts the upload of files that are already known to be images.
+  function startUploads(files: File[]) {
+    const added = files.map((file) => ({
       file,
       item: {
         id: nextId.current++,
@@ -120,6 +111,55 @@ export function useImageAttachments(upload: (file: File) => Promise<{ id: string
     if (added.length === 0) return;
     update((list) => [...list, ...added.map(({ item }) => item)]);
     for (const { file, item } of added) void attach(file, item.id);
+  }
+
+  // A video is attached as still frames, because the agents cannot read video.
+  async function attachVideo(file: File, count: number) {
+    setReading((n) => n + 1);
+    try {
+      const frames = await extractVideoFrames(file, count);
+      // The slots move from claimed to attached in one step.
+      claimed.current -= count;
+      startUploads(frames);
+    } catch (error) {
+      claimed.current -= count;
+      setNotice(error instanceof Error ? error.message : `${file.name} could not be attached`);
+    } finally {
+      setReading((n) => n - 1);
+    }
+  }
+
+  function addFiles(all: File[]) {
+    if (all.length === 0) return;
+    // A file that is neither an image nor a video never becomes an attachment:
+    // it would sit in the list as a failed thumbnail that blocks sending until
+    // removed.
+    const files = all.filter((file) => acceptedImageTypes.includes(file.type));
+    const videos = all.filter(isVideo);
+    const refused = all.filter((file) => !acceptedImageTypes.includes(file.type) && !isVideo(file));
+    const room = Math.max(0, maxImages - attachmentsRef.current.length - claimed.current);
+    const [firstRefused] = refused;
+    const taking = files.slice(0, room);
+    let left = room - taking.length;
+    const frameCounts = videos.map((video) => {
+      const count = Math.min(videoFrameCount, left);
+      left -= count;
+      return { video, count };
+    });
+    const overflow =
+      files.length > taking.length || frameCounts.some(({ count }) => count < videoFrameCount);
+    if (firstRefused !== undefined) {
+      const more = refused.length > 1 ? ` (and ${refused.length - 1} more)` : "";
+      setNotice(`${firstRefused.name} is not a PNG, JPEG, GIF, WebP, MP4 or WebM file${more}`);
+    } else {
+      setNotice(overflow ? `At most ${maxImages} images can be attached to a message` : null);
+    }
+    startUploads(taking);
+    for (const { video, count } of frameCounts) {
+      if (count === 0) continue;
+      claimed.current += count;
+      void attachVideo(video, count);
+    }
   }
 
   function remove(id: number) {
@@ -170,7 +210,7 @@ export function useImageAttachments(upload: (file: File) => Promise<{ id: string
     onPaste,
     onDragOver,
     onDrop,
-    uploading: attachments.some((item) => item.status === "uploading"),
+    uploading: reading > 0 || attachments.some((item) => item.status === "uploading"),
     // A failed file blocks sending until it is removed, so a message never goes
     // out without an image the owner meant to include.
     failed: attachments.some((item) => item.status === "error"),

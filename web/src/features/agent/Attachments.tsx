@@ -2,6 +2,7 @@ import { Paperclip } from "lucide-react";
 import { useRef } from "react";
 import { ButtonIcon } from "../../components/ButtonIcon";
 import { acceptedImageTypes } from "../../lib/downscaleImage";
+import { acceptedVideoTypes } from "../../lib/videoFrames";
 import styles from "./Attachments.module.css";
 import type { ImageAttachments } from "./useImageAttachments";
 
@@ -67,7 +68,7 @@ export function AttachButton({
         type="file"
         multiple
         hidden
-        accept={acceptedImageTypes.join(",")}
+        accept={[...acceptedImageTypes, ...acceptedVideoTypes].join(",")}
         onChange={(event) => {
           attached.addFiles(Array.from(event.target.files ?? []));
           // The same file can be picked again after removing it.

@@ -7,6 +7,7 @@ import {
   type DragEvent,
 } from "react";
 import { downscaleImage } from "../../lib/downscaleImage";
+import { extractVideoFrames, isVideo, videoFrameCount } from "../../lib/videoFrames";
 
 export const maxTaskImages = 10;
 
@@ -54,6 +55,10 @@ export function useFileDragGuard() {
 export function useImageAttach({ upload, taken = 0, onUploaded }: Options) {
   const [items, setItems] = useState<Attachment[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  // Videos whose frames are still being read, and the slots they have claimed.
+  // A claimed slot counts as taken so a second drop cannot overfill the part.
+  const [reading, setReading] = useState(0);
+  const claimed = useRef(0);
   const nextId = useRef(0);
   const uploadRef = useRef(upload);
   const uploadedRef = useRef(onUploaded);
@@ -99,11 +104,9 @@ export function useImageAttach({ upload, taken = 0, onUploaded }: Options) {
     }
   }
 
-  function addFiles(files: File[]) {
-    if (files.length === 0) return;
-    const room = Math.max(0, maxTaskImages - taken - items.length);
-    setNotice(files.length > room ? `At most ${maxTaskImages} images can be attached` : null);
-    const added = files.slice(0, room).map((file) => ({
+  // Starts the upload of files that are already known to be images.
+  function startUploads(files: File[]) {
+    const added = files.map((file) => ({
       file,
       item: {
         id: nextId.current++,
@@ -115,6 +118,45 @@ export function useImageAttach({ upload, taken = 0, onUploaded }: Options) {
     if (added.length === 0) return;
     setItems((list) => [...list, ...added.map(({ item }) => item)]);
     for (const { file, item } of added) void attach(file, item.id);
+  }
+
+  // A video is attached as still frames, because the agents cannot read video.
+  async function attachVideo(file: File, count: number) {
+    setReading((n) => n + 1);
+    try {
+      const frames = await extractVideoFrames(file, count);
+      // The slots move from claimed to attached in one step.
+      claimed.current -= count;
+      startUploads(frames);
+    } catch (error) {
+      claimed.current -= count;
+      setNotice(error instanceof Error ? error.message : `${file.name} could not be attached`);
+    } finally {
+      setReading((n) => n - 1);
+    }
+  }
+
+  function addFiles(all: File[]) {
+    if (all.length === 0) return;
+    const images = all.filter((file) => !isVideo(file));
+    const videos = all.filter(isVideo);
+    const room = Math.max(0, maxTaskImages - taken - itemsRef.current.length - claimed.current);
+    const taking = images.slice(0, room);
+    let left = room - taking.length;
+    const frameCounts = videos.map((video) => {
+      const count = Math.min(videoFrameCount, left);
+      left -= count;
+      return { video, count };
+    });
+    const overflow =
+      images.length > taking.length || frameCounts.some(({ count }) => count < videoFrameCount);
+    setNotice(overflow ? `At most ${maxTaskImages} images can be attached` : null);
+    startUploads(taking);
+    for (const { video, count } of frameCounts) {
+      if (count === 0) continue;
+      claimed.current += count;
+      void attachVideo(video, count);
+    }
   }
 
   const remove = useCallback((id: number) => {
@@ -160,7 +202,7 @@ export function useImageAttach({ upload, taken = 0, onUploaded }: Options) {
     onPaste,
     onDragOver,
     onDrop,
-    uploading: items.some((item) => item.status === "uploading"),
+    uploading: reading > 0 || items.some((item) => item.status === "uploading"),
     // A failed file blocks saving until it is removed, so a write never goes
     // out without an image the owner meant to include.
     failed: items.some((item) => item.status === "error"),

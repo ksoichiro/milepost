@@ -67,6 +67,16 @@ function comment(images: Schemas["Image"][], body = "hello"): Schemas["Comment"]
 
 const image = (id: string): Schemas["Image"] => ({ id, media_type: "image/png" });
 
+// jsdom cannot decode a video either: the frames come from a stub.
+const extractVideoFrames = vi.fn<(file: File, count: number) => Promise<File[]>>();
+vi.mock("../../lib/videoFrames", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/videoFrames")>();
+  return {
+    ...actual,
+    extractVideoFrames: (file: File, count: number) => extractVideoFrames(file, count),
+  };
+});
+
 function captureUploads() {
   const uploaded: number[] = [];
   let n = 0;
@@ -102,6 +112,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  extractVideoFrames.mockReset();
 });
 
 test("description shows its images as thumbnails", async () => {
@@ -299,4 +310,50 @@ test("activity describes an images change", () => {
     <Activity comments={[]} activity={[entry]} refinements={[]} task={detail([])} />,
   );
   expect(screen.getByText(/owner changed the images/)).toBeInTheDocument();
+});
+
+test("a video in the description is saved as its frames", async () => {
+  extractVideoFrames.mockImplementation(async (_file, count) =>
+    Array.from(
+      { length: count },
+      (_, i) =>
+        new File([new Uint8Array([255, 216])], `move-frame-${i + 1}.jpg`, { type: "image/jpeg" }),
+    ),
+  );
+  const uploaded = captureUploads();
+  const onSaveImages = vi.fn().mockResolvedValue(undefined);
+  renderWithProviders(<TaskBody task={detail([])} onSave={vi.fn()} onSaveImages={onSaveImages} />);
+  const clip = new File([new Uint8Array([0, 0, 0, 24])], "move.mp4", { type: "video/mp4" });
+  await userEvent.upload(fileInput(), clip);
+  await waitFor(() => expect(uploaded).toHaveLength(4));
+  expect(extractVideoFrames).toHaveBeenCalledWith(expect.objectContaining({ name: "move.mp4" }), 4);
+  expect(fileInput().accept).toContain("video/mp4");
+  await waitFor(() =>
+    expect(onSaveImages).toHaveBeenLastCalledWith(["new1", "new2", "new3", "new4"]),
+  );
+});
+
+test("an unreadable video in the description shows a notice", async () => {
+  extractVideoFrames.mockRejectedValue(new Error("bad.mp4 could not be read as a video"));
+  captureUploads();
+  renderWithProviders(<TaskBody task={detail([])} onSave={vi.fn()} onSaveImages={vi.fn()} />);
+  const clip = new File([new Uint8Array([0])], "bad.mp4", { type: "video/mp4" });
+  await userEvent.upload(fileInput(), clip);
+  expect(await screen.findByText("bad.mp4 could not be read as a video")).toBeInTheDocument();
+});
+
+test("a video takes only the free slots of the part", async () => {
+  extractVideoFrames.mockImplementation(async (_file, count) =>
+    Array.from(
+      { length: count },
+      (_, i) => new File([new Uint8Array([255, 216])], `v-${i}.jpg`, { type: "image/jpeg" }),
+    ),
+  );
+  captureUploads();
+  const nine = Array.from({ length: 9 }, (_, i) => image(`i${i}.png`));
+  renderWithProviders(<TaskBody task={detail(nine)} onSave={vi.fn()} onSaveImages={vi.fn()} />);
+  const clip = new File([new Uint8Array([0])], "move.mp4", { type: "video/mp4" });
+  await userEvent.upload(fileInput(), clip);
+  await waitFor(() => expect(extractVideoFrames).toHaveBeenCalledWith(expect.anything(), 1));
+  expect(await screen.findByText("At most 10 images can be attached")).toBeInTheDocument();
 });
