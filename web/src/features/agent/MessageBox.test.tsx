@@ -21,6 +21,16 @@ vi.mock("../../lib/downscaleImage", async (importOriginal) => {
   };
 });
 
+// jsdom cannot decode a video either: the frames come from a stub.
+const extractVideoFrames = vi.fn<(file: File, count: number) => Promise<File[]>>();
+vi.mock("../../lib/videoFrames", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/videoFrames")>();
+  return {
+    ...actual,
+    extractVideoFrames: (file: File, count: number) => extractVideoFrames(file, count),
+  };
+});
+
 function capture(status = 204, body?: object) {
   const sent: unknown[] = [];
   server.use(
@@ -138,6 +148,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  extractVideoFrames.mockReset();
 });
 
 test("paste of an image uploads and shows a thumbnail", async () => {
@@ -173,7 +184,10 @@ test("file picker uploads", async () => {
   const uploaded = captureUploads();
   renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
   expect(screen.getByRole("button", { name: "Attach images" })).toBeInTheDocument();
-  expect(fileInput()).toHaveAttribute("accept", "image/png,image/jpeg,image/gif,image/webp");
+  expect(fileInput()).toHaveAttribute(
+    "accept",
+    "image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm",
+  );
   await userEvent.upload(fileInput(), png("picked.png"));
   expect(await screen.findByRole("img", { name: "picked.png" })).toBeInTheDocument();
   await waitFor(() => expect(uploaded).toEqual([4]));
@@ -450,4 +464,77 @@ test("bangInAChatWarnsThatTheCommandIsNotRestricted", async () => {
   renderWithProviders(<MessageBox sessionId="s1" finished={false} chat />);
   await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "!ls");
   expect(screen.getByText(/read-only, but this runs with your full access/)).toBeInTheDocument();
+});
+
+// Videos become frames
+
+function clip(name = "move.mp4") {
+  return new File([new Uint8Array([0, 0, 0, 24])], name, { type: "video/mp4" });
+}
+
+function stubFrames() {
+  extractVideoFrames.mockImplementation(async (file, count) =>
+    Array.from({ length: count }, (_, i) => {
+      const base = file.name.replace(/\.[^.]+$/, "");
+      return new File([new Uint8Array([255, 216, 255, 224])], `${base}-frame-${i + 1}.jpg`, {
+        type: "image/jpeg",
+      });
+    }),
+  );
+}
+
+test("a video becomes four frame thumbnails that are uploaded", async () => {
+  stubFrames();
+  const uploaded = captureUploads();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.upload(fileInput(), clip());
+  expect(await screen.findByRole("img", { name: "move-frame-4.jpg" })).toBeInTheDocument();
+  expect(extractVideoFrames).toHaveBeenCalledWith(expect.objectContaining({ name: "move.mp4" }), 4);
+  await waitFor(() => expect(uploaded).toHaveLength(4));
+});
+
+test("a video takes only the free slots", async () => {
+  stubFrames();
+  captureUploads();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.upload(fileInput(), [png("a.png"), png("b.png"), png("c.png"), clip()]);
+  await waitFor(() => expect(screen.getAllByRole("img")).toHaveLength(5));
+  expect(extractVideoFrames).toHaveBeenCalledWith(expect.anything(), 2);
+  expect(screen.getByRole("alert")).toHaveTextContent("At most 5 images");
+});
+
+test("a video with no free slot is refused", async () => {
+  stubFrames();
+  captureUploads();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.upload(
+    fileInput(),
+    [1, 2, 3, 4, 5].map((i) => png(`f${i}.png`)),
+  );
+  await userEvent.upload(fileInput(), clip());
+  expect(await screen.findByRole("alert")).toHaveTextContent("At most 5 images");
+  expect(extractVideoFrames).not.toHaveBeenCalled();
+});
+
+test("send stays disabled while the frames are being read", async () => {
+  let release: (files: File[]) => void = () => {};
+  extractVideoFrames.mockReturnValue(new Promise<File[]>((resolve) => (release = resolve)));
+  captureUploads();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "hi");
+  await userEvent.upload(fileInput(), clip());
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  release([new File([new Uint8Array([255, 216])], "move-frame-1.jpg", { type: "image/jpeg" })]);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+});
+
+test("an unreadable video shows its message and attaches nothing", async () => {
+  extractVideoFrames.mockRejectedValue(new Error("bad.mp4 could not be read as a video"));
+  captureUploads();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.upload(fileInput(), clip("bad.mp4"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("bad.mp4 could not be read");
+  expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "x");
+  expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
 });

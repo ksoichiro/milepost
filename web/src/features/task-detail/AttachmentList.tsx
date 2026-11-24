@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { acceptedImageTypes } from "../../lib/downscaleImage";
+import { acceptedVideoTypes } from "../../lib/videoFrames";
 import { ImageThumb } from "../agent/AgentImage";
 import { useNearViewport } from "../agent/useNearViewport";
 import styles from "./AttachmentList.module.css";
@@ -93,7 +94,7 @@ export function AttachControls({
         type="file"
         multiple
         hidden
-        accept={acceptedImageTypes.join(",")}
+        accept={[...acceptedImageTypes, ...acceptedVideoTypes].join(",")}
         onChange={(event) => {
           attach.addFiles(Array.from(event.target.files ?? []));
           // The same file can be picked again after removing it.
