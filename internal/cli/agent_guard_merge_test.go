@@ -37,6 +37,16 @@ func TestClassifyMerge(t *testing.T) {
 		{"indented heredoc body is ignored", "cat <<-EOF\n\tgit merge feat\n\tEOF\n", nil, "", false, nil},
 		{"command after heredoc still counts", "cat <<EOF > f\nx\nEOF\ngit merge feat", []string{"feat"}, "", false, nil},
 		{"here-string is not a heredoc", "cat <<< x\ngit merge feat", []string{"feat"}, "", false, nil},
+		{"pull with remote and branch", "git pull origin feat", []string{"origin/feat"}, "", false, nil},
+		{"pull with several branches", "git pull origin a b", []string{"origin/a", "origin/b"}, "", false, nil},
+		{"pull without arguments", "git pull", []string{"@{upstream}"}, "", false, nil},
+		{"pull remote only", "git pull origin", []string{"@{upstream}"}, "", false, nil},
+		{"pull rebase", "git pull --rebase origin feat", []string{"origin/feat"}, "", false, nil},
+		{"pull value flag is not a ref", "git pull -s ours -X theirs origin feat", []string{"origin/feat"}, "", false, nil},
+		{"pull refspec uses the source", "git pull origin +feat:other", []string{"origin/feat"}, "", false, nil},
+		{"pull cd first", "cd /repo && git pull origin feat", []string{"origin/feat"}, "/repo", false, nil},
+		{"pull git -C", "git -C /repo pull origin feat", []string{"origin/feat"}, "/repo", false, nil},
+		{"pull stops at separator", "git pull origin feat && make ci", []string{"origin/feat"}, "", false, nil},
 		{"quoted merge still counts", `bash -c "git merge feat"`, []string{"feat"}, "", false, nil},
 	}
 	for _, tt := range tests {
@@ -203,5 +213,39 @@ func TestGuardMergeBaseIsHEAD(t *testing.T) {
 	// From main the same merge still stops.
 	if d, _ := runGuard(t, srv, repo, "git merge --no-ff feat"); d != "deny" {
 		t.Errorf("merging into main: decision = %q", d)
+	}
+}
+
+func TestGuardPull(t *testing.T) {
+	srv := newTestServer(t)
+	repo := staleMainRepo(t)
+	agentProject(t, srv, repo, "")
+	branchFrom(t, repo, "code", "origin/main", "main.go")
+	branchFrom(t, repo, "skill", "origin/main", "main.go", ".claude/skills/x/SKILL.md")
+	// The guard reads remote-tracking refs, which a fetch would have made.
+	gitRun(t, repo, "update-ref", "refs/remotes/origin/code", "code")
+	gitRun(t, repo, "update-ref", "refs/remotes/origin/skill", "skill")
+
+	d, r := runGuard(t, srv, repo, "git pull origin skill")
+	if d != "deny" || !strings.Contains(r, ".claude/skills/x/SKILL.md") || !strings.Contains(r, instructionEnvAllow) {
+		t.Errorf("pull of a skill change: decision = %q, reason = %q", d, r)
+	}
+	if d, _ := runGuard(t, srv, repo, "git pull --rebase origin skill"); d != "deny" {
+		t.Errorf("pull --rebase: decision = %q", d)
+	}
+	if d, _ := runGuard(t, srv, repo, "git -C "+repo+" pull origin skill"); d != "deny" {
+		t.Errorf("git -C form: decision = %q", d)
+	}
+	if d, r := runGuard(t, srv, repo, "git pull"); d != "" {
+		t.Errorf("pull of origin/main: decision = %q (%s)", d, r)
+	}
+	if d, r := runGuard(t, srv, repo, "git pull origin code"); d != "" {
+		t.Errorf("pull without instruction changes: decision = %q (%s)", d, r)
+	}
+	if d, r := runGuard(t, srv, repo, "git pull origin no-such-branch"); d != "" {
+		t.Errorf("unknown remote branch: decision = %q (%s)", d, r)
+	}
+	if d, r := runGuard(t, srv, repo, instructionEnvAllow+"=1 git pull origin skill"); d != "" {
+		t.Errorf("escape hatch: decision = %q (%s)", d, r)
 	}
 }

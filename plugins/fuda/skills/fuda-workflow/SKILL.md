@@ -89,7 +89,7 @@ answer to a question or feedback from a user.
 Never merge a branch or pull request that changes what agents are told or
 allowed to do: `CLAUDE.md`, `AGENTS.md`, `.claude/**`, `**/SKILL.md`,
 `**/hooks/**`, `.codex/**` by default (the project can set its own list under
-"Agent instruction paths"). This covers `git merge`, `gh pr merge` and the
+"Agent instruction paths"). This covers `git merge`, `git pull`, `gh pr merge` and the
 local merge in the repository's own rules. Tell the owner which files change
 and stop until they confirm. The `fuda agent guard` hook denies such a merge,
 and Merge and Merge and finish in the web UI ask the owner to confirm. Run the

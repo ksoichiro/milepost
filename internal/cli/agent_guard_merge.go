@@ -16,7 +16,7 @@ import (
 const instructionEnvAllow = "FUDA_ALLOW_INSTRUCTION_CHANGES"
 
 var (
-	gitMergeRe = regexp.MustCompile(`(?:\bcd\s+("[^"]*"|'[^']*'|[^\s;&|]+)\s*&&\s*)?\bgit\s+((?:-C\s+(?:"[^"]*"|'[^']*'|\S+)\s+)?)merge((?:[ \t][^;&|\n]*)?)(?:$|[\n;&|)])`)
+	gitMergeRe = regexp.MustCompile(`(?:\bcd\s+("[^"]*"|'[^']*'|[^\s;&|]+)\s*&&\s*)?\bgit\s+((?:-C\s+(?:"[^"]*"|'[^']*'|\S+)\s+)?)(merge|pull)((?:[ \t][^;&|\n]*)?)(?:$|[\n;&|)])`)
 	ghMergeRe  = regexp.MustCompile(`\bgh\s+pr\s+merge\b([^;&|\n]*)`)
 	gitCFlagRe = regexp.MustCompile(`-C\s+("[^"]*"|'[^']*'|\S+)`)
 )
@@ -40,7 +40,9 @@ func (m mergeCheck) any() bool { return len(m.refs) > 0 || m.pr }
 // mistaken for the branch or pull request.
 var (
 	gitMergeValueFlags = map[string]bool{"-m": true, "-F": true, "-s": true, "-X": true, "--file": true, "--strategy": true, "--strategy-option": true}
-	ghMergeValueFlags  = map[string]bool{"-t": true, "--subject": true, "-b": true, "--body": true, "-F": true, "--body-file": true, "-A": true, "--author-email": true, "--match-head-commit": true}
+	// git pull passes its fetch options through too.
+	gitPullValueFlags = map[string]bool{"-s": true, "-X": true, "--strategy": true, "--strategy-option": true, "-j": true, "--jobs": true, "-o": true, "--server-option": true, "--upload-pack": true, "--depth": true, "--deepen": true, "--shallow-since": true, "--shallow-exclude": true, "--negotiation-tip": true}
+	ghMergeValueFlags = map[string]bool{"-t": true, "--subject": true, "-b": true, "--body": true, "-F": true, "--body-file": true, "-A": true, "--author-email": true, "--match-head-commit": true}
 )
 
 var heredocRe = regexp.MustCompile(`(?:^|[^<])<<(-?)[ \t]*(?:'([A-Za-z_]\w*)'|"([A-Za-z_]\w*)"|\\?([A-Za-z_]\w*))`)
@@ -70,20 +72,24 @@ func stripHeredocBodies(command string) string {
 	return strings.Join(out, "\n")
 }
 
-// classifyMerge reads a Bash command line for git merge and gh pr merge.
+// classifyMerge reads a Bash command line for git merge, git pull and gh pr merge.
 func classifyMerge(command string) mergeCheck {
 	command = stripHeredocBodies(command)
 	var c mergeCheck
 	if m := gitMergeRe.FindStringSubmatch(command); m != nil {
-		args := shellFields(m[3])
-		for i := 0; i < len(args); i++ {
-			a := args[i]
-			switch {
-			case gitMergeValueFlags[a]:
-				i++
-			case strings.HasPrefix(a, "-"):
-			default:
-				c.refs = append(c.refs, a)
+		args := shellFields(m[4])
+		if m[3] == "pull" {
+			c.refs = pullRefs(args)
+		} else {
+			for i := 0; i < len(args); i++ {
+				a := args[i]
+				switch {
+				case gitMergeValueFlags[a]:
+					i++
+				case strings.HasPrefix(a, "-"):
+				default:
+					c.refs = append(c.refs, a)
+				}
 			}
 		}
 		switch {
@@ -117,6 +123,38 @@ func classifyMerge(command string) mergeCheck {
 		}
 	}
 	return c
+}
+
+// pullRefs names what git pull brings in: <remote>/<branch> for each refspec
+// (the remote-tracking ref, so the hook needs no network), or the current
+// branch's upstream when no branch is given.
+func pullRefs(args []string) []string {
+	var pos []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case gitPullValueFlags[a]:
+			i++
+		case strings.HasPrefix(a, "-"):
+		default:
+			pos = append(pos, a)
+		}
+	}
+	if len(pos) < 2 {
+		return []string{"@{upstream}"}
+	}
+	var refs []string
+	for _, spec := range pos[1:] {
+		src := strings.TrimPrefix(spec, "+")
+		if i := strings.Index(src, ":"); i >= 0 {
+			src = src[:i]
+		}
+		if src == "" || src == "tag" {
+			continue
+		}
+		refs = append(refs, pos[0]+"/"+strings.TrimPrefix(src, "refs/heads/"))
+	}
+	return refs
 }
 
 // shellFields splits on blanks and keeps quoted text together, which is all
