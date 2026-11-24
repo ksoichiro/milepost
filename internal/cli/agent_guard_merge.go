@@ -143,6 +143,7 @@ func instructionMergeReason(c context.Context, dir string, p *model.Project, m m
 		}
 	}
 	var found []string
+	upstream := mainUpstream(c, dir)
 	for _, ref := range m.refs {
 		// main is what fuda merges into; HEAD covers a repository without it.
 		out, err := commandOut(c, dir, "git", "diff", "--name-only", "-z", "main..."+ref)
@@ -151,7 +152,27 @@ func instructionMergeReason(c context.Context, dir string, p *model.Project, m m
 				continue
 			}
 		}
-		for _, f := range model.MatchInstructionPaths(patterns, strings.Split(out, "\x00")) {
+		files := model.MatchInstructionPaths(patterns, strings.Split(out, "\x00"))
+		// Local main often lags its upstream in an agent's repository, so
+		// main...ref also lists what the upstream already merged (merging
+		// origin/main itself, or a branch cut from it). Only a file that the
+		// ref changes against both bases is the ref's own change.
+		if upstream != "" && len(files) > 0 {
+			if up, err := commandOut(c, dir, "git", "diff", "--name-only", "-z", upstream+"..."+ref); err == nil {
+				own := map[string]bool{}
+				for _, f := range strings.Split(up, "\x00") {
+					own[f] = true
+				}
+				kept := files[:0]
+				for _, f := range files {
+					if own[f] {
+						kept = append(kept, f)
+					}
+				}
+				files = kept
+			}
+		}
+		for _, f := range files {
 			found = append(found, fmt.Sprintf("- %s (merging %s)", f, ref))
 		}
 	}
@@ -171,6 +192,17 @@ func instructionMergeReason(c context.Context, dir string, p *model.Project, m m
 		strings.Join(found, "\n") +
 		"\nDo not merge it. Tell the owner which files changed and stop until they confirm. " +
 		"Only if the owner explicitly says to let it through, run the same command with " + instructionEnvAllow + "=1 in front."
+}
+
+// mainUpstream names the ref that local main tracks, or origin/main when no
+// tracking is configured. It is empty when neither exists.
+func mainUpstream(c context.Context, dir string) string {
+	for _, ref := range []string{"main@{upstream}", "origin/main"} {
+		if _, err := commandOut(c, dir, "git", "rev-parse", "--verify", "--quiet", ref+"^{commit}"); err == nil {
+			return ref
+		}
+	}
+	return ""
 }
 
 func commandOut(c context.Context, dir, name string, args ...string) (string, error) {
