@@ -57,6 +57,7 @@ func TestRestartIdleSessionResumesWithNewHost(t *testing.T) {
 		}
 		return resumed == 1
 	})
+	waitFor(t, "idle after restart without a message", func() bool { return e.state(t, a.ID) == model.AgentIdle })
 	// A message right after the restart reaches the new host.
 	if err := e.m.Send(t.Context(), a.ID, "after restart", nil); err != nil {
 		t.Fatal(err)

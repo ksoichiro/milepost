@@ -215,6 +215,16 @@ test.each([
   expect(within(bar).queryByRole("button", { name: "Restart" }) !== null).toBe(visible);
 });
 
+test("restartButtonReturnsWhenSessionBecomesIdle", () => {
+  state.value = "starting";
+  const view = renderWithProviders(<AgentTab taskId="T-1" />);
+  expect(screen.queryByRole("button", { name: "Restart" })).not.toBeInTheDocument();
+  state.value = "idle";
+  view.rerender(<AgentTab taskId="T-1" />);
+  expect(screen.getByRole("button", { name: "Restart" })).toBeInTheDocument();
+  expect(screen.queryByText("Starting…")).not.toBeInTheDocument();
+});
+
 test("restartPostsWithoutWaitingForTheTurn", async () => {
   state.value = "idle";
   const bodies: unknown[] = [];
