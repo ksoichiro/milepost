@@ -53,6 +53,10 @@ type AutoMergeEval struct {
 	// ready is set when gates 1 to 7 pass. The reason says so to the owner;
 	// this keeps the auto-merge from reading it back.
 	ready bool
+	// waitingCI is set when gate 7 stopped because the pull request's CI has
+	// not run or is still running: a wait that the next sweep looks at again,
+	// not a failure for the owner.
+	waitingCI bool
 	// verification is the accepted verification line a code change was let
 	// through on, "" for any other change.
 	verification string
@@ -86,6 +90,11 @@ type autoMergeInput struct {
 	check *model.BranchCheck
 	// verdict is the verification result for the current tip (gate 8).
 	verdict verdict
+	// checkSource is the project's model.CheckSource*. With GitHub CI, ci is
+	// the CI state of the evaluated head (model.PRChecks*) and takes the place
+	// of the command's result.
+	checkSource string
+	ci          string
 }
 
 // evaluateAutoMerge evaluates gates 1 to 7 in order and stops at the first
@@ -153,6 +162,11 @@ func evaluateAutoMerge(in autoMergeInput) *AutoMergeEval {
 			return ev
 		}
 	}
+	if in.checkSource == model.CheckSourceGitHubCI && kind != model.ChangeDocs {
+		if ev := ciStop(in.ci, stop); ev != nil {
+			return ev
+		}
+	}
 	switch c := in.check; {
 	case c == nil:
 		return &AutoMergeEval{Reason: ReasonAutoMergeGatesPassed}
@@ -161,6 +175,26 @@ func evaluateAutoMerge(in autoMergeInput) *AutoMergeEval {
 	default:
 		return stop(GateChecks, "%s", checkSummary(*c))
 	}
+}
+
+// ciStop is gate 7 for a pull request checked by GitHub CI: nil when the CI of
+// its head passed, else the evaluation that stops at it. A documentation-only
+// change never gets here, since no CI runs for it. A pull request whose CI never
+// ran is mergeable to gate 5, so it is stopped here.
+func ciStop(ci string, stop func(int, string, ...any) *AutoMergeEval) *AutoMergeEval {
+	switch ci {
+	case model.PRChecksPassing:
+		return nil
+	case model.PRChecksFailing:
+		return stop(GateChecks, "%s", ReasonCIFailing)
+	case model.PRChecksPending:
+		ev := stop(GateChecks, "%s", ReasonCIPending)
+		ev.waitingCI = true
+		return ev
+	}
+	ev := stop(GateChecks, "%s", ReasonCINotRun)
+	ev.waitingCI = true
+	return ev
 }
 
 // verificationStop is gate 8 for a code change: nil when a passing result is

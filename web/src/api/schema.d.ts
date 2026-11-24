@@ -2490,6 +2490,7 @@ export interface components {
             agent_local_files?: string[];
             auto_merge?: string;
             auto_merge_check_command?: string;
+            auto_merge_check_source?: string;
             description?: string;
             instruction_paths?: string[];
             integration?: string;
@@ -3126,6 +3127,8 @@ export interface components {
             /** @enum {string} */
             auto_merge?: "off" | "docs_tests" | "code";
             auto_merge_check_command?: string;
+            /** @enum {string} */
+            auto_merge_check_source?: "command" | "github_ci";
             /** Format: date-time */
             created_at: string;
             description: string;
@@ -3193,6 +3196,8 @@ export interface components {
             /** @enum {string} */
             auto_merge?: "off" | "docs_tests" | "code";
             auto_merge_check_command?: string;
+            /** @enum {string} */
+            auto_merge_check_source?: "command" | "github_ci";
             /** Format: date-time */
             created_at: string;
             description: string;
@@ -3240,6 +3245,8 @@ export interface components {
             /** @enum {string} */
             auto_merge?: "off" | "docs_tests" | "code";
             auto_merge_check_command?: string;
+            /** @enum {string} */
+            auto_merge_check_source?: "command" | "github_ci";
             /** Format: date-time */
             created_at: string;
             description: string;
@@ -4013,6 +4020,7 @@ export interface components {
             archived?: boolean;
             auto_merge?: string;
             auto_merge_check_command?: string;
+            auto_merge_check_source?: string;
             description?: string;
             inbox?: boolean;
             inbox_auto_move?: boolean;

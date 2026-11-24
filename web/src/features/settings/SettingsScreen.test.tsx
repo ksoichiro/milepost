@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test, vi } from "vitest";
@@ -713,4 +713,62 @@ test("saves the automatic merge check command", async () => {
       }),
     { timeout: 3000 },
   );
+});
+
+test("autoMergeCheckSourceDefaultsToCommandAndSavesGitHubCI", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const select = await screen.findByLabelText("Automatic merge check source");
+  expect(select).toHaveAttribute("data-value", "command");
+  expect(screen.getByText(/Empty means only documentation-only changes pass/)).toBeInTheDocument();
+  await selectOption(user, select, "github_ci");
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { auto_merge_check_source: "github_ci" },
+    }),
+  );
+  // The command's hint no longer promises what is not true for this source.
+  expect(await screen.findByText("Not used while the check source is GitHub CI.")).toBeVisible();
+  expect(screen.queryByText(/Empty means only documentation-only changes pass/)).toBeNull();
+});
+
+test("githubCIAndLocalMergeCannotBeChosenTogether", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  // Local merge first: GitHub CI is offered but disabled.
+  await selectOption(user, await screen.findByLabelText("Integration"), "local-merge");
+  const source = await screen.findByLabelText("Automatic merge check source");
+  await user.click(source);
+  const ci = within(await screen.findByRole("listbox"))
+    .getAllByRole("option")
+    .find((option) => option.getAttribute("data-value") === "github_ci");
+  expect(ci).toHaveAttribute("aria-disabled", "true");
+  await user.keyboard("{Escape}");
+
+  // Back to pull requests, choose GitHub CI: now local merge is the disabled one.
+  await selectOption(user, screen.getByLabelText("Integration"), "pr");
+  await selectOption(user, screen.getByLabelText("Automatic merge check source"), "github_ci");
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { auto_merge_check_source: "github_ci" },
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText("Automatic merge check source")).toHaveAttribute(
+      "data-value",
+      "github_ci",
+    ),
+  );
+  await user.click(screen.getByLabelText("Integration"));
+  const local = within(await screen.findByRole("listbox"))
+    .getAllByRole("option")
+    .find((option) => option.getAttribute("data-value") === "local-merge");
+  expect(local).toHaveAttribute("aria-disabled", "true");
 });

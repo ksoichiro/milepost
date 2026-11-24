@@ -1015,8 +1015,8 @@ func TestImportRejectsInvalidSchedules(t *testing.T) {
 func TestExportImportKeepsAutoMerge(t *testing.T) {
 	t.Parallel()
 	src := dataFixture(t)
-	mode, cmd := model.AutoMergeDocsTests, "make ci"
-	if _, err := src.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMerge: &mode, AutoMergeCheckCommand: &cmd}); err != nil {
+	mode, cmd, source := model.AutoMergeDocsTests, "make ci", model.CheckSourceGitHubCI
+	if _, err := src.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMerge: &mode, AutoMergeCheckCommand: &cmd, AutoMergeCheckSource: &source}); err != nil {
 		t.Fatal(err)
 	}
 	snap, err := src.Export(t.Context())
@@ -1031,8 +1031,23 @@ func TestExportImportKeepsAutoMerge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.AutoMerge != model.AutoMergeDocsTests || p.AutoMergeCheckCommand != "make ci" {
-		t.Fatalf("imported = %q, %q", p.AutoMerge, p.AutoMergeCheckCommand)
+	if p.AutoMerge != model.AutoMergeDocsTests || p.AutoMergeCheckCommand != "make ci" || p.AutoMergeCheckSource != model.CheckSourceGitHubCI {
+		t.Fatalf("imported = %q, %q, %q", p.AutoMerge, p.AutoMergeCheckCommand, p.AutoMergeCheckSource)
+	}
+	// A snapshot from before the setting has no source: it means command.
+	snap.Projects[0].AutoMergeCheckSource = ""
+	old := newTestStore(t)
+	if err := old.Import(t.Context(), snap); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := old.GetProject(t.Context(), "AAA"); err != nil || p.AutoMergeCheckSource != model.CheckSourceCommand {
+		t.Fatalf("old snapshot: %v, %q", err, p.AutoMergeCheckSource)
+	}
+	// github_ci on a local-merge project is refused like the API refuses it.
+	snap.Projects[0].AutoMergeCheckSource = model.CheckSourceGitHubCI
+	snap.Projects[0].Integration = model.IntegrationLocalMerge
+	if err := newTestStore(t).Import(t.Context(), snap); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("github_ci with local-merge: err = %v, want ErrInvalid", err)
 	}
 }
 

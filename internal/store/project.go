@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, instruction_paths, integration, merge_method, launch_template, repo_managed, repo_clone_url, inbox, inbox_auto_move, inbox_auto_sort, agent_auto_start, work_kinds, auto_merge, auto_merge_check_command`
+	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, instruction_paths, integration, merge_method, launch_template, repo_managed, repo_clone_url, inbox, inbox_auto_move, inbox_auto_sort, agent_auto_start, work_kinds, auto_merge, auto_merge_check_command, auto_merge_check_source`
 	typeCols    = `id, project_id, name, rank, is_default, created_at, updated_at`
 	statusCols  = `id, project_id, name, category, rank, is_default, created_at, updated_at`
 )
@@ -65,7 +65,7 @@ func scanProject(r rowScanner) (*model.Project, error) {
 	var archived, repoPath, refineLang sql.NullString
 	var autoApply, autoStart, analysisEnabled, reviewToTodo, managed, inbox, inboxAutoMove, inboxAutoSort, agentAutoStart int
 	var created, updated, localFiles, instructionPaths, workKinds string
-	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &reviewToTodo, &localFiles, &instructionPaths, &p.Integration, &p.MergeMethod, &p.LaunchTemplate, &managed, &p.RepoCloneURL, &inbox, &inboxAutoMove, &inboxAutoSort, &agentAutoStart, &workKinds, &p.AutoMerge, &p.AutoMergeCheckCommand); err != nil {
+	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &reviewToTodo, &localFiles, &instructionPaths, &p.Integration, &p.MergeMethod, &p.LaunchTemplate, &managed, &p.RepoCloneURL, &inbox, &inboxAutoMove, &inboxAutoSort, &agentAutoStart, &workKinds, &p.AutoMerge, &p.AutoMergeCheckCommand, &p.AutoMergeCheckSource); err != nil {
 		return nil, err
 	}
 	var err error
@@ -231,6 +231,27 @@ func normalizeAutoMerge(s string) (string, error) {
 		return "", fmt.Errorf("%w: auto_merge %q must be %q, %q or %q", ErrInvalid, s, model.AutoMergeOff, model.AutoMergeDocsTests, model.AutoMergeCode)
 	}
 	return s, nil
+}
+
+// normalizeCheckSource maps an unknown auto-merge check source to ErrInvalid.
+// Empty means command.
+func normalizeCheckSource(s string) (string, error) {
+	if s == "" {
+		return model.CheckSourceCommand, nil
+	}
+	if !model.ValidCheckSource(s) {
+		return "", fmt.Errorf("%w: auto_merge_check_source %q must be %q or %q", ErrInvalid, s, model.CheckSourceCommand, model.CheckSourceGitHubCI)
+	}
+	return s, nil
+}
+
+// checkSourceFits refuses the pull request's CI as the check source of a
+// project that merges locally: there is no pull request to read it from.
+func checkSourceFits(source, integration string) error {
+	if source == model.CheckSourceGitHubCI && integration != model.IntegrationPR {
+		return fmt.Errorf("%w: auto_merge_check_source %q needs integration %q", ErrInvalid, source, model.IntegrationPR)
+	}
+	return nil
 }
 
 // normalizeMergeMethod maps an unknown merge method to ErrInvalid. Empty is
@@ -465,6 +486,15 @@ func (s *Store) CreateProject(ctx context.Context, actor string, in model.Create
 	if in.AutoMergeCheckCommand != nil {
 		autoMergeCheck = strings.TrimSpace(*in.AutoMergeCheckCommand)
 	}
+	autoMergeSource := model.CheckSourceCommand
+	if in.AutoMergeCheckSource != nil {
+		if autoMergeSource, err = normalizeCheckSource(*in.AutoMergeCheckSource); err != nil {
+			return nil, err
+		}
+	}
+	if err := checkSourceFits(autoMergeSource, integration); err != nil {
+		return nil, err
+	}
 	launchTemplate := ""
 	if in.LaunchTemplate != nil {
 		if launchTemplate, err = normalizeLaunchTemplate(*in.LaunchTemplate); err != nil {
@@ -476,9 +506,9 @@ func (s *Store) CreateProject(ctx context.Context, actor string, in model.Create
 		now := nowString()
 		id := ulid.Make().String()
 		_, err := tx.Exec(
-			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, instruction_paths, integration, merge_method, launch_template, agent_auto_start, auto_merge, auto_merge_check_command)
-			 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, in.Prefix, name, in.Description, now, now,
-			nullIfEmpty(in.RepoPath), nullIfEmpty(in.RefineLanguage), autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), string(instructionPathsJSON), integration, mergeMethod, launchTemplate, agentAutoStart, autoMerge, autoMergeCheck)
+			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, instruction_paths, integration, merge_method, launch_template, agent_auto_start, auto_merge, auto_merge_check_command, auto_merge_check_source)
+			 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, in.Prefix, name, in.Description, now, now,
+			nullIfEmpty(in.RepoPath), nullIfEmpty(in.RefineLanguage), autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), string(instructionPathsJSON), integration, mergeMethod, launchTemplate, agentAutoStart, autoMerge, autoMergeCheck, autoMergeSource)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, in.Prefix)
@@ -655,6 +685,11 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 			return nil, err
 		}
 	}
+	if in.AutoMergeCheckSource != nil {
+		if _, err := normalizeCheckSource(*in.AutoMergeCheckSource); err != nil {
+			return nil, err
+		}
+	}
 	var out *model.Project
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		p, err := projectByPrefix(tx, prefix)
@@ -757,6 +792,15 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		if in.AutoMergeCheckCommand != nil {
 			autoMergeCheck = strings.TrimSpace(*in.AutoMergeCheckCommand)
 		}
+		autoMergeSource := p.AutoMergeCheckSource
+		if in.AutoMergeCheckSource != nil {
+			autoMergeSource, _ = normalizeCheckSource(*in.AutoMergeCheckSource)
+		}
+		// Checked on the final pair, so a project that uses the pull request's
+		// CI cannot be switched to local-merge by a later update.
+		if err := checkSourceFits(autoMergeSource, integration); err != nil {
+			return err
+		}
 		launchTemplate := p.LaunchTemplate
 		if in.LaunchTemplate != nil {
 			if launchTemplate, err = normalizeLaunchTemplate(*in.LaunchTemplate); err != nil {
@@ -805,8 +849,8 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		if in.InboxAutoSort != nil {
 			inboxAutoSort = *in.InboxAutoSort
 		}
-		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, refine_review_to_todo = ?, agent_local_files = ?, instruction_paths = ?, integration = ?, merge_method = ?, launch_template = ?, repo_managed = ?, repo_clone_url = ?, inbox = ?, inbox_auto_move = ?, inbox_auto_sort = ?, agent_auto_start = ?, auto_merge = ?, auto_merge_check_command = ?, updated_at = ? WHERE id = ?`,
-			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), string(instructionPathsJSON), integration, mergeMethod, launchTemplate, managed, cloneURL, inbox, inboxAutoMove, inboxAutoSort, agentAutoStart, autoMerge, autoMergeCheck, nowString(), p.ID)
+		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, refine_review_to_todo = ?, agent_local_files = ?, instruction_paths = ?, integration = ?, merge_method = ?, launch_template = ?, repo_managed = ?, repo_clone_url = ?, inbox = ?, inbox_auto_move = ?, inbox_auto_sort = ?, agent_auto_start = ?, auto_merge = ?, auto_merge_check_command = ?, auto_merge_check_source = ?, updated_at = ? WHERE id = ?`,
+			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), string(instructionPathsJSON), integration, mergeMethod, launchTemplate, managed, cloneURL, inbox, inboxAutoMove, inboxAutoSort, agentAutoStart, autoMerge, autoMergeCheck, autoMergeSource, nowString(), p.ID)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, newPrefix)
