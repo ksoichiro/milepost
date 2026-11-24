@@ -5404,6 +5404,27 @@
         ],
         "type": "object"
       },
+      "ReviewPromptOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ReviewPromptOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "type": "object"
+      },
       "RunningRefinement": {
         "additionalProperties": false,
         "properties": {
@@ -13145,6 +13166,59 @@
           }
         },
         "summary": "Start an agent session on a task",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/agent-sessions/{sid}/review-prompt": {
+      "get": {
+        "operationId": "get-review-prompt",
+        "parameters": [
+          {
+            "description": "Task display ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPromptOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Prepare a review prompt for a task session",
         "tags": [
           "agent-sessions"
         ]

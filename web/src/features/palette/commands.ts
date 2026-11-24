@@ -10,6 +10,7 @@ export type CommandId =
   | "branches"
   | "merged"
   | "ask"
+  | "review"
   | "help"
   | "open-chat"
   | "settings"
@@ -28,6 +29,7 @@ export type Command = {
   needsOverride?: boolean;
   // Offered only when a project is flagged as the inbox.
   needsInbox?: boolean;
+  needsReview?: boolean;
   // The chat an "open-chat" command opens.
   sessionId?: string;
 };
@@ -46,6 +48,7 @@ const all: readonly Command[] = [
   { id: "branches", label: "Show branch status", scoped: true },
   { id: "merged", label: "Show merged changes", scoped: true },
   { id: "ask", label: "Ask about this project", scoped: true },
+  { id: "review", label: "Review this task's changes", scoped: true, needsReview: true },
   { id: "help", label: "Ask about fuda", scoped: false },
   { id: "settings", label: "Settings", scoped: true },
   { id: "preferences", label: "Preferences", scoped: false },
@@ -68,6 +71,7 @@ export function commandsFor(
   overrideActive = false,
   chats: readonly { id: string; title: string }[] = [],
   hasInbox = false,
+  canReview = false,
 ): Command[] {
   const needle = text.trim().toLowerCase();
   const chatCommands: Command[] = chats
@@ -86,6 +90,7 @@ export function commandsFor(
       (!command.scoped || prefix !== undefined) &&
       (!command.needsOverride || overrideActive) &&
       (!command.needsInbox || hasInbox) &&
+      (!command.needsReview || canReview) &&
       command.label.toLowerCase().includes(needle),
   );
 }

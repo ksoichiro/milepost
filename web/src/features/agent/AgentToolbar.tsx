@@ -13,13 +13,22 @@ import { AgentJobs } from "./AgentJobs";
 import { ChangesPopover } from "./ChangesPopover";
 import { FinishDialog } from "./FinishDialog";
 import { MergeDialog } from "./MergeDialog";
+import { ReviewDialog } from "./ReviewDialog";
+import { takeReviewRequest, useReviewRequested } from "./reviewRequest";
 import { FINISH_RUNNING, START_RUNNING } from "./useAgentStart";
 import { stateLabel } from "./stateLabel";
 import styles from "./AgentToolbar.module.css";
 import { formatDateTime } from "../../lib/dateTime";
 import { Select } from "../../components/Select";
 import { ToolbarAction } from "../../components/ToolbarAction";
-import { Check, Clipboard, ExternalLink, GitMerge, GitPullRequestArrow } from "lucide-react";
+import {
+  Check,
+  Clipboard,
+  ExternalLink,
+  GitMerge,
+  GitPullRequestArrow,
+  SearchCheck,
+} from "lucide-react";
 
 const MERGE_HINT = "Merge pull requests (keep sessions)";
 
@@ -45,6 +54,7 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
   const status = useAgentStatus();
   const [finishing, setFinishing] = useState(false);
   const [merging, setMerging] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const finished = session.state === "finished";
   // The session response carries preview_url; the tab refetches it when a
   // turn ends, so a preview the agent started shows up without a reload.
@@ -54,6 +64,7 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
   // Actions that run commands are hidden offline and while the server
   // reports agent sessions unavailable.
   const canRun = online && status.data?.available !== false;
+  const reviewRequested = useReviewRequested(taskId, session.id);
   // Finishing runs gh and git, not claude: it needs only the token.
   const canMerge = online && status.data?.finish_available !== false;
   const finishRunning = useRunningFinish(taskId);
@@ -119,6 +130,18 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
         </ToolbarAction>
       )}
       {!finished && canRun && <ChangesPopover changes={changes.data ?? []} />}
+      {!finished && canRun && (
+        <ToolbarAction label="Review">
+          <button
+            type="button"
+            aria-label="Review"
+            className={styles.button}
+            onClick={() => setReviewing(true)}
+          >
+            <SearchCheck size={14} aria-hidden />
+          </button>
+        </ToolbarAction>
+      )}
       <AgentJobs taskId={taskId} />
       <span className={styles.spacer} />
       {canFinish && canMerge && (
@@ -155,6 +178,16 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
       )}
       {merging && <MergeDialog taskId={taskId} onClose={() => setMerging(false)} />}
       {finishing && <FinishDialog taskId={taskId} onClose={() => setFinishing(false)} />}
+      {(reviewing || (reviewRequested && !finished && canRun)) && (
+        <ReviewDialog
+          taskId={taskId}
+          sessionId={session.id}
+          onClose={() => {
+            setReviewing(false);
+            takeReviewRequest();
+          }}
+        />
+      )}
     </div>
   );
 }

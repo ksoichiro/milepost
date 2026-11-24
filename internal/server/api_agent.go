@@ -55,6 +55,17 @@ type agentStartInput struct {
 
 type agentSessionOutput struct{ Body *model.AgentSession }
 
+type reviewPromptInput struct {
+	ID  string `path:"id" doc:"Task display ID"`
+	SID string `path:"sid" doc:"Agent session ID"`
+}
+
+type reviewPromptOutput struct {
+	Body struct {
+		Prompt string `json:"prompt"`
+	}
+}
+
 type chatStartRequest struct {
 	Prompt   string   `json:"prompt" doc:"First message to the agent; must not be blank"`
 	Model    string   `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
@@ -428,6 +439,26 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, mapErr(err)
 			}
 			return &agentSessionOutput{Body: a}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "get-review-prompt", Method: http.MethodGet,
+		Path: "/api/v1/tasks/{id}/agent-sessions/{sid}/review-prompt", Summary: "Prepare a review prompt for a task session", Tags: tags},
+		func(ctx context.Context, in *reviewPromptInput) (*reviewPromptOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			prompt, err := m.ReviewPromptForSession(ctx, id, in.SID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &reviewPromptOutput{}
+			out.Body.Prompt = prompt
+			return out, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "start-project-chat", Method: http.MethodPost,
