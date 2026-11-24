@@ -298,7 +298,7 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 				return result{}, nil, err
 			}
 			imgs, note := taskImages(ctx, c, d)
-			return result{d, renderTask(d) + note}, imgs, nil
+			return result{withoutBodyActivityValues(d), renderTask(d) + note}, imgs, nil
 		})
 
 	add(s, c, "create_task", "Create a task in a project. When the task came out of another task, pass that task in `related_to` "+
@@ -575,4 +575,21 @@ func noneIfNil(s *string) string {
 		return "none"
 	}
 	return *s
+}
+
+// withoutBodyActivityValues returns d for the structured output with the values of
+// the body activity rows cleared. Each row holds the whole description before and
+// after, which repeats body in a result the agent keeps rereading. The Markdown
+// text already shows only "changed description", and the HTTP API stays as it is
+// because the web UI draws its body diff from these values. d is not modified.
+func withoutBodyActivityValues(d *model.TaskDetail) *model.TaskDetail {
+	out := *d
+	out.Activity = make([]model.Activity, len(d.Activity))
+	for i, a := range d.Activity {
+		if a.Field == "body" {
+			a.OldValue, a.NewValue = nil, nil
+		}
+		out.Activity[i] = a
+	}
+	return &out
 }
