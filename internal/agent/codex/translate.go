@@ -87,8 +87,9 @@ type translator struct {
 
 	contextWindow int64 // newest app-server modelContextWindow for the thread
 
-	started map[string]bool            // item ids whose tool_use was emitted
-	changes map[string]json.RawMessage // fileChange item id -> changes, for approvals
+	started  map[string]bool            // item ids whose tool_use was emitted
+	changes  map[string]json.RawMessage // fileChange item id -> changes, for approvals
+	commands map[string]string          // commandExecution item id -> command, for auto review notes
 }
 
 func newTranslator(opt Options) *translator {
@@ -98,7 +99,7 @@ func newTranslator(opt Options) *translator {
 	}
 	return &translator{
 		opt: opt, logf: logf, reqs: map[int64]pendingReq{}, approvals: map[string]approval{},
-		started: map[string]bool{}, changes: map[string]json.RawMessage{}, turnEnded: map[string]bool{},
+		started: map[string]bool{}, changes: map[string]json.RawMessage{}, commands: map[string]string{}, turnEnded: map[string]bool{},
 	}
 }
 
@@ -624,6 +625,8 @@ func (t *translator) notification(b *batch, m rpcMsg) {
 			return
 		}
 		t.endTurn(b, p.TurnID, "failed", p.Error.Message, p.Error.Info)
+	case "item/autoApprovalReview/completed":
+		t.autoReview(b, m.Params)
 	case "account/rateLimits/updated":
 		var p struct {
 			RateLimits json.RawMessage `json:"rateLimits"`
@@ -747,6 +750,9 @@ func (t *translator) itemStarted(b *batch, it item) {
 	if it.Type == "fileChange" && len(it.Changes) > 0 {
 		t.changes[it.ID] = it.Changes
 	}
+	if it.Type == "commandExecution" && it.Command != "" {
+		t.commands[it.ID] = it.Command
+	}
 	name, input, ok := toolUse(it)
 	if !ok || t.started[it.ID] {
 		return
@@ -798,6 +804,55 @@ func (t *translator) itemCompleted(b *batch, it item) {
 		content = "Searched: " + it.Query
 	}
 	t.toolResult(b, it.ID, content, isErr)
+}
+
+// autoReview shows the verdict of Codex's own reviewer in the timeline. In
+// auto-review mode the reviewer decides inside Codex and no approval request
+// reaches fuda, so without this note a denial leaves no trace. The payload is
+// marked unstable by Codex: every field is optional and unknown ones are
+// ignored, and a payload without a status or a rationale shows nothing.
+func (t *translator) autoReview(b *batch, params json.RawMessage) {
+	var p struct {
+		ThreadID     string          `json:"threadId"`
+		TargetItemID string          `json:"targetItemId"`
+		Action       json.RawMessage `json:"action"`
+		Review       struct {
+			Status    string `json:"status"`
+			RiskLevel string `json:"riskLevel"`
+			Rationale string `json:"rationale"`
+		} `json:"review"`
+	}
+	if json.Unmarshal(params, &p) != nil || !t.ownThread(p.ThreadID) {
+		return
+	}
+	status, rationale := strings.TrimSpace(p.Review.Status), strings.TrimSpace(p.Review.Rationale)
+	if status == "" && rationale == "" {
+		return
+	}
+	cmd := t.commands[p.TargetItemID]
+	if cmd == "" {
+		var a struct {
+			Command string `json:"command"`
+		}
+		if json.Unmarshal(p.Action, &a) == nil {
+			cmd = a.Command
+		}
+	}
+	head := "Auto review"
+	if status != "" {
+		head += ": " + status
+	}
+	if p.Review.RiskLevel != "" {
+		head += " (risk: " + p.Review.RiskLevel + ")"
+	}
+	lines := []string{head}
+	if cmd != "" {
+		lines = append(lines, "Command: `"+cmd+"`")
+	}
+	if rationale != "" {
+		lines = append(lines, rationale)
+	}
+	t.assistant(b, obj{"type": "text", "text": strings.Join(lines, "\n\n")})
 }
 
 func summarizeChanges(raw json.RawMessage) string {
