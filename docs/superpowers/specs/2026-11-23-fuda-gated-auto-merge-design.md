@@ -283,8 +283,10 @@ and the evaluation restarts.
 As built (implementation task 4):
 
 - `Manager.AutoMergeTask` evaluates one task. It runs when a host exits and
-  leaves its session `stopped` (an owner's Stop or the idle timeout; a
-  `failed` session is not evaluated), and on a sweep every 5 minutes
+  leaves its session `stopped` (an owner's Stop; a `failed` session is not
+  evaluated, and neither is one stopped by the idle timeout, which only frees
+  resources while the owner has not answered and says nothing about the work
+  being finished), and on a sweep every 5 minutes
   (`AutoMergeSweepInterval`, `Manager.RunAutoMerger`) over the tasks with a
   stopped task session in a project whose `auto_merge` is not `off`. One task
   is evaluated at a time; a second trigger for it is skipped.
