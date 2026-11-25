@@ -9,8 +9,9 @@ Those documents win where this one is silent.
 
 ## 1. Intent
 
-GitHub Actions and pull requests are paused (AGENTS.md, "Temporary workflow")
-and may stay a cost problem after fuda goes public. A pull request is also the
+Pull requests can be a cost problem when GitHub Actions runs on every one of
+them (AGENTS.md, "Pull requests and checks while CI is off"), and may stay one
+after fuda goes public. A pull request is also the
 only structured link between a task and its change, because task IDs are never
 written into the tracked repository. Without PRs, fuda loses that link.
 
@@ -72,7 +73,7 @@ them; older snapshots without the field still import.
   like `localpr.go`. `FUDA_AGENT_ID` fills `agent_id`.
 - MCP tool `record_branch` (id, optional branch, optional head_sha) with the
   same local filling in the stdio server. The `finishNote` and the plugin
-  skill say: with PRs off, call `record_branch` instead of `link_pull_request`.
+  skill say: with no PR, call `record_branch` instead of `link_pull_request`.
 - A fuda session records its branch when it starts (head SHA empty), and
   again with the branch tip just before its worktree is removed at finish, so
   the SHA survives branch deletion.
@@ -141,7 +142,7 @@ branch>" (for example "Main checkout is not on master"),
 
 ## 4. Documentation
 
-AGENTS.md "Temporary workflow" is updated: with `integration: local-merge`
+AGENTS.md describes this: with `integration: local-merge`
 fuda's Merge and finish is usable and `record_branch` replaces
 `link_pull_request`. The PR design's non-goal points here.
 

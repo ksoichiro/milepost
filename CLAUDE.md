@@ -9,7 +9,7 @@
   `docs/superpowers/plans/2026-10-24-fuda-web.md` and tick its checkboxes.
 - Before claiming a task is done, run `make ci` and quote the result
   (`superpowers:verification-before-completion`). While CI is off, also run
-  `make web-e2e` (see "Temporary workflow" in `AGENTS.md`). A
+  `make web-e2e` (see "Pull requests and checks while CI is off" in `AGENTS.md`). A
   documentation-only branch skips both; `AGENTS.md` defines what counts and
   what to report instead.
 - Design changes go through the spec first
