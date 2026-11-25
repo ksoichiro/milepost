@@ -445,3 +445,65 @@ func TestProjectRefineAnalysisEnabled(t *testing.T) {
 		t.Errorf("create off: %+v, %v", q, err)
 	}
 }
+
+func TestRejectReasonKeptOnlyWhileRejected(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	a, _ := s.CreateRefineAnalysis(t.Context(), "o", "MOD", model.AnalysisManual, "claude", 0, 0)
+	if _, err := s.FinishRefineAnalysis(t.Context(), a.ID, 0, 0, []RefineSuggestionDraft{{Text: "one"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.GetRefineAnalysis(t.Context(), a.ID)
+	id := got.Suggestions[0].ID
+	x, err := s.UpdateRefineSuggestion(t.Context(), id, model.UpdateRefineSuggestionInput{Status: ptr(model.SuggestionRejected), RejectReason: ptr("  ok if scoped to docs ")})
+	if err != nil || x.RejectReason != "ok if scoped to docs" {
+		t.Fatalf("reject: %+v, %v", x, err)
+	}
+	// A reason survives an edit of the text while the status stays rejected.
+	x, err = s.UpdateRefineSuggestion(t.Context(), id, model.UpdateRefineSuggestionInput{Text: ptr("two")})
+	if err != nil || x.RejectReason != "ok if scoped to docs" {
+		t.Fatalf("edit: %+v, %v", x, err)
+	}
+	if _, err := s.UpdateRefineSuggestion(t.Context(), id, model.UpdateRefineSuggestionInput{RejectReason: ptr(strings.Repeat("a", model.MaxRejectReason+1))}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("long reason: err = %v, want ErrInvalid", err)
+	}
+	x, err = s.UpdateRefineSuggestion(t.Context(), id, model.UpdateRefineSuggestionInput{Status: ptr(model.SuggestionPending), RejectReason: ptr("ignored")})
+	if err != nil || x.RejectReason != "" {
+		t.Fatalf("put back: %+v, %v", x, err)
+	}
+}
+
+func TestRejectedSuggestionsReachTheNextAnalysis(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	a, _ := s.CreateRefineAnalysis(t.Context(), "o", "MOD", model.AnalysisManual, "claude", 0, 0)
+	if _, err := s.FinishRefineAnalysis(t.Context(), a.ID, 0, 0, []RefineSuggestionDraft{{Text: "No reason"}, {Text: "With reason"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.GetRefineAnalysis(t.Context(), a.ID)
+	if _, err := s.UpdateRefineSuggestion(t.Context(), got.Suggestions[0].ID, model.UpdateRefineSuggestionInput{Status: ptr(model.SuggestionRejected)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateRefineSuggestion(t.Context(), got.Suggestions[1].ID, model.UpdateRefineSuggestionInput{Status: ptr(model.SuggestionRejected), RejectReason: ptr("only for docs")}); err != nil {
+		t.Fatal(err)
+	}
+	rej, err := s.RefineRejected(t.Context(), "MOD")
+	if err != nil || len(rej) != 2 {
+		t.Fatalf("rejected = %+v, %v", rej, err)
+	}
+	reasons := map[string]string{}
+	for _, r := range rej {
+		reasons[r.Text] = r.Reason
+	}
+	if reasons["With reason"] != "only for docs" || reasons["No reason"] != "" {
+		t.Errorf("reasons = %v", reasons)
+	}
+	// Without a reason the same text is not proposed again, with one it may be.
+	b, _ := s.CreateRefineAnalysis(t.Context(), "o", "MOD", model.AnalysisManual, "claude", 0, 0)
+	n, err := s.FinishRefineAnalysis(t.Context(), b.ID, 0, 0, []RefineSuggestionDraft{{Text: "no reason"}, {Text: "With reason"}})
+	if err != nil || n != 1 {
+		t.Errorf("n = %d, err = %v", n, err)
+	}
+}

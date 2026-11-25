@@ -7,6 +7,7 @@ type Suggestion = components["schemas"]["RefineSuggestion"];
 
 // The API limits the text in bytes, not characters.
 export const maxTextBytes = 500;
+export const maxReasonBytes = 1000;
 
 function byteLength(text: string): number {
   return new TextEncoder().encode(text).length;
@@ -25,6 +26,17 @@ export function SuggestionItem({ prefix, suggestion, revokeOnly = false }: Props
   const [draft, setDraft] = useState(suggestion.text);
   const bytes = byteLength(draft);
   const valid = draft.trim() !== "" && bytes <= maxTextBytes;
+  // Reject and Revoke open a form for the optional reason first.
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const reasonBytes = byteLength(reason);
+
+  function reject() {
+    update.mutate(
+      { id: suggestion.id, patch: { status: "rejected", reject_reason: reason.trim() } },
+      { onSuccess: () => setRejecting(false) },
+    );
+  }
 
   function setStatus(status: Suggestion["status"]) {
     update.mutate({ id: suggestion.id, patch: { status } });
@@ -76,11 +88,49 @@ export function SuggestionItem({ prefix, suggestion, revokeOnly = false }: Props
     );
   }
 
+  if (rejecting) {
+    return (
+      <li className={styles.suggestion}>
+        <p className={styles.text}>{suggestion.text}</p>
+        <label className={styles.editLabel}>
+          <span className={styles.hint}>
+            Reason (optional). A condition under which it would be accepted helps the next analysis.
+          </span>
+          <textarea
+            className={styles.textarea}
+            rows={3}
+            value={reason}
+            onChange={(changed) => setReason(changed.target.value)}
+          />
+        </label>
+        <div className={styles.actions}>
+          <span className={reasonBytes > maxReasonBytes ? styles.over : styles.hint}>
+            {reasonBytes} / {maxReasonBytes} bytes
+          </span>
+          <button
+            type="button"
+            className={styles.button}
+            disabled={reasonBytes > maxReasonBytes || update.isPending}
+            onClick={reject}
+          >
+            {revokeOnly ? "Confirm revoke" : "Confirm reject"}
+          </button>
+          <button type="button" className={styles.button} onClick={() => setRejecting(false)}>
+            Cancel
+          </button>
+        </div>
+      </li>
+    );
+  }
+
   return (
     <li className={styles.suggestion}>
       <p className={styles.text}>{suggestion.text}</p>
       {!revokeOnly && suggestion.rationale !== "" && (
         <p className={styles.rationale}>{suggestion.rationale}</p>
+      )}
+      {!revokeOnly && suggestion.status === "rejected" && suggestion.reject_reason !== "" && (
+        <p className={styles.rationale}>Reason: {suggestion.reject_reason}</p>
       )}
       <div className={styles.actions}>
         {!revokeOnly && (
@@ -93,7 +143,10 @@ export function SuggestionItem({ prefix, suggestion, revokeOnly = false }: Props
             type="button"
             className={styles.button}
             disabled={update.isPending}
-            onClick={() => setStatus("rejected")}
+            onClick={() => {
+              setReason("");
+              setRejecting(true);
+            }}
           >
             Revoke
           </button>
@@ -113,7 +166,10 @@ export function SuggestionItem({ prefix, suggestion, revokeOnly = false }: Props
                   type="button"
                   className={styles.button}
                   disabled={update.isPending}
-                  onClick={() => setStatus("rejected")}
+                  onClick={() => {
+                    setReason("");
+                    setRejecting(true);
+                  }}
                 >
                   Reject
                 </button>

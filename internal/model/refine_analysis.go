@@ -29,6 +29,10 @@ const (
 	// MaxSuggestionText and MaxSuggestionRationale bound a suggestion.
 	MaxSuggestionText      = 500
 	MaxSuggestionRationale = 1000
+	// MaxRejectReason bounds the reason a suggestion was rejected for.
+	MaxRejectReason = 1000
+	// MaxRejectedBytes caps the rejected suggestions one analysis prompt carries.
+	MaxRejectedBytes = 4000
 	// MaxLearnedBytes caps the approved rules one refine prompt carries.
 	MaxLearnedBytes = 4000
 	// MaxAnalysisSuggestions is how many suggestions one analysis keeps.
@@ -62,14 +66,16 @@ type RefineAnalysis struct {
 // RefineSuggestion is an instruction an analysis proposed. Only approved ones
 // reach the refine prompt.
 type RefineSuggestion struct {
-	ID         string     `json:"id"`
-	AnalysisID string     `json:"analysis_id"`
-	ProjectID  string     `json:"project_id"`
-	Text       string     `json:"text"`
-	Rationale  string     `json:"rationale"`
-	Status     string     `json:"status" enum:"pending,approved,rejected"`
-	DecidedAt  *time.Time `json:"decided_at"`
-	CreatedAt  time.Time  `json:"created_at"`
+	ID         string `json:"id"`
+	AnalysisID string `json:"analysis_id"`
+	ProjectID  string `json:"project_id"`
+	Text       string `json:"text"`
+	Rationale  string `json:"rationale"`
+	// RejectReason is the owner's reason while the status is rejected, else "".
+	RejectReason string     `json:"reject_reason"`
+	Status       string     `json:"status" enum:"pending,approved,rejected"`
+	DecidedAt    *time.Time `json:"decided_at"`
+	CreatedAt    time.Time  `json:"created_at"`
 }
 
 // CreateRefineAnalysisInput is the body of a manual start. Omitted fields mean the
@@ -80,9 +86,18 @@ type CreateRefineAnalysisInput struct {
 }
 
 // UpdateRefineSuggestionInput changes a suggestion's status or text.
+// RejectReason is stored only when the suggestion ends up rejected and is
+// cleared when it leaves that status.
 type UpdateRefineSuggestionInput struct {
-	Status *string `json:"status,omitempty" required:"false" enum:"pending,approved,rejected"`
-	Text   *string `json:"text,omitempty" required:"false"`
+	Status       *string `json:"status,omitempty" required:"false" enum:"pending,approved,rejected"`
+	Text         *string `json:"text,omitempty" required:"false"`
+	RejectReason *string `json:"reject_reason,omitempty" required:"false"`
+}
+
+// RejectedSuggestion is a rejected suggestion as the analysis prompt gets it.
+type RejectedSuggestion struct {
+	Text   string
+	Reason string
 }
 
 // AnalysisBlank is one blank of a refinement and what became of it.

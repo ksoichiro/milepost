@@ -16,6 +16,7 @@ function suggestion(over: Partial<Suggestion> = {}): Suggestion {
     project_id: "01PROJMOD",
     text: "Do not ask about naming",
     rationale: "Asked 4 times",
+    reject_reason: "",
     status: "pending",
     decided_at: null,
     created_at: "2026-11-01T00:00:00Z",
@@ -173,7 +174,14 @@ test("approveAndRejectPatchTheStatus", async () => {
 
   const second = screen.getByText("Other").closest("li") as HTMLElement;
   await user.click(within(second).getByRole("button", { name: "Reject" }));
-  await waitFor(() => expect(patches).toContainEqual({ id: "s2", body: { status: "rejected" } }));
+  await user.type(within(second).getByRole("textbox"), " only for docs ");
+  await user.click(within(second).getByRole("button", { name: "Confirm reject" }));
+  await waitFor(() =>
+    expect(patches).toContainEqual({
+      id: "s2",
+      body: { status: "rejected", reject_reason: "only for docs" },
+    }),
+  );
 });
 
 test("inEffectListsApprovedSuggestionsAndRevokeRejectsThem", async () => {
@@ -185,8 +193,31 @@ test("inEffectListsApprovedSuggestionsAndRevokeRejectsThem", async () => {
   expect(within(section).getByText("Do not ask about naming")).toBeInTheDocument();
   await user.click(within(section).getByRole("button", { name: "Revoke" }));
 
-  await waitFor(() => expect(patches).toContainEqual({ id: "s1", body: { status: "rejected" } }));
+  await user.click(within(section).getByRole("button", { name: "Confirm revoke" }));
+  await waitFor(() =>
+    expect(patches).toContainEqual({ id: "s1", body: { status: "rejected", reject_reason: "" } }),
+  );
   await waitFor(() => expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull());
+});
+
+test("rejectedSuggestionShowsItsReasonAndCancelSendsNothing", async () => {
+  const user = userEvent.setup();
+  analyses = [
+    analysis({
+      suggestions: [
+        suggestion({ status: "rejected", reject_reason: "ok if scoped to docs" }),
+        suggestion({ id: "s2", text: "Other" }),
+      ],
+    }),
+  ];
+  renderApp("/p/MOD/refine");
+
+  expect(await screen.findByText("Reason: ok if scoped to docs")).toBeInTheDocument();
+  const other = screen.getByText("Other").closest("li") as HTMLElement;
+  await user.click(within(other).getByRole("button", { name: "Reject" }));
+  await user.click(within(other).getByRole("button", { name: "Cancel" }));
+  expect(within(other).getByRole("button", { name: "Reject" })).toBeInTheDocument();
+  expect(patches).toEqual([]);
 });
 
 test("putBackReturnsADecidedSuggestionToPending", async () => {

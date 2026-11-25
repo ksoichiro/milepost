@@ -50,7 +50,9 @@ Nothing reaches the prompt without the owner's approval.
   `error` (text, empty unless failed), `created_at`, `finished_at`.
 - `refine_suggestions`: `id`, `analysis_id`, `project_id`, `text` (the
   instruction, at most 500 bytes), `rationale` (why, at most 1000 bytes),
-  `status` (`pending`, `approved`, `rejected`), `decided_at`, `created_at`.
+  `reject_reason` (why it was rejected, at most 1000 bytes, empty unless
+  rejected), `status` (`pending`, `approved`, `rejected`), `decided_at`,
+  `created_at`.
 - Start sets `running`. At server start any `running` analysis becomes `failed`
   with error "interrupted by a restart".
 
@@ -72,8 +74,12 @@ Nothing reaches the prompt without the owner's approval.
   `refine_instructions` are shown so they are not repeated.
 - Output schema `{"suggestions":[{"text","rationale"}]}` (strict form for
   codex, as the check schema).
+- Rejected suggestions of the project are listed in `<rejected_rules>` with
+  their reason (cut at 4000 bytes, newest first). A rejection without a reason
+  means "do not propose it". One with a reason means "propose it again reworded
+  to meet the reason, or leave it out".
 - Suggestions identical (after trimming and case folding) to an approved one of
-  the project are dropped.
+  the project, or to a rejected one without a reason, are dropped.
 - Concurrency: one running analysis per project. A second start gives
   `ErrConflict` (409).
 
@@ -91,7 +97,10 @@ Nothing reaches the prompt without the owner's approval.
 ### 2.5 Approval and effect
 
 - Per suggestion: approve, reject, or put back to pending. Approved ones can be
-  revoked (set to rejected) later. The text may be edited before approving
+  revoked (set to rejected) later. Reject and Revoke take an optional reason
+  (`reject_reason`), which can state a condition for accepting the idea. It is
+  cleared when the suggestion leaves `rejected`. There is no "conditional
+  approval" status. The text may be edited before approving
   (PATCH with `text`).
 - `model.RefineContext.Learned []string`: the `text` of approved suggestions of
   the project, oldest first, until 4000 bytes in total (newer ones that do not
@@ -115,7 +124,7 @@ Nothing reaches the prompt without the owner's approval.
   its suggestions.
 - `POST /api/v1/projects/{prefix}/refine-analyses`: body `{period_days?,
   max_runs?}`, returns 201 with the running analysis.
-- `PATCH /api/v1/refine-suggestions/{id}`: body `{status?, text?}`.
+- `PATCH /api/v1/refine-suggestions/{id}`: body `{status?, text?, reject_reason?}`.
 - Project create and update carry `refine_analysis_enabled`.
 - The CLI gets `fuda project update --refine-analysis=<bool>`; `project show`
   prints it. Further CLI and MCP surface is out of scope.
@@ -127,7 +136,8 @@ Nothing reaches the prompt without the owner's approval.
 - The screen has: a run form (period days, max runs, Run button, disabled while
   one is running), a section "In effect" listing approved suggestions with
   Revoke, and the analyses newest first. An analysis shows state, trigger, time,
-  counts, error if failed, and its suggestions with Approve, Reject and edit.
+  counts, error if failed, and its suggestions with Approve, Reject (asks for the optional reason first) and edit. A rejected
+  suggestion shows its reason.
   While one is running the list polls.
 - Settings (project) gets a switch "Weekly refine analysis".
 
