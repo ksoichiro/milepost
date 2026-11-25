@@ -135,6 +135,27 @@ test("phone: a row wider than the screen leaves the top bar and header on screen
   await expectBarsOnScreen(page, "top");
 });
 
+// A fenced code block with one line far wider than the screen, like a warning
+// message pasted as a single line. It must wrap inside the pane instead of
+// widening the page.
+test("phone: a long code line does not widen the page", async ({ page }) => {
+  await openProject(page);
+  const long = "world.structures.forgotten_library is disabled: ".repeat(12).trim();
+  const body = ["Intro", "", "```", long, "```", "", "After"].join("\n");
+  const created = await page.request.post("/api/v1/projects/MOD/tasks", {
+    headers: { "X-Fuda-Actor": "e2e" },
+    data: { title: `long code ${Date.now()}`, body },
+  });
+  expect(created.ok()).toBeTruthy();
+  const id = (await created.json()).display_id as string;
+  await page.goto(`/p/MOD/tasks/${id}?tab=detail`);
+  await expect(page.getByText("After")).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
 test("phone: the detail header stays below the top bar while scrolling", async ({ page }) => {
   await openProject(page);
   await rows(page).first().click();

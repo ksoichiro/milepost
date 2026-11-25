@@ -125,6 +125,8 @@
 .editor :global(.cm-md-block) {
   padding: 4px 0;
   cursor: text;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* List lines are indented as the read-only view indents lists. The marker
