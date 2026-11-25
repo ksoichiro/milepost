@@ -158,19 +158,18 @@ to get green: ask the owner instead.
 - Do not start the next plan task, commit, or push without being asked,
   unless the operator has explicitly delegated a run of tasks.
 
-## Temporary workflow: no CI, no pull requests
+## Pull requests and checks while CI is off
 
-GitHub Actions is disabled in the repository settings because the account hit
-its Actions usage limit. The repository cannot be made public yet (a rename is
-pending), so until it can, work without CI and pull requests. This overrides
-the PR-related rules above and the PR steps in `CLAUDE.md`.
+Work goes through one pull request per task, with `link_pull_request` to record
+it on the fuda task. GitHub Actions is disabled in the repository settings
+because the account hit its Actions usage limit, so no jobs run on the PR. The
+local checks stand in for them.
 
-- Do not open pull requests. Work on a branch or worktree, and merge into
-  `main` locally (`git merge --no-ff`) once the checks below pass. The owner
-  may also merge. Pushing `main` still needs the owner's go-ahead.
 - Before merging or pushing, run both `make ci` and `make web-e2e` and quote
-  the results. They replace the GitHub Actions jobs (`go-lint`, `go-test`,
-  `web`, `e2e`). Do not weaken this: it is the only quality gate for code.
+  the results in the PR. They replace the GitHub Actions jobs (`go-lint`,
+  `go-test`, `web`, `e2e`). Do not weaken this: it is the only quality gate
+  for code. Once Actions runs again, the jobs in `.github/workflows/ci.yml`
+  take over and this section goes away.
 - Exception: a documentation-only branch skips both. Judge it by the whole
   diff against `main` (`git diff --name-only main...HEAD`), not the last
   commit. It counts as documentation-only when every changed file is under
@@ -185,35 +184,16 @@ the PR-related rules above and the PR steps in `CLAUDE.md`.
   auto-merge also uses. A Go test keeps `paths-ignore` in
   `.github/workflows/ci.yml` equal to it, so change both together and update
   the list above.
-- Skip `link_pull_request`. Record the branch with `record_branch` (or
-  `fuda branch add`) and comment the commit SHAs on the fuda task instead.
-  fuda shows whether the branch reached `main` and `origin/main` from git.
 - Do not merge a branch that changes the files that tell agents what to do
   (`CLAUDE.md`, `AGENTS.md`, `.claude/**`, `**/SKILL.md`, `**/hooks/**`,
   `.codex/**`, or the project's "Agent instruction paths"). Ask the owner and
   stop. The `fuda agent guard` hook denies the merge, and "Merge" in the web UI
   asks for a confirmation.
-- Set the project's `integration` to `local-merge` (project settings) to use
-  fuda's "Merge and finish": it runs `git merge --no-ff` in the project's
-  `repo_path` (must be on `main` and clean) and never pushes. See
-  `docs/superpowers/specs/2026-11-06-fuda-branch-tracking-design.md`.
 - Dependabot keeps opening weekly update PRs. They get no checks. Run
   `make ci` and `make web-e2e` on the PR branch before merging one, or close it.
   Auto-merge never takes them: a pull request not created by the account gh is
   signed in as is left to the owner (gate 9 of the gated auto-merge design), and
   `fuda agent guard` stops an agent's `gh pr merge` of one.
-
-### Returning to CI and PRs
-
-Restore the normal flow when the repository is ready to go public (renamed,
-and Actions has quota or runs for free on a public repository):
-
-1. Re-enable Actions in the repository settings.
-2. Check that the four jobs in `.github/workflows/ci.yml` pass on `main`.
-   Documentation-only pushes start no jobs (`paths-ignore`), so check a
-   push that touches code.
-3. Delete this section and go back to one PR per task with
-   `link_pull_request`.
 
 ## Decisions not to reopen
 

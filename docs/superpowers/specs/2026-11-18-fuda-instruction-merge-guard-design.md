@@ -8,7 +8,7 @@ Refines section 4.10 of `2026-10-31-fuda-agent-sessions-design.md`.
 A branch or pull request that changes what agents are told or allowed to do
 (CLAUDE.md, skills, hooks, permission rules) must not reach main without the
 owner's confirmation. The path that needs guarding is an agent running
-`git merge --no-ff` itself (AGENTS.md, "Temporary workflow"), next to fuda's
+`git merge --no-ff` itself (AGENTS.md, "Pull requests and checks while CI is off"), next to fuda's
 own Merge and Merge and finish.
 
 ## 2. Decisions
