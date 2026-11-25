@@ -622,3 +622,31 @@ func TestTurnEndDropsUnansweredApprovals(t *testing.T) {
 		t.Fatalf("an answer to a stale card sent %s", send)
 	}
 }
+
+func TestAutoReviewVerdictIsShown(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	tr.fromServer([]byte(`{"method":"item/started","params":{"threadId":"th1","item":{"id":"c1","type":"commandExecution","command":"rm -rf x","cwd":"/w","status":"inProgress","commandActions":[]}}}`))
+	out, _ := tr.fromServer([]byte(`{"method":"item/autoApprovalReview/completed","params":{"threadId":"th1","targetItemId":"c1","decisionSource":"agent","future":{"x":1},"action":{"type":"command"},"review":{"status":"denied","riskLevel":"high","rationale":"It deletes files."}}}`))
+	g := decode(t, out)
+	if len(g) != 1 {
+		t.Fatalf("want one event: %v", g)
+	}
+	c := g[0]["message"].(map[string]any)["content"].([]any)[0].(map[string]any)
+	want := "Auto review: denied (risk: high)\n\nCommand: `rm -rf x`\n\nIt deletes files."
+	if c["type"] != "text" || c["text"] != want {
+		t.Fatalf("%v", c)
+	}
+}
+
+func TestAutoReviewIgnoresEmptyAndForeignPayloads(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	for _, l := range []string{
+		`{"method":"item/autoApprovalReview/completed","params":{"threadId":"th1"}}`,
+		`{"method":"item/autoApprovalReview/completed","params":{"threadId":"other","review":{"status":"denied"}}}`,
+		`{"method":"item/autoApprovalReview/started","params":{"threadId":"th1","review":{"status":"inProgress"}}}`,
+	} {
+		if out, _ := tr.fromServer([]byte(l)); len(out) != 0 {
+			t.Fatalf("%s produced output", l)
+		}
+	}
+}

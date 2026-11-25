@@ -83,6 +83,14 @@ Slice 3 decisions:
   `writable_roots` list, so `make ci` can build and test. Codex runs every command as `$SHELL -lc '<script>'`
   and the Agent tab shows that string as is; the host already passes the
   owner's login shell environment, so no PATH is added.
+- In `auto-review` mode Codex's own reviewer decides inside Codex and no
+  approval request reaches fuda. The wrapper turns the
+  `item/autoApprovalReview/completed` notification into a text event in the
+  timeline: the verdict, the risk level, the command (from the target item) and
+  the reviewer's rationale, so a denial leaves a trace. Codex marks the payload
+  unstable, so every field is optional, unknown fields are ignored, and a
+  payload with neither a status nor a rationale shows nothing. The `started`
+  notification is ignored.
 - Ask runs Codex in a read-only sandbox with approvals off. Codex sessions use
   the actor `codex`, load no fuda plugin (the MCP server and the Bash guard
   are registered with `-c`, and the skill and project context travel in
