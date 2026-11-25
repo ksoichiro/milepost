@@ -4998,6 +4998,9 @@
           "rationale": {
             "type": "string"
           },
+          "reject_reason": {
+            "type": "string"
+          },
           "status": {
             "enum": [
               "pending",
@@ -5016,6 +5019,7 @@
           "project_id",
           "text",
           "rationale",
+          "reject_reason",
           "status",
           "decided_at",
           "created_at"
@@ -7279,6 +7283,9 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "reject_reason": {
             "type": "string"
           },
           "status": {

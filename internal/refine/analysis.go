@@ -95,12 +95,18 @@ func (m *Manager) runAnalysis(a model.RefineAnalysis, p model.Project, b *backen
 		fail("The approved rules could not be read.", err)
 		return
 	}
+	rejected, err := m.st.RefineRejected(m.writeCtx, p.Prefix)
+	if err != nil {
+		fail("The rejected suggestions could not be read.", err)
+		return
+	}
 	in := AnalyzeInput{
 		Language:          cmp.Or(deref(p.RefineLanguage), m.cfg.Language),
 		ProjectName:       p.Name,
 		Model:             cmp.Or(stored, m.configModel(name)),
 		OwnerInstructions: p.RefineInstructions,
 		Approved:          approved,
+		Rejected:          rejected,
 		Refinements:       input.Refinements,
 	}
 	sugg, err := an.Analyze(m.ctx, in)

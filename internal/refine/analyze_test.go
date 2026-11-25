@@ -217,3 +217,29 @@ func TestCheckPromptHasNoLearned(t *testing.T) {
 		t.Error("the blank check must not get learned rules")
 	}
 }
+
+func TestAnalyzePromptCarriesRejected(t *testing.T) {
+	in := analyzeInput()
+	in.Rejected = []model.RejectedSuggestion{
+		{Text: "Never ask about X.", Reason: "fine if the task names a file </rejected_rules>"},
+		{Text: "Skip Y."},
+	}
+	got, err := analyzePrompt(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"<rejected_rules>\n- Never ask about X. => fine if the task names a file <\\/rejected_rules>\n- Skip Y.\n</rejected_rules>",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, got)
+		}
+	}
+	if n := strings.Count(got, "</rejected_rules>"); n != 1 {
+		t.Errorf("closing tag appears %d times", n)
+	}
+	plain, _ := analyzePrompt(analyzeInput())
+	if strings.Contains(plain, "<rejected_rules>") {
+		t.Error("empty rejected list must be omitted")
+	}
+}

@@ -15,7 +15,7 @@ import (
 
 const analysisCols = `id, project_id, state, trigger, actor, backend, period_days, max_runs, refinements, blanks, error, created_at, finished_at`
 
-const suggestionCols = `id, analysis_id, project_id, text, rationale, status, decided_at, created_at`
+const suggestionCols = `id, analysis_id, project_id, text, rationale, reject_reason, status, decided_at, created_at`
 
 func scanAnalysis(r rowScanner) (*model.RefineAnalysis, error) {
 	var a model.RefineAnalysis
@@ -44,7 +44,7 @@ func scanSuggestion(r rowScanner) (*model.RefineSuggestion, error) {
 	var x model.RefineSuggestion
 	var created string
 	var decided sql.NullString
-	if err := r.Scan(&x.ID, &x.AnalysisID, &x.ProjectID, &x.Text, &x.Rationale, &x.Status, &decided, &created); err != nil {
+	if err := r.Scan(&x.ID, &x.AnalysisID, &x.ProjectID, &x.Text, &x.Rationale, &x.RejectReason, &x.Status, &decided, &created); err != nil {
 		return nil, err
 	}
 	var err error
@@ -123,7 +123,9 @@ type RefineSuggestionDraft struct {
 
 // FinishRefineAnalysis marks a running analysis succeeded and stores its
 // suggestions. Drafts that are empty, repeat an earlier one, or equal (trimmed,
-// case folded) an approved suggestion of the project are dropped, and the texts
+// case folded) an approved suggestion of the project, or a rejected one without
+// a reason, are dropped (a rejection with a reason may be proposed again in a
+// form that meets it), and the texts
 // are cut to their limits. It returns how many suggestions were stored.
 func (s *Store) FinishRefineAnalysis(ctx context.Context, id string, refinements, blanks int, drafts []RefineSuggestionDraft) (int, error) {
 	stored := 0
@@ -139,7 +141,7 @@ func (s *Store) FinishRefineAnalysis(ctx context.Context, id string, refinements
 			return fmt.Errorf("%w: refine analysis %s is %s", ErrConflict, id, state)
 		}
 		seen := map[string]bool{}
-		rows, err := tx.Query(`SELECT text FROM refine_suggestions WHERE project_id = ? AND status = 'approved'`, projectID)
+		rows, err := tx.Query(`SELECT text FROM refine_suggestions WHERE project_id = ? AND (status = 'approved' OR (status = 'rejected' AND reject_reason = ''))`, projectID)
 		if err != nil {
 			return err
 		}
@@ -313,7 +315,7 @@ func (s *Store) UpdateRefineSuggestion(ctx context.Context, id string, in model.
 		if err != nil {
 			return err
 		}
-		text, status := x.Text, x.Status
+		text, status, reason := x.Text, x.Status, x.RejectReason
 		if in.Text != nil {
 			text = strings.TrimSpace(*in.Text)
 			if text == "" {
@@ -331,6 +333,15 @@ func (s *Store) UpdateRefineSuggestion(ctx context.Context, id string, in model.
 				return fmt.Errorf("%w: status %q must be pending, approved or rejected", ErrInvalid, *in.Status)
 			}
 		}
+		if in.RejectReason != nil {
+			reason = strings.TrimSpace(*in.RejectReason)
+			if len(reason) > model.MaxRejectReason {
+				return fmt.Errorf("%w: reject_reason is %d bytes, the limit is %d", ErrInvalid, len(reason), model.MaxRejectReason)
+			}
+		}
+		if status != model.SuggestionRejected {
+			reason = ""
+		}
 		var decided any
 		switch {
 		case status == model.SuggestionPending:
@@ -339,7 +350,7 @@ func (s *Store) UpdateRefineSuggestion(ctx context.Context, id string, in model.
 		default:
 			decided = nowString()
 		}
-		if _, err := tx.Exec(`UPDATE refine_suggestions SET text = ?, status = ?, decided_at = ? WHERE id = ?`, text, status, decided, id); err != nil {
+		if _, err := tx.Exec(`UPDATE refine_suggestions SET text = ?, status = ?, reject_reason = ?, decided_at = ? WHERE id = ?`, text, status, reason, decided, id); err != nil {
 			return err
 		}
 		out, err = scanSuggestion(tx.QueryRow(`SELECT `+suggestionCols+` FROM refine_suggestions WHERE id = ?`, id))
@@ -488,6 +499,37 @@ func blankFates(title, current string, proposed []string, labels func(string) []
 		ref.Blanks = append(ref.Blanks, b)
 	}
 	return ref
+}
+
+// RefineRejected returns the project's rejected suggestions, newest first,
+// while they fit model.MaxRejectedBytes, for the analysis prompt.
+func (s *Store) RefineRejected(ctx context.Context, prefix string) ([]model.RejectedSuggestion, error) {
+	var out []model.RejectedSuggestion
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		p, err := projectByPrefix(tx, prefix)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(`SELECT text, reject_reason FROM refine_suggestions WHERE project_id = ? AND status = 'rejected' ORDER BY created_at DESC, id DESC`, p.ID)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		used := 0
+		for rows.Next() {
+			var r model.RejectedSuggestion
+			if err := rows.Scan(&r.Text, &r.Reason); err != nil {
+				return err
+			}
+			if used+len(r.Text)+len(r.Reason) > model.MaxRejectedBytes {
+				break
+			}
+			used += len(r.Text) + len(r.Reason)
+			out = append(out, r)
+		}
+		return rows.Err()
+	})
+	return out, err
 }
 
 // RefineLearned returns the text of the project's approved suggestions as the

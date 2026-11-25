@@ -35,7 +35,9 @@ type AnalyzeInput struct {
 	// suggestions already approved, both shown so they are not proposed again.
 	OwnerInstructions string
 	Approved          []string
-	Refinements       []model.AnalysisRefinement
+	// Rejected are suggestions the owner turned down, with the reason if given.
+	Rejected    []model.RejectedSuggestion
+	Refinements []model.AnalysisRefinement
 }
 
 // Suggestion is one proposed instruction.
@@ -79,6 +81,13 @@ func analyzePrompt(in AnalyzeInput) (string, error) {
 		}
 		d.Blanks += len(r.Blanks)
 		d.Refinements[i] = r
+	}
+	d.Rejected = make([]model.RejectedSuggestion, len(in.Rejected))
+	for i, r := range in.Rejected {
+		d.Rejected[i] = model.RejectedSuggestion{
+			Text:   strings.ReplaceAll(r.Text, "</rejected_rules>", "<\\/rejected_rules>"),
+			Reason: strings.ReplaceAll(r.Reason, "</rejected_rules>", "<\\/rejected_rules>"),
+		}
 	}
 	var buf bytes.Buffer
 	if err := analyzePromptTmpl.Execute(&buf, d); err != nil {

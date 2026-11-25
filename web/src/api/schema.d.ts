@@ -3466,6 +3466,7 @@ export interface components {
             id: string;
             project_id: string;
             rationale: string;
+            reject_reason: string;
             /** @enum {string} */
             status: "pending" | "approved" | "rejected";
             text: string;
@@ -4076,6 +4077,7 @@ export interface components {
              * @example https://example.com/schemas/UpdateRefineSuggestionInput.json
              */
             readonly $schema?: string;
+            reject_reason?: string;
             /** @enum {string} */
             status?: "pending" | "approved" | "rejected";
             text?: string;
