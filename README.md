@@ -138,7 +138,7 @@ a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 
 | Key | Environment | Default |
 | --- | --- | --- |
-| `[agent] idle_timeout` | `FUDA_AGENT_IDLE_TIMEOUT` | `12h`. A session waiting for you this long stops its `claude` and resumes on your next message. |
+| `[agent] idle_timeout` | `FUDA_AGENT_IDLE_TIMEOUT` | `12h`. A session waiting for you this long stops its `claude` and resumes on your next message. The stop never triggers auto-merge. |
 | `[agent] log_retention` | `FUDA_AGENT_LOG_RETENTION` | `168h`. The server removes a finished session's host log and spool (in `agents/` under the data directory) this long after it finished. The same value removes the run logs of Refine (`refine-logs/<refinement id>.jsonl`, claude's stream-json output, kept so a timeout can be traced). |
 | `[agent] worktree_dir` | `FUDA_AGENT_WORKTREE_DIR` | `~/.fuda/worktrees` |
 | `[agent] host_url` | `FUDA_AGENT_HOST_URL` | the listen address plus base path. The URL agent hosts use to reach the server. Previews set it to their proxy URL, so a host survives the server coming back on another port. |
