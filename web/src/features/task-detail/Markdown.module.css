@@ -12,7 +12,11 @@
   margin-bottom: 0;
 }
 
+/* A long line wraps inside the pane. overflow-wrap on .markdown does not reach
+   a pre (white-space: pre), so its minimum width would widen the whole page. */
 .markdown pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   overflow-x: auto;
   padding: 8px;
   border-radius: 4px;
