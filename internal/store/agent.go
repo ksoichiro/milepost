@@ -1330,6 +1330,9 @@ func (s *Store) WorkingAgentSessions(ctx context.Context) (int, error) {
 // a stopped task session in a project whose auto_merge is not off, ordered by
 // project and number. A sessionID other than "" narrows it to that session's
 // task. Whether the task's work can be merged is decided by the caller.
+// A session whose latest host exit was the idle timeout is left out: the
+// timeout only frees resources while the owner has not answered, so it says
+// nothing about the work being finished.
 func (s *Store) AutoMergeTasks(ctx context.Context, sessionID string) ([]model.DisplayID, error) {
 	out := []model.DisplayID{}
 	where, args := "", []any{string(model.AgentStopped), model.AutoMergeOff}
@@ -1340,7 +1343,10 @@ func (s *Store) AutoMergeTasks(ctx context.Context, sessionID string) ([]model.D
 		rows, err := tx.Query(`SELECT DISTINCT p.prefix, t.number FROM agent_sessions a
 			JOIN tasks t ON t.id = a.task_id
 			JOIN projects p ON p.id = t.project_id
-			WHERE a.kind = 'task' AND a.state = ? AND p.auto_merge <> ? AND p.archived_at IS NULL`+where+`
+			WHERE a.kind = 'task' AND a.state = ? AND p.auto_merge <> ? AND p.archived_at IS NULL
+			AND COALESCE((SELECT json_extract(e.payload, '$.reason') FROM agent_events e
+				WHERE e.session_id = a.id AND e.source = 'host' AND e.type = 'host/exit'
+				ORDER BY e.seq DESC LIMIT 1), '') <> 'idle_timeout'`+where+`
 			ORDER BY p.prefix, t.number`, args...)
 		if err != nil {
 			return err

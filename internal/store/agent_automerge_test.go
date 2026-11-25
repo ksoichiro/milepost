@@ -54,6 +54,36 @@ func TestAutoMergeTasksListsStoppedSessionsOfEnabledProjects(t *testing.T) {
 	}
 }
 
+func TestAutoMergeTasksSkipsSessionsStoppedByIdleTimeout(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	for range 2 {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	}
+	setAutoMergeMode(t, s, "MOD", model.AutoMergeDocsTests)
+
+	// The timeout only frees resources, so it is not the owner ending the work.
+	timedOut := newSession(t, s, "MOD-1")
+	mustAppend(t, s, timedOut.ID, stateEvent(1, "idle"), hostExit(2, `{"code":-1,"reason":"idle_timeout"}`))
+	// A session stopped by the timeout and later stopped by the owner counts.
+	resumed := newSession(t, s, "MOD-2")
+	mustAppend(t, s, resumed.ID, stateEvent(1, "idle"), hostExit(2, `{"code":-1,"reason":"idle_timeout"}`))
+	setState(t, s, resumed.ID, model.AgentRunning)
+	mustAppend(t, s, resumed.ID, stateEvent(3, "idle"), hostExit(4, `{"code":0}`))
+
+	got, err := s.AutoMergeTasks(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []model.DisplayID{mustDisplayID(t, "MOD-2")}; !slices.Equal(got, want) {
+		t.Errorf("tasks = %v, want %v", got, want)
+	}
+	if got, err := s.AutoMergeTasks(t.Context(), timedOut.ID); err != nil || len(got) != 0 {
+		t.Errorf("tasks of the timed-out session = %v, %v", got, err)
+	}
+}
+
 func TestSetAgentAttentionByWritesActorOrNoComment(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
