@@ -127,7 +127,9 @@ function hostText(event: AgentEvent): string | undefined {
   switch (event.type) {
     case "host/start": {
       const argv = payload.argv;
-      return Array.isArray(argv) && argv.includes("--resume") ? "Agent resumed" : "Agent started";
+      // Events stored before the host sent "resume" only have the claude argv.
+      const resumed = payload.resume === true || (Array.isArray(argv) && argv.includes("--resume"));
+      return resumed ? "Agent resumed" : "Agent started";
     }
     case "host/exit": {
       // The host's reasons are snake_case identifiers (idle_timeout, stop, ...).

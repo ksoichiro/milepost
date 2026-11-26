@@ -361,6 +361,8 @@ describe("buildTimeline", () => {
       [
         ev(1, "host", "host/start", { argv: ["claude"] }),
         ev(2, "host", "host/start", { argv: ["claude", "--resume", "abc"] }),
+        ev(8, "host", "host/start", { argv: ["codex"], resume: true }),
+        ev(9, "host", "host/start", { argv: ["codex"], resume: false }),
         ev(3, "host", "host/worktree", { worktree: "/w/new", branch: "b" }),
         ev(4, "host", "host/exit", { code: 2 }),
         ev(5, "host", "host/exit", { code: -1, reason: "idle_timeout" }),
@@ -373,6 +375,8 @@ describe("buildTimeline", () => {
     expect(items.map((i) => (i as { text: string }).text)).toEqual([
       "Agent started",
       "Agent resumed",
+      "Agent resumed",
+      "Agent started",
       "Worktree recreated: /w/new",
       "Agent exited (code 2)",
       "Agent exited (code -1), idle timeout",

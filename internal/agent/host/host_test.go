@@ -1303,6 +1303,41 @@ func TestHostCodexExitNamesCodex(t *testing.T) {
 	}
 }
 
+// Codex resumes through the bridge, not argv, so host/start carries the flag
+// that the timeline reads to say "Agent resumed".
+func TestHostStartRecordsResume(t *testing.T) {
+	t.Parallel()
+	for _, resume := range []bool{false, true} {
+		script := filepath.Join(t.TempDir(), "codex")
+		if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 3\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		info := newInfo("")
+		info.Backend = model.AgentBackendCodex
+		info.Resume = resume
+		f, c := newFakeServer(t, info)
+		r := startHost(t, c, func(cfg *Config) { cfg.CodexArgv = []string{script} })
+		if err := r.wait(t, 15*time.Second); err != nil {
+			t.Fatal(err)
+		}
+		f.waitEvent(isType("host", "host/exit"))
+		for _, e := range f.sorted() {
+			if e.Type != "host/start" {
+				continue
+			}
+			var p struct {
+				Resume bool `json:"resume"`
+			}
+			if err := json.Unmarshal(e.Payload, &p); err != nil {
+				t.Fatal(err)
+			}
+			if p.Resume != resume {
+				t.Errorf("resume=%v: host/start payload = %s", resume, e.Payload)
+			}
+		}
+	}
+}
+
 // A Codex process gets pnpm's store pinned and writable, and the network.
 func TestHostCodexGetsPnpmStoreAndNetwork(t *testing.T) {
 	t.Parallel()
