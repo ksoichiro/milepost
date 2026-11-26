@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -235,5 +236,117 @@ func TestSaveSameBytesConcurrently(t *testing.T) {
 	got, _, err := s.Open("s1", infos[0].ID)
 	if err != nil || !bytes.Equal(got, pngHead) {
 		t.Fatalf("open: %v", err)
+	}
+}
+
+func TestMediaType(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	cases := map[string]string{
+		hash + ".png":                    "image/png",
+		hash + ".jpg":                    "image/jpeg",
+		hash + ".gif":                    "image/gif",
+		hash + ".webp":                   "image/webp",
+		hash + ".svg":                    "",
+		hash + ".PNG":                    "",
+		hash:                             "",
+		"":                               "",
+		strings.Repeat("a", 63) + ".png": "",
+		strings.Repeat("A", 64) + ".png": "",
+		"../" + hash + ".png":            "",
+	}
+	for id, want := range cases {
+		if got := MediaType(id); got != want {
+			t.Errorf("MediaType(%q) = %q, want %q", id, got, want)
+		}
+	}
+}
+
+func TestPendingStoreIsSeparateFromSessionStore(t *testing.T) {
+	dir := t.TempDir()
+	p := NewPendingStore(dir)
+	info, err := p.Save("proj1", pngHead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "agent-images-pending", "proj1", info.ID)); err != nil {
+		t.Fatalf("not under agent-images-pending: %v", err)
+	}
+	if New(dir).Has("proj1", info.ID) {
+		t.Error("session store sees a pending image")
+	}
+}
+
+func TestAdoptMovesImage(t *testing.T) {
+	dir := t.TempDir()
+	pending, sessions := NewPendingStore(dir), New(dir)
+	info, err := pending.Save("proj1", pngHead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sessions.Adopt(pending, "proj1", "sess1", info.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, mt, err := sessions.Open("sess1", info.ID)
+	if err != nil || mt != "image/png" || !bytes.Equal(got, pngHead) {
+		t.Fatalf("open: %v %q", err, mt)
+	}
+	if pending.Has("proj1", info.ID) {
+		t.Error("source image still exists")
+	}
+}
+
+func TestAdoptErrors(t *testing.T) {
+	dir := t.TempDir()
+	pending, sessions := NewPendingStore(dir), New(dir)
+	missing := strings.Repeat("b", 64) + ".png"
+	if err := sessions.Adopt(pending, "proj1", "sess1", missing); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing source: %v", err)
+	}
+	if err := sessions.Adopt(pending, "proj1", "sess1", "../x"); !errors.Is(err, ErrInvalidID) {
+		t.Errorf("invalid id: %v", err)
+	}
+	info, err := pending.Save("proj1", pngHead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sessions.Adopt(pending, "proj1", "..", info.ID); !errors.Is(err, ErrInvalidID) {
+		t.Errorf("invalid target session: %v", err)
+	}
+	if !pending.Has("proj1", info.ID) {
+		t.Error("source removed although adopt failed")
+	}
+}
+
+func TestSessions(t *testing.T) {
+	s := New(t.TempDir())
+	if got, err := s.Sessions(); err != nil || len(got) != 0 {
+		t.Fatalf("no root: %v %v", got, err)
+	}
+	for _, sid := range []string{"s1", "s2"} {
+		if _, err := s.Save(sid, pngHead); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A stray file under the root is not a session.
+	if err := os.WriteFile(filepath.Join(s.root, "stray"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Sessions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"s1", "s2"}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestSessionsRootIsFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "agent-images"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(dir).Sessions(); err == nil {
+		t.Fatal("want an error when the root is a file")
 	}
 }

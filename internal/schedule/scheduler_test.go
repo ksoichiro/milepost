@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -179,4 +180,71 @@ func TestTodoStatusFeedsAutoStart(t *testing.T) {
 	if got := candidates(); len(got) != 1 {
 		t.Fatalf("candidates = %v, want the one todo task", got)
 	}
+}
+
+func TestRunTicksImmediatelyAndStopsOnCancel(t *testing.T) {
+	t.Parallel()
+	st := newStore(t)
+	mkProject(t, st, model.CreateProjectInput{Prefix: "SCH", Name: "Sch"})
+	mkSchedule(t, st, model.CreateScheduleInput{Title: "Report {date}", Cron: "0 9 * * *"})
+	_, now := newClock(at(1, 9, 0, 0))
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		schedule.New(st, now).Run(ctx, time.Hour)
+		close(done)
+	}()
+	// The first tick runs before the first interval elapses.
+	deadline := time.After(5 * time.Second)
+	for len(generated(t, st)) == 0 {
+		select {
+		case <-deadline:
+			t.Fatal("Run did not tick right away")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after cancel")
+	}
+	if got := generated(t, st); len(got) != 1 {
+		t.Fatalf("tasks = %d, want 1", len(got))
+	}
+}
+
+func TestRunTicksEveryInterval(t *testing.T) {
+	t.Parallel()
+	st := newStore(t)
+	mkProject(t, st, model.CreateProjectInput{Prefix: "SCH", Name: "Sch"})
+	mkSchedule(t, st, model.CreateScheduleInput{Title: "Report {date}", Cron: "0 9 * * *"})
+	clock, now := newClock(at(1, 8, 0, 0))
+	var mu sync.Mutex
+	locked := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return now()
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		schedule.New(st, locked).Run(ctx, 20*time.Millisecond)
+		close(done)
+	}()
+	// Nothing is due yet. Move the clock past the slot and wait for a later tick.
+	time.Sleep(50 * time.Millisecond)
+	mu.Lock()
+	*clock = at(1, 9, 0, 0)
+	mu.Unlock()
+	deadline := time.After(5 * time.Second)
+	for len(generated(t, st)) == 0 {
+		select {
+		case <-deadline:
+			t.Fatal("no later tick fired the slot")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	cancel()
+	<-done
 }
