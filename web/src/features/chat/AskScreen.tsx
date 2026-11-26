@@ -10,23 +10,32 @@ export function AskScreen({
   prefix,
   sessionId,
   composing,
+  suggest,
   chat,
 }: {
   // Absent for the help chats, which belong to no project.
   prefix?: string;
   sessionId: string | undefined;
   composing: boolean;
+  // The new-chat form opens its "Suggest ideas" picker.
+  suggest?: boolean;
   chat: ReactNode;
 }) {
   const phone = useViewport() === "phone";
   const showList = !phone || (sessionId === undefined && !composing);
   const showMain = !phone || sessionId !== undefined || composing;
+  // The form's key remounts it when the palette's "Suggest ideas" arrives while it
+  // is open, so the picker opens. The question stays as a saved draft.
   return (
     <div className={styles.screen}>
       {showList && <ChatListPane prefix={prefix} selected={sessionId} />}
       {showMain && (
         <div className={styles.main}>
-          {sessionId !== undefined ? chat : <ChatForm prefix={prefix} />}
+          {sessionId !== undefined ? (
+            chat
+          ) : (
+            <ChatForm key={suggest ? "suggest" : "plain"} prefix={prefix} suggest={suggest} />
+          )}
         </div>
       )}
     </div>

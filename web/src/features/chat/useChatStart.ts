@@ -84,7 +84,8 @@ export function useChatStart(
   if (!online) blocked = "You are offline";
   else if (status?.available === false) blocked = status.reason;
 
-  function submit(prompt: string, imageIds: string[] = []) {
+  // keepDraft: the text did not come from the form, so its saved draft stays.
+  function submit(prompt: string, imageIds: string[] = [], keepDraft = false) {
     const text = prompt.trim();
     if (text === "" || start.isPending || blocked !== null) return;
     // Empty values are left out so the CLI uses its own defaults, and the
@@ -105,7 +106,7 @@ export function useChatStart(
     // while the move to the chat is only for a form that is still open.
     start.mutateAsync({ prefix, input }).then(
       (session) => {
-        opts.onSent?.();
+        if (!keepDraft) opts.onSent?.();
         if (!mounted.current) return;
         // The chat page opens on this instead of waiting for a fetch.
         qc.setQueryData(queryKeys.agentSession(session.id), session);

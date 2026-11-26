@@ -1,14 +1,14 @@
 import { createFileRoute, Outlet, useParams } from "@tanstack/react-router";
 import { AskScreen } from "../features/chat/AskScreen";
 
-type AskSearch = { new?: boolean };
+type AskSearch = { new?: boolean; suggest?: boolean };
 
 // A layout, so the chat list stays mounted while chats open and close beside
 // it. `new` asks a phone for the form instead of the list; wider screens show
 // the form whenever no chat is open.
 export const Route = createFileRoute("/p/$prefix/ask")({
   validateSearch: (search: Record<string, unknown>): AskSearch =>
-    search.new === true ? { new: true } : {},
+    search.new === true ? { new: true, ...(search.suggest === true && { suggest: true }) } : {},
   component: AskRoute,
 });
 
@@ -23,6 +23,7 @@ function AskRoute() {
       prefix={prefix}
       sessionId={sessionId}
       composing={search.new === true}
+      suggest={search.suggest === true}
       chat={<Outlet />}
     />
   );

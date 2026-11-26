@@ -174,6 +174,14 @@ function PaletteBody({
       );
     } else if (command.id === "ask") {
       go(() => navigate({ to: "/p/$prefix/ask", params: { prefix }, search: { new: true } }));
+    } else if (command.id === "suggest-ideas") {
+      go(() =>
+        navigate({
+          to: "/p/$prefix/ask",
+          params: { prefix },
+          search: { new: true, suggest: true },
+        }),
+      );
     } else if (command.id === "open-chat" && command.sessionId !== undefined) {
       const sessionId = command.sessionId;
       go(() => navigate({ to: "/p/$prefix/ask/$sessionId", params: { prefix, sessionId } }));

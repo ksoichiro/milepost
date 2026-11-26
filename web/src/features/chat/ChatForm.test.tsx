@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -380,4 +380,55 @@ test("helpFormStartsAHelpChatWithoutAProject", async () => {
   await user.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(bodies).toEqual([{ prompt: "How do I set the port?" }]));
   await waitFor(() => expect(router.state.location.pathname).toBe("/help/c9"));
+});
+
+test("suggestIdeasStartsAChatFromTheChosenDirection", async () => {
+  const user = userEvent.setup();
+  const bodies = capture();
+  renderForm();
+  await waitFor(() => expect(screen.getByPlaceholderText("Ask about this project")).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Suggest ideas" }));
+  const group = screen.getByRole("group", { name: "Direction" });
+  await user.click(within(group).getByRole("button", { name: "Usability" }));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect((bodies[0] as { prompt: string }).prompt).toMatch(/^Suggest ideas: Usability\n/);
+});
+
+test("suggestIdeasUsesTheChosenModelAndLeavesTheDraftAlone", async () => {
+  const user = userEvent.setup();
+  const bodies = capture();
+  renderForm();
+  const box = await screen.findByPlaceholderText("Ask about this project");
+  await waitFor(() => expect(box).toBeEnabled());
+  await user.type(box, "half typed");
+  await user.click(screen.getByText("Options"));
+  await selectOption(user, screen.getByLabelText("Model"), "opus");
+  await user.click(screen.getByRole("button", { name: "Suggest ideas" }));
+  await user.click(screen.getByRole("button", { name: "Docs" }));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).toMatchObject({ model: "opus" });
+  expect(readDraft("chat", "MOD")).toBe("half typed");
+});
+
+test("suggestIdeasPickerStartsOpenWhenAsked", async () => {
+  withRouter(
+    renderWithProviders(<ChatForm prefix="MOD" suggest />, { route: "/p/MOD/ask?new=true" }),
+  );
+  expect(await screen.findByRole("group", { name: "Direction" })).toBeInTheDocument();
+});
+
+test("suggestIdeasIsNotOfferedForHelpOrTaskChats", async () => {
+  withRouter(renderWithProviders(<ChatForm />, { route: "/help" }));
+  await screen.findByPlaceholderText("Ask about fuda, for example how to set the port");
+  expect(screen.queryByRole("button", { name: "Suggest ideas" })).not.toBeInTheDocument();
+});
+
+test("suggestIdeasIsNotOfferedForATaskQuestion", async () => {
+  withRouter(
+    renderWithProviders(<ChatForm prefix="MOD" task={{ id: "MOD-1", title: "T" }} />, {
+      route: "/p/MOD/ask",
+    }),
+  );
+  await screen.findByPlaceholderText("Ask about this project");
+  expect(screen.queryByRole("button", { name: "Suggest ideas" })).not.toBeInTheDocument();
 });
