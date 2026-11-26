@@ -305,7 +305,9 @@ func Run(ctx context.Context, cfg Config) error {
 	if r := info.Rewind; r != nil && r.RestoreFilesTo != "" && info.Resume && !isCodex {
 		h.restoreFiles(ctx, cfg.ClaudeArgv, info, r.RestoreFilesTo, procEnv)
 	}
-	h.record("host", "host/start", mustJSON(map[string]any{"argv": argv}))
+	// Codex resumes through the bridge options, not argv, so the timeline
+	// cannot tell a resume from argv alone.
+	h.record("host", "host/start", mustJSON(map[string]any{"argv": argv, "resume": info.Resume}))
 	if cfg.EnvWarning != "" {
 		h.record("host", "host/warning", mustJSON(map[string]string{"message": cfg.EnvWarning}))
 	}
