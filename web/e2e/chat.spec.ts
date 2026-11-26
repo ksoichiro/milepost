@@ -21,7 +21,7 @@ async function deleteLeftoverChats(request: APIRequestContext): Promise<void> {
   if (!response.ok()) return;
   const { items } = (await response.json()) as { items?: { id: string; title: string }[] };
   for (const chat of items ?? []) {
-    if (!chat.title.startsWith(titlePrefix)) continue;
+    if (!chat.title.startsWith(titlePrefix) && !chat.title.startsWith("Suggest ideas")) continue;
     await request.delete(`${serverUrl()}/api/v1/agent-sessions/${chat.id}`, {
       headers: { "X-Fuda-Actor": "e2e" },
     });
@@ -65,6 +65,27 @@ test("chat: start, approve, reopen, rename and delete", async ({ page }, testInf
   await page.getByRole("toolbar", { name: "Chat" }).getByRole("button", { name: "Delete" }).click();
   await expect(page).toHaveURL(/\/p\/MOD\/ask$/, timeout);
   await expect(chats.getByRole("link", { name: new RegExp(renamed) })).toHaveCount(0, timeout);
+});
+
+test("chat: Suggest ideas starts a chat from the chosen direction", async ({ page }) => {
+  await page.goto("/p/MOD/ask");
+  await page.getByRole("button", { name: "Suggest ideas" }).click();
+  await page
+    .getByRole("group", { name: "Direction" })
+    .getByRole("button", { name: "Usability" })
+    .click();
+  await expect(page).toHaveURL(/\/p\/MOD\/ask\/[^/?]+$/, timeout);
+  await expect(page.getByText("Suggest ideas: Usability").first()).toBeVisible(timeout);
+});
+
+test("chat: the palette command opens the form with the directions", async ({ page }) => {
+  await openProject(page);
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("combobox").fill("Suggest ideas");
+  await palette.getByRole("option", { name: "Suggest ideas for this project" }).click();
+  await expect(page).toHaveURL(/\/p\/MOD\/ask\?new=true&suggest=true$/);
+  await expect(page.getByRole("group", { name: "Direction" })).toBeVisible();
 });
 
 test("chat: the rail's Ask item shows Needs you while Tasks is open", async ({

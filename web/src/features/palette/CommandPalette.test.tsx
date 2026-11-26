@@ -390,6 +390,37 @@ test("askCommandOpensTheNewChatForm", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 
+test("suggestIdeasCommandOpensTheNewChatFormWithThePicker", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+
+  await user.type(within(dialog).getByRole("combobox"), "suggest");
+  await user.click(
+    await within(dialog).findByRole("option", { name: "Suggest ideas for this project" }),
+  );
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask"));
+  expect(router.state.location.search).toEqual({ new: true, suggest: true });
+  expect(await screen.findByRole("group", { name: "Direction" })).toBeInTheDocument();
+});
+
+test("suggestIdeasCommandOpensThePickerOfAFormThatIsAlreadyOpen", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/ask?new=true");
+  await screen.findByRole("textbox", { name: "Question" });
+  expect(screen.queryByRole("group", { name: "Direction" })).not.toBeInTheDocument();
+  const dialog = await openPalette(user);
+
+  await user.type(within(dialog).getByRole("combobox"), "suggest");
+  await user.click(
+    await within(dialog).findByRole("option", { name: "Suggest ideas for this project" }),
+  );
+
+  expect(await screen.findByRole("group", { name: "Direction" })).toBeInTheDocument();
+});
+
 test("askCommandNeedsAProject", async () => {
   const user = userEvent.setup();
   renderApp("/preferences");

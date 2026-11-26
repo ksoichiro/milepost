@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Send } from "lucide-react";
+import { ArrowLeft, Lightbulb, Send } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { useUploadPendingImage } from "../../api/mutations";
 import { useProjects } from "../../api/queries";
@@ -14,6 +14,7 @@ import {
 } from "../agent/choices";
 import styles from "./chat.module.css";
 import { useChatStart } from "./useChatStart";
+import { DIRECTIONS, ideasPrompt, type DirectionId } from "./suggestIdeas";
 import { Select } from "../../components/Select";
 import { ButtonIcon } from "../../components/ButtonIcon";
 import { AttachButton, AttachmentErrors, AttachmentList } from "../agent/Attachments";
@@ -27,6 +28,7 @@ export function ChatForm({
   initialPrompt,
   onStarted,
   heading,
+  suggest,
 }: {
   // Absent for a help chat: a question about fuda itself, which belongs to no
   // project and takes no images.
@@ -35,6 +37,8 @@ export function ChatForm({
   initialPrompt?: string;
   onStarted?: (sessionId: string) => void;
   heading?: string;
+  // Opens the direction picker of "Suggest ideas" at once (the palette command).
+  suggest?: boolean;
 }) {
   const phone = useViewport() === "phone";
   // A question about a task starts from the given prompt and is not kept as a
@@ -77,6 +81,14 @@ export function ChatForm({
   // A failed or unfinished image blocks sending, so the question never starts
   // without an image the owner meant to include.
   const canSend = prompt.trim() !== "" && !attached.uploading && !attached.failed;
+  // A project-wide question only: a help chat has no project and a task's chat
+  // is about that task.
+  const canSuggest = !help && !task;
+  const [picking, setPicking] = useState(suggest === true);
+
+  function suggestIdeas(direction: DirectionId) {
+    submit(ideasPrompt(direction), [], true);
+  }
 
   function onSubmit(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
@@ -200,6 +212,21 @@ export function ChatForm({
             {error}
           </p>
         )}
+        {canSuggest && picking && (
+          <div className={styles.directions} role="group" aria-label="Direction">
+            {DIRECTIONS.map((direction) => (
+              <button
+                key={direction.id}
+                type="button"
+                className={styles.direction}
+                disabled={disabled}
+                onClick={() => suggestIdeas(direction.id)}
+              >
+                {direction.label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className={styles.actions}>
           {!help && (
             <AttachButton attached={attached} className={styles.attach} disabled={disabled} />
@@ -210,6 +237,18 @@ export function ChatForm({
               <span className={styles.spinner} aria-hidden="true" />
               Starting…
             </span>
+          )}
+          {canSuggest && (
+            <button
+              className={styles.attach}
+              type="button"
+              aria-expanded={picking}
+              disabled={disabled}
+              onClick={() => setPicking(!picking)}
+            >
+              <ButtonIcon icon={Lightbulb} />
+              Suggest ideas
+            </button>
           )}
           <button className={styles.primary} type="submit" disabled={disabled || !canSend}>
             <ButtonIcon icon={Send} />
