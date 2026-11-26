@@ -23,6 +23,7 @@ import { WaitingSessionsIndicator } from "../agent/WaitingSessionsIndicator";
 import { WorkingAgentsIndicator } from "../agent/WorkingAgentsIndicator";
 import { UsageButton } from "../usage/UsageButton";
 import { AttentionBadge } from "./AttentionBadge";
+import { HistoryNav } from "./HistoryNav";
 import { inboxFirst } from "./inboxFirst";
 import { ProjectChip } from "./ProjectChip";
 import { attentionLabel } from "./attentionLabel";
@@ -91,6 +92,7 @@ export function Rail({
       <aside className={styles.rail}>
         <div className={styles.brand}>
           fuda
+          <HistoryNav className={styles.history} buttonClassName={styles.hide} />
           {onHide && (
             <button
               type="button"

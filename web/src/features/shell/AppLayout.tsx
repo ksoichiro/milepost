@@ -28,6 +28,7 @@ import { WorkingAgentsIndicator } from "../agent/WorkingAgentsIndicator";
 import { useRefineCompletionAlerts } from "../refine/refineTracking";
 import { closePalette, openPalette, usePaletteOpen } from "../palette/paletteState";
 import styles from "./AppLayout.module.css";
+import { HistoryNav } from "./HistoryNav";
 import { ProjectMenu } from "./ProjectMenu";
 import { Rail } from "./Rail";
 
@@ -121,15 +122,18 @@ export function AppLayout() {
         data-topbar-bottom={barBottom || undefined}
       >
         {railHidden ? (
-          <button
-            type="button"
-            className={styles.showRail}
-            aria-label="Show sidebar"
-            title="Show sidebar (⌘B)"
-            onClick={toggleRail}
-          >
-            <PanelLeftOpen size={16} aria-hidden />
-          </button>
+          <div className={styles.floating}>
+            <button
+              type="button"
+              className={styles.showRail}
+              aria-label="Show sidebar"
+              title="Show sidebar (⌘B)"
+              onClick={toggleRail}
+            >
+              <PanelLeftOpen size={16} aria-hidden />
+            </button>
+            <HistoryNav className={styles.floatingHistory} buttonClassName={styles.showRail} />
+          </div>
         ) : (
           <div className={styles.railSlot}>
             <Rail
@@ -140,6 +144,9 @@ export function AppLayout() {
           </div>
         )}
         <header className={styles.topbar}>
+          {phone && (
+            <HistoryNav className={styles.topbarHistory} buttonClassName={styles.iconButton} />
+          )}
           <ProjectMenu currentPrefix={prefix} side={barBottom ? "top" : "bottom"} />
           {phone && serverVersion !== null && (
             <span className={styles.version} data-testid="server-version">
