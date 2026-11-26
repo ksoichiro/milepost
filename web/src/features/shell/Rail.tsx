@@ -9,13 +9,14 @@ import {
   ListTodo,
   MessageSquare,
   PanelLeftClose,
+  PanelLeftOpen,
   Sparkles,
   Search,
   Settings,
   SlidersHorizontal,
   Tag,
 } from "lucide-react";
-import type { ReactElement } from "react";
+import { createContext, useContext, type ReactElement } from "react";
 import { useAttentionCounts, useProjects } from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
 import { RefineIndicator } from "../refine/RefineIndicator";
@@ -48,15 +49,25 @@ function sectionOf(pathname: string): Section {
     : "tasks";
 }
 
-// Labels are visible on wide screens; between 768px and 1023px the rail is
-// icons only and the tooltip carries the label. Rail.module.css hides the
-// tooltip on wide screens so it never repeats visible text.
+// True while the rail shows its labels. The tooltip is portaled out of the
+// rail, so it learns this from context and Rail.module.css hides it on wide
+// screens only when the labels are visible.
+const FullRailContext = createContext(true);
+
+// Labels are visible on a full rail; on the icon rail (768px to 1023px, or a
+// wide screen with the rail collapsed) the tooltip carries the label.
 function RailTip({ label, children }: { label: string; children: ReactElement }) {
+  const full = useContext(FullRailContext);
   return (
     <Tooltip.Root>
       <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content side="right" sideOffset={6} className={styles.tooltip}>
+        <Tooltip.Content
+          side="right"
+          sideOffset={6}
+          className={styles.tooltip}
+          data-full-rail={full || undefined}
+        >
           {label}
         </Tooltip.Content>
       </Tooltip.Portal>
@@ -67,12 +78,15 @@ function RailTip({ label, children }: { label: string; children: ReactElement })
 export function Rail({
   currentPrefix,
   version = null,
-  onHide,
+  collapsed = false,
+  onToggle,
 }: {
   currentPrefix?: string;
   version?: string | null;
-  // Given on wide screens only; the icon rail cannot be hidden.
-  onHide?: () => void;
+  // Wide screens only: the rail narrows to icons instead of leaving. Narrower
+  // screens are always the icon rail and get no toggle.
+  collapsed?: boolean;
+  onToggle?: () => void;
 }) {
   const { data } = useProjects();
   const projects = inboxFirst((data ?? []).filter((project) => project.archived_at === null));
@@ -89,228 +103,234 @@ export function Rail({
 
   return (
     <Tooltip.Provider delayDuration={300}>
-      <aside className={styles.rail}>
-        <div className={styles.brand}>
-          fuda
-          <HistoryNav className={styles.history} buttonClassName={styles.hide} />
-          {onHide && (
-            <button
-              type="button"
-              className={styles.hide}
-              aria-label="Hide sidebar"
-              title="Hide sidebar (⌘B)"
-              onClick={onHide}
-            >
-              <PanelLeftClose size={16} aria-hidden />
-            </button>
-          )}
-        </div>
+      <FullRailContext.Provider value={!collapsed}>
+        <aside className={styles.rail} data-collapsed={collapsed || undefined}>
+          <div className={styles.brand}>
+            <span className={styles.name}>fuda</span>
+            <HistoryNav className={styles.history} buttonClassName={styles.hide} />
+            {onToggle && (
+              <button
+                type="button"
+                className={styles.hide}
+                aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
+                title={collapsed ? "Show sidebar (⌘B)" : "Hide sidebar (⌘B)"}
+                onClick={onToggle}
+              >
+                {collapsed ? (
+                  <PanelLeftOpen size={16} aria-hidden />
+                ) : (
+                  <PanelLeftClose size={16} aria-hidden />
+                )}
+              </button>
+            )}
+          </div>
 
-        <nav aria-label="Projects" className={styles.group}>
-          <ul className={styles.list}>
-            {projects.map((project) => {
-              const needs = attention.get(project.prefix);
-              const needsCount =
-                (needs?.tasks ?? 0) + (needs?.chats ?? 0) + project.pending_suggestion_count;
-              return (
-                <li key={project.id}>
-                  <RailTip
-                    label={attentionLabel(
-                      `${project.name} (${project.open_task_count} open)`,
-                      needsCount,
-                    )}
-                  >
+          <nav aria-label="Projects" className={styles.group}>
+            <ul className={styles.list}>
+              {projects.map((project) => {
+                const needs = attention.get(project.prefix);
+                const needsCount =
+                  (needs?.tasks ?? 0) + (needs?.chats ?? 0) + project.pending_suggestion_count;
+                return (
+                  <li key={project.id}>
+                    <RailTip
+                      label={attentionLabel(
+                        `${project.name} (${project.open_task_count} open)`,
+                        needsCount,
+                      )}
+                    >
+                      <Link
+                        to="/p/$prefix"
+                        params={{ prefix: project.prefix }}
+                        className={styles.item}
+                        aria-current={project.prefix === currentPrefix ? "page" : undefined}
+                      >
+                        <ProjectChip project={project} className={styles.prefix} />
+                        <span className={styles.label}>{project.name}</span>
+                        <AttentionBadge count={needsCount} className={styles.attention} />
+                        <span className={styles.count} data-testid="open-count">
+                          {project.open_task_count}
+                        </span>
+                      </Link>
+                    </RailTip>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+
+          {currentPrefix !== undefined && (
+            <nav aria-label="Project sections" className={styles.group}>
+              <ul className={styles.list}>
+                <li>
+                  <RailTip label={attentionLabel("Tasks", taskAttention)}>
                     <Link
                       to="/p/$prefix"
-                      params={{ prefix: project.prefix }}
+                      params={{ prefix: currentPrefix }}
+                      activeOptions={{ exact: true, includeSearch: false }}
                       className={styles.item}
-                      aria-current={project.prefix === currentPrefix ? "page" : undefined}
+                      aria-current={current("tasks")}
                     >
-                      <ProjectChip project={project} className={styles.prefix} />
-                      <span className={styles.label}>{project.name}</span>
-                      <AttentionBadge count={needsCount} className={styles.attention} />
-                      <span className={styles.count} data-testid="open-count">
-                        {project.open_task_count}
-                      </span>
+                      <ListTodo size={16} aria-hidden className={styles.icon} />
+                      <span className={styles.label}>Tasks</span>
+                      <AttentionBadge count={taskAttention} className={styles.attention} />
                     </Link>
                   </RailTip>
                 </li>
-              );
-            })}
-          </ul>
-        </nav>
-
-        {currentPrefix !== undefined && (
-          <nav aria-label="Project sections" className={styles.group}>
-            <ul className={styles.list}>
-              <li>
-                <RailTip label={attentionLabel("Tasks", taskAttention)}>
-                  <Link
-                    to="/p/$prefix"
-                    params={{ prefix: currentPrefix }}
-                    activeOptions={{ exact: true, includeSearch: false }}
-                    className={styles.item}
-                    aria-current={current("tasks")}
-                  >
-                    <ListTodo size={16} aria-hidden className={styles.icon} />
-                    <span className={styles.label}>Tasks</span>
-                    <AttentionBadge count={taskAttention} className={styles.attention} />
-                  </Link>
-                </RailTip>
-              </li>
-              <li>
-                <RailTip label="Milestones">
-                  <Link
-                    to="/p/$prefix/milestones"
-                    params={{ prefix: currentPrefix }}
-                    className={styles.item}
-                    aria-current={current("milestones")}
-                  >
-                    <Flag size={16} aria-hidden className={styles.icon} />
-                    <span className={styles.label}>Milestones</span>
-                  </Link>
-                </RailTip>
-              </li>
-              <li>
-                <RailTip label="Labels">
-                  <Link
-                    to="/p/$prefix/labels"
-                    params={{ prefix: currentPrefix }}
-                    className={styles.item}
-                    aria-current={current("labels")}
-                  >
-                    <Tag size={16} aria-hidden className={styles.icon} />
-                    <span className={styles.label}>Labels</span>
-                  </Link>
-                </RailTip>
-              </li>
-              <li>
-                <RailTip label="Schedules">
-                  <Link
-                    to="/p/$prefix/schedules"
-                    params={{ prefix: currentPrefix }}
-                    className={styles.item}
-                    aria-current={current("schedules")}
-                  >
-                    <CalendarClock size={16} aria-hidden className={styles.icon} />
-                    <span className={styles.label}>Schedules</span>
-                  </Link>
-                </RailTip>
-              </li>
-              <li>
-                <RailTip label="Branches">
-                  <Link
-                    to="/p/$prefix/branches"
-                    params={{ prefix: currentPrefix }}
-                    className={styles.item}
-                    activeOptions={{ exact: true, includeSearch: true }}
-                    aria-current={merged ? undefined : current("branches")}
-                  >
-                    <GitBranch size={16} aria-hidden className={styles.icon} />
-                    <span className={styles.label}>Branches</span>
-                  </Link>
-                </RailTip>
-              </li>
-              <li>
-                <RailTip label="Merged">
-                  <Link
-                    to="/p/$prefix/branches"
-                    params={{ prefix: currentPrefix }}
-                    search={{ view: "merged" }}
-                    className={styles.item}
-                  >
-                    <GitMerge size={16} aria-hidden className={styles.icon} />
-                    <span className={styles.label}>Merged</span>
-                  </Link>
-                </RailTip>
-              </li>
-              <li>
-                <RailTip label={attentionLabel("Ask", chatAttention)}>
-                  <Link
-                    to="/p/$prefix/ask"
-                    params={{ prefix: currentPrefix }}
-                    className={styles.item}
-                    aria-current={current("ask")}
-                  >
-                    <MessageSquare size={16} aria-hidden className={styles.icon} />
-                    <span className={styles.label}>Ask</span>
-                    <AttentionBadge count={chatAttention} className={styles.attention} />
-                  </Link>
-                </RailTip>
-              </li>
-              <li>
-                <RailTip label={attentionLabel("Refine", pendingSuggestions, "Pending")}>
-                  <Link
-                    to="/p/$prefix/refine"
-                    params={{ prefix: currentPrefix }}
-                    className={styles.item}
-                    aria-current={current("refine")}
-                  >
-                    <Sparkles size={16} aria-hidden className={styles.icon} />
-                    <span className={styles.label}>Refine</span>
-                    <AttentionBadge
-                      count={pendingSuggestions}
-                      label="Pending suggestions"
-                      className={styles.attention}
-                    />
-                  </Link>
-                </RailTip>
-              </li>
-              <li>
-                <RailTip label="Settings">
-                  <Link
-                    to="/p/$prefix/settings"
-                    params={{ prefix: currentPrefix }}
-                    className={styles.item}
-                    aria-current={current("settings")}
-                  >
-                    <Settings size={16} aria-hidden className={styles.icon} />
-                    <span className={styles.label}>Settings</span>
-                  </Link>
-                </RailTip>
-              </li>
-            </ul>
-          </nav>
-        )}
-
-        <div className={styles.footer}>
-          <WaitingSessionsIndicator variant="rail" />
-          <WorkingAgentsIndicator variant="rail" />
-          <RefineIndicator variant="rail" />
-          <UsageButton className={styles.item} align="start" side="right">
-            <span className={styles.label}>Usage</span>
-          </UsageButton>
-          <RailTip label="Search (⌘K)">
-            <button type="button" className={styles.item} onClick={openPalette}>
-              <Search size={16} aria-hidden className={styles.icon} />
-              <span className={styles.label}>Search</span>
-              <kbd className={styles.kbd}>⌘K</kbd>
-            </button>
-          </RailTip>
-          <RailTip label="Preferences">
-            <Link to="/preferences" className={styles.item}>
-              <SlidersHorizontal size={16} aria-hidden className={styles.icon} />
-              <span className={styles.label}>Preferences</span>
-            </Link>
-          </RailTip>
-          {version !== null && (
-            <>
-              <div className={styles.version} data-testid="server-version">
-                {version}
-              </div>
-              <RailTip label={`Server version ${version}`}>
-                <button
-                  type="button"
-                  className={styles.versionButton}
-                  aria-label="Show server version"
-                >
-                  <Info size={16} aria-hidden />
-                </button>
-              </RailTip>
-            </>
+                <li>
+                  <RailTip label="Milestones">
+                    <Link
+                      to="/p/$prefix/milestones"
+                      params={{ prefix: currentPrefix }}
+                      className={styles.item}
+                      aria-current={current("milestones")}
+                    >
+                      <Flag size={16} aria-hidden className={styles.icon} />
+                      <span className={styles.label}>Milestones</span>
+                    </Link>
+                  </RailTip>
+                </li>
+                <li>
+                  <RailTip label="Labels">
+                    <Link
+                      to="/p/$prefix/labels"
+                      params={{ prefix: currentPrefix }}
+                      className={styles.item}
+                      aria-current={current("labels")}
+                    >
+                      <Tag size={16} aria-hidden className={styles.icon} />
+                      <span className={styles.label}>Labels</span>
+                    </Link>
+                  </RailTip>
+                </li>
+                <li>
+                  <RailTip label="Schedules">
+                    <Link
+                      to="/p/$prefix/schedules"
+                      params={{ prefix: currentPrefix }}
+                      className={styles.item}
+                      aria-current={current("schedules")}
+                    >
+                      <CalendarClock size={16} aria-hidden className={styles.icon} />
+                      <span className={styles.label}>Schedules</span>
+                    </Link>
+                  </RailTip>
+                </li>
+                <li>
+                  <RailTip label="Branches">
+                    <Link
+                      to="/p/$prefix/branches"
+                      params={{ prefix: currentPrefix }}
+                      className={styles.item}
+                      activeOptions={{ exact: true, includeSearch: true }}
+                      aria-current={merged ? undefined : current("branches")}
+                    >
+                      <GitBranch size={16} aria-hidden className={styles.icon} />
+                      <span className={styles.label}>Branches</span>
+                    </Link>
+                  </RailTip>
+                </li>
+                <li>
+                  <RailTip label="Merged">
+                    <Link
+                      to="/p/$prefix/branches"
+                      params={{ prefix: currentPrefix }}
+                      search={{ view: "merged" }}
+                      className={styles.item}
+                    >
+                      <GitMerge size={16} aria-hidden className={styles.icon} />
+                      <span className={styles.label}>Merged</span>
+                    </Link>
+                  </RailTip>
+                </li>
+                <li>
+                  <RailTip label={attentionLabel("Ask", chatAttention)}>
+                    <Link
+                      to="/p/$prefix/ask"
+                      params={{ prefix: currentPrefix }}
+                      className={styles.item}
+                      aria-current={current("ask")}
+                    >
+                      <MessageSquare size={16} aria-hidden className={styles.icon} />
+                      <span className={styles.label}>Ask</span>
+                      <AttentionBadge count={chatAttention} className={styles.attention} />
+                    </Link>
+                  </RailTip>
+                </li>
+                <li>
+                  <RailTip label={attentionLabel("Refine", pendingSuggestions, "Pending")}>
+                    <Link
+                      to="/p/$prefix/refine"
+                      params={{ prefix: currentPrefix }}
+                      className={styles.item}
+                      aria-current={current("refine")}
+                    >
+                      <Sparkles size={16} aria-hidden className={styles.icon} />
+                      <span className={styles.label}>Refine</span>
+                      <AttentionBadge
+                        count={pendingSuggestions}
+                        label="Pending suggestions"
+                        className={styles.attention}
+                      />
+                    </Link>
+                  </RailTip>
+                </li>
+                <li>
+                  <RailTip label="Settings">
+                    <Link
+                      to="/p/$prefix/settings"
+                      params={{ prefix: currentPrefix }}
+                      className={styles.item}
+                      aria-current={current("settings")}
+                    >
+                      <Settings size={16} aria-hidden className={styles.icon} />
+                      <span className={styles.label}>Settings</span>
+                    </Link>
+                  </RailTip>
+                </li>
+              </ul>
+            </nav>
           )}
-        </div>
-      </aside>
+
+          <div className={styles.footer}>
+            <WaitingSessionsIndicator variant="rail" />
+            <WorkingAgentsIndicator variant="rail" />
+            <RefineIndicator variant="rail" />
+            <UsageButton className={styles.item} align="start" side="right">
+              <span className={styles.label}>Usage</span>
+            </UsageButton>
+            <RailTip label="Search (⌘K)">
+              <button type="button" className={styles.item} onClick={openPalette}>
+                <Search size={16} aria-hidden className={styles.icon} />
+                <span className={styles.label}>Search</span>
+                <kbd className={styles.kbd}>⌘K</kbd>
+              </button>
+            </RailTip>
+            <RailTip label="Preferences">
+              <Link to="/preferences" className={styles.item}>
+                <SlidersHorizontal size={16} aria-hidden className={styles.icon} />
+                <span className={styles.label}>Preferences</span>
+              </Link>
+            </RailTip>
+            {version !== null && (
+              <>
+                <div className={styles.version} data-testid="server-version">
+                  {version}
+                </div>
+                <RailTip label={`Server version ${version}`}>
+                  <button
+                    type="button"
+                    className={styles.versionButton}
+                    aria-label="Show server version"
+                  >
+                    <Info size={16} aria-hidden />
+                  </button>
+                </RailTip>
+              </>
+            )}
+          </div>
+        </aside>
+      </FullRailContext.Provider>
     </Tooltip.Provider>
   );
 }

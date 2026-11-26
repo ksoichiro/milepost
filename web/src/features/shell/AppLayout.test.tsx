@@ -12,42 +12,88 @@ async function waitForRows() {
   await within(list).findAllByRole("option");
 }
 
-test("hideButtonHidesRailAndShowButtonBringsItBack", async () => {
+test("hideButtonNarrowsTheRailToIconsAndShowButtonBringsItBack", async () => {
   const user = userEvent.setup();
-  renderApp("/p/MOD");
+  const { container } = renderApp("/p/MOD");
   await waitForRows();
+  expect(container.querySelector("[data-collapsed]")).toBeNull();
 
   await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
 
-  expect(screen.queryByRole("navigation", { name: "Projects" })).toBeNull();
+  // The rail stays, so its links keep working.
+  expect(screen.getByRole("navigation", { name: "Projects" })).toBeInTheDocument();
+  expect(container.querySelector("[data-collapsed]")).not.toBeNull();
+  expect(screen.queryByRole("button", { name: "Hide sidebar" })).toBeNull();
   expect(getPreferences().railCollapsed).toBe(true);
 
   await user.click(screen.getByRole("button", { name: "Show sidebar" }));
 
-  expect(await screen.findByRole("navigation", { name: "Projects" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Show sidebar" })).toBeNull();
+  expect(container.querySelector("[data-collapsed]")).toBeNull();
+  expect(screen.getByRole("button", { name: "Hide sidebar" })).toBeInTheDocument();
   expect(getPreferences().railCollapsed).toBe(false);
 });
 
 test("modBTogglesRail", async () => {
   const user = userEvent.setup();
-  renderApp("/p/MOD");
+  const { container } = renderApp("/p/MOD");
   await waitForRows();
 
   await user.keyboard("{Control>}b{/Control}");
-  expect(screen.queryByRole("navigation", { name: "Projects" })).toBeNull();
+  expect(container.querySelector("[data-collapsed]")).not.toBeNull();
 
   await user.keyboard("{Control>}b{/Control}");
-  expect(await screen.findByRole("navigation", { name: "Projects" })).toBeInTheDocument();
+  expect(container.querySelector("[data-collapsed]")).toBeNull();
 });
 
-test("startsHiddenWhenStoredSo", async () => {
+test("startsCollapsedWhenStoredSo", async () => {
   setPreferences({ railCollapsed: true });
-  renderApp("/p/MOD");
+  const { container } = renderApp("/p/MOD");
   await waitForRows();
 
   expect(screen.getByRole("button", { name: "Show sidebar" })).toBeInTheDocument();
-  expect(screen.queryByRole("navigation", { name: "Projects" })).toBeNull();
+  expect(screen.getByRole("navigation", { name: "Projects" })).toBeInTheDocument();
+  expect(container.querySelector("[data-rail-collapsed]")).not.toBeNull();
+});
+
+test("collapsedRailStillNavigatesAndTheTooltipCarriesTheLabel", async () => {
+  setPreferences({ railCollapsed: true });
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  const milestones = screen.getByRole("link", { name: "Milestones" });
+  await user.hover(milestones);
+  const tip = await screen.findByRole("tooltip");
+  expect(tip).toHaveTextContent("Milestones");
+  // A collapsed rail shows no labels, so the tooltip must not be hidden on wide screens.
+  expect(tip.parentElement?.querySelector("[data-full-rail]")).toBeNull();
+
+  await user.click(milestones);
+  expect(await screen.findByRole("link", { name: "Milestones" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});
+
+test("fullRailMarksItsTooltipsSoWideScreensHideThem", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  await user.hover(screen.getByRole("link", { name: "Milestones" }));
+  await screen.findByRole("tooltip");
+  expect(document.querySelector("[data-full-rail]")).not.toBeNull();
+});
+
+test("iconRailBelowWideHasNoToggleAndIgnoresTheStoredChoice", async () => {
+  setPreferences({ railCollapsed: true });
+  mockViewport(900);
+  const { container } = renderApp("/p/MOD");
+  await screen.findByRole("navigation", { name: "Projects" });
+
+  expect(screen.queryByRole("button", { name: "Show sidebar" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Hide sidebar" })).toBeNull();
+  expect(container.querySelector("[data-collapsed]")).toBeNull();
 });
 
 test("showsTheVersionTheHealthEndpointReports", async () => {
