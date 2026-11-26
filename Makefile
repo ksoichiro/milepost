@@ -5,7 +5,7 @@ INSTALL_DIR ?= $(HOME)/.local/bin
 export INSTALL_DIR
 LDFLAGS := -X github.com/ksoichiro/fuda/internal/cli.Version=$(VERSION)
 
-.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists
+.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists
 
 FUDA_URL ?= http://127.0.0.1:3832
 FUDA_TEST_MAX_RUNS ?= 2
@@ -96,6 +96,11 @@ extension-test:
 # the workflow runs it after installing Chromium.
 web-e2e: test-load-check build
 	pnpm --dir web e2e
+
+# TLA+ models under docs/tla, checked with TLC (needs Java). Not part of `ci`:
+# run it when you change what the models follow (docs/tla/README.md).
+tla:
+	./scripts/tla.sh
 
 # Gzipped entry-chunk budget. Not part of `ci` because it needs the web build,
 # which the `e2e` job already does; that job runs this target too.
