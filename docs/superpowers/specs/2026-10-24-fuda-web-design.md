@@ -136,18 +136,19 @@ button, as the detail is already full width.
 
 On wide screens the left rail can be hidden to give the main and detail
 panes its width: a button at the top of the rail, to the right of the
-brand, hides it, and `Cmd+B` (`Ctrl+B`) toggles it. Hidden, the rail
-leaves the layout entirely and only a button to show it again stays,
-floating at the top left of the window; the main pane's left padding
-grows so the button covers nothing. The choice is kept per browser
-(4.13). Narrower screens ignore it: the icon rail and the phone layout
+brand, collapses it, and `Cmd+B` (`Ctrl+B`) toggles it. Collapsed, the
+rail does not leave: it becomes the icon rail described below (56px, icons
+with tooltips, Needs you counts as corner badges, the server version behind
+an info icon), so every item stays operable. The brand name goes, and the
+button, now "Show sidebar", stays in the brand row. The choice is kept per
+browser (4.13). Narrower screens ignore it: the icon rail and the phone layout
 always look as described below.
 
 History buttons, "Go back" and "Go forward" (arrow icons), step through the browser
 history one entry at a time, as the browser shortcuts do. The installed PWA has
 no browser toolbar and a phone has no shortcut, so the screen carries them: in
-the rail's brand row to the left of the hide button, beside the floating "show
-sidebar" button when the rail is hidden, and below 1024px in the same brand row
+the rail's brand row to the left of the hide button, beside the
+"show sidebar" button when the rail is collapsed, and below 1024px in the same brand row
 (icon rail) or at the start of the phone top bar. They are disabled when the
 Navigation API (`navigation.canGoBack`, `canGoForward`) says there is nowhere to
 go, and stay enabled where that API is missing. There is no app shortcut for

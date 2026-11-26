@@ -174,13 +174,17 @@
   font-size: calc(12px * var(--font-scale));
 }
 
+/* A full rail shows the labels, so its tooltip would only repeat them. */
 @media (min-width: 1024px) {
-  .tooltip {
+  .tooltip[data-full-rail] {
     display: none;
   }
 }
 
-/* Icon rail: labels stay in the accessibility tree but leave the layout. */
+/* Icon rail: labels stay in the accessibility tree but leave the layout.
+   It applies below 1024px and, on wide screens, to a collapsed rail, so the
+   rules sit in a media query and again under the attribute (CSS has no way to
+   share one block between the two conditions). */
 @media (max-width: 1023px) {
   .rail {
     align-items: center;
@@ -246,4 +250,74 @@
     background: var(--bg);
     color: var(--fg);
   }
+}
+
+.rail[data-collapsed] {
+  align-items: center;
+  padding: 12px 4px;
+}
+
+/* The 56px rail has no room beside the name for the two history buttons. */
+.rail[data-collapsed] .brand {
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+}
+
+.rail[data-collapsed] .history {
+  margin: 0;
+}
+
+.rail[data-collapsed] .item {
+  position: relative;
+  justify-content: center;
+  padding: 4px;
+}
+
+/* The icon rail keeps the count, as a corner badge on the icon. */
+.rail[data-collapsed] .attention {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 14px;
+  padding: 0 3px;
+  font-size: calc(10px * var(--font-scale));
+  line-height: 14px;
+}
+
+.rail[data-collapsed] .label,
+.rail[data-collapsed] .count,
+.rail[data-collapsed] .kbd,
+.rail[data-collapsed] .version {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rail[data-collapsed] .versionButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.rail[data-collapsed] .versionButton:hover,
+.rail[data-collapsed] .versionButton:focus-visible {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* The name is not something to operate, so the buttons get the 56px. */
+.rail[data-collapsed] .name {
+  display: none;
 }

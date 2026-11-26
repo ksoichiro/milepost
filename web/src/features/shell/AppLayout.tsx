@@ -1,5 +1,5 @@
 import { Outlet, useNavigate, useParams } from "@tanstack/react-router";
-import { PanelLeftOpen, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useServerVersion } from "../../api/queries";
 import { UpdatedNotice } from "./UpdatedNotice";
@@ -93,7 +93,7 @@ export function AppLayout() {
   const wide = viewport === "desktop";
   const phone = viewport === "phone";
   const serverVersion = useServerVersion();
-  const railHidden = wide && railCollapsed;
+  const iconRail = wide && railCollapsed;
   // Wider screens have no top bar to move, so the preference is ignored there.
   const barBottom = phone && topbarBottom;
   useRefineCompletionAlerts();
@@ -118,31 +118,17 @@ export function AppLayout() {
       <CommandPalette />
       <div
         className={styles.shell}
-        data-rail-hidden={railHidden || undefined}
+        data-rail-collapsed={iconRail || undefined}
         data-topbar-bottom={barBottom || undefined}
       >
-        {railHidden ? (
-          <div className={styles.floating}>
-            <button
-              type="button"
-              className={styles.showRail}
-              aria-label="Show sidebar"
-              title="Show sidebar (⌘B)"
-              onClick={toggleRail}
-            >
-              <PanelLeftOpen size={16} aria-hidden />
-            </button>
-            <HistoryNav className={styles.floatingHistory} buttonClassName={styles.showRail} />
-          </div>
-        ) : (
-          <div className={styles.railSlot}>
-            <Rail
-              currentPrefix={prefix}
-              version={phone ? null : serverVersion}
-              onHide={wide ? toggleRail : undefined}
-            />
-          </div>
-        )}
+        <div className={styles.railSlot}>
+          <Rail
+            currentPrefix={prefix}
+            version={phone ? null : serverVersion}
+            collapsed={railCollapsed && wide}
+            onToggle={wide ? toggleRail : undefined}
+          />
+        </div>
         <header className={styles.topbar}>
           {phone && (
             <HistoryNav className={styles.topbarHistory} buttonClassName={styles.iconButton} />
@@ -159,7 +145,7 @@ export function AppLayout() {
           <WaitingSessionsIndicator variant="topbar" />
           <WorkingAgentsIndicator variant="topbar" />
           <RefineIndicator variant="topbar" />
-          {(phone || railHidden) && (
+          {phone && (
             <UsageButton className={styles.iconButton} side={barBottom ? "top" : "bottom"} />
           )}
           <button

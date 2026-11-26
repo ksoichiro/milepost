@@ -33,7 +33,7 @@ test("backAndForwardMoveThroughTheHistoryFromTheRail", async () => {
   );
 });
 
-test("buttonsStayWhenTheRailIsHiddenNextToShowSidebar", async () => {
+test("buttonsStayInTheCollapsedRailNextToShowSidebar", async () => {
   setPreferences({ railCollapsed: true });
   renderApp("/p/MOD");
   await waitForRows();

@@ -25,30 +25,10 @@
   padding: 16px;
 }
 
-/* Wide screens only (AppLayout ignores the preference below 1024px): the
-   rail leaves the grid and a button to bring it back floats at the top
-   left, over padding widened to keep it off the content. */
-.shell[data-rail-hidden] {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "main";
-}
-
-.shell[data-rail-hidden] .main {
-  padding-left: 112px;
-}
-
-.floating {
-  position: fixed;
-  top: 12px;
-  left: 12px;
-  z-index: 20;
-  display: flex;
-  gap: 4px;
-}
-
-.floatingHistory {
-  display: flex;
-  gap: 4px;
+/* Wide screens only (AppLayout ignores the preference below 1024px): the rail
+   narrows to the icon rail's width instead of leaving the layout. */
+.shell[data-rail-collapsed] {
+  grid-template-columns: 56px minmax(0, 1fr);
 }
 
 .topbarHistory {
@@ -56,25 +36,6 @@
   flex: none;
 }
 
-.showRail {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg-raised);
-  color: var(--fg-muted);
-  cursor: pointer;
-}
-
-.showRail:hover:enabled {
-  color: var(--fg);
-}
-
-.showRail:disabled,
 .iconButton:disabled {
   cursor: default;
   opacity: 0.4;
