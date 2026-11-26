@@ -241,6 +241,13 @@ func TestHostInfoTaskSessionAsksWithAskUserQuestion(t *testing.T) {
 	if !strings.Contains(info.AppendSystemPrompt, "```mermaid") {
 		t.Errorf("prompt = %q, want the diagram guidance", info.AppendSystemPrompt)
 	}
+	// Plain "use Mermaid when it reads better" left diagrams almost unused, so
+	// the instruction must push for a diagram by default and name the types.
+	for _, want := range []string{"lead with a diagram", "sequenceDiagram", "gantt", "at least one diagram"} {
+		if !strings.Contains(info.AppendSystemPrompt, want) {
+			t.Errorf("prompt lacks %q", want)
+		}
+	}
 	if strings.Contains(info.AppendSystemPrompt, "Do not implement anything") {
 		t.Errorf("prompt = %q, must not carry the chat rules", info.AppendSystemPrompt)
 	}
