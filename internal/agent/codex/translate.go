@@ -653,6 +653,14 @@ func (t *translator) notification(b *batch, m rpcMsg) {
 		if p.TokenUsage.ModelContextWindow > 0 {
 			t.contextWindow = p.TokenUsage.ModelContextWindow
 		}
+		// claude emits assistant events only inside a turn, and the store reads
+		// one as "running" until a result arrives. The app-server also pushes
+		// usage right after thread/resume (a restart), with no turn to end it,
+		// which left the session stuck as running. The meter already shows
+		// these numbers from the last turn's events.
+		if !t.turnActive {
+			return
+		}
 		// Use the last API call, not the thread total: the meter shows how full
 		// the context window is now, and the total sums every call of every
 		// turn, so it passes the window after a few turns.

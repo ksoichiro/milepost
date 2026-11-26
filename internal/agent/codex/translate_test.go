@@ -242,6 +242,8 @@ func TestIgnoresUnknownAndMalformed(t *testing.T) {
 
 func TestTokenUsageUpdateMapsContextUsage(t *testing.T) {
 	tr := readyTranslator(t, Options{})
+	tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"go"}}`))
+	tr.fromServer([]byte(`{"method":"turn/started","params":{"threadId":"th1","turn":{"id":"tu1","status":"inProgress","items":[]}}}`))
 	out, _ := tr.fromServer([]byte(`{"method":"thread/tokenUsage/updated","params":{"threadId":"th1","turnId":"tu1","tokenUsage":{"total":{"totalTokens":123949,"inputTokens":50000,"cachedInputTokens":70000,"cacheWriteInputTokens":3949,"outputTokens":0,"reasoningOutputTokens":0},"last":{"totalTokens":60000,"inputTokens":20000,"cachedInputTokens":30000,"cacheWriteInputTokens":1000,"outputTokens":0,"reasoningOutputTokens":0},"modelContextWindow":200000}}}`))
 	got := decode(t, out)
 	if len(got) != 1 {
@@ -269,17 +271,41 @@ func TestTokenUsageUpdateMapsContextUsage(t *testing.T) {
 func TestTokenUsageUpdateDoesNotAccumulateAcrossTurns(t *testing.T) {
 	tr := readyTranslator(t, Options{})
 	for i, total := range []int64{100000, 5000000, 18000000} {
+		turn := fmt.Sprintf("tu%d", i)
+		tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"go"}}`))
+		tr.fromServer([]byte(`{"method":"turn/started","params":{"threadId":"th1","turn":{"id":"` + turn + `","status":"inProgress","items":[]}}}`))
 		note := fmt.Sprintf(`{"method":"thread/tokenUsage/updated","params":{"threadId":"th1","tokenUsage":{"total":{"inputTokens":%d},"last":{"inputTokens":%d},"modelContextWindow":200000}}}`, total, 90000+i)
 		out, _ := tr.fromServer([]byte(note))
 		usage := decode(t, out)[0]["message"].(map[string]any)["usage"].(map[string]any)
 		if usage["input_tokens"] != float64(90000+i) {
 			t.Fatalf("turn %d: usage must follow last, got %v", i, usage)
 		}
+		tr.fromServer([]byte(`{"method":"turn/completed","params":{"threadId":"th1","turn":{"id":"` + turn + `","status":"completed","items":[]}}}`))
+	}
+}
+
+// A usage update outside a turn (the app-server sends one right after
+// thread/resume) must not become an assistant event: the store would read it as
+// a running turn that no result ever ends.
+func TestTokenUsageUpdateOutsideTurnEmitsNothing(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	note := []byte(`{"method":"thread/tokenUsage/updated","params":{"threadId":"th1","tokenUsage":{"last":{"inputTokens":1},"modelContextWindow":200000}}}`)
+	if out, send := tr.fromServer(note); len(out)+len(send) != 0 {
+		t.Fatalf("usage before any turn produced output: %s %s", out, send)
+	}
+
+	tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"go"}}`))
+	tr.fromServer([]byte(`{"method":"turn/started","params":{"threadId":"th1","turn":{"id":"tu1","status":"inProgress","items":[]}}}`))
+	tr.fromServer([]byte(`{"method":"turn/completed","params":{"threadId":"th1","turn":{"id":"tu1","status":"completed","items":[]}}}`))
+	if out, send := tr.fromServer(note); len(out)+len(send) != 0 {
+		t.Fatalf("usage after the turn ended produced output: %s %s", out, send)
 	}
 }
 
 func TestTokenUsageUpdateIgnoresOtherThreadsAndMissingWindows(t *testing.T) {
 	tr := readyTranslator(t, Options{})
+	tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"go"}}`))
+	tr.fromServer([]byte(`{"method":"turn/started","params":{"threadId":"th1","turn":{"id":"tu1","status":"inProgress","items":[]}}}`))
 	other := []byte(`{"method":"thread/tokenUsage/updated","params":{"threadId":"other","tokenUsage":{"last":{"inputTokens":1},"modelContextWindow":200000}}}`)
 	if out, send := tr.fromServer(other); len(out)+len(send) != 0 {
 		t.Fatalf("other thread produced output: %s %s", out, send)
