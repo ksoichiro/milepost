@@ -143,6 +143,17 @@ grows so the button covers nothing. The choice is kept per browser
 (4.13). Narrower screens ignore it: the icon rail and the phone layout
 always look as described below.
 
+History buttons, "Go back" and "Go forward" (arrow icons), step through the browser
+history one entry at a time, as the browser shortcuts do. The installed PWA has
+no browser toolbar and a phone has no shortcut, so the screen carries them: in
+the rail's brand row to the left of the hide button, beside the floating "show
+sidebar" button when the rail is hidden, and below 1024px in the same brand row
+(icon rail) or at the start of the phone top bar. They are disabled when the
+Navigation API (`navigation.canGoBack`, `canGoForward`) says there is nowhere to
+go, and stay enabled where that API is missing. There is no app shortcut for
+them (the browser's own keys already work), and they are not the task detail's
+"Back", which closes the detail.
+
 Between 768px and 1024px the left rail collapses to icons with a
 tooltip. Below 768px (phones) the app is a single column: a top bar with
 a project menu and search icon, the list, and a floating "+" button. The
@@ -416,6 +427,9 @@ and their order stay, the project menu opens upward, and the detail header,
 the floating buttons, toasts and the conversation dock make room for the bar
 through the `--bar-top`, `--bar-bottom` and `--safe-bottom` variables that
 `AppLayout.module.css` sets on the shell.
+
+The top bar starts with the history buttons (4.1), then the project menu,
+whichever edge the bar is on.
 
 Nothing on a phone may make the page wider than the screen. A mobile browser
 widens (and lengthens) the layout viewport to fit such content, and the bar and

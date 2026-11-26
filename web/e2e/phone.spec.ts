@@ -32,6 +32,26 @@ test("phone: stacked rows, detail page, back, floating button", async ({ page },
   await expect(rows(page).filter({ hasText: created })).toHaveCount(1);
 });
 
+test("phone: the history buttons lead the bar and step back and forward", async ({ page }) => {
+  await openProject(page);
+  const bar = page.getByRole("banner").first();
+  const back = bar.getByRole("button", { name: "Go back" });
+  const forward = bar.getByRole("button", { name: "Go forward" });
+  const menu = bar.getByRole("button", { name: "Project menu" });
+  const [backBox, menuBox] = [await back.boundingBox(), await menu.boundingBox()];
+  expect(backBox!.x).toBeLessThan(menuBox!.x);
+
+  await rows(page).first().click();
+  await expect(page).toHaveURL(/\/tasks\//);
+
+  await back.click();
+  await expect(page).not.toHaveURL(/\/tasks\//);
+  await expect(rows(page).first()).toBeVisible();
+
+  await forward.click();
+  await expect(page).toHaveURL(/\/tasks\//);
+});
+
 test("phone: a toast that stays leaves the floating button reachable", async ({ page }) => {
   await openProject(page);
   // A failed create raises an error toast, which stays until dismissed.
@@ -207,6 +227,14 @@ test.describe("phone: the bar at the bottom", () => {
     await expect(menu).toBeVisible();
     const menuBox = await menu.boundingBox();
     expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(bar!.y + 1);
+  });
+
+  test("the history buttons keep their place before the project menu", async ({ page }) => {
+    await openProject(page);
+    const bar = page.getByRole("banner").first();
+    const back = await bar.getByRole("button", { name: "Go back" }).boundingBox();
+    const menu = await bar.getByRole("button", { name: "Project menu" }).boundingBox();
+    expect(back!.x).toBeLessThan(menu!.x);
   });
 
   test("the floating buttons and toast stay above the bar", async ({ page }) => {
