@@ -37,7 +37,8 @@ test("desktopShowsTheOpenChatBesideTheList", async () => {
 test("phoneShowsTheListAlone", async () => {
   mockViewport(390);
   renderScreen(false);
-  expect(await screen.findByRole("button", { name: "New chat" })).toBeInTheDocument();
+  const fab = await screen.findByRole("button", { name: "New chat" });
+  expect(fab).toHaveAttribute("data-fab");
   expect(
     screen.queryByRole("region", { name: "Ask about Minecraft mod project" }),
   ).not.toBeInTheDocument();

@@ -109,6 +109,25 @@
   outline: 2px solid var(--accent);
 }
 
+/* The phone's "New chat", placed like the "New task" button
+   (TaskListPage.module.css). Only rendered on a phone. */
+.fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + var(--bar-bottom, 0px) + var(--safe-bottom, env(safe-area-inset-bottom)));
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+  cursor: pointer;
+}
+
 .hint {
   margin: 0;
   color: var(--fg-muted);
