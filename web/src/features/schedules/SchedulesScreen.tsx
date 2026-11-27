@@ -27,12 +27,13 @@ export function SchedulesScreen({ prefix }: { prefix: string }) {
       <div className={styles.header}>
         <h1 className={styles.heading}>Schedules</h1>
       </div>
+      <p className={styles.hint}>
+        A schedule creates a task from a template on a cron schedule, for example a weekly review
+        every Monday at 9:00. Fill in the form to add one.
+      </p>
       <NewScheduleForm prefix={prefix} statuses={lookups.statuses} />
       {schedules.data.length === 0 ? (
-        <p className={styles.empty}>
-          No schedules yet. A schedule creates a task from a template on a cron schedule, for
-          example a weekly review every Monday at 9:00.
-        </p>
+        <p className={styles.empty}>No schedules yet.</p>
       ) : (
         <ul className={styles.list} aria-label="Schedules">
           {schedules.data.map((schedule) => (
