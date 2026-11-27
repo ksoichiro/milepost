@@ -780,76 +780,59 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 			refineLang = nullIfEmpty(in.RefineLanguage)
 		}
 		autoApply := p.RefineAutoApply
-		if in.RefineAutoApply != nil {
-			autoApply = *in.RefineAutoApply
-		}
+		patch(&autoApply, in.RefineAutoApply)
 		autoStart := p.RefineAutoStart
-		if in.RefineAutoStart != nil {
-			autoStart = *in.RefineAutoStart
-		}
+		patch(&autoStart, in.RefineAutoStart)
 		if autoStart && repoPath == nil {
 			return errAutoStartNeedsRepo
 		}
 		autoBackend := p.RefineAutoBackend
-		if in.RefineAutoBackend != nil {
-			if autoBackend, err = normalizeAutoBackend(*in.RefineAutoBackend); err != nil {
-				return err
-			}
+		if err := patchNormalized(&autoBackend, in.RefineAutoBackend, normalizeAutoBackend); err != nil {
+			return err
 		}
 		instructions := p.RefineInstructions
-		if in.RefineInstructions != nil {
-			if instructions, err = normalizeRefineInstructions(*in.RefineInstructions); err != nil {
-				return err
-			}
+		if err := patchNormalized(&instructions, in.RefineInstructions, normalizeRefineInstructions); err != nil {
+			return err
 		}
 		analysisEnabled := p.RefineAnalysisEnabled
-		if in.RefineAnalysisEnabled != nil {
-			analysisEnabled = *in.RefineAnalysisEnabled
-		}
+		patch(&analysisEnabled, in.RefineAnalysisEnabled)
 		reviewToTodo := p.RefineReviewToTodo
-		if in.RefineReviewToTodo != nil {
-			reviewToTodo = *in.RefineReviewToTodo
-		}
+		patch(&reviewToTodo, in.RefineReviewToTodo)
 		localFiles := p.AgentLocalFiles
-		if in.AgentLocalFiles != nil {
-			localFiles, err = normalizeLocalFiles(*in.AgentLocalFiles)
-			if err != nil {
-				return err
-			}
+		if err := patchNormalized(&localFiles, in.AgentLocalFiles, normalizeLocalFiles); err != nil {
+			return err
 		}
 		localFilesJSON, err := json.Marshal(localFiles)
 		if err != nil {
 			return fmt.Errorf("encode agent_local_files: %w", err)
 		}
 		instructionPaths := p.InstructionPaths
-		if in.InstructionPaths != nil {
-			if instructionPaths, err = normalizeInstructionPaths(*in.InstructionPaths); err != nil {
-				return err
-			}
+		if err := patchNormalized(&instructionPaths, in.InstructionPaths, normalizeInstructionPaths); err != nil {
+			return err
 		}
 		instructionPathsJSON, err := json.Marshal(instructionPaths)
 		if err != nil {
 			return fmt.Errorf("encode instruction_paths: %w", err)
 		}
+		// Integration and merge method were validated above and their normalizers
+		// return the value unchanged, so a plain patch is enough.
 		integration := p.Integration
-		if in.Integration != nil {
-			integration = *in.Integration
-		}
+		patch(&integration, in.Integration)
 		mergeMethod := p.MergeMethod
-		if in.MergeMethod != nil {
-			mergeMethod = *in.MergeMethod
-		}
+		patch(&mergeMethod, in.MergeMethod)
+		// Validated above, so these cannot fail here. They still map the empty
+		// string to its default.
 		autoMerge := p.AutoMerge
-		if in.AutoMerge != nil {
-			autoMerge, _ = normalizeAutoMerge(*in.AutoMerge)
+		if err := patchNormalized(&autoMerge, in.AutoMerge, normalizeAutoMerge); err != nil {
+			return err
 		}
 		autoMergeCheck := p.AutoMergeCheckCommand
-		if in.AutoMergeCheckCommand != nil {
-			autoMergeCheck = strings.TrimSpace(*in.AutoMergeCheckCommand)
-		}
+		_ = patchNormalized(&autoMergeCheck, in.AutoMergeCheckCommand, func(s string) (string, error) {
+			return strings.TrimSpace(s), nil
+		})
 		autoMergeSource := p.AutoMergeCheckSource
-		if in.AutoMergeCheckSource != nil {
-			autoMergeSource, _ = normalizeCheckSource(*in.AutoMergeCheckSource)
+		if err := patchNormalized(&autoMergeSource, in.AutoMergeCheckSource, normalizeCheckSource); err != nil {
+			return err
 		}
 		// Checked on the final pair, so a project that uses the pull request's
 		// CI cannot be switched to local-merge by a later update.
@@ -857,10 +840,8 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 			return err
 		}
 		launchTemplate := p.LaunchTemplate
-		if in.LaunchTemplate != nil {
-			if launchTemplate, err = normalizeLaunchTemplate(*in.LaunchTemplate); err != nil {
-				return err
-			}
+		if err := patchNormalized(&launchTemplate, in.LaunchTemplate, normalizeLaunchTemplate); err != nil {
+			return err
 		}
 		var archived any
 		if p.ArchivedAt != nil {
@@ -875,9 +856,7 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 			}
 		}
 		inbox := p.Inbox
-		if in.Inbox != nil {
-			inbox = *in.Inbox
-		}
+		patch(&inbox, in.Inbox)
 		if inbox {
 			if err := checkInbox(p.Prefix, p.Inbox, repoPath != nil, archived != nil); err != nil {
 				return err
@@ -890,20 +869,14 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 			}
 		}
 		agentAutoStart := p.AgentAutoStart
-		if in.AgentAutoStart != nil {
-			agentAutoStart = *in.AgentAutoStart
-		}
+		patch(&agentAutoStart, in.AgentAutoStart)
 		if agentAutoStart && repoPath == nil {
 			return errAgentAutoStartNeedsRepo
 		}
 		inboxAutoMove := p.InboxAutoMove
-		if in.InboxAutoMove != nil {
-			inboxAutoMove = *in.InboxAutoMove
-		}
+		patch(&inboxAutoMove, in.InboxAutoMove)
 		inboxAutoSort := p.InboxAutoSort
-		if in.InboxAutoSort != nil {
-			inboxAutoSort = *in.InboxAutoSort
-		}
+		patch(&inboxAutoSort, in.InboxAutoSort)
 		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, refine_review_to_todo = ?, agent_local_files = ?, instruction_paths = ?, integration = ?, merge_method = ?, launch_template = ?, repo_managed = ?, repo_clone_url = ?, inbox = ?, inbox_auto_move = ?, inbox_auto_sort = ?, agent_auto_start = ?, auto_merge = ?, auto_merge_check_command = ?, auto_merge_check_source = ?, updated_at = ? WHERE id = ?`,
 			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), string(instructionPathsJSON), integration, mergeMethod, launchTemplate, managed, cloneURL, inbox, inboxAutoMove, inboxAutoSort, agentAutoStart, autoMerge, autoMergeCheck, autoMergeSource, nowString(), p.ID)
 		if err != nil {
