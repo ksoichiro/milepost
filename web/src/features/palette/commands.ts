@@ -14,6 +14,7 @@ export type CommandId =
   | "review"
   | "help"
   | "open-chat"
+  | "saved-filter"
   | "settings"
   | "preferences"
   | "toggle-theme"
@@ -33,6 +34,8 @@ export type Command = {
   needsReview?: boolean;
   // The chat an "open-chat" command opens.
   sessionId?: string;
+  // The query a "saved-filter" command puts in the task list filter.
+  query?: string;
 };
 
 // Enough to get back to the chats in hand while nothing is typed; once the
@@ -74,6 +77,7 @@ export function commandsFor(
   chats: readonly { id: string; title: string }[] = [],
   hasInbox = false,
   canReview = false,
+  savedFilters: readonly { id: string; name: string; query: string }[] = [],
 ): Command[] {
   const needle = text.trim().toLowerCase();
   const chatCommands: Command[] = chats
@@ -84,9 +88,16 @@ export function commandsFor(
       scoped: true,
       sessionId: chat.id,
     }));
+  const filterCommands: Command[] = savedFilters.map((filter) => ({
+    id: "saved-filter",
+    label: `Filter: ${filter.name}`,
+    scoped: true,
+    query: filter.query,
+  }));
   const withChats = all.flatMap((command) =>
     command.id === "ask" ? [command, ...chatCommands] : [command],
   );
+  withChats.push(...filterCommands);
   return withChats.filter(
     (command) =>
       (!command.scoped || prefix !== undefined) &&

@@ -209,6 +209,9 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	if snap.WorkKinds, err = listWorkKindsTx(tx); err != nil {
 		return err
 	}
+	if snap.SavedFilters, err = listSavedFiltersTx(tx); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -697,6 +700,12 @@ func validateSnapshot(snap *model.Snapshot) error {
 }
 
 func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
+	for _, f := range snap.SavedFilters {
+		if _, err := tx.Exec(`INSERT INTO saved_filters (`+savedFilterCols+`) VALUES (?, ?, ?, ?, ?)`,
+			f.ID, f.Name, f.Query, formatTime(f.CreatedAt), formatTime(f.UpdatedAt)); err != nil {
+			return fmt.Errorf("insert saved filter %s: %w", f.Name, err)
+		}
+	}
 	for _, k := range snap.WorkKinds {
 		if _, err := tx.Exec(`INSERT INTO work_kinds (`+workKindCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 			k.ID, k.Name, k.Color, k.Description, k.RefineInstructions, k.AgentInstructions,

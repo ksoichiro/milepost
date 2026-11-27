@@ -40,6 +40,7 @@ export const queryKeys = {
   binaries: ["binaries"] as const,
   settings: ["settings"] as const,
   workKinds: ["work-kinds"] as const,
+  savedFilters: ["saved-filters"] as const,
   serverVersion: ["server-version"] as const,
   updater: ["updater"] as const,
   updaterLog: (name: string) => ["updater", "log", name] as const,
@@ -576,6 +577,15 @@ export function useWorkKinds() {
   return useQuery({
     queryKey: queryKeys.workKinds,
     queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/work-kinds", { signal })),
+    staleTime: 60_000,
+  });
+}
+
+// The saved task-list filters, shared by every project.
+export function useSavedFilters() {
+  return useQuery({
+    queryKey: queryKeys.savedFilters,
+    queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/saved-filters", { signal })),
     staleTime: 60_000,
   });
 }

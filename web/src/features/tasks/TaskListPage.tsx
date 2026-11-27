@@ -50,6 +50,7 @@ import { NewTaskSheet } from "./NewTaskSheet";
 import { TaskList } from "./TaskList";
 import type { RowEdit } from "./TaskRow";
 import styles from "./TaskListPage.module.css";
+import { SavedFilters } from "./SavedFilters";
 import { TaskListToolbar } from "./TaskListToolbar";
 import { focusEndEvent } from "../markdown-editor/focusEnd";
 
@@ -506,6 +507,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
             error={tasksQuery.error}
             onChange={onSearchChange}
           />
+          <SavedFilters q={q} onApply={(next) => onSearchChange({ q: next })} />
           {body}
           {isInbox && tasks !== undefined && <SortedRecently prefix={prefix} />}
           {tasks !== undefined && <AskFab prefix={prefix} stacked />}
