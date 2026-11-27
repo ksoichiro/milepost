@@ -28,8 +28,12 @@ burns tokens. The owner narrows the question to one direction first.
 - **Three ideas per run (owner chose the recommendation).** Ordered by
   recommendation, each with what, why now, and a rough size in 1 to 3 lines.
 - **Ideas stay in the chat (owner chose option A).** The prompt forbids
-  creating tasks while suggesting. Only ideas the owner then asks for are
-  created, under the existing rule 4 of `chat_prompt.tmpl`.
+  creating tasks while suggesting. After the ideas the agent calls
+  `AskUserQuestion` once with `multiSelect: true` and one option per idea, so
+  the owner picks in the existing question card (checkboxes and Submit)
+  instead of typing. Only the selected ideas are created, under the existing
+  rule 4 of `chat_prompt.tmpl`. If the agent answers in plain text anyway, the
+  owner can still type the choice.
 - **Token care.** One direction, a fixed count, and an instruction to start from
   the directory layout, README, design documents and the task list and read
   only what an idea needs. Options (Backend, Model, Effort) apply as usual.

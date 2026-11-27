@@ -1,5 +1,5 @@
 // Built-in prompts for "Suggest ideas": one direction, a fixed number of ideas,
-// and no task created until the owner asks (design: suggest ideas 2).
+// and no task created until the owner selects ideas in an AskUserQuestion card (design: suggest ideas 2).
 
 export type DirectionId =
   "features" | "usability" | "refactoring" | "tests" | "performance" | "docs" | "surprise";
@@ -63,6 +63,8 @@ export function ideasPrompt(id: DirectionId, random: () => number = Math.random)
     "- Start from the directory layout, the README, the design documents and the task list, then read only the files an idea needs. Do not read every file.",
     "- Read the project's tasks, open and done, and the git history. Leave out anything already registered or already implemented.",
     `- Give exactly ${ideaCount} ideas, best first. For each: what to do, why it is worth doing now, and a rough size, in 1 to 3 lines.`,
-    "- Do not create tasks now. Only create the ones the owner asks for afterwards.",
+    "- Do not create tasks while suggesting.",
+    `- After the ${ideaCount} ideas, call AskUserQuestion once, with multiSelect: true and one option per idea (the idea's short heading, best first), asking which ideas to turn into tasks. Do not ask this in plain text.`,
+    "- Create only the ideas the owner selects, following your usual task creation rules. If they pick none, create nothing.",
   ].join("\n");
 }
