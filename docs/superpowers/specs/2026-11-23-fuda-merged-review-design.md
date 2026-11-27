@@ -124,7 +124,7 @@ first. `risk` is a tuple compared in this order:
 The first three are the order in the intent: instruction files, big diffs, no
 task. They are stored as a comparison, not a score, so that nobody has to tune
 weights. A reviewed item keeps its place and gets a dimmed look, so marking
-does not make the list jump under the cursor. A switch hides reviewed items.
+does not make the list jump under the cursor. A switch hides reviewed items. A row the gated auto-merge made carries an "auto-merged" chip (the merge commit is stored in `auto_merges` when the merge is done), and a second switch, "Auto-merged only", shows just those rows. Neither changes the risk order.
 
 ## 4. Review mark
 

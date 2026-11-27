@@ -98,6 +98,12 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 		return err
 	}
 
+	autoMerges, err := queryAll(tx,
+		`SELECT project_id, merge_commit, created_at FROM auto_merges ORDER BY project_id, merge_commit`, scanAutoMergeRow)
+	if err != nil {
+		return err
+	}
+
 	schedules, err := queryAll(tx, `SELECT `+scheduleCols+` FROM schedules ORDER BY created_at, id`, scanSchedule)
 	if err != nil {
 		return err
@@ -205,6 +211,10 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 		p := byProject[r.projectID]
 		p.MergeReviews = append(p.MergeReviews, r.review)
 	}
+	for _, r := range autoMerges {
+		p := byProject[r.projectID]
+		p.AutoMerges = append(p.AutoMerges, r.merge)
+	}
 	snap.Relations = append(snap.Relations, relations...)
 	if snap.WorkKinds, err = listWorkKindsTx(tx); err != nil {
 		return err
@@ -253,6 +263,25 @@ func scanMergeReviewRow(r rowScanner) (*mergeReviewRow, error) {
 		return nil, err
 	}
 	return &m, nil
+}
+
+// autoMergeRow is an auto_merges row with the project it belongs to.
+type autoMergeRow struct {
+	projectID string
+	merge     model.AutoMergeSnapshot
+}
+
+func scanAutoMergeRow(r rowScanner) (*autoMergeRow, error) {
+	var a autoMergeRow
+	var created string
+	if err := r.Scan(&a.projectID, &a.merge.MergeCommit, &created); err != nil {
+		return nil, err
+	}
+	var err error
+	if a.merge.CreatedAt, err = parseTime(created); err != nil {
+		return nil, err
+	}
+	return &a, nil
 }
 
 // queryAll runs q with args and scans every row with scan.
@@ -632,6 +661,18 @@ func validateSnapshot(snap *model.Snapshot) error {
 			commits[r.MergeCommit] = true
 		}
 	}
+	for _, p := range snap.Projects {
+		commits := map[string]bool{}
+		for _, a := range p.AutoMerges {
+			switch {
+			case !shaPattern.MatchString(a.MergeCommit):
+				return invalid("auto merge %q of %s has a malformed merge_commit", a.MergeCommit, p.Prefix)
+			case commits[a.MergeCommit]:
+				return invalid("auto merge %s of %s is duplicated", a.MergeCommit, p.Prefix)
+			}
+			commits[a.MergeCommit] = true
+		}
+	}
 	// Schedules come after every task ID is known: a run points at a task that
 	// may be in another project than its schedule.
 	scheduleIDs := map[string]bool{}
@@ -797,6 +838,14 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 				VALUES (?, ?, ?, ?, ?, ?, ?)`,
 				p.ID, r.MergeCommit, r.Verdict, r.Note, r.Actor, formatTime(r.CreatedAt), formatTime(r.UpdatedAt)); err != nil {
 				return fmt.Errorf("insert merge review %s of %s: %w", r.MergeCommit, p.Prefix, err)
+			}
+		}
+	}
+	for _, p := range snap.Projects {
+		for _, a := range p.AutoMerges {
+			if _, err := tx.Exec(`INSERT INTO auto_merges (project_id, merge_commit, created_at) VALUES (?, ?, ?)`,
+				p.ID, a.MergeCommit, formatTime(a.CreatedAt)); err != nil {
+				return fmt.Errorf("insert auto merge %s of %s: %w", a.MergeCommit, p.Prefix, err)
 			}
 		}
 	}

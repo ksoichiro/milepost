@@ -88,7 +88,9 @@ the palette, or the "Merged" button of Branches. Use it once a day.
    merges with no task, then bigger diffs, then anything that is not docs only.
 3. Mark each row with "OK" or "Problem". The mark is saved per merge commit and
    can be undone. A reviewed row is dimmed but keeps its place. "Hide reviewed"
-   removes reviewed rows from the list.
+   removes reviewed rows from the list. A row the gated auto-merge made has an
+   "auto-merged" chip, and "Auto-merged only" shows just those rows, so you can
+   check what merged without you first. Both switches can be on together.
 4. "Problem" opens a panel with a note field ("What went wrong") and three
    buttons:
    - "Create prevention task" opens the new task form in the same project with a

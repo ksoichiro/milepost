@@ -1227,6 +1227,23 @@
         ],
         "type": "object"
       },
+      "AutoMergeSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "merge_commit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "merge_commit",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "AutoStartBackend": {
         "additionalProperties": false,
         "properties": {
@@ -3217,6 +3234,9 @@
       "MergedItem": {
         "additionalProperties": false,
         "properties": {
+          "auto_merged": {
+            "type": "boolean"
+          },
           "branch": {
             "type": "string"
           },
@@ -3290,6 +3310,7 @@
           "kinds",
           "instruction_files",
           "risk",
+          "auto_merged",
           "revert_command"
         ],
         "type": "object"
@@ -4144,6 +4165,15 @@
               "github_ci"
             ],
             "type": "string"
+          },
+          "auto_merges": {
+            "items": {
+              "$ref": "#/components/schemas/AutoMergeSnapshot"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "created_at": {
             "format": "date-time",

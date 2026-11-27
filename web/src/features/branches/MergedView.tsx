@@ -40,7 +40,9 @@ export function MergedView({ prefix }: { prefix: string }) {
   const [noteOpen, setNoteOpen] = useState<string>();
   const data = query.data;
   const items = (data?.items ?? []).filter(
-    (item) => !search.hide_reviewed || !item.review || item.sha === noteOpen,
+    (item) =>
+      (!search.hide_reviewed || !item.review || item.sha === noteOpen) &&
+      (!search.auto_merged || item.auto_merged),
   );
   // The selected row takes the keys. Until one is chosen (or when it left the
   // list) the first row is selected, so a key press always has a target.
@@ -120,6 +122,18 @@ export function MergedView({ prefix }: { prefix: string }) {
             }
           />{" "}
           Hide reviewed
+        </label>
+        <label title="Show only the changes the gated auto-merge made">
+          <input
+            type="checkbox"
+            checked={!!search.auto_merged}
+            onChange={(e) =>
+              void navigate({
+                search: (old) => ({ ...old, auto_merged: e.target.checked ? 1 : undefined }),
+              })
+            }
+          />{" "}
+          Auto-merged only
         </label>
       </div>
       {data === undefined ? (
@@ -263,6 +277,15 @@ function MergedRow({
         <span>
           {item.diff.files} files +{item.diff.additions} -{item.diff.deletions}
         </span>
+        {item.auto_merged && (
+          <span
+            className={styles.badge}
+            data-kind="auto-merged"
+            title="Merged by the gated auto-merge, without your review"
+          >
+            auto-merged
+          </span>
+        )}
         {item.kinds?.map((kind) => (
           <span key={kind} className={styles.badge} data-kind={kind}>
             {kind}

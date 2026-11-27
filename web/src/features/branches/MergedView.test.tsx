@@ -158,7 +158,7 @@ test("rail opens the merged view", async () => {
   expect(within(nav).getByRole("link", { name: "Branches" })).not.toHaveAttribute("aria-current");
 });
 
-function mergedItem(sha: string, branch: string, review: unknown = null) {
+function mergedItem(sha: string, branch: string, review: unknown = null, autoMerged = false) {
   return {
     sha,
     subject: `Merge branch '${branch}'`,
@@ -170,6 +170,7 @@ function mergedItem(sha: string, branch: string, review: unknown = null) {
     kinds: ["go"],
     risk: { instruction: false, no_task: true, changes: 1, not_docs_only: true },
     review,
+    auto_merged: autoMerged,
     revert_command: `git revert -m 1 ${sha}`,
   };
 }
@@ -265,6 +266,36 @@ test("Problem on a marked problem opens its note without saving again", async ()
   await user.keyboard("{Escape}");
   expect(within(row).queryByRole("textbox", { name: "Note" })).not.toBeInTheDocument();
   expect(calls).toEqual([]);
+});
+
+test("marks auto-merged changes and shows only them on request", async () => {
+  const user = userEvent.setup();
+  serveReviews([mergedItem("aaa", "manual"), mergedItem("bbb", "robot", null, true)]);
+  const { router } = renderApp("/p/MOD/branches?view=merged");
+  const manual = (await screen.findByText("manual")).closest("li")!;
+  const robot = screen.getByText("robot").closest("li")!;
+  expect(within(robot).getByText("auto-merged")).toBeInTheDocument();
+  expect(within(manual).queryByText("auto-merged")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("checkbox", { name: "Auto-merged only" }));
+  expect(screen.queryByText("manual")).not.toBeInTheDocument();
+  expect(screen.getByText("robot")).toBeInTheDocument();
+  expect(router.state.location.searchStr).toContain("auto_merged=1");
+
+  // Both filters apply together.
+  await user.click(
+    within(screen.getByText("robot").closest("li")!).getByRole("button", { name: "OK" }),
+  );
+  await user.click(screen.getByRole("checkbox", { name: "Hide reviewed" }));
+  await waitFor(() => expect(screen.queryByText("robot")).not.toBeInTheDocument());
+});
+
+test("auto_merged in the URL starts with the filter on", async () => {
+  serveReviews([mergedItem("aaa", "manual"), mergedItem("bbb", "robot", null, true)]);
+  renderApp("/p/MOD/branches?view=merged&auto_merged=1");
+  expect(await screen.findByText("robot")).toBeInTheDocument();
+  expect(screen.queryByText("manual")).not.toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Auto-merged only" })).toBeChecked();
 });
 
 test("hide reviewed keeps the row whose note panel is open", async () => {

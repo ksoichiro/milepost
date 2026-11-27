@@ -7,6 +7,7 @@ type BranchesSearch = {
   from?: string;
   to?: string;
   hide_reviewed?: number;
+  auto_merged?: number;
 };
 
 // `branch` marks one row, so the task detail can point at its own branch.
@@ -18,6 +19,7 @@ export const Route = createFileRoute("/p/$prefix/branches")({
     ...(typeof search.from === "string" ? { from: search.from } : {}),
     ...(typeof search.to === "string" ? { to: search.to } : {}),
     ...(search.hide_reviewed === 1 || search.hide_reviewed === "1" ? { hide_reviewed: 1 } : {}),
+    ...(search.auto_merged === 1 || search.auto_merged === "1" ? { auto_merged: 1 } : {}),
   }),
   component: BranchesPage,
 });

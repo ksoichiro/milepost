@@ -308,9 +308,16 @@ func TestAutoMergePullRequest(t *testing.T) {
 	s.HeadSHA = strings.TrimSpace(gitIn(t, e.repo, "rev-parse", e.a.Branch))
 	e.gh.set(1, s)
 	e.gh.files = map[string][]string{prURLOf(1): {"internal/x_test.go"}}
+	const prMerge = "3333333333333333333333333333333333333333"
+	e.gh.mergeCommit = prMerge
 
 	if res := e.autoMerge(t); res.Outcome != agent.AutoMergeMerged {
 		t.Fatalf("outcome = %+v", res)
+	}
+	// The merge commit is stored for the Merged view, not only written in
+	// the comment.
+	if marked, err := e.st.AutoMergedCommits(t.Context(), "MOD", []string{prMerge}); err != nil || !marked[prMerge] {
+		t.Errorf("auto-merged commits = %v, %v; want %s", marked, err, prMerge)
 	}
 	if !slices.Equal(e.gh.merged, []string{prURLOf(1)}) || !slices.Equal(e.gh.methods, []string{"squash"}) {
 		t.Errorf("merged = %v with %v", e.gh.merged, e.gh.methods)

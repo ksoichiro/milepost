@@ -565,6 +565,10 @@ func (m *Manager) autoMergeComment(ctx context.Context, id model.DisplayID, d *m
 				commit = sha
 			}
 		}
+		// Best effort: the merge is done, and the comment still records it.
+		if commit != "unknown" {
+			_ = m.st.RecordAutoMerge(ctx, id, commit)
+		}
 		fmt.Fprintf(&sb, "\n- Branch: `%s` at %s", r.c.branch.Branch, r.c.tip)
 		if !local {
 			fmt.Fprintf(&sb, " (%s)", r.c.URL)
