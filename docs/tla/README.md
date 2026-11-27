@@ -31,7 +31,7 @@ model).
 ### `AutoSlots.tla`: auto start and auto resume sharing `max_working`
 
 Follows `internal/autostart/scheduler.go` (`Tick`), `internal/autoresume/resumer.go`
-(`Tick`, `resume`), `internal/store/agent_resume.go` (`DueAgentResumes`,
+(`Tick`, `resume`), `internal/agent/manager.go` (`SendAutoResume`), `internal/store/agent_resume.go` (`DueAgentResumes`,
 `TakeAgentResume`) and `WorkingAgentSessions` in `internal/store/agent.go`.
 Design: `docs/superpowers/specs/2026-11-01-fuda-agent-auto-resume-design.md`
 section 4.3 and the auto start design.
@@ -45,9 +45,9 @@ from the send.
 | Config | What the owner does | Checked |
 | --- | --- | --- |
 | `AutoSlots.cfg` | nothing | `WorkingBounded` (working never exceeds `max_working`), `PendingMeansIdle`, `LockMatchesTick`, `FinishedStaysFinished`, and `DueIsHandled` (a due resume is eventually taken, dropped or cancelled) |
-| `AutoSlotsManual.cfg` | may message or finish an idle session at any time | `PendingMeansIdle`, `LockMatchesTick` |
+| `AutoSlotsManual.cfg` | may message or finish an idle session at any time | `PendingMeansIdle`, `LockMatchesTick`, `FinishedStaysFinished` |
 
-Result on 2026-11-27: both pass. `AutoSlots.cfg` visits 23,393 distinct states,
+Result on 2026-11-28: both pass. `AutoSlots.cfg` visits 23,393 distinct states,
 `AutoSlotsManual.cfg` 215,496, a few seconds each.
 
 Deliberate mutation: with `UseLock = FALSE` (no shared slot mutex, copy the
@@ -76,19 +76,18 @@ limit), and the real clock.
 
 #### Findings
 
-`AutoSlotsManual.cfg` leaves out two properties that do not hold when the owner
-acts at any time. They are not bugs of the loops:
+`AutoSlotsManual.cfg` leaves out `WorkingBounded`, which does not hold when the
+owner acts at any time. It is not a bug of the loops: the owner's message or
+manual start works past `max_working` on purpose.
 
-- `WorkingBounded`: the owner's message or manual start works past
-  `max_working` on purpose.
-- `FinishedStaysFinished`: if the owner finishes a session between
-  `TakeAgentResume` and `Manager.Send`, `Send` reopens the finished session
-  (`internal/agent/manager.go`, the `AgentFinished` branch of `resume`). TLC
-  finds it in 9 steps. The window is a few milliseconds, but the effect is a
-  finished task coming back. Tracked as a separate fuda task.
-
-To reproduce, add `PROPERTIES FinishedStaysFinished` to a copy of
-`AutoSlotsManual.cfg`.
+`FinishedStaysFinished` once failed here too. If the owner finished a session
+between `TakeAgentResume` and `Manager.Send`, `Send` reopened it (the
+`AgentFinished` branch of `resume` in `internal/agent/manager.go`), and TLC
+found it in 9 steps. Fixed: the resumer now calls `Manager.SendAutoResume`,
+which returns `ErrFinishedNotResumed` for a session that is finished once the
+resume claim is held, and the resumer drops the claim without a comment. The
+owner's own `Send` still continues a finished session. The model follows this in
+`ResumeSend`, and `AutoSlotsManual.cfg` checks the property again.
 
 ## Other candidates
 

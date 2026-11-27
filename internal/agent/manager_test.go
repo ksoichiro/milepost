@@ -712,6 +712,29 @@ func TestSendContinuesFinishedSession(t *testing.T) {
 	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ConversationID) })
 }
 
+// The auto resumer must not bring back a session the owner finished after the
+// resume was claimed, while the owner's own Send still continues it (above).
+func TestSendAutoResumeRefusesFinishedSession(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a := startStopped(t, e)
+	ctx := t.Context()
+	id, _ := model.ParseDisplayID("MOD-1")
+	if _, err := e.st.RecordAgentFinish(ctx, "tester", id, "done", ""); err != nil {
+		t.Fatal(err)
+	}
+	err := e.m.SendAutoResume(ctx, a.ID, "continue", nil)
+	if !errors.Is(err, agent.ErrFinishedNotResumed) {
+		t.Fatalf("err = %v, want ErrFinishedNotResumed", err)
+	}
+	got, err := e.st.GetAgentSession(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != model.AgentFinished || got.FinishedAt == nil {
+		t.Errorf("session = %s, finished_at %v, want it still finished", got.State, got.FinishedAt)
+	}
+}
+
 // requestID waits for the stub's can_use_tool request and returns its id.
 func requestID(t *testing.T, e *startEnv, sid string) string {
 	t.Helper()

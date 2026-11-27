@@ -45,9 +45,10 @@ type Store interface {
 	AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error)
 }
 
-// Sender sends an owner message to a session, as agent.Manager does.
+// Sender sends the resume message to a session, as agent.Manager does. It
+// refuses a finished session with agent.ErrFinishedNotResumed.
 type Sender interface {
-	Send(ctx context.Context, sessionID, text string, imageIDs []string) error
+	SendAutoResume(ctx context.Context, sessionID, text string, imageIDs []string) error
 }
 
 // Starter starts a new session for a task, as agent.Manager does.
@@ -194,7 +195,13 @@ func (r *Resumer) resume(ctx context.Context, c model.AgentResumeCandidate, now 
 	if c.Kind == model.ResumeKindSignIn {
 		msg = SignInMessage
 	}
-	if err := r.sender.Send(ctx, c.SessionID, msg, nil); err != nil {
+	if err := r.sender.SendAutoResume(ctx, c.SessionID, msg, nil); err != nil {
+		if errors.Is(err, agent.ErrFinishedNotResumed) {
+			// The owner finished the session after the claim. Nothing to resume
+			// and nothing to tell the owner, as for ResumeGone.
+			slog.Info("auto resume: skipped, the session was finished", "task", c.Task.String(), "session", c.SessionID)
+			return false
+		}
 		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
 			// The server is shutting down, so the message did not fail on its
 			// own account. Keep the resume for the next start. Any other error
