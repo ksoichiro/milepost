@@ -19,6 +19,9 @@ var readme string
 //go:embed deploy/README.md
 var deployReadme string
 
+//go:embed docs/web-ui.md
+var webUIGuide string
+
 // Doc is one embedded document.
 type Doc struct {
 	Name    string // short key used to select it, such as "readme"
@@ -36,6 +39,7 @@ func Docs() []Doc {
 	return []Doc{
 		{Name: "readme", Title: "README: overview, config file keys for refine, agent, github, repos, sort and push, Web UI, Ask, export", Content: readme},
 		{Name: "deploy", Title: "Deployment guide: install, launchd, Tailscale, config file keys such as token, url, data_dir and [updater], previews, updates", Content: deployReadme},
+		{Name: "webui", Title: "Web UI guide: what each screen is for and how to use it (Tasks, Milestones, Labels, Schedules, Branches with its List, Graph and Merged views, Ask, Refine, Settings, Preferences, Help)", Content: webUIGuide},
 		{Name: "skill", Title: "Agent workflow skill: task lifecycle and the CLI fallback", Content: string(skill)},
 	}
 }
