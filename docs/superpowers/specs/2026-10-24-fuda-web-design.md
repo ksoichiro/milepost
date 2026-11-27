@@ -391,6 +391,7 @@ or popover has focus, except Escape.
 | `Cmd+B` (`Ctrl+B`) | Hide or show the left rail (wide screens, 4.1). |
 | `g` then `p` / `s` / `m` | Group by priority / status / milestone. |
 | `h` | Toggle "show finished". |
+| `o`, `p`, `Enter` (Merged view) | On the Branches screen's Merged view, `j` / `k` and `↓` / `↑` select the row, `o` marks it OK, `p` marks it Problem and opens its note, `Enter` opens or closes the note of a Problem. After an OK, or after the note panel closes, the selection moves to the next unreviewed row (below first, then above). Mouse and key take the same path. |
 | `?` | Show the shortcut overlay. |
 
 Phones have no shortcuts; every action is reachable by tap.

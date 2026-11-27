@@ -82,6 +82,11 @@ const rows: { keys: string[][]; action: string }[] = [
     action: "Group by priority / status / milestone.",
   },
   { keys: [["h"]], action: "Toggle “show finished”." },
+  {
+    keys: [["o"], ["p"], ["Enter"]],
+    action:
+      "In the Merged view, with j / k moving the row: mark it OK, mark it Problem (opens the note), or open / close the note. The next unreviewed row is selected after a mark.",
+  },
   { keys: [["?"]], action: "Show the shortcut overlay." },
 ];
 

@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useDeleteMergedReview, usePutMergedReview } from "../../api/mutations";
 import { useMerged } from "../../api/queries";
@@ -6,6 +6,7 @@ import type { components } from "../../api/schema";
 import { DatePicker } from "../../components/DatePicker";
 import { Skeleton } from "../../components/Skeleton";
 import { copyText } from "../../lib/clipboard";
+import { useShortcuts } from "../../lib/useShortcuts";
 import { useViewport } from "../../lib/useViewport";
 import { Route } from "../../routes/p.$prefix.branches";
 import { PreventionTaskDialog } from "./PreventionTaskDialog";
@@ -41,6 +42,35 @@ export function MergedView({ prefix }: { prefix: string }) {
   const items = (data?.items ?? []).filter(
     (item) => !search.hide_reviewed || !item.review || item.sha === noteOpen,
   );
+  // The selected row takes the keys. Until one is chosen (or when it left the
+  // list) the first row is selected, so a key press always has a target.
+  const [selectedSha, setSelectedSha] = useState<string>();
+  const selected = items.find((item) => item.sha === selectedSha) ?? items[0];
+  const selectedIndex = selected ? items.indexOf(selected) : -1;
+  const moveBy = (delta: number) => {
+    const target = items[Math.min(items.length - 1, Math.max(0, selectedIndex + delta))];
+    if (target) setSelectedSha(target.sha);
+  };
+  // After a mark the next unreviewed row below takes over, else the first one
+  // above, else the row stays. With "Hide reviewed" the marked row is gone, and
+  // the row below it is the one that moves up into its place.
+  const advanceFrom = (sha: string) => {
+    const from = items.findIndex((item) => item.sha === sha);
+    if (from < 0) return;
+    const next =
+      items.slice(from + 1).find((item) => !item.review) ??
+      items
+        .slice(0, from)
+        .reverse()
+        .find((item) => !item.review);
+    setSelectedSha(next?.sha ?? sha);
+  };
+  useShortcuts([
+    { keys: "j", when: "global", handler: () => moveBy(1) },
+    { keys: "arrowdown", when: "global", handler: () => moveBy(1) },
+    { keys: "k", when: "global", handler: () => moveBy(-1) },
+    { keys: "arrowup", when: "global", handler: () => moveBy(-1) },
+  ]);
   return (
     <>
       <p className={styles.hint}>
@@ -109,7 +139,7 @@ export function MergedView({ prefix }: { prefix: string }) {
           {items.length === 0 ? (
             <p className={styles.empty}>No merged changes.</p>
           ) : (
-            <ul className={styles.list} aria-label="Merged changes">
+            <ul className={styles.list} role="listbox" aria-label="Merged changes">
               {items.map((item, index) => {
                 const date = item.merged_at.slice(0, 10);
                 const heading =
@@ -118,7 +148,7 @@ export function MergedView({ prefix }: { prefix: string }) {
                 return (
                   <Fragment key={item.sha}>
                     {heading && (
-                      <li className={styles.dateHeading}>
+                      <li className={styles.dateHeading} role="presentation">
                         <h2>{date}</h2>
                       </li>
                     )}
@@ -126,6 +156,9 @@ export function MergedView({ prefix }: { prefix: string }) {
                       prefix={prefix}
                       item={item}
                       phone={phone}
+                      selected={item === selected}
+                      onSelect={() => setSelectedSha(item.sha)}
+                      onMarked={() => advanceFrom(item.sha)}
                       noteOpen={noteOpen === item.sha}
                       setNoteOpen={(open) => setNoteOpen(open ? item.sha : undefined)}
                     />
@@ -144,12 +177,19 @@ function MergedRow({
   prefix,
   item,
   phone,
+  selected,
+  onSelect,
+  onMarked,
   noteOpen,
   setNoteOpen,
 }: {
   prefix: string;
   item: MergedItem;
   phone: boolean;
+  selected: boolean;
+  onSelect: () => void;
+  // The row is done: it was marked OK, or its Problem panel was closed.
+  onMarked: () => void;
   noteOpen: boolean;
   setNoteOpen: (open: boolean) => void;
 }) {
@@ -163,12 +203,47 @@ function MergedRow({
   // A failed write is toasted by the mutation; the row just stays as it was.
   const mark = (next: "ok" | "problem", note = savedNote, then?: () => void) =>
     put.mutate({ sha: item.sha, verdict: next, note }, { onSuccess: then });
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (selected) ref.current?.scrollIntoView?.({ block: "nearest" });
+  }, [selected]);
+  const markOk = () => {
+    setNoteOpen(false);
+    if (verdict === "ok") onMarked();
+    else mark("ok", savedNote, onMarked);
+  };
+  const markProblem = () => {
+    if (verdict === "problem") setNoteOpen(!noteOpen);
+    else mark("problem", savedNote, () => setNoteOpen(true));
+  };
+  // The panel is the last step of a Problem, so closing it moves on.
+  const closeNote = () => {
+    setNoteOpen(false);
+    onMarked();
+  };
   return (
     <li
+      ref={ref}
       className={styles.row}
+      role="option"
+      aria-selected={selected}
+      tabIndex={selected ? 0 : -1}
+      data-highlighted={selected ? "true" : undefined}
       data-phone={phone || undefined}
       data-reviewed={item.review ? true : undefined}
+      onClick={onSelect}
     >
+      {selected && (
+        <RowShortcuts
+          busy={busy}
+          onOk={markOk}
+          onProblem={markProblem}
+          onToggleNote={() => {
+            if (noteOpen) closeNote();
+            else if (verdict === "problem") setNoteOpen(true);
+          }}
+        />
+      )}
       <div className={styles.head}>
         <time dateTime={item.merged_at}>{item.merged_at.slice(11, 16)}</time>
         {(item.tasks ?? []).length === 0 ? (
@@ -199,10 +274,7 @@ function MergedRow({
           className={styles.button}
           aria-pressed={verdict === "ok"}
           disabled={busy}
-          onClick={() => {
-            setNoteOpen(false);
-            if (verdict !== "ok") mark("ok");
-          }}
+          onClick={markOk}
         >
           OK
         </button>
@@ -211,10 +283,7 @@ function MergedRow({
           aria-pressed={verdict === "problem"}
           aria-expanded={noteOpen}
           disabled={busy}
-          onClick={() => {
-            if (verdict === "problem") setNoteOpen(!noteOpen);
-            else mark("problem", savedNote, () => setNoteOpen(true));
-          }}
+          onClick={markProblem}
         >
           Problem
         </button>
@@ -237,8 +306,8 @@ function MergedRow({
         <NotePanel
           initial={savedNote}
           busy={busy}
-          onClose={() => setNoteOpen(false)}
-          onSave={(note) => mark("problem", note, () => setNoteOpen(false))}
+          onClose={closeNote}
+          onSave={(note) => mark("problem", note, closeNote)}
           onCreateTask={(note) => {
             // The note goes into the draft and is kept on the mark as well.
             if (note !== savedNote) mark("problem", note);
@@ -255,12 +324,34 @@ function MergedRow({
           onClose={() => setDraftNote(undefined)}
           onCreated={() => {
             setDraftNote(undefined);
-            setNoteOpen(false);
+            closeNote();
           }}
         />
       )}
     </li>
   );
+}
+
+// Mounted only on the selected row, so the keys act on it and the scope leaves
+// the stack when the selection moves. Typing in the note or the date picker
+// suppresses them, as everywhere else.
+function RowShortcuts({
+  busy,
+  onOk,
+  onProblem,
+  onToggleNote,
+}: {
+  busy: boolean;
+  onOk: () => void;
+  onProblem: () => void;
+  onToggleNote: () => void;
+}) {
+  useShortcuts([
+    { keys: "o", when: "global", handler: () => !busy && onOk() },
+    { keys: "p", when: "global", handler: () => !busy && onProblem() },
+    { keys: "enter", when: "global", handler: () => !busy && onToggleNote() },
+  ]);
+  return null;
 }
 
 function NotePanel({
