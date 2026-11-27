@@ -98,8 +98,9 @@ export function Rail({
   const workingHere = useWorkingCounts().get(currentPrefix ?? "");
   const taskWorking = workingHere?.tasks ?? 0;
   const chatWorking = workingHere?.chats ?? 0;
-  const pendingSuggestions =
-    projects.find((project) => project.prefix === currentPrefix)?.pending_suggestion_count ?? 0;
+  const currentProject = projects.find((project) => project.prefix === currentPrefix);
+  const pendingSuggestions = currentProject?.pending_suggestion_count ?? 0;
+  const unreviewedMerged = currentProject?.unreviewed_merged_count ?? 0;
   const { pathname, search } = useLocation();
   const merged = sectionOf(pathname) === "branches" && "view" in search && search.view === "merged";
   const section = sectionOf(pathname);
@@ -134,7 +135,10 @@ export function Rail({
               {projects.map((project) => {
                 const needs = attention.get(project.prefix);
                 const needsCount =
-                  (needs?.tasks ?? 0) + (needs?.chats ?? 0) + project.pending_suggestion_count;
+                  (needs?.tasks ?? 0) +
+                  (needs?.chats ?? 0) +
+                  project.pending_suggestion_count +
+                  project.unreviewed_merged_count;
                 return (
                   <li key={project.id}>
                     <RailTip
@@ -236,7 +240,7 @@ export function Rail({
                   </RailTip>
                 </li>
                 <li>
-                  <RailTip label="Merged">
+                  <RailTip label={attentionLabel("Merged", unreviewedMerged, "Unreviewed")}>
                     <Link
                       to="/p/$prefix/branches"
                       params={{ prefix: currentPrefix }}
@@ -245,6 +249,11 @@ export function Rail({
                     >
                       <GitMerge size={16} aria-hidden className={styles.icon} />
                       <span className={styles.label}>Merged</span>
+                      <AttentionBadge
+                        count={unreviewedMerged}
+                        label="Unreviewed merges"
+                        className={styles.attention}
+                      />
                     </Link>
                   </RailTip>
                 </li>

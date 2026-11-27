@@ -23,6 +23,51 @@ func (f *mergedGit) Merged(_ context.Context, _ string, since, until time.Time) 
 	return f.res
 }
 
+// shaGit adds the MergedSHALister method to fakeGit.
+type shaGit struct {
+	fakeGit
+	shas         []string
+	since, until time.Time
+}
+
+func (f *shaGit) MergedSHAs(_ context.Context, _ string, since, until time.Time) ([]string, error) {
+	f.since, f.until = since, until
+	return f.shas, nil
+}
+
+func TestListProjectSummariesCountsUnreviewedMerges(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	fake := &shaGit{shas: []string{"c1", "c2", "c3"}}
+	s.SetGitState(fake)
+	repo := t.TempDir()
+	if _, err := s.CreateProject(t.Context(), "me", model.CreateProjectInput{Prefix: "MOD", Name: "m", RepoPath: &repo}); err != nil {
+		t.Fatal(err)
+	}
+	seedTasks(t, s, "NOREPO", 0)
+	if _, err := s.db.Exec(`INSERT INTO merge_reviews (project_id, merge_commit, verdict, note, actor, created_at, updated_at)
+		SELECT id, 'c1', 'ok', '', 'me', ?, ? FROM projects WHERE prefix = 'MOD'`, nowString(), nowString()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ListProjectSummaries(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int64{}
+	for _, p := range got {
+		counts[p.Prefix] = p.UnreviewedMergedCount
+	}
+	if counts["MOD"] != 2 || counts["NOREPO"] != 0 {
+		t.Fatalf("counts = %v, want MOD 2, NOREPO 0", counts)
+	}
+	// The window is the last seven days, today included.
+	today := time.Now().In(time.Local)
+	wantStart := time.Date(today.Year(), today.Month(), today.Day()-6, 0, 0, 0, 0, time.Local)
+	if !fake.since.Equal(wantStart) || fake.until.Before(today) {
+		t.Fatalf("range = %v..%v", fake.since, fake.until)
+	}
+}
+
 func TestClassifyMergedFiles(t *testing.T) {
 	t.Parallel()
 	patterns := model.DefaultInstructionPaths

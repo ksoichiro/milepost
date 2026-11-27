@@ -252,3 +252,32 @@ test("showsNoRefineBadgeWithoutPendingSuggestions", async () => {
   expect(within(sections).getByRole("link", { name: "Refine" })).toBeInTheDocument();
   expect(screen.queryByLabelText(/^Pending suggestions/)).toBeNull();
 });
+
+test("showsUnreviewedMergesOnMergedAndAddsThemToTheProjectRows", async () => {
+  server.use(
+    http.get("*/api/v1/projects", () =>
+      HttpResponse.json(
+        projects.map((project) => ({
+          ...project,
+          unreviewed_merged_count: { MOD: 5, FUDA: 1 }[project.prefix] ?? 0,
+        })),
+      ),
+    ),
+  );
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  const sections = await screen.findByRole("navigation", { name: "Project sections" });
+  const merged = within(sections).getByRole("link", { name: /^Merged/ });
+  expect(await within(merged).findByLabelText("Unreviewed merges: 5")).toHaveTextContent("5");
+  const rows = screen.getByRole("navigation", { name: "Projects" });
+  expect(within(rows).getByLabelText("Needs you: 5")).toBeInTheDocument();
+  expect(within(rows).getByLabelText("Needs you: 1")).toBeInTheDocument();
+});
+
+test("showsNoMergedBadgeWithoutUnreviewedMerges", async () => {
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  const sections = await screen.findByRole("navigation", { name: "Project sections" });
+  expect(within(sections).getByRole("link", { name: "Merged" })).toBeInTheDocument();
+  expect(screen.queryByLabelText(/^Unreviewed merges/)).toBeNull();
+});

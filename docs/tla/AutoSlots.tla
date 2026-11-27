@@ -152,13 +152,18 @@ ResumeTake(s) ==
             /\ rClaimed' = s
     /\ UNCHANGED <<state, mutex, sPc, rPc, rWorking>>
 
-\* Manager.Send: the message reaches the session, which then works. Its owner
-\* "user" event also clears a resume time set meanwhile (design 4.2).
+\* Manager.SendAutoResume: the message reaches the session, which then works. Its
+\* owner "user" event also clears a resume time set meanwhile (design 4.2). A
+\* session the owner finished after the claim is refused (ErrFinishedNotResumed)
+\* and stays finished: the resumer only drops its claim.
 ResumeSend ==
     /\ rClaimed # None
-    /\ state' = [state EXCEPT ![rClaimed] = "working"]
-    /\ resume' = [resume EXCEPT ![rClaimed] = "none"]
-    /\ rClaimed' = None /\ rWorking' = rWorking + 1
+    /\ IF state[rClaimed] = "finished"
+         THEN /\ rClaimed' = None
+              /\ UNCHANGED <<state, resume, rWorking>>
+         ELSE /\ state' = [state EXCEPT ![rClaimed] = "working"]
+              /\ resume' = [resume EXCEPT ![rClaimed] = "none"]
+              /\ rClaimed' = None /\ rWorking' = rWorking + 1
     /\ UNCHANGED <<count, mutex, sPc, rPc, rQueue>>
 
 ResumeEnd ==

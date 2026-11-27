@@ -3295,6 +3295,8 @@ export interface components {
             repo_managed?: boolean;
             repo_path?: string | null;
             repo_url?: string;
+            /** Format: int64 */
+            unreviewed_merged_count: number;
             /** Format: date-time */
             updated_at: string;
             work_kinds?: string[] | null;

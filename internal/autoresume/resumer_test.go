@@ -97,7 +97,7 @@ type fakeSender struct {
 	onSend func()
 }
 
-func (f *fakeSender) Send(_ context.Context, id, text string, _ []string) error {
+func (f *fakeSender) SendAutoResume(_ context.Context, id, text string, _ []string) error {
 	f.mu.Lock()
 	f.calls = append(f.calls, id+"|"+text)
 	err := f.fail[id]
@@ -196,6 +196,24 @@ func TestTickSendError(t *testing.T) {
 	exp := "fuda-auto-resume FUD-1: Auto resume failed: worktree gone"
 	if fmt.Sprint(st.comments) != fmt.Sprint([]string{exp}) {
 		t.Fatalf("comments = %v, want %q", st.comments, exp)
+	}
+}
+
+// The owner finished the session after the claim: nothing is resumed, the owner
+// is not told, and the resume is not put back.
+func TestTickSessionFinishedAfterClaim(t *testing.T) {
+	st, snd, r, _ := newFixture(2, "a")
+	snd.fail["a"] = fmt.Errorf("send: %w", agent.ErrFinishedNotResumed)
+	r.Tick(t.Context())
+	r.Tick(t.Context())
+	if len(snd.ids()) != 1 {
+		t.Fatalf("sends = %v, want one and no retry", snd.ids())
+	}
+	if len(st.comments) != 0 {
+		t.Fatalf("comments = %v, want none", st.comments)
+	}
+	if len(st.restored) != 0 {
+		t.Fatalf("restored = %v, want none", st.restored)
 	}
 }
 

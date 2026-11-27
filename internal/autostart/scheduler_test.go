@@ -1107,7 +1107,7 @@ type blockingSender struct {
 	entered, release chan struct{}
 }
 
-func (s blockingSender) Send(_ context.Context, _, _ string, _ []string) error {
+func (s blockingSender) SendAutoResume(_ context.Context, _, _ string, _ []string) error {
 	close(s.entered)
 	<-s.release
 	s.st.mu.Lock()
