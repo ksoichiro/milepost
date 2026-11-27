@@ -1,0 +1,158 @@
+# fuda Web UI guide
+
+This guide says what each screen of the web UI is for and how to use it. It
+describes the behavior of the running version. For config file keys see the
+README, for install and deployment see the deployment guide.
+
+Open a screen from the Rail (the sidebar, an icon strip on narrow screens) or
+from the command palette. The palette is the search box that lists commands such
+as "New task", "Go to Labels", "Show branch status", "Merged" and "Ask about
+fuda". Most screens belong to one project: pick the project in the Rail first.
+
+## Tasks
+
+The default screen of a project. It is a flat list with one row per task,
+grouped by priority, status or milestone. A row shows the task ID, title,
+priority, status, type and label chips. Click a row to open the detail, where
+you edit the fields, read comments and linked pull requests, and use the
+Detail, Agent and Ask tabs. Children and related tasks appear in the detail,
+not in the list.
+
+- Filter: type in the filter box (`/` focuses it). Clicking a label chip filters
+  by that label.
+- Create: `c`, or "New task" in the palette.
+- Reorder: drag a row. Dropping it into another group changes its priority,
+  status or milestone. On a touch screen a grip handle appears for dragging.
+- Finished tasks are hidden. `h` shows or hides them.
+- The full key list is in the README ("Web UI").
+
+## Milestones
+
+Lists the project's milestones with their progress counts. Create, rename, set
+a target date, complete or reopen a milestone here. A milestone row opens the
+task list filtered to that milestone.
+
+## Labels
+
+Lists the project's labels with task counts. Edit a label's name, recolor it or
+delete it. Each row links to the task list filtered by that label. Labels
+are attached to tasks from the Labels field of the task detail.
+
+## Schedules
+
+A schedule creates a task on a rhythm, such as a weekly review. It pairs a
+template task with a cron expression (five fields: minute, hour, day of month,
+month, day of week, in the server's local time). Each time the expression
+comes due, the server creates a new task copied from the template. In the title
+and body, `{date}` becomes the date of that run. You can pick the status of the
+created tasks, disable a schedule, and set "skip if open" so no new task is
+made while the previous one is still open. Templates do not appear in the task
+list. Open them from this screen.
+
+## Branches
+
+Shows the git branches of the project's repository next to the tasks that own
+them. It has three views, switched with the "List", "Graph" and "Merged"
+buttons at the top (`?view=graph` and `?view=merged` in the URL). The Rail and
+the palette ("Show branch status", "Merged") open it. A project without a
+repository path has no data here.
+
+### List
+
+One row per branch other than `main`, newest first, with the tip commit, the
+task it belongs to ("No task" when none recorded it), the base branch it was cut
+from, and whether it is merged. A branch that was merged and deleted stays
+visible while a task recorded it. More rows load as you scroll.
+
+### Graph
+
+The commit graph, like a git client: branches and merges as lanes, branch
+names and tags as labels on commits. "Load older" reads 300 more commits.
+Squash and rebase merges look like a branch that stops at its tip.
+
+### Merged
+
+The Merged view is for looking at what was merged after the fact, instead of
+reviewing every change before it merges. Open it from "Merged" in the Rail or
+the palette, or the "Merged" button of Branches. Use it once a day.
+
+1. Pick the days to look at: "Today", "Yesterday" (the default), "Last 7 days",
+   or "Pick date" for one day. A range of several days is grouped under a date
+   heading.
+2. Read the rows. There is one row per merge commit on `main` (so squash and
+   rebase merges are not listed). Each row shows the merge time, the task
+   ("No task" when none matches), the branch or pull request number, the diff
+   size (for example `12 files +340 -58`) and chips for the kind of files
+   changed. The instruction chip is highlighted: it means files that tell agents
+   what to do changed. Riskiest rows come first: instruction file changes, then
+   merges with no task, then bigger diffs, then anything that is not docs only.
+3. Mark each row with "OK" or "Problem". The mark is saved per merge commit and
+   can be undone. A reviewed row is dimmed but keeps its place. "Hide reviewed"
+   removes reviewed rows from the list.
+4. "Problem" opens a panel with a note field ("What went wrong") and three
+   buttons:
+   - "Create prevention task" opens the new task form in the same project with a
+     drafted title, body and a relation to the original task. Nothing is
+     created until you save the form. The idea is to fix a problem that keeps
+     happening in the environment (a lint rule, a test, an instruction), not in
+     the one change.
+   - "Copy revert command" copies `git revert -m 1 <sha>`. fuda does not run it,
+     you or an agent does.
+   - "Mark only" saves the mark and closes the panel. Use it for a one-off
+     problem that needs no task.
+
+A mark does not change the task. A "Problem" mark does not reopen it.
+
+## Ask
+
+A chat with a Claude Code agent about the project's tasks and repository. It is
+reached from "Ask" in the Rail, the speech bubble on the phone, "Ask about
+this project" in the palette, or `Shift+Q`. The list shows your chats, which
+you can rename or delete. A message to a stopped chat resumes it. The agent
+cannot edit files. Deleting tasks or comments and running shell commands ask
+for approval in a card. The Ask tab of a task detail (`q`) is a chat about that
+one task. See the README ("Ask") for the details.
+
+## Refine
+
+The Refine screen is not where task proposals are reviewed (those cards appear
+in the task detail, see the README "Refine"). It analyses the blanks
+(`**[TBD: ...]**`) that refine left in past tasks and proposes short
+instructions for the project's refine prompt, so the same question stops
+coming back. Set "Period (days)" and "Max runs" and press "Run". The results
+are listed as suggestions. "Approve" adds one to the refine prompt of the
+project, "Reject" drops it (a reason is optional), and "Revoke" removes an
+approved one from the "In effect" list. Nothing reaches the prompt without
+approval. A weekly run happens on its own unless it is turned off for the
+project. The Rail shows a badge with the number of pending suggestions.
+
+## Settings
+
+Per-project settings: the project's name, repository path and language, and the
+lists of statuses and task types (rename, reorder, add, remove, and choose which
+status is the default). A status always belongs to one fixed category (backlog,
+todo, in progress, waiting, done, canceled), and what a status means comes from
+its category, not its name.
+
+## Preferences
+
+Settings of this browser and of the server, opened from the Rail or the palette
+("Preferences"). It holds your actor name, theme, palette, fonts and font size,
+the phone bar position, notification quiet hours, the auto start window and the
+server, updater and work kinds sections. Its Help section has the "Ask about
+fuda" button.
+
+## Help (Ask about fuda)
+
+"Ask about fuda" (Help section of Preferences, or the palette) opens a chat
+about using fuda itself. It belongs to no project. It can read only the
+documents embedded in the running binary, so its answers match the version you
+run, and it cannot read your repositories or tasks. If the documents do not
+cover a question it says so. The same documents print with `fuda docs`.
+
+## Reviewing a task's changes
+
+In a task's Agent tab and in the palette ("Review this task's changes") you
+can start an independent review: a separate chat in the task's Ask tab that
+challenges the implementation. It is started only on request and does not
+affect merging or the task status.

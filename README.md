@@ -336,6 +336,10 @@ the browser or "Add to Home Screen" on a phone.
 | `q` | Switch between the Detail and Ask tabs of the open task |
 | Drag a row | Reorder, or drop into another group to change its priority, status, or milestone |
 
+What each screen is for (Tasks, Milestones, Labels, Schedules, Branches with
+its Merged view, Ask, Refine, Settings, Preferences) is in the
+[Web UI guide](docs/web-ui.md).
+
 ## Previews
 
 `make preview` starts a separate fuda server, with its own data, for the current git worktree
@@ -369,7 +373,7 @@ body.
 Agents can also answer questions about fuda itself, such as how to set a
 config key, without the repository: the MCP tool `get_usage_docs` and the
 `fuda docs` command return the documents embedded in the running binary
-(`fuda docs readme`, `fuda docs deploy`).
+(`fuda docs readme`, `fuda docs deploy`, `fuda docs webui`).
 
 See [deploy/README.md](deploy/README.md) for requirements, the manual
 `claude mcp add` alternative and migration. See [AGENTS.md](AGENTS.md) if you

@@ -13,6 +13,7 @@ func TestDocsMatchDisk(t *testing.T) {
 		"readme": "README.md",
 		"deploy": "deploy/README.md",
 		"skill":  "plugins/fuda/skills/fuda-workflow/SKILL.md",
+		"webui":  "docs/web-ui.md",
 	}
 	docs := Docs()
 	if len(docs) != len(files) {
@@ -46,5 +47,26 @@ func TestGetAndIndex(t *testing.T) {
 		if !strings.Contains(Index(), "- "+n+": ") {
 			t.Errorf("index lacks %s", n)
 		}
+	}
+}
+
+// Help answers "how do I use screen X" only from the embedded guide, so every
+// screen the Rail and the command palette reach must be named in it.
+func TestWebUIGuideCoversScreens(t *testing.T) {
+	d, ok := Get("webui")
+	if !ok {
+		t.Fatal("no webui document")
+	}
+	for _, screen := range []string{
+		"Tasks", "Milestones", "Labels", "Schedules", "Branches", "Merged", "Graph",
+		"Ask", "Refine", "Settings", "Preferences", "Ask about fuda",
+		"Hide reviewed", "Problem", "Create prevention task", "Copy revert command",
+	} {
+		if !strings.Contains(d.Content, screen) {
+			t.Errorf("web UI guide does not mention %q", screen)
+		}
+	}
+	if !strings.Contains(Index(), "Merged") {
+		t.Error("index does not tell an agent that the guide covers the Merged view")
 	}
 }
