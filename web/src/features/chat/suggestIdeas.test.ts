@@ -26,6 +26,14 @@ test("promptLimitsTheCountAndForbidsCreatingTasks", () => {
   expect(prompt).toMatch(/not .*every file|do not read .*every file/i);
 });
 
+test("promptAsksWhichIdeasToTurnIntoTasksWithAMultiSelectQuestion", () => {
+  const prompt = ideasPrompt("tests", () => 0);
+  expect(prompt).toContain("AskUserQuestion");
+  expect(prompt).toContain("multiSelect: true");
+  expect(prompt).toMatch(/one option per idea/);
+  expect(prompt).toMatch(/Create only the ideas the owner selects/);
+});
+
 test("surpriseMeResolvesToAConcreteDirection", () => {
   const concrete = DIRECTIONS.filter((direction) => direction.id !== "surprise");
   concrete.forEach((direction, index) => {
