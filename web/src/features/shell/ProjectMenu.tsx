@@ -35,6 +35,7 @@ export function ProjectMenu({
   const here = attention.get(currentPrefix ?? "");
   const current = projects.find((project) => project.prefix === currentPrefix);
   const pendingSuggestions = current?.pending_suggestion_count ?? 0;
+  const unreviewedMerged = current?.unreviewed_merged_count ?? 0;
 
   return (
     <DropdownMenu.Root>
@@ -59,7 +60,10 @@ export function ProjectMenu({
                   <span className={styles.name}>{project.name}</span>
                   <AttentionBadge
                     count={
-                      (needs?.tasks ?? 0) + (needs?.chats ?? 0) + project.pending_suggestion_count
+                      (needs?.tasks ?? 0) +
+                      (needs?.chats ?? 0) +
+                      project.pending_suggestion_count +
+                      project.unreviewed_merged_count
                     }
                     className={styles.attention}
                   />
@@ -109,7 +113,12 @@ export function ProjectMenu({
                   search={{ view: "merged" }}
                 >
                   <GitBranch size={14} aria-hidden />
-                  Merged
+                  <span className={styles.name}>Merged</span>
+                  <AttentionBadge
+                    count={unreviewedMerged}
+                    label="Unreviewed merges"
+                    className={styles.attention}
+                  />
                 </Link>
               </DropdownMenu.Item>
               <DropdownMenu.Item className={styles.item} asChild>

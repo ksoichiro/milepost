@@ -102,3 +102,23 @@ test("showsPendingSuggestionsOnRefineAndOnTheProjectRow", async () => {
   expect(await within(refine).findByLabelText("Pending suggestions: 4")).toBeInTheDocument();
   expect(screen.getByLabelText("Needs you: 4")).toBeInTheDocument();
 });
+
+test("showsUnreviewedMergesOnMergedAndOnTheProjectRow", async () => {
+  server.use(
+    http.get("*/api/v1/projects", () =>
+      HttpResponse.json(
+        projects.map((project) => ({
+          ...project,
+          unreviewed_merged_count: project.prefix === "MOD" ? 2 : 0,
+        })),
+      ),
+    ),
+  );
+  renderWithProviders(<ProjectMenu currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  await userEvent.click(await screen.findByRole("button", { name: "Project menu" }));
+
+  const merged = await screen.findByRole("menuitem", { name: /^Merged/ });
+  expect(await within(merged).findByLabelText("Unreviewed merges: 2")).toBeInTheDocument();
+  expect(screen.getByLabelText("Needs you: 2")).toBeInTheDocument();
+});

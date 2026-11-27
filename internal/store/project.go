@@ -10,10 +10,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/oklog/ulid/v2"
 
+	"github.com/ksoichiro/fuda/internal/gitstate"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/rank"
 )
@@ -655,7 +657,59 @@ LEFT JOIN statuses s ON s.id = t.status_id`
 		}
 		return rows.Err()
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	s.fillUnreviewedMerged(ctx, out)
+	return out, nil
+}
+
+// UnreviewedMergedDays is how many days back, today included, the unreviewed
+// merge count looks.
+const UnreviewedMergedDays = 7
+
+// fillUnreviewedMerged sets UnreviewedMergedCount of every project with a
+// repository. Git runs outside any transaction and in parallel, and a git
+// problem leaves the count at 0, because the list must not fail for it.
+func (s *Store) fillUnreviewedMerged(ctx context.Context, out []model.ProjectSummary) {
+	l, ok := s.git.(gitstate.MergedSHALister)
+	if !ok {
+		return
+	}
+	now := time.Now().In(time.Local)
+	start := time.Date(now.Year(), now.Month(), now.Day()-(UnreviewedMergedDays-1), 0, 0, 0, 0, time.Local)
+	end := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.Local).Add(-time.Second)
+	shas := make([][]string, len(out))
+	var wg sync.WaitGroup
+	for i := range out {
+		if out[i].RepoPath == nil {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c, cancel := context.WithTimeout(ctx, gitstate.ListDeadline)
+			defer cancel()
+			if got, err := l.MergedSHAs(c, *out[i].RepoPath, start, end); err == nil {
+				shas[i] = got
+			}
+		}()
+	}
+	wg.Wait()
+	for i := range out {
+		if len(shas[i]) == 0 {
+			continue
+		}
+		var reviews map[string]*model.MergedReview
+		if err := s.readTx(ctx, func(tx *sql.Tx) error {
+			var err error
+			reviews, err = mergeReviews(tx, out[i].ID, shas[i])
+			return err
+		}); err != nil {
+			continue
+		}
+		out[i].UnreviewedMergedCount = int64(len(shas[i]) - len(reviews))
+	}
 }
 
 // UpdateProject changes a project's prefix, name, description or archived state.

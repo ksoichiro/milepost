@@ -62,6 +62,27 @@ func TestMergedListsOnlyMergeCommits(t *testing.T) {
 	}
 }
 
+func TestMergedSHAsMatchesMerged(t *testing.T) {
+	r := newRepo(t)
+	r.git("checkout", "-q", "-b", "feat")
+	r.commitFile("a.txt", "a\n")
+	r.git("checkout", "-q", "main")
+	r.git("merge", "-q", "--no-ff", "-m", "Merge branch 'feat'", "feat")
+	merge := r.git("rev-parse", "HEAD")
+
+	got, err := Git{}.MergedSHAs(context.Background(), r.dir, wide.since, wide.until)
+	if err != nil || !slices.Equal(got, []string{merge}) {
+		t.Fatalf("shas = %v, err = %v, want [%s]", got, err, merge)
+	}
+	none, err := Git{}.MergedSHAs(context.Background(), r.dir, time.Unix(0, 0), time.Unix(1, 0))
+	if err != nil || len(none) != 0 {
+		t.Fatalf("out of range = %v, err = %v", none, err)
+	}
+	if got, err := (Git{}).MergedSHAs(context.Background(), "", wide.since, wide.until); err != nil || got != nil {
+		t.Fatalf("no repo = %v, err = %v", got, err)
+	}
+}
+
 func TestMergedRangeIsByCommitterDate(t *testing.T) {
 	r := newRepo(t)
 	r.feature("old")

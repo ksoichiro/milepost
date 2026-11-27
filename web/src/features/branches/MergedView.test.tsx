@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test, vi } from "vitest";
+import { projects } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 
@@ -389,4 +390,38 @@ test("a draft that cannot be built says so", async () => {
   await user.click(within(row).getByRole("button", { name: "Problem" }));
   await user.click(await within(row).findByRole("button", { name: "Create prevention task" }));
   expect(await screen.findByText("Could not build the draft.")).toBeInTheDocument();
+});
+
+test("marking a merge refreshes the unreviewed badge on the Merged item", async () => {
+  const user = userEvent.setup();
+  let unreviewed = 1;
+  serveReviews([mergedItem("aaa", "first")]);
+  server.use(
+    http.get("*/api/v1/projects", () =>
+      HttpResponse.json(
+        projects.map((p) => ({
+          ...p,
+          unreviewed_merged_count: p.prefix === "MOD" ? unreviewed : 0,
+        })),
+      ),
+    ),
+    http.put("*/api/v1/projects/:prefix/merged/:sha/review", () => {
+      unreviewed = 0;
+      return HttpResponse.json({
+        verdict: "ok",
+        note: "",
+        actor: "me",
+        created_at: "2026-11-22T10:00:00Z",
+        updated_at: "2026-11-22T10:00:00Z",
+      });
+    }),
+  );
+  renderApp("/p/MOD/branches?view=merged");
+  const row = (await screen.findByText("first")).closest("li")!;
+  const rail = await screen.findByRole("navigation", { name: "Project sections" });
+  expect(await within(rail).findByLabelText("Unreviewed merges: 1")).toBeInTheDocument();
+
+  await user.click(within(row).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(within(rail).queryByLabelText(/^Unreviewed merges/)).toBeNull());
 });
