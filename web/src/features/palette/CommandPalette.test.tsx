@@ -3,7 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
 import type { components } from "../../api/schema";
-import { autoStartFixture, noAgentDefaults, projects, tasks, writes } from "../../test/handlers";
+import {
+  autoStartFixture,
+  noAgentDefaults,
+  projects,
+  savedFilters,
+  tasks,
+  writes,
+} from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 import { closePalette } from "./paletteState";
@@ -507,4 +514,23 @@ test("addToInboxCreatesTheTaskInTheInboxFromAnyPage", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   // The owner stays where they were.
   expect(router.state.location.pathname).toBe("/preferences");
+});
+
+test("savedFilterCommandAppliesTheQueryToTheList", async () => {
+  savedFilters.push({
+    id: "01FILTER0",
+    name: "Bugs",
+    query: "label:bug",
+    created_at: "2026-11-28T00:00:00Z",
+    updated_at: "2026-11-28T00:00:00Z",
+  });
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD/labels");
+  await screen.findByRole("heading", { name: /Labels/ });
+  const dialog = await openPalette(user);
+
+  await user.click(await within(dialog).findByRole("option", { name: "Filter: Bugs" }));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
+  expect(router.state.location.search).toMatchObject({ q: "label:bug" });
 });

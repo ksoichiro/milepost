@@ -9,3 +9,12 @@ test("review command is offered only for an eligible task", () => {
     "Review this task's changes",
   );
 });
+
+test("savedFiltersBecomeScopedCommands", () => {
+  const filters = [{ id: "f1", name: "Bugs", query: "label:bug" }];
+  const found = commandsFor("MOD", "bug", false, [], false, false, filters);
+  expect(found).toEqual([
+    { id: "saved-filter", label: "Filter: Bugs", scoped: true, query: "label:bug" },
+  ]);
+  expect(commandsFor(undefined, "bug", false, [], false, false, filters)).toEqual([]);
+});

@@ -14,6 +14,7 @@ export type Label = Schemas["LabelSummary"];
 export type UpdateLabelInput = Schemas["UpdateLabelInput"];
 export type Schedule = Schemas["ScheduleSummary"];
 export type WorkKind = Schemas["WorkKind"];
+export type SavedFilter = Schemas["SavedFilter"];
 export type WorkKindPreset = Schemas["WorkKindPreset"];
 export type Project = Schemas["ProjectSummary"];
 export type InboxSort = Schemas["InboxSort"];

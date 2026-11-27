@@ -139,6 +139,8 @@ function label(
 export const labels: Schemas["LabelSummary"][] = [];
 // The server-wide work kinds; empty unless a test adds some.
 export const workKinds: Schemas["WorkKind"][] = [];
+// The saved task-list filters; empty unless a test adds some.
+export const savedFilters: Schemas["SavedFilter"][] = [];
 export const workKindPresets: Schemas["WorkKindPreset"][] = [
   {
     name: "review",
@@ -403,6 +405,7 @@ export function resetFixtures(): void {
   schedules.length = 0;
   scheduleRuns.clear();
   workKinds.length = 0;
+  savedFilters.length = 0;
   relations.length = 0;
   relationScans.length = 0;
   inboxSorts.length = 0;
@@ -1170,6 +1173,36 @@ export const handlers = [
     const index = workKinds.findIndex((candidate) => candidate.id === params.id);
     if (index === -1) return notFound("work kind not found");
     workKinds.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/saved-filters", () => HttpResponse.json(savedFilters)),
+  http.post("*/api/v1/saved-filters", async ({ request }) => {
+    const body = (await request.json()) as Schemas["CreateSavedFilterInput"];
+    writes.push({ method: "POST", id: "saved-filters", body });
+    createSeq += 1;
+    const created: Schemas["SavedFilter"] = {
+      id: `01FILTER${createSeq}`,
+      name: body.name,
+      query: body.query,
+      created_at: "2026-11-28T00:00:00Z",
+      updated_at: "2026-11-28T00:00:00Z",
+    };
+    savedFilters.push(created);
+    return HttpResponse.json(created, { status: 201 });
+  }),
+  http.patch("*/api/v1/saved-filters/:id", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["UpdateSavedFilterInput"];
+    writes.push({ method: "PATCH", id: String(params.id), body });
+    const target = savedFilters.find((candidate) => candidate.id === params.id);
+    if (!target) return notFound("saved filter not found");
+    Object.assign(target, body);
+    return HttpResponse.json(target);
+  }),
+  http.delete("*/api/v1/saved-filters/:id", ({ params }) => {
+    writes.push({ method: "DELETE", id: String(params.id), body: null });
+    const index = savedFilters.findIndex((candidate) => candidate.id === params.id);
+    if (index === -1) return notFound("saved filter not found");
+    savedFilters.splice(index, 1);
     return new HttpResponse(null, { status: 204 });
   }),
   http.post("*/api/v1/projects/:prefix/tasks", async ({ params, request }) => {

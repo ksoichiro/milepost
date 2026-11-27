@@ -724,6 +724,8 @@ type Snapshot struct {
 	// WorkKinds are the server-wide work kinds. Snapshots written before they
 	// existed lack the key.
 	WorkKinds []WorkKind `json:"work_kinds,omitempty"`
+	// SavedFilters are the saved task-list filters. Older snapshots lack the key.
+	SavedFilters []SavedFilter `json:"saved_filters,omitempty"`
 }
 
 // ProjectSnapshot is a project with everything that belongs to it.

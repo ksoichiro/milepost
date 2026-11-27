@@ -1101,6 +1101,42 @@ export interface paths {
         patch: operations["update-relation-candidate"];
         trace?: never;
     };
+    "/api/v1/saved-filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the saved task-list filters */
+        get: operations["list-saved-filters"];
+        put?: never;
+        /** Save a task-list filter */
+        post: operations["create-saved-filter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/saved-filters/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a saved filter */
+        delete: operations["delete-saved-filter"];
+        options?: never;
+        head?: never;
+        /** Rename a saved filter or change its query */
+        patch: operations["update-saved-filter"];
+        trace?: never;
+    };
     "/api/v1/schedules/{id}": {
         parameters: {
             query?: never;
@@ -2546,6 +2582,16 @@ export interface components {
             readonly $schema?: string;
             url?: string;
         };
+        CreateSavedFilterInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateSavedFilterInput.json
+             */
+            readonly $schema?: string;
+            name: string;
+            query: string;
+        };
         CreateScheduleInput: {
             /**
              * Format: uri
@@ -3604,6 +3650,21 @@ export interface components {
             kind: "agent_session" | "agent_job" | "refine" | "relation_scan" | "refine_analysis" | "inbox_sort";
             task_id: string;
         };
+        SavedFilter: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SavedFilter.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            created_at: string;
+            id: string;
+            name: string;
+            query: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         Schedule: {
             /** Format: date-time */
             created_at: string;
@@ -3750,6 +3811,7 @@ export interface components {
             exported_at: string;
             projects: components["schemas"]["ProjectSnapshot"][] | null;
             relations: components["schemas"]["Relation"][] | null;
+            saved_filters?: components["schemas"]["SavedFilter"][] | null;
             /** Format: int64 */
             version: number;
             work_kinds?: components["schemas"]["WorkKind"][] | null;
@@ -4093,6 +4155,16 @@ export interface components {
             readonly $schema?: string;
             /** @enum {string} */
             status: "pending" | "linked" | "dismissed";
+        };
+        UpdateSavedFilterInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateSavedFilterInput.json
+             */
+            readonly $schema?: string;
+            name?: string;
+            query?: string;
         };
         UpdateScheduleInput: {
             /**
@@ -7320,6 +7392,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RelationCandidate"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-saved-filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedFilter"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-saved-filter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSavedFilterInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedFilter"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "delete-saved-filter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-saved-filter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSavedFilterInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedFilter"];
                 };
             };
             /** @description Error */

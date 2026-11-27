@@ -288,6 +288,38 @@ export function useDeleteWorkKind() {
   }, settleWorkKinds);
 }
 
+// Saved filters
+
+function settleSavedFilters(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: queryKeys.savedFilters });
+}
+
+export function useCreateSavedFilter() {
+  return useReportedMutation(
+    async (input: Schemas["CreateSavedFilterInput"]) =>
+      expectData(await api.POST("/api/v1/saved-filters", { body: input })),
+    settleSavedFilters,
+  );
+}
+
+export function useUpdateSavedFilter(opts: WriteOptions = {}) {
+  return useReportedMutation(
+    async ({ id, patch }: { id: string; patch: Schemas["UpdateSavedFilterInput"] }) =>
+      expectData(
+        await api.PATCH("/api/v1/saved-filters/{id}", { params: { path: { id } }, body: patch }),
+      ),
+    settleSavedFilters,
+    undefined,
+    opts,
+  );
+}
+
+export function useDeleteSavedFilter() {
+  return useReportedMutation(async (id: string) => {
+    await api.DELETE("/api/v1/saved-filters/{id}", { params: { path: { id } } });
+  }, settleSavedFilters);
+}
+
 // Statuses
 
 export function useCreateStatus(prefix: string) {

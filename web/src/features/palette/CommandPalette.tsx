@@ -8,6 +8,7 @@ import {
   useAgentStatus,
   useInbox,
   useProjectChats,
+  useSavedFilters,
   useProjects,
   useSearch,
   useSettings,
@@ -69,6 +70,7 @@ function PaletteBody({
   const hasInbox = useInbox() !== undefined;
   // Sorted as the Ask page's list sorts them, so "most recent" means the same there.
   const chats = byRecentActivity(useProjectChats(prefix ?? "", prefix !== undefined).data ?? []);
+  const savedFilters = useSavedFilters().data ?? [];
   const [text, setText] = useState("");
   const [debounced, setDebounced] = useState("");
   const [active, setActive] = useState(0);
@@ -100,10 +102,19 @@ function PaletteBody({
     }
   } else {
     for (const hit of hits) items.push({ kind: "hit", id: `hit-${hit.task.id}`, hit });
-    for (const command of commandsFor(prefix, text, overrideActive, chats, hasInbox, canReview)) {
+    for (const command of commandsFor(
+      prefix,
+      text,
+      overrideActive,
+      chats,
+      hasInbox,
+      canReview,
+      savedFilters,
+    )) {
       const id =
         command.sessionId === undefined ? command.id : `${command.id}-${command.sessionId}`;
-      items.push({ kind: "command", id: `command-${id}`, command });
+      const key = command.query === undefined ? id : `${id}-${command.label}`;
+      items.push({ kind: "command", id: `command-${key}`, command });
     }
   }
   const current = Math.min(active, Math.max(items.length - 1, 0));
@@ -185,6 +196,11 @@ function PaletteBody({
     } else if (command.id === "open-chat" && command.sessionId !== undefined) {
       const sessionId = command.sessionId;
       go(() => navigate({ to: "/p/$prefix/ask/$sessionId", params: { prefix, sessionId } }));
+    } else if (command.id === "saved-filter" && command.query !== undefined) {
+      const q = command.query;
+      go(() =>
+        navigate({ to: "/p/$prefix", params: { prefix }, search: (prev) => ({ ...prev, q }) }),
+      );
     } else if (command.id === "milestones") {
       go(() => navigate({ to: "/p/$prefix/milestones", params: { prefix } }));
     } else if (command.id === "labels") {
