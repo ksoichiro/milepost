@@ -746,6 +746,15 @@ type ProjectSnapshot struct {
 	// MergeReviews are the owner's marks on merge commits of the project's
 	// main branch. Snapshots written before marks existed lack the key.
 	MergeReviews []MergeReviewSnapshot `json:"merge_reviews,omitempty"`
+	// AutoMerges are the merge commits the gated auto-merge made. Snapshots
+	// written before the Merged view marked them lack the key.
+	AutoMerges []AutoMergeSnapshot `json:"auto_merges,omitempty"`
+}
+
+// AutoMergeSnapshot is a merge commit made by the auto-merge.
+type AutoMergeSnapshot struct {
+	MergeCommit string    `json:"merge_commit"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // MergeReviewSnapshot is a MergedReview with the merge commit it marks.
@@ -1046,8 +1055,10 @@ type MergedItem struct {
 	InstructionFiles []string   `json:"instruction_files"`
 	Risk             MergedRisk `json:"risk"`
 	// Review is the saved mark, absent when there is none.
-	Review        *MergedReview `json:"review,omitempty" required:"false"`
-	RevertCommand string        `json:"revert_command"`
+	Review *MergedReview `json:"review,omitempty" required:"false"`
+	// AutoMerged is true when the gated auto-merge made this merge.
+	AutoMerged    bool   `json:"auto_merged"`
+	RevertCommand string `json:"revert_command"`
 }
 
 // MergedList is the merges of a date range, riskiest first. Error is a note

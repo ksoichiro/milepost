@@ -38,6 +38,8 @@ type fakeGitHub struct {
 	block chan struct{}
 	// mergePanic, when set, makes Merge of that URL panic.
 	mergePanic string
+	// mergeCommit is what MergeCommit reports for every PR, "" for none.
+	mergeCommit string
 	// heads are the head commits GitHub reports for a PR whose status has none.
 	heads map[string]string
 	// files are the changed files Files reports per PR URL.
@@ -1026,4 +1028,11 @@ func TestFinishPullRequestNeedsConfirmationForInstructionFiles(t *testing.T) {
 	if want := []string{prURLOf(1)}; !slices.Equal(e.gh.merged, want) {
 		t.Errorf("merged = %v, want %v", e.gh.merged, want)
 	}
+}
+
+// MergeCommit makes fakeGitHub an agent.PRMergeCommit.
+func (f *fakeGitHub) MergeCommit(context.Context, string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.mergeCommit, nil
 }

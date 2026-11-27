@@ -79,3 +79,41 @@ test("marksMergedChangesOkFromTheKeyboardAndMovesOn", async ({ page }) => {
   await expect(selected).toContainText("third");
   expect(marked).toEqual(["aaa", "bbb"]);
 });
+
+// The scratch repository has no merge commits, so the list is served by the
+// test: what is checked is the badge and the filter of the page.
+test("showsAutoMergedBadgeAndFiltersToIt", async ({ page }) => {
+  const item = (sha: string, branch: string, autoMerged: boolean) => ({
+    sha,
+    subject: `Merge branch '${branch}'`,
+    merged_at: "2026-11-22T10:00:00Z",
+    branch,
+    tasks: [],
+    pull_requests: [],
+    diff: { files: 1, additions: 1, deletions: 0 },
+    kinds: ["go"],
+    risk: { instruction: false, no_task: true, changes: 1, not_docs_only: true },
+    review: null,
+    auto_merged: autoMerged,
+    revert_command: `git revert -m 1 ${sha}`,
+  });
+  await page.route(/\/api\/v1\/projects\/MOD\/merged(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        repo_path: "/repo",
+        from: "2026-11-22",
+        to: "2026-11-22",
+        items: [item("aaa", "manual", false), item("bbb", "robot", true)],
+      },
+    }),
+  );
+
+  await page.goto("/p/MOD/branches?view=merged");
+  await expect(page.getByText("manual")).toBeVisible();
+  await expect(page.getByText("auto-merged", { exact: true })).toHaveCount(1);
+
+  await page.getByRole("checkbox", { name: "Auto-merged only" }).check();
+  await expect(page).toHaveURL(/auto_merged=1/);
+  await expect(page.getByText("manual")).toBeHidden();
+  await expect(page.getByText("robot")).toBeVisible();
+});

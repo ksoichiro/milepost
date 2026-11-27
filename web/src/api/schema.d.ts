@@ -2296,6 +2296,11 @@ export interface components {
             /** @description Unmet gate and why, that gates 1 to 6 pass and the checks have not run, or that all gates pass */
             reason: string;
         };
+        AutoMergeSnapshot: {
+            /** Format: date-time */
+            created_at: string;
+            merge_commit: string;
+        };
         AutoStartBackend: {
             /** @enum {string} */
             backend: "claude" | "codex";
@@ -2996,6 +3001,7 @@ export interface components {
             files: number;
         };
         MergedItem: {
+            auto_merged: boolean;
             branch: string;
             diff: components["schemas"]["MergedDiff"];
             instruction_files: string[] | null;
@@ -3261,6 +3267,7 @@ export interface components {
             auto_merge_check_command?: string;
             /** @enum {string} */
             auto_merge_check_source?: "command" | "github_ci";
+            auto_merges?: components["schemas"]["AutoMergeSnapshot"][] | null;
             /** Format: date-time */
             created_at: string;
             description: string;

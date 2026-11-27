@@ -63,9 +63,13 @@ func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to string) (*mo
 		shas[i] = c.SHA
 	}
 	var reviews map[string]*model.MergedReview
+	var autoMerged map[string]bool
 	if err := s.readTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		reviews, err = mergeReviews(tx, p.ID, shas)
+		if reviews, err = mergeReviews(tx, p.ID, shas); err != nil {
+			return err
+		}
+		autoMerged, err = autoMerges(tx, p.ID, shas)
 		return err
 	}); err != nil {
 		return nil, err
@@ -81,6 +85,7 @@ func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to string) (*mo
 			Kinds:            kinds,
 			InstructionFiles: instruction,
 			Review:           reviews[c.SHA],
+			AutoMerged:       autoMerged[c.SHA],
 			RevertCommand:    "git revert -m 1 " + c.SHA,
 		}
 		item.Risk = model.MergedRisk{
