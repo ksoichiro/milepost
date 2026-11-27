@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { api, expectData } from "../../api/client";
+import { queryKeys } from "../../api/queries";
 import { Select } from "../../components/Select";
 import { useViewport } from "../../lib/useViewport";
 import { useChatStart } from "../chat/useChatStart";
@@ -23,7 +24,7 @@ export function ReviewDialog({
   const phone = useViewport() === "phone";
   const [edited, setEdited] = useState<string | null>(null);
   const promptQuery = useQuery({
-    queryKey: ["review-prompt", taskId, sessionId],
+    queryKey: queryKeys.reviewPrompt(taskId, sessionId),
     queryFn: async ({ signal }) =>
       expectData(
         await api.GET("/api/v1/tasks/{id}/agent-sessions/{sid}/review-prompt", {

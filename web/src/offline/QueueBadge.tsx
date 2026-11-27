@@ -4,6 +4,7 @@ import { CloudUpload, RotateCw, Send } from "lucide-react";
 import { useState } from "react";
 import { api, expectData } from "../api/client";
 import { errorMessage } from "../api/mutations.tasks";
+import { queryKeys } from "../api/queries";
 import { toast } from "../components/Toast";
 import { describeEntry, discardEntry, entryText, overwriteWithMine, retryEntry } from "./actions";
 import { diffRows } from "./diff";
@@ -31,7 +32,7 @@ function confirmDiscard(entry: Entry): boolean {
 function Conflict({ entry }: { entry: UpdateEntry }) {
   const qc = useQueryClient();
   const server = useQuery({
-    queryKey: ["offline-conflict", entry.taskId, entry.seq],
+    queryKey: queryKeys.offlineConflict(entry.taskId, entry.seq),
     queryFn: async () =>
       expectData(await api.GET("/api/v1/tasks/{id}", { params: { path: { id: entry.taskId } } })),
     // The server's version as it is now, not a cached one.

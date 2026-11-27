@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { taskQueryOptions, useRefineStatus } from "../../api/queries";
+import { queryKeys, taskQueryOptions, useRefineStatus } from "../../api/queries";
 import { trackedRuns, trackStarted, untrackRun } from "../../api/refineRuns";
 import type { components } from "../../api/schema";
 import { toast } from "../../components/Toast";
@@ -51,7 +51,7 @@ export function useRefineCompletionAlerts(): void {
     previous.current = current;
     // A finished run may leave a proposal waiting, which task rows mark. Every
     // tab refreshes its lists, not only the one that raises the toast.
-    if (gone.length > 0) void qc.invalidateQueries({ queryKey: ["tasks"] });
+    if (gone.length > 0) void qc.invalidateQueries({ queryKey: queryKeys.tasksAll });
     // Settle every run this tab started that the list no longer holds,
     // including one that ended before any poll listed it.
     for (const id of trackedRuns()) {
