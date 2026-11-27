@@ -13,9 +13,10 @@ import {
   Sparkles,
   Tag,
 } from "lucide-react";
-import { useAttentionCounts, useProjects } from "../../api/queries";
+import { useAttentionCounts, useProjects, useWorkingCounts } from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
 import { AttentionBadge } from "./AttentionBadge";
+import { WorkingBadge } from "./WorkingBadge";
 import { inboxFirst } from "./inboxFirst";
 import { ProjectChip } from "./ProjectChip";
 import styles from "./ProjectMenu.module.css";
@@ -33,6 +34,7 @@ export function ProjectMenu({
   const projects = inboxFirst((data ?? []).filter((project) => project.archived_at === null));
   const attention = useAttentionCounts();
   const here = attention.get(currentPrefix ?? "");
+  const working = useWorkingCounts().get(currentPrefix ?? "");
   const current = projects.find((project) => project.prefix === currentPrefix);
   const pendingSuggestions = current?.pending_suggestion_count ?? 0;
 
@@ -75,6 +77,7 @@ export function ProjectMenu({
                 <Link to="/p/$prefix" params={{ prefix: currentPrefix }}>
                   <ListTodo size={14} aria-hidden />
                   <span className={styles.name}>Tasks</span>
+                  <WorkingBadge count={working?.tasks ?? 0} className={styles.working} />
                   <AttentionBadge count={here?.tasks ?? 0} className={styles.attention} />
                 </Link>
               </DropdownMenu.Item>
@@ -116,6 +119,7 @@ export function ProjectMenu({
                 <Link to="/p/$prefix/ask" params={{ prefix: currentPrefix }}>
                   <MessageSquare size={14} aria-hidden />
                   <span className={styles.name}>Ask</span>
+                  <WorkingBadge count={working?.chats ?? 0} className={styles.working} />
                   <AttentionBadge count={here?.chats ?? 0} className={styles.attention} />
                 </Link>
               </DropdownMenu.Item>

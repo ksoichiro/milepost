@@ -135,6 +135,17 @@
   font-family: inherit;
 }
 
+/* Working is muted so that Needs you stays the louder of the two. */
+.working {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--fg-muted);
+  font-size: calc(11px * var(--font-scale));
+  font-variant-numeric: tabular-nums;
+}
+
 /* Same color as the Needs you badge of the task list. */
 .attention {
   flex: none;
@@ -219,6 +230,20 @@
     line-height: 14px;
   }
 
+  .working {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    min-width: 14px;
+    padding: 0 3px;
+    border-radius: 8px;
+    background: var(--bg-raised);
+    border: 1px solid var(--border);
+    justify-content: center;
+    font-size: calc(10px * var(--font-scale));
+    line-height: 12px;
+  }
+
   .label,
   .count,
   .kbd,
@@ -283,6 +308,20 @@
   padding: 0 3px;
   font-size: calc(10px * var(--font-scale));
   line-height: 14px;
+}
+
+.rail[data-collapsed] .working {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  justify-content: center;
+  font-size: calc(10px * var(--font-scale));
+  line-height: 12px;
 }
 
 .rail[data-collapsed] .label,

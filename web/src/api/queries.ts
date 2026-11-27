@@ -495,6 +495,30 @@ export function useAttentionCounts(): Map<string, AttentionCounts> {
 
 const emptyCounts = new Map<string, AttentionCounts>();
 
+// Per project prefix, the sessions that are working right now. Shares the
+// query of useAttentionCounts, so it costs no extra request.
+export function useWorkingCounts(): Map<string, AttentionCounts> {
+  const { data } = useQuery({
+    queryKey: queryKeys.agentAttention,
+    queryFn: async ({ signal }) =>
+      expectData(await api.GET("/api/v1/agent-sessions/attention", { signal })),
+    refetchInterval: taskListAgentRefreshMs,
+    refetchIntervalInBackground: false,
+    select: (body) => {
+      const counts = new Map<string, AttentionCounts>();
+      for (const item of body.items ?? []) {
+        if (item.badge !== "working") continue;
+        const entry = counts.get(item.project_prefix) ?? { tasks: 0, chats: 0 };
+        if (item.kind === "chat") entry.chats += 1;
+        else entry.tasks += 1;
+        counts.set(item.project_prefix, entry);
+      }
+      return counts;
+    },
+  });
+  return data ?? emptyCounts;
+}
+
 // The task sessions that are starting or running, the ones the auto start
 // limit counts. A session that waits for the owner idles and costs no CPU, and
 // a chat only reads, so neither tells whether another agent fits right now.

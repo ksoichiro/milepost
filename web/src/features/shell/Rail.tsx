@@ -17,17 +17,18 @@ import {
   Tag,
 } from "lucide-react";
 import { createContext, useContext, type ReactElement } from "react";
-import { useAttentionCounts, useProjects } from "../../api/queries";
+import { useAttentionCounts, useProjects, useWorkingCounts } from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
 import { RefineIndicator } from "../refine/RefineIndicator";
 import { WaitingSessionsIndicator } from "../agent/WaitingSessionsIndicator";
 import { WorkingAgentsIndicator } from "../agent/WorkingAgentsIndicator";
 import { UsageButton } from "../usage/UsageButton";
 import { AttentionBadge } from "./AttentionBadge";
+import { WorkingBadge } from "./WorkingBadge";
 import { HistoryNav } from "./HistoryNav";
 import { inboxFirst } from "./inboxFirst";
 import { ProjectChip } from "./ProjectChip";
-import { attentionLabel } from "./attentionLabel";
+import { attentionLabel, sessionsLabel } from "./attentionLabel";
 import styles from "./Rail.module.css";
 
 type Section =
@@ -94,6 +95,9 @@ export function Rail({
   const here = attention.get(currentPrefix ?? "");
   const taskAttention = here?.tasks ?? 0;
   const chatAttention = here?.chats ?? 0;
+  const workingHere = useWorkingCounts().get(currentPrefix ?? "");
+  const taskWorking = workingHere?.tasks ?? 0;
+  const chatWorking = workingHere?.chats ?? 0;
   const pendingSuggestions =
     projects.find((project) => project.prefix === currentPrefix)?.pending_suggestion_count ?? 0;
   const { pathname, search } = useLocation();
@@ -163,7 +167,7 @@ export function Rail({
             <nav aria-label="Project sections" className={styles.group}>
               <ul className={styles.list}>
                 <li>
-                  <RailTip label={attentionLabel("Tasks", taskAttention)}>
+                  <RailTip label={sessionsLabel("Tasks", taskAttention, taskWorking)}>
                     <Link
                       to="/p/$prefix"
                       params={{ prefix: currentPrefix }}
@@ -173,6 +177,7 @@ export function Rail({
                     >
                       <ListTodo size={16} aria-hidden className={styles.icon} />
                       <span className={styles.label}>Tasks</span>
+                      <WorkingBadge count={taskWorking} className={styles.working} />
                       <AttentionBadge count={taskAttention} className={styles.attention} />
                     </Link>
                   </RailTip>
@@ -244,7 +249,7 @@ export function Rail({
                   </RailTip>
                 </li>
                 <li>
-                  <RailTip label={attentionLabel("Ask", chatAttention)}>
+                  <RailTip label={sessionsLabel("Ask", chatAttention, chatWorking)}>
                     <Link
                       to="/p/$prefix/ask"
                       params={{ prefix: currentPrefix }}
@@ -253,6 +258,7 @@ export function Rail({
                     >
                       <MessageSquare size={16} aria-hidden className={styles.icon} />
                       <span className={styles.label}>Ask</span>
+                      <WorkingBadge count={chatWorking} className={styles.working} />
                       <AttentionBadge count={chatAttention} className={styles.attention} />
                     </Link>
                   </RailTip>
