@@ -198,6 +198,12 @@
   flex-direction: column;
 }
 
+/* Phones have no keys: the marks are tapped, so they get a full touch target. */
+.row[data-phone="true"] .reviewActions .button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
 /* A reviewed merge keeps its place and is dimmed, so marking does not move the
    list under the cursor. */
 .row[data-reviewed="true"] > .head,

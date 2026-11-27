@@ -425,3 +425,111 @@ test("marking a merge refreshes the unreviewed badge on the Merged item", async 
 
   await waitFor(() => expect(within(rail).queryByLabelText(/^Unreviewed merges/)).toBeNull());
 });
+
+function selectedBranch() {
+  return screen.getByRole("option", { selected: true }).querySelector("span:last-of-type")
+    ?.textContent;
+}
+
+test("j and k move the selected row and the keys mark it OK", async () => {
+  const user = userEvent.setup();
+  const { calls } = serveReviews([
+    mergedItem("aaa", "first"),
+    mergedItem("bbb", "second"),
+    mergedItem("ccc", "third"),
+  ]);
+  renderApp("/p/MOD/branches?view=merged");
+  await screen.findByText("first");
+  expect(screen.getByRole("listbox", { name: "Merged changes" })).toBeInTheDocument();
+  expect(screen.getAllByRole("option", { selected: true })).toHaveLength(1);
+  expect(selectedBranch()).toBe("first");
+
+  await user.keyboard("j");
+  expect(selectedBranch()).toBe("second");
+  await user.keyboard("{ArrowDown}");
+  expect(selectedBranch()).toBe("third");
+  await user.keyboard("{ArrowDown}");
+  expect(selectedBranch()).toBe("third");
+  await user.keyboard("k");
+  expect(selectedBranch()).toBe("second");
+  await user.keyboard("{ArrowUp}");
+  expect(selectedBranch()).toBe("first");
+
+  // OK on the first row moves to the next unreviewed one.
+  await user.keyboard("o");
+  await waitFor(() => expect(selectedBranch()).toBe("second"));
+  expect(calls).toEqual([{ method: "PUT", sha: "aaa", body: { verdict: "ok", note: "" } }]);
+});
+
+test("OK skips rows that are already marked and wraps to the ones above", async () => {
+  const user = userEvent.setup();
+  serveReviews([
+    mergedItem("aaa", "first"),
+    mergedItem("bbb", "second", { verdict: "ok", note: "", actor: "owner" }),
+    mergedItem("ccc", "third"),
+  ]);
+  renderApp("/p/MOD/branches?view=merged");
+  await screen.findByText("first");
+  await user.keyboard("jjo");
+  // Nothing unreviewed below, so the first unreviewed row above takes over.
+  await waitFor(() => expect(selectedBranch()).toBe("first"));
+  await user.keyboard("o");
+  // Everything is marked: the row stays.
+  await waitFor(() =>
+    expect(screen.getByText("first").closest("li")).toHaveAttribute("data-reviewed"),
+  );
+  expect(selectedBranch()).toBe("first");
+});
+
+test("the OK button moves on like the key", async () => {
+  const user = userEvent.setup();
+  serveReviews([mergedItem("aaa", "first"), mergedItem("bbb", "second")]);
+  renderApp("/p/MOD/branches?view=merged");
+  const row = (await screen.findByText("first")).closest("li")!;
+  await user.click(within(row).getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(selectedBranch()).toBe("second"));
+});
+
+test("p marks Problem, Escape closes the note and moves on", async () => {
+  const user = userEvent.setup();
+  const { calls } = serveReviews([mergedItem("aaa", "first"), mergedItem("bbb", "second")]);
+  renderApp("/p/MOD/branches?view=merged");
+  await screen.findByText("first");
+  await user.keyboard("p");
+  const note = await screen.findByRole("textbox", { name: "Note" });
+  expect(note).toHaveFocus();
+  expect(calls).toEqual([{ method: "PUT", sha: "aaa", body: { verdict: "problem", note: "" } }]);
+  // Typing in the note does not trigger the row keys.
+  await user.keyboard("jko");
+  expect(note).toHaveValue("jko");
+  expect(selectedBranch()).toBe("first");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(selectedBranch()).toBe("second"));
+  expect(screen.queryByRole("textbox", { name: "Note" })).not.toBeInTheDocument();
+});
+
+test("Enter opens and closes the note of a Problem", async () => {
+  const user = userEvent.setup();
+  serveReviews([
+    mergedItem("aaa", "first", { verdict: "problem", note: "old", actor: "owner" }),
+    mergedItem("bbb", "second"),
+  ]);
+  renderApp("/p/MOD/branches?view=merged");
+  await screen.findByText("first");
+  await user.keyboard("{Enter}");
+  expect(await screen.findByRole("textbox", { name: "Note" })).toHaveValue("old");
+});
+
+test("with hide reviewed, OK selects the row that takes its place", async () => {
+  const user = userEvent.setup();
+  serveReviews([
+    mergedItem("aaa", "first"),
+    mergedItem("bbb", "second"),
+    mergedItem("ccc", "third"),
+  ]);
+  renderApp("/p/MOD/branches?view=merged&hide_reviewed=1");
+  await screen.findByText("first");
+  await user.keyboard("jo");
+  await waitFor(() => expect(screen.queryByText("second")).not.toBeInTheDocument());
+  expect(selectedBranch()).toBe("third");
+});
