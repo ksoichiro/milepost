@@ -14,6 +14,12 @@ type MergedLister interface {
 	Merged(ctx context.Context, repoPath string, since, until time.Time) MergedResult
 }
 
+// MergedSHALister reads only the SHAs of the merge commits, without the diff
+// of each. The project list uses it to count unreviewed merges.
+type MergedSHALister interface {
+	MergedSHAs(ctx context.Context, repoPath string, since, until time.Time) ([]string, error)
+}
+
 // MergedCommit is one merge commit with the size of what it brought in.
 type MergedCommit struct {
 	SHA      string
@@ -35,7 +41,10 @@ type MergedResult struct {
 	Error  string
 }
 
-var _ MergedLister = Git{}
+var (
+	_ MergedLister    = Git{}
+	_ MergedSHALister = Git{}
+)
 
 // shortstatRe picks the numbers out of " 3 files changed, 10 insertions(+),
 // 2 deletions(-)". Git leaves out a zero part, so each is optional.
@@ -88,6 +97,34 @@ func (g Git) Merged(ctx context.Context, repoPath string, since, until time.Time
 		res.Commits = append(res.Commits, c)
 	}
 	return res
+}
+
+// MergedSHAs lists the merge commits that Merged lists, newest first, and
+// nothing else: it runs one git log and no diff.
+func (g Git) MergedSHAs(ctx context.Context, repoPath string, since, until time.Time) ([]string, error) {
+	if repoPath == "" {
+		return nil, nil
+	}
+	main, err := g.MainBranch(ctx, repoPath)
+	if err != nil {
+		return nil, err
+	}
+	out, code, err := g.run(ctx, repoPath, "log", "--first-parent", "--merges",
+		"--since="+since.UTC().Format(time.RFC3339), "--until="+until.UTC().Format(time.RFC3339),
+		"--format=%H", "refs/heads/"+main, "--")
+	if err != nil {
+		return nil, err
+	}
+	if code != 0 {
+		return nil, errGit("log", code)
+	}
+	var shas []string
+	for _, line := range strings.Split(out, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			shas = append(shas, line)
+		}
+	}
+	return shas, nil
 }
 
 // fillMergedDiff reads what the merge changed against its first parent.

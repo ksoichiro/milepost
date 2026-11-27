@@ -43,6 +43,7 @@ function project(id: string, prefix: string, name: string, openTaskCount: number
     next_task_number: openTaskCount + 1,
     open_task_count: openTaskCount,
     pending_suggestion_count: 0,
+    unreviewed_merged_count: 0,
     archived_at: null,
     repo_path: null,
     refine_language: null,

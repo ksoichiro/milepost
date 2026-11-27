@@ -190,6 +190,10 @@ type ProjectSummary struct {
 	// PendingSuggestionCount is the Refine analysis suggestions still waiting
 	// for the owner's decision. The web UI shows it as a badge.
 	PendingSuggestionCount int64 `json:"pending_suggestion_count"`
+	// UnreviewedMergedCount is the merges of the last seven days (today
+	// included) that have neither an OK nor a Problem mark. It is 0 when git
+	// cannot be read.
+	UnreviewedMergedCount int64 `json:"unreviewed_merged_count"`
 	// RepoURL is the GitHub URL of the origin remote of RepoPath, or empty when
 	// it cannot be determined. The web UI links "#123" to its pull/123.
 	RepoURL string `json:"repo_url" required:"false"`
