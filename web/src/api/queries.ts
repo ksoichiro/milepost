@@ -23,7 +23,11 @@ export const queryKeys = {
   cronPreview: (expr: string) => ["cron-preview", expr] as const,
   // Matches every cached list of a project, whatever its filter.
   tasksPrefix: (prefix: string) => ["tasks", prefix] as const,
+  // Matches every cached task list of every project.
+  tasksAll: ["tasks"] as const,
   tasks: (prefix: string, q: string, done: boolean) => ["tasks", prefix, { q, done }] as const,
+  // Matches every cached task detail (and everything keyed under task(id)).
+  taskAll: ["task"] as const,
   task: (id: string) => ["task", id] as const,
   // Under task(id), so invalidating a task refreshes its map too.
   descendants: (id: string) => ["task", id, "descendants"] as const,
@@ -53,6 +57,16 @@ export const queryKeys = {
   projectChats: (prefix: string) => ["projects", prefix, "chats"] as const,
   helpChats: ["help-chats"] as const,
   agentJobs: (taskId: string) => ["agent-jobs", taskId] as const,
+  // Matches every cached Merged view of a project, whatever its range.
+  merged: (prefix: string) => ["projects", prefix, "merged"] as const,
+  mergedRange: (prefix: string, from?: string, to?: string) =>
+    ["projects", prefix, "merged", from, to] as const,
+  preventionDraft: (prefix: string, sha: string, note: string) =>
+    ["projects", prefix, "merged", sha, "prevention-draft", note] as const,
+  reviewPrompt: (taskId: string, sessionId: string) =>
+    ["review-prompt", taskId, sessionId] as const,
+  agentJob: (id: string) => ["agent-job", id] as const,
+  offlineConflict: (taskId: string, seq: number) => ["offline-conflict", taskId, seq] as const,
   finishCandidates: (taskId: string) => ["task", taskId, "finish-candidates"] as const,
 };
 
@@ -380,7 +394,7 @@ export function useProjectBranches(prefix: string) {
 
 export function useMerged(prefix: string, from?: string, to?: string) {
   return useQuery({
-    queryKey: ["projects", prefix, "merged", from, to],
+    queryKey: queryKeys.mergedRange(prefix, from, to),
     queryFn: async ({ signal }) =>
       expectData(
         await api.GET("/api/v1/projects/{prefix}/merged", {
@@ -399,7 +413,7 @@ export function useMerged(prefix: string, from?: string, to?: string) {
 // openings, and git may have moved.
 export function usePreventionDraft(prefix: string, sha: string, note: string) {
   return useQuery({
-    queryKey: ["projects", prefix, "merged", sha, "prevention-draft", note],
+    queryKey: queryKeys.preventionDraft(prefix, sha, note),
     queryFn: async ({ signal }) =>
       expectData(
         await api.GET("/api/v1/projects/{prefix}/merged/{sha}/prevention-draft", {

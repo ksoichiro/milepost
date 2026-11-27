@@ -175,7 +175,7 @@ export function useDeleteMilestone(prefix: string) {
 
 function settleLabel(qc: QueryClient, prefix: string) {
   settleLookup(queryKeys.labels)(qc, prefix);
-  void qc.invalidateQueries({ queryKey: ["task"] });
+  void qc.invalidateQueries({ queryKey: queryKeys.taskAll });
 }
 
 export function useCreateLabel(prefix: string) {
@@ -247,7 +247,7 @@ export function useDeleteSchedule(prefix: string) {
     (qc) => {
       void qc.invalidateQueries({ queryKey: queryKeys.schedules(prefix) });
       void qc.invalidateQueries({ queryKey: queryKeys.tasksPrefix(prefix) });
-      void qc.invalidateQueries({ queryKey: ["task"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.taskAll });
       void qc.invalidateQueries({ queryKey: queryKeys.projects });
     },
   );
@@ -552,11 +552,11 @@ export function useClearAutoStartOverride() {
 // session mutations know no project.
 function settleAgent(qc: QueryClient, taskId: string | undefined, sessionId: string | undefined) {
   if (taskId !== undefined) void qc.invalidateQueries({ queryKey: queryKeys.task(taskId) });
-  else void qc.invalidateQueries({ queryKey: ["task"] });
+  else void qc.invalidateQueries({ queryKey: queryKeys.taskAll });
   if (sessionId !== undefined) {
     void qc.invalidateQueries({ queryKey: queryKeys.agentSession(sessionId) });
   }
-  void qc.invalidateQueries({ queryKey: ["tasks"] });
+  void qc.invalidateQueries({ queryKey: queryKeys.tasksAll });
 }
 
 export function useStartAgent() {
@@ -876,7 +876,7 @@ export function useRefreshPullRequests() {
       ),
     onSuccess: (detail, id) => {
       qc.setQueryData(queryKeys.task(id), detail);
-      void qc.invalidateQueries({ queryKey: ["tasks"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.tasksAll });
     },
   });
 }
@@ -894,7 +894,7 @@ function setCachedReview(
   sha: string,
   review: Schemas["MergedReview"] | undefined,
 ) {
-  qc.setQueriesData<MergedList>({ queryKey: ["projects", prefix, "merged"] }, (old) =>
+  qc.setQueriesData<MergedList>({ queryKey: queryKeys.merged(prefix) }, (old) =>
     old
       ? {
           ...old,

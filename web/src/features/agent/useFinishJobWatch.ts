@@ -30,7 +30,7 @@ export function useFinishJobWatch(taskId: string) {
     for (const job of ended)
       if (!(job.kind === "finish" && isOwnFinishJob(job.id))) outcome(job, openTask(job));
     void qc.invalidateQueries({ queryKey: queryKeys.task(taskId) });
-    void qc.invalidateQueries({ queryKey: ["tasks"] });
+    void qc.invalidateQueries({ queryKey: queryKeys.tasksAll });
     void qc.invalidateQueries({ queryKey: queryKeys.agentJobs(taskId) });
   }, [qc, taskId, jobs, openTask]);
 }

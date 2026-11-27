@@ -13,7 +13,7 @@ export function useFinishJobAlerts(): void {
   const pending = useSyncExternalStore(subscribeFinishJobs, pendingFinishJobs);
   const results = useQueries({
     queries: pending.map((tracked) => ({
-      queryKey: ["agent-job", tracked.id] as const,
+      queryKey: queryKeys.agentJob(tracked.id),
       queryFn: async ({ signal }: { signal: AbortSignal }) =>
         expectData(
           await api.GET("/api/v1/agent-jobs/{id}", {
@@ -47,7 +47,7 @@ export function useFinishJobAlerts(): void {
       if (tracked === undefined || !untrackFinishJob(tracked.id)) return;
       outcome(job, openTask(job));
       void qc.invalidateQueries({ queryKey: queryKeys.task(tracked.taskId) });
-      void qc.invalidateQueries({ queryKey: ["tasks"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.tasksAll });
       void qc.invalidateQueries({ queryKey: queryKeys.agentJobs(tracked.taskId) });
     });
   }, [results, pending, qc, openTask]);

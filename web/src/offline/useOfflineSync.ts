@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { queryKeys } from "../api/queries";
 import { toast } from "../components/Toast";
 import { useOnline } from "../lib/online";
 import { loadQueue, useQueueEntries } from "./queue";
@@ -33,7 +34,7 @@ export function useOfflineSync(): void {
     loadQueue().then(
       () => {
         // Rows fetched before the queue was read lack its edits (overlay.ts).
-        void qc.invalidateQueries({ queryKey: ["tasks"] });
+        void qc.invalidateQueries({ queryKey: queryKeys.tasksAll });
         void qc.invalidateQueries({
           predicate: ({ queryKey }) => queryKey[0] === "task" && queryKey.length === 2,
         });
