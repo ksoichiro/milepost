@@ -92,6 +92,11 @@ type startBase struct {
 // stops claude.
 var ErrSessionFinished = errors.New("the agent session is finished")
 
+// ErrFinishedNotResumed is returned by SendAutoResume when the session was
+// finished before the message could start a host. The owner finishing a
+// session wins over an automatic resume, so the session stays finished.
+var ErrFinishedNotResumed = errors.New("the agent session is finished and was not resumed")
+
 // ErrHostReplaced is returned to a host whose token is no longer the
 // session's: a newer host took over, and this one must stop claude and exit.
 var ErrHostReplaced = errors.New("another host has taken over the agent session")
@@ -1143,6 +1148,18 @@ func (m *Manager) hostGone(a *model.AgentSession, now time.Time) bool {
 // that resumes the conversation (design 4.7); the message then waits for the
 // new host to take it.
 func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []string) error {
+	return m.send(ctx, sessionID, text, imageIDs, false)
+}
+
+// SendAutoResume is Send for the auto resumer. It differs only for a finished
+// session: the owner may message one on purpose to continue it, but an
+// automatic resume claimed before the owner finished the session must not
+// bring it back, so it returns ErrFinishedNotResumed instead.
+func (m *Manager) SendAutoResume(ctx context.Context, sessionID, text string, imageIDs []string) error {
+	return m.send(ctx, sessionID, text, imageIDs, true)
+}
+
+func (m *Manager) send(ctx context.Context, sessionID, text string, imageIDs []string, autoResume bool) error {
 	if strings.TrimSpace(text) == "" && len(imageIDs) == 0 {
 		return fmt.Errorf("%w: text must not be blank", store.ErrInvalid)
 	}
@@ -1163,7 +1180,7 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 	// also sends to a host that is still starting.
 	hostStarting := m.hostGone(a, time.Now()) && !m.hostAlive(sessionID)
 	if hostStarting {
-		if err := m.resume(ctx, a); err != nil {
+		if err := m.resume(ctx, a, autoResume); err != nil {
 			return err
 		}
 	}
@@ -1216,7 +1233,7 @@ func (m *Manager) Shell(ctx context.Context, sessionID, command string) error {
 	}
 	hostStarting := m.hostGone(a, time.Now()) && !m.hostAlive(sessionID)
 	if hostStarting {
-		if err := m.resume(ctx, a); err != nil {
+		if err := m.resume(ctx, a, false); err != nil {
 			return err
 		}
 	}
@@ -1381,7 +1398,11 @@ func mapImageErr(err error) error {
 // resume starts a host that resumes the session's conversation, recreating the
 // worktree of a finished session first unless finish kept it. A chat only
 // needs its project's repository to still be a directory.
-func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
+//
+// With refuseFinished a session that is finished once the resume claim is held
+// is not resumed (ErrFinishedNotResumed). The check uses the session read under
+// the claim, so it leaves no window after the caller's own read.
+func (m *Manager) resume(ctx context.Context, a *model.AgentSession, refuseFinished bool) error {
 	if m.cfg.Spawn == nil {
 		return errors.New("agent sessions have no host spawner")
 	}
@@ -1397,6 +1418,9 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 	cur, err := m.st.GetAgentSession(bg, a.ID)
 	if err != nil {
 		return err
+	}
+	if refuseFinished && cur.State == model.AgentFinished {
+		return ErrFinishedNotResumed
 	}
 	if !m.hostGone(cur, time.Now()) || m.hostAlive(a.ID) {
 		return nil
