@@ -239,8 +239,10 @@ test.describe("phone pinned", () => {
       expect(heading).not.toBeNull();
       expect(add).not.toBeNull();
       expect(heading!.y).toBeGreaterThanOrEqual(top);
+      // On a phone "New chat" is a FAB that stays inside the window.
       expect(add!.y).toBeGreaterThanOrEqual(top);
       expect(add!.y + add!.height).toBeLessThanOrEqual(bottom);
+      expect(add!.x + add!.width).toBeLessThanOrEqual(viewport.width);
     });
   }
 });

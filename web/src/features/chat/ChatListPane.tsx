@@ -1,6 +1,6 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { MoreHorizontal, Plus } from "lucide-react";
+import { MessageSquarePlus, MoreHorizontal, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { useDeleteChat, useRenameChat, useSetChatDone } from "../../api/mutations";
 import { useChatList } from "../../api/queries";
@@ -8,6 +8,7 @@ import type { AgentChat } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { useOnline } from "../../lib/online";
 import { relativeTime } from "../../lib/relativeTime";
+import { useViewport } from "../../lib/useViewport";
 import { AgentBadge } from "../agent/AgentBadge";
 import styles from "./chat.module.css";
 import { byRecentActivity } from "./byRecentActivity";
@@ -122,6 +123,7 @@ function RowLink({
 export function ChatListPane({ prefix, selected }: { prefix?: string; selected?: string }) {
   const chats = useChatList(prefix);
   const online = useOnline();
+  const phone = useViewport() === "phone";
   const navigate = useNavigate();
   const rename = useRenameChat();
   const remove = useDeleteChat();
@@ -143,22 +145,22 @@ export function ChatListPane({ prefix, selected }: { prefix?: string; selected?:
     );
   }
 
+  function newChat() {
+    void (prefix === undefined
+      ? navigate({ to: "/help", search: { new: true } })
+      : navigate({ to: "/p/$prefix/ask", params: { prefix }, search: { new: true } }));
+  }
+
   return (
     <div className={styles.listPane}>
       <div className={styles.header}>
         <h1 className={styles.heading}>{prefix === undefined ? "Ask about fuda" : "Ask"}</h1>
-        <button
-          type="button"
-          className={styles.add}
-          onClick={() =>
-            void (prefix === undefined
-              ? navigate({ to: "/help", search: { new: true } })
-              : navigate({ to: "/p/$prefix/ask", params: { prefix }, search: { new: true } }))
-          }
-        >
-          <Plus size={14} aria-hidden="true" />
-          New chat
-        </button>
+        {!phone && (
+          <button type="button" className={styles.add} onClick={newChat}>
+            <Plus size={14} aria-hidden="true" />
+            New chat
+          </button>
+        )}
       </div>
       {chats.data === undefined ? (
         chats.isPending ? (
@@ -206,6 +208,18 @@ export function ChatListPane({ prefix, selected }: { prefix?: string; selected?:
             </li>
           ))}
         </ul>
+      )}
+      {phone && (
+        <button
+          type="button"
+          className={styles.fab}
+          // Toast.module.css moves toasts above it.
+          data-fab=""
+          aria-label="New chat"
+          onClick={newChat}
+        >
+          <MessageSquarePlus size={22} aria-hidden />
+        </button>
       )}
     </div>
   );

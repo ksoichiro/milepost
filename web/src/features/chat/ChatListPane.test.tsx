@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
+import { mockViewport } from "../../test/viewport";
 import { ChatListPane } from "./ChatListPane";
 
 type AgentChat = components["schemas"]["AgentChat"];
@@ -123,6 +124,23 @@ test("newChatOpensTheForm", async () => {
   const { router } = renderPane("c1");
   await user.click(await screen.findByRole("button", { name: "New chat" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask"));
+});
+
+test("phoneNewChatIsAFabThatOpensTheForm", async () => {
+  mockViewport(390);
+  const user = userEvent.setup();
+  const { router } = renderPane("c1");
+  const buttons = await screen.findAllByRole("button", { name: "New chat" });
+  expect(buttons).toHaveLength(1);
+  expect(buttons[0]).toHaveAttribute("data-fab");
+  await user.click(buttons[0]!);
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask"));
+  expect(router.state.location.search).toEqual({ new: true });
+});
+
+test("desktopNewChatIsNotAFab", async () => {
+  renderPane("c1");
+  expect(await screen.findByRole("button", { name: "New chat" })).not.toHaveAttribute("data-fab");
 });
 
 test("renamesFromTheRowMenu", async () => {
