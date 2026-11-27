@@ -81,6 +81,12 @@ beforeEach(() => {
   );
 });
 
+test("explainsWhatTheScreenIsFor", async () => {
+  renderApp("/p/MOD/refine");
+
+  expect(await screen.findByText(/added to this project's Refine prompt/)).toBeInTheDocument();
+});
+
 test("showsAnEmptyStateAndTheDefaultsOfTheRunForm", async () => {
   renderApp("/p/MOD/refine");
 

@@ -95,6 +95,13 @@ export function RefineAnalysisScreen({ prefix }: { prefix: string }) {
   return (
     <section className={styles.screen}>
       <h1 className={styles.heading}>Refine</h1>
+      <p className={styles.hint}>
+        Analyses the blanks that recent Refine runs left and the answers you gave, and suggests
+        rules that reduce repeated questions. Run an analysis, then Approve or Reject each
+        suggestion. An approved suggestion is added to this project&apos;s Refine prompt. A reason
+        given on Reject or Revoke helps the next analysis. Period and Max runs set how much history
+        is analysed.
+      </p>
 
       <form
         className={styles.form}

@@ -43,6 +43,11 @@ export function MergedView({ prefix }: { prefix: string }) {
   );
   return (
     <>
+      <p className={styles.hint}>
+        Changes merged into main in the chosen period, riskiest first. Mark each one OK, or Problem
+        with a note. A Problem can become a prevention task or copy a revert command (fuda never
+        reverts). Marking does not change any task.
+      </p>
       <div className={styles.controls}>
         <button
           className={styles.button}
@@ -74,7 +79,7 @@ export function MergedView({ prefix }: { prefix: string }) {
             if (day) setRange(day, day);
           }}
         />
-        <label>
+        <label title="Hide the changes you already marked OK or Problem">
           <input
             type="checkbox"
             checked={!!search.hide_reviewed}
@@ -216,6 +221,7 @@ function MergedRow({
         {item.review && (
           <button
             className={styles.button}
+            title="Remove the OK or Problem mark from this change"
             disabled={busy}
             onClick={() => {
               setNoteOpen(false);
@@ -299,7 +305,12 @@ function NotePanel({
         <button className={styles.button} onClick={onCopyRevert}>
           Copy revert command
         </button>
-        <button className={styles.button} disabled={busy} onClick={() => onSave(note)}>
+        <button
+          className={styles.button}
+          title="Save the Problem mark and note without creating a task"
+          disabled={busy}
+          onClick={() => onSave(note)}
+        >
           Mark only
         </button>
       </div>

@@ -9,6 +9,10 @@
   font-size: calc(18px * var(--font-scale));
 }
 
+.heading + .hint {
+  margin: 0 0 12px;
+}
+
 .subheading {
   margin: 0 0 8px;
   font-size: calc(14px * var(--font-scale));

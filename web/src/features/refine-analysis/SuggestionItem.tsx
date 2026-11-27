@@ -142,6 +142,7 @@ export function SuggestionItem({ prefix, suggestion, revokeOnly = false }: Props
           <button
             type="button"
             className={styles.button}
+            title="Remove this suggestion from the Refine prompt"
             disabled={update.isPending}
             onClick={() => {
               setReason("");
@@ -179,6 +180,7 @@ export function SuggestionItem({ prefix, suggestion, revokeOnly = false }: Props
               <button
                 type="button"
                 className={styles.button}
+                title="Move this suggestion back to pending to decide again"
                 disabled={update.isPending}
                 onClick={() => setStatus("pending")}
               >
@@ -188,6 +190,7 @@ export function SuggestionItem({ prefix, suggestion, revokeOnly = false }: Props
             <button
               type="button"
               className={styles.button}
+              title="Edit the suggestion text before it goes into the Refine prompt"
               onClick={() => {
                 setDraft(suggestion.text);
                 setEditing(true);

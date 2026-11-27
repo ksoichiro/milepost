@@ -35,6 +35,13 @@ test("opens the merged view and displays merge information", async () => {
   expect(screen.getByRole("checkbox", { name: "Hide reviewed" })).toBeInTheDocument();
 });
 
+test("explains what to do in the merged view", async () => {
+  renderApp("/p/MOD/branches?view=merged");
+
+  expect(await screen.findByText(/Mark each one OK, or Problem/)).toBeInTheDocument();
+  expect(screen.getByTitle(/Hide the changes you already marked/)).toBeInTheDocument();
+});
+
 test("changes dates and hides reviewed items using URL state", async () => {
   const user = userEvent.setup();
   const requests: string[] = [];

@@ -27,3 +27,9 @@
   color: var(--fg-muted);
   font-size: calc(13px * var(--font-scale));
 }
+
+.hint {
+  margin: 0 0 12px;
+  color: var(--fg-muted);
+  font-size: calc(13px * var(--font-scale));
+}

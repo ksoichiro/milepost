@@ -32,6 +32,12 @@ test("rendersTheRowsOfTheList", async () => {
   );
 });
 
+test("explainsSchedulesEvenWhenTheListIsNotEmpty", async () => {
+  renderApp("/p/MOD/schedules");
+
+  expect(await screen.findByText(/creates a task from a template on a cron/)).toBeInTheDocument();
+});
+
 test("showsAHintWhenThereAreNoSchedules", async () => {
   schedules.length = 0;
   renderApp("/p/MOD/schedules");

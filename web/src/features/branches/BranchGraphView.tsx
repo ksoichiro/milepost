@@ -301,7 +301,7 @@ export function BranchGraphView({ prefix, highlight }: { prefix: string; highlig
           "No repo path"
         )}
         {
-          " · Local branches, newest commits first. Squash, rebase and fast-forward merges show as a branch that stops at its tip."
+          " · Local branches, newest commits first. Click a commit that has a task to open it. Squash, rebase and fast-forward merges show as a branch that stops at its tip."
         }
       </p>
       {data.error !== undefined && data.error !== "" && (
