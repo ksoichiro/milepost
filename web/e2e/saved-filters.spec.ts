@@ -21,9 +21,11 @@ test("saved filters: save a query, recall it from the chip and the palette, dele
 
   // The filter is on the server, so the palette offers it on another page.
   await page.goto("/p/MOD/labels");
+  await expect(page.getByRole("heading", { name: /Labels/ })).toBeVisible();
   await page.keyboard.press("Control+k");
-  await page.getByRole("dialog").getByRole("combobox").fill(name);
-  await page.getByRole("option", { name: `Filter: ${name}` }).click();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("combobox").fill(name);
+  await palette.getByRole("option", { name: `Filter: ${name}` }).click();
   await expect(page).toHaveURL(/q=priority%3AP0/);
 
   await page.getByRole("button", { name: "Edit" }).click();
