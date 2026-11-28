@@ -117,7 +117,8 @@ to its first done status, removes the worktrees and comments the PR URLs.
 "Merge" next to it only merges the selected PRs and comments their URLs. The
 sessions, the worktrees and the task status stay, so you can deploy and check
 before finishing with "Finish without merging" (or "Merge and finish" if PRs
-are still open).
+are still open). This is the standard flow: the owner's visual check comes
+after the merge, so a task that still needs one stays open until then.
 
 While a recorded pull request of an agent session is watched, fuda also reacts
 on its own. When CI fails it reruns the failed GitHub Actions jobs once per

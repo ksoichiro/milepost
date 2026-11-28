@@ -118,7 +118,9 @@ The rest of the comment:
 
 If the change is something the owner should look at, also run `make preview`
 as `AGENTS.md` says. This skill replaces the owner's routine "does it work at
-all" check, not their review.
+all" check, not their review. The owner's look comes after the merge: a
+`skip` leaves the task In Progress after the merge until the owner has
+checked it, and the preview is for that look, not a condition for merging.
 
 ## 5. Clean up
 
