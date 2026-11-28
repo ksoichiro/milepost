@@ -206,6 +206,13 @@ export function buildTimeline(
       event.type === "result" || event.type.startsWith("result/") ? Math.max(max, event.seq) : max,
     0,
   );
+  // Every host/start launches a new claude process, which knows nothing of
+  // requests the previous one made. A request older than the last start can
+  // never be answered, so it must not look open when the session is live again.
+  const lastStartSeq = events.reduce(
+    (max, event) => (event.type === "host/start" ? Math.max(max, event.seq) : max),
+    0,
+  );
   // Seq of the first result of each tool call. A result that follows an
   // unanswered request means claude resolved it itself.
   const resultSeq = new Map<string, number>();
@@ -325,7 +332,12 @@ export function buildTimeline(
         toolName: typeof request.tool_name === "string" ? request.tool_name : "",
         input: request.input,
         answer,
-        pending: answer === undefined && !selfResolved && live && lastResultSeq < event.seq,
+        pending:
+          answer === undefined &&
+          !selfResolved &&
+          live &&
+          lastResultSeq < event.seq &&
+          lastStartSeq < event.seq,
         selfResolved,
       });
     } else if (event.type === "system/init") {
