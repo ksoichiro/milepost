@@ -23,6 +23,16 @@ not in the list.
 - Create: `c`, or "New task" in the palette.
 - Reorder: drag a row. Dropping it into another group changes its priority,
   status or milestone. On a touch screen a grip handle appears for dragging.
+- Bulk edit: tick rows with the checkbox at the start of a row (it shows on
+  hover, and always on a touch screen), with `x` on the current row, or with
+  Shift+click to tick every row from the last ticked one. Once two or more rows
+  are ticked, a bar appears over the list with Priority, Status, Type,
+  Milestone and Labels. The keys `p`, `s`, `t`, `m` and `l` open the same
+  choices. The change is sent as one update per task, so a task that fails (for
+  example a conflict) is named in a message while the others keep the change.
+  Labels are added to all or removed from all, never replaced, because each task
+  has its own. Titles (`e`) are edited one task at a time. `Esc` or "Clear
+  selection" unticks everything.
 - Finished tasks are hidden. `h` shows or hides them.
 - The full key list is in the README ("Web UI").
 

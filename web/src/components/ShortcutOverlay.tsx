@@ -28,6 +28,11 @@ const rows: { keys: string[][]; action: string }[] = [
     action: "Open the priority / status / type / milestone popover for the selected row.",
   },
   {
+    keys: [["x"]],
+    action:
+      "Tick or untick the selected row for a bulk edit (Shift+click ticks a range). With two or more rows ticked, p / s / t / m / l change all of them (labels are added or removed, not replaced), and Esc clears the ticks.",
+  },
+  {
     keys: [["y"]],
     action: "Copy the selected task's display ID.",
   },

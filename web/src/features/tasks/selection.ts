@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { Task } from "../../api/types";
 
 export type Selection = {
@@ -94,4 +94,54 @@ export function useSelection(flat: Task[], opts: { urlId?: string | null } = {})
   const prev = useCallback(() => step(-1), [step]);
 
   return { selectedId, select, next, prev };
+}
+
+export type Checked = {
+  // The checked tasks that are listed now, in list order.
+  tasks: Task[];
+  has(id: string): boolean;
+  toggle(id: string): void;
+  // Checks every row between the last toggled one (else `cursorId`, the row the
+  // keyboard is on) and `id`.
+  range(id: string, cursorId: string | null): void;
+  clear(): void;
+};
+
+type CheckedState = { ids: ReadonlySet<string>; anchor: string | null };
+
+// The rows ticked for a bulk edit. Kept by task ID like the selection, so it
+// survives regrouping and refetches. A task that leaves the list (a filter, a
+// finished status) is not reported but stays in the set, so it is checked
+// again if it comes back.
+export function useChecked(flat: Task[]): Checked {
+  const [state, setState] = useState<CheckedState>({ ids: new Set(), anchor: null });
+
+  const toggle = useCallback((id: string) => {
+    setState(({ ids }) => {
+      const next = new Set(ids);
+      if (!next.delete(id)) next.add(id);
+      return { ids: next, anchor: id };
+    });
+  }, []);
+
+  const range = useCallback(
+    (id: string, cursorId: string | null) => {
+      setState(({ ids, anchor }) => {
+        const to = flat.findIndex((task) => task.id === id);
+        const from = flat.findIndex((task) => task.id === (anchor ?? cursorId ?? id));
+        if (to === -1) return { ids, anchor };
+        const [first, last] = from === -1 ? [to, to] : [Math.min(from, to), Math.max(from, to)];
+        const next = new Set(ids);
+        for (const task of flat.slice(first, last + 1)) next.add(task.id);
+        return { ids: next, anchor: id };
+      });
+    },
+    [flat],
+  );
+
+  const clear = useCallback(() => setState({ ids: new Set(), anchor: null }), []);
+  const has = useCallback((id: string) => state.ids.has(id), [state.ids]);
+  const tasks = useMemo(() => flat.filter((task) => state.ids.has(task.id)), [flat, state.ids]);
+
+  return { tasks, has, toggle, range, clear };
 }
