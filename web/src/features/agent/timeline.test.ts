@@ -283,6 +283,32 @@ describe("buildTimeline", () => {
     expect((items[0] as { answer?: unknown }).answer).toBeUndefined();
   });
 
+  it("voidCardAfterResume", () => {
+    // A resumed claude is a new process: the old request can no longer be
+    // answered, even though the session is live again.
+    const items = buildTimeline(
+      [
+        ev(1, "claude", "control_request/can_use_tool", lines.can_use_tool_ask),
+        ev(2, "host", "host/start", { argv: ["claude", "--resume", "abc"], resume: true }),
+      ],
+      "running",
+      wt,
+    );
+    expect(items[0]).toMatchObject({ kind: "card", pending: false });
+  });
+
+  it("pendingCardRequestedAfterResume", () => {
+    const items = buildTimeline(
+      [
+        ev(1, "host", "host/start", { argv: ["claude", "--resume", "abc"], resume: true }),
+        ev(2, "claude", "control_request/can_use_tool", lines.can_use_tool_ask),
+      ],
+      "requires_action",
+      wt,
+    );
+    expect(items.find((i) => i.kind === "card")).toMatchObject({ pending: true });
+  });
+
   it("turnDivider", () => {
     const items = buildTimeline(
       [
