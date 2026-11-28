@@ -328,6 +328,7 @@ the browser or "Add to Home Screen" on a phone.
 | `Enter` / `Esc` | Open / close the detail |
 | `c` | Create a task in the current group |
 | `p`, `s`, `t`, `m`, `e` | Edit priority, status, type, milestone, title |
+| `x` | Tick or untick the current row for a bulk edit. With two or more rows ticked, `p` `s` `t` `m` `l` change all of them. `Esc` clears the ticks |
 | `h` | Show or hide finished tasks |
 | `/` | Focus the filter |
 | `y` | Copy the task ID |

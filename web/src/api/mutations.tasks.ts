@@ -35,7 +35,7 @@ export function whenOnline<V, R>(fn: (variables: V) => Promise<R>): (variables: 
   };
 }
 
-const queuedMessage = "Saved on this device. It will be sent when you are back online";
+export const queuedMessage = "Saved on this device. It will be sent when you are back online";
 
 // Sends the write, or keeps it in the offline queue when the server cannot be
 // reached: the app is offline, or the request fails at the network level (the

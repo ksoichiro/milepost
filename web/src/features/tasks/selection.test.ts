@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { expect, test } from "vitest";
 import type { Task } from "../../api/types";
 import { tasks as fixtureTasks } from "../../test/handlers";
-import { useSelection } from "./selection";
+import { useChecked, useSelection } from "./selection";
 
 const base = fixtureTasks[0] as Task;
 
@@ -72,4 +72,46 @@ test("selectionFollowsTheUrlTask", () => {
   // Closing the detail keeps the row selected.
   rerender({ flat: [a, b, c], urlId: null });
   expect(result.current.selectedId).toBe("c");
+});
+
+test("checkedToggleAddsAndRemoves", () => {
+  const { result } = renderHook(() => useChecked([a, b, c]));
+  act(() => result.current.toggle("a"));
+  act(() => result.current.toggle("c"));
+  expect(result.current.tasks.map((t) => t.id)).toEqual(["a", "c"]);
+  expect(result.current.has("a")).toBe(true);
+  act(() => result.current.toggle("a"));
+  expect(result.current.tasks.map((t) => t.id)).toEqual(["c"]);
+});
+
+test("checkedRangeRunsFromTheLastToggledRow", () => {
+  const { result } = renderHook(() => useChecked([a, b, c]));
+  act(() => result.current.toggle("a"));
+  act(() => result.current.range("c", null));
+  expect(result.current.tasks.map((t) => t.id)).toEqual(["a", "b", "c"]);
+});
+
+test("checkedRangeFallsBackToTheCursorRow", () => {
+  const { result } = renderHook(() => useChecked([a, b, c]));
+  act(() => result.current.range("c", "b"));
+  expect(result.current.tasks.map((t) => t.id)).toEqual(["b", "c"]);
+});
+
+test("checkedKeepsIdsAcrossAFilterButOnlyReportsVisibleTasks", () => {
+  const { result, rerender } = renderHook((props: { flat: Task[] }) => useChecked(props.flat), {
+    initialProps: { flat: [a, b, c] },
+  });
+  act(() => result.current.toggle("a"));
+  act(() => result.current.toggle("b"));
+  rerender({ flat: [b, c] });
+  expect(result.current.tasks.map((t) => t.id)).toEqual(["b"]);
+  rerender({ flat: [a, b, c] });
+  expect(result.current.tasks.map((t) => t.id)).toEqual(["a", "b"]);
+});
+
+test("checkedClearEmptiesTheSet", () => {
+  const { result } = renderHook(() => useChecked([a, b]));
+  act(() => result.current.toggle("a"));
+  act(() => result.current.clear());
+  expect(result.current.tasks).toEqual([]);
 });

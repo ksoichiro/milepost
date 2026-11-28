@@ -14,9 +14,16 @@ export type PopoverLookups = {
   milestones: Pick<Milestone, "id" | "name" | "rank">[];
 };
 
+// What the popover reads from a task. A bulk edit passes one of the checked
+// tasks under the ID "bulk", which only starts the option list on its value.
+export type PopoverTask = Pick<
+  Task,
+  "id" | "priority" | "status_name" | "type_name" | "milestone_name"
+>;
+
 type Props = {
   field: PopoverField;
-  task: Task;
+  task: PopoverTask;
   lookups: PopoverLookups;
   open: boolean;
   onOpenChange(open: boolean): void;
@@ -51,7 +58,7 @@ function itemsFor(field: PopoverField, lookups: PopoverLookups): ListboxItem[] {
   }
 }
 
-function currentValue(field: PopoverField, task: Task): string | null {
+function currentValue(field: PopoverField, task: PopoverTask): string | null {
   switch (field) {
     case "priority":
       return task.priority;
