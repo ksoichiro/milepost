@@ -80,3 +80,39 @@
 .toggle:has(input:disabled) {
   opacity: 0.6;
 }
+
+/* Fixed, with top and left set from the box in TaskListToolbar.tsx: the
+   toolbar scrolls sideways and would clip an absolute list. */
+.suggestions {
+  position: fixed;
+  z-index: 20;
+  min-width: 200px;
+  max-width: min(320px, 90vw);
+  max-height: 240px;
+  margin: 2px 0 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+  font-family: var(--font-mono);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.suggestion {
+  min-height: 32px;
+  padding: 6px 10px;
+  overflow: hidden;
+  color: var(--fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.suggestion[aria-selected="true"],
+.suggestion:hover {
+  background: var(--bg);
+  font-weight: 600;
+}

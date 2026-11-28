@@ -198,6 +198,16 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     [lookups.statuses, lookups.types, lookups.milestones],
   );
 
+  const filterLookups = useMemo(
+    () => ({
+      labels: (lookups.labels ?? []).map((item) => item.name),
+      statuses: (lookups.statuses ?? []).map((item) => item.name),
+      types: (lookups.types ?? []).map((item) => item.name),
+      milestones: (lookups.milestones ?? []).map((item) => item.name),
+    }),
+    [lookups.labels, lookups.statuses, lookups.types, lookups.milestones],
+  );
+
   // Editing a row also selects it, without opening the detail.
   function onEdit(id: string, edit: RowEdit | null) {
     if (edit === null) {
@@ -622,6 +632,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
             done={done}
             doneDisabled={doneDisabled}
             error={tasksQuery.error}
+            lookups={filterLookups}
             onChange={onSearchChange}
           />
           <SavedFilters q={q} onApply={(next) => onSearchChange({ q: next })} />
