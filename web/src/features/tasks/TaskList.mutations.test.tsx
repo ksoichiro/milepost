@@ -1,9 +1,13 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
+import { toast } from "../../components/Toast";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
+
+// Undo toasts outlive the page that raised them.
+afterEach(() => toast.clear());
 
 async function waitForRows() {
   const list = await screen.findByRole("listbox", { name: "Tasks" });
@@ -302,4 +306,82 @@ test("rankMovesAreIgnoredWhenOffline", async () => {
   } finally {
     markNetworkOk();
   }
+});
+
+test("changingPriorityOffersUndoThatWritesTheOldValueBack", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.click(row("MOD-2"));
+
+  await user.keyboard("p0");
+
+  const undo = await screen.findByRole("button", { name: "Undo" });
+  expect(screen.getByText("MOD-2: priority P2 → P0")).toBeInTheDocument();
+  await user.click(undo);
+
+  await waitFor(() => expect(rowIdsIn("P2")).toEqual(["MOD-2"]));
+  const patches = writes.filter((write) => write.method === "PATCH");
+  expect(patches).toHaveLength(2);
+  expect(patches[1]).toMatchObject({
+    method: "PATCH",
+    id: "MOD-2",
+    body: { priority: "P2", expected_updated_at: expect.any(String) },
+  });
+  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+});
+
+test("undoingAPriorityAddedToATaskWithoutOneClearsIt", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.click(row("MOD-3"));
+
+  await user.keyboard("p1");
+  await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+  await waitFor(() => expect(writes.filter((w) => w.method === "PATCH")).toHaveLength(2));
+  expect(writes.filter((w) => w.method === "PATCH")[1]?.body).toMatchObject({
+    clear_priority: true,
+  });
+});
+
+test("onlyTheLatestChangeKeepsAnUndoToast", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.click(row("MOD-2"));
+
+  await user.keyboard("p0");
+  await screen.findByText("MOD-2: priority P2 → P0");
+  await user.keyboard("p1");
+
+  await screen.findByText("MOD-2: priority P0 → P1");
+  expect(screen.queryByText("MOD-2: priority P2 → P0")).toBeNull();
+  expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+});
+
+test("pickingTheCurrentValueShowsNoUndo", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.click(row("MOD-2"));
+
+  await user.keyboard("p2");
+
+  expect(writes).toEqual([]);
+  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+});
+
+test("twoQuickChangesBothOfferUndoButOnlyTheLatestStays", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.click(row("MOD-2"));
+
+  await user.keyboard("p0");
+  await user.keyboard("p1");
+
+  await screen.findByText("MOD-2: priority P0 → P1");
+  expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(1);
 });

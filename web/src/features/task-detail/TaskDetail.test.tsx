@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { toast } from "../../components/Toast";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { refinement } from "../refine/fixtures";
@@ -21,6 +21,9 @@ import { editorText, setEditorText, typeInEditor } from "../../test/editor";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 import { selectOption } from "../../test/select";
+
+// Undo toasts outlive the page that raised them.
+afterEach(() => toast.clear());
 
 async function openDetail(route = "/p/MOD/tasks/MOD-1") {
   const app = renderApp(route);
@@ -1184,4 +1187,22 @@ test("cmdClickOnATaskIdInTheDescriptionOpensThatTask", async () => {
   fireEvent.mouseDown(link, { metaKey: true });
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-3"));
+});
+
+test("changingPriorityInTheDetailOffersUndo", async () => {
+  const user = userEvent.setup();
+  const { detail } = await openDetail();
+
+  await user.click(within(detail).getByRole("button", { name: "Priority: P0" }));
+  await user.click(await screen.findByRole("option", { name: /P1/ }));
+
+  expect(await screen.findByText("MOD-1: priority P0 → P1")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Undo" }));
+
+  await waitFor(() => expect(writes.filter((w) => w.method === "PATCH")).toHaveLength(2));
+  expect(writes.filter((w) => w.method === "PATCH")[1]).toMatchObject({
+    method: "PATCH",
+    id: "MOD-1",
+    body: { priority: "P0", expected_updated_at: expect.any(String) },
+  });
 });

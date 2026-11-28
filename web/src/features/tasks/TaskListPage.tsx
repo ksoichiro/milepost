@@ -37,6 +37,7 @@ import { flatten, groupTasks, type Group } from "./grouping";
 import type { TaskListSearch } from "./search";
 import type { DropRequest } from "./dropPlan";
 import { useSelection } from "./selection";
+import { useUndoableUpdate } from "./useUndoableUpdate";
 import { takeCreateRequest, useCreateRequested } from "./createRequest";
 import {
   clampDetailWidth,
@@ -175,6 +176,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const detailOpen = openId !== undefined;
 
   const updateTask = useUpdateTask(prefix);
+  const updateUndoable = useUndoableUpdate(prefix);
   const moveTask = useMoveTask(prefix);
   const [editing, setEditing] = useState<{ id: string; field: RowEdit } | null>(null);
   const popoverLookups = useMemo(
@@ -214,7 +216,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     } else if (value !== null) {
       patch[field] = value;
     }
-    updateTask.mutate({ id: task.display_id, patch });
+    updateUndoable(task, patch);
   }
 
   function onRename(task: Task, title: string) {
@@ -243,7 +245,11 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
 
   function onDrop(request: Exclude<DropRequest, null>) {
     if (request.kind === "move") moveTask.mutate({ id: request.id, move: request.move });
-    else updateTask.mutate({ id: request.id, patch: request.patch });
+    else {
+      const task = tasks?.find((candidate) => candidate.display_id === request.id);
+      if (task) updateUndoable(task, request.patch);
+      else updateTask.mutate({ id: request.id, patch: request.patch });
+    }
   }
 
   function open(id: string | null) {

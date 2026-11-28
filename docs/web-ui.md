@@ -23,6 +23,11 @@ not in the list.
 - Create: `c`, or "New task" in the palette.
 - Reorder: drag a row. Dropping it into another group changes its priority,
   status or milestone. On a touch screen a grip handle appears for dragging.
+- Undo: changing the priority, status, type or milestone of a task (the `p`,
+  `s`, `t`, `m` keys, a drop into another group, or the detail fields) shows a
+  toast with "Undo" for 10 seconds. It writes the old values back, but not the
+  old position, and is refused if the task changed elsewhere in the meantime.
+  Only the latest change can be undone.
 - Finished tasks are hidden. `h` shows or hides them.
 - The full key list is in the README ("Web UI").
 

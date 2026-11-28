@@ -8,6 +8,7 @@ import { AgentBadge } from "../agent/AgentBadge";
 import { AgentTab } from "../agent/AgentTab";
 import { FileTab } from "../agent/FileTab";
 import type { DetailTab } from "../tasks/search";
+import { useUndoableUpdate } from "../tasks/useUndoableUpdate";
 import { copyTaskId } from "../../lib/launchText";
 import { useAgentStart } from "../agent/useAgentStart";
 import { useFinishJobWatch } from "../agent/useFinishJobWatch";
@@ -39,7 +40,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   const taskQuery = useTask(id);
   const lookups = useLookups(prefix);
   const inbox = useInbox();
-  const updateTask = useUpdateTask(prefix);
+  const updateUndoable = useUndoableUpdate(prefix);
   // Autosave reports its own failures (see useAutosave).
   const autosaveTask = useUpdateTask(prefix, { quiet: true });
   const task = taskQuery.data;
@@ -276,7 +277,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
             labels={lookups.labels ?? []}
             labelsOpen={labelsOpen}
             onLabelsOpenChange={setLabelsOpen}
-            onPatch={(patch) => updateTask.mutate({ id: task.display_id, patch })}
+            onPatch={(patch) => updateUndoable(task, patch)}
           />
         )}
       </div>

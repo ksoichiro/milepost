@@ -75,6 +75,10 @@ export const toast = {
     return push({ kind: "warning", message, ...(opts.action && { action: opts.action }) });
   },
   dismiss,
+  // Tests only: a toast outlives the component that raised it.
+  clear(): void {
+    setItems([]);
+  },
 };
 
 function subscribe(listener: () => void): () => void {

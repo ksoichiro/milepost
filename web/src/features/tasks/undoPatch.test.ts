@@ -1,0 +1,53 @@
+import { expect, test } from "vitest";
+import type { Task } from "../../api/types";
+import { tasks } from "../../test/handlers";
+import { planUndo } from "./undoPatch";
+
+function fixture(id: string, fields: Partial<Task> = {}): Task {
+  const found = tasks.find((task) => task.display_id === id);
+  if (!found) throw new Error(`no fixture task ${id}`);
+  return { ...structuredClone(found), ...fields };
+}
+
+test("priorityChangeIsUndoneWithTheOldPriority", () => {
+  const plan = planUndo(fixture("MOD-1"), { priority: "P1" });
+  expect(plan?.patch).toEqual({ priority: "P0" });
+  expect(plan?.message).toBe("MOD-1: priority P0 → P1");
+});
+
+test("addingPriorityToATaskWithoutOneIsUndoneByClearing", () => {
+  expect(planUndo(fixture("MOD-3"), { priority: "P1" })?.patch).toEqual({ clear_priority: true });
+});
+
+test("clearingPriorityIsUndoneWithTheOldPriority", () => {
+  const plan = planUndo(fixture("MOD-1"), { clear_priority: true });
+  expect(plan?.patch).toEqual({ priority: "P0" });
+  expect(plan?.message).toBe("MOD-1: priority P0 → none");
+});
+
+test("statusAndTypeAreUndoneByName", () => {
+  const task = fixture("MOD-2");
+  const plan = planUndo(task, { status: "Done", type: "Bug" });
+  expect(plan?.patch).toEqual({ status: task.status_name, type: task.type_name });
+});
+
+test("milestoneIsUndoneByNameOrCleared", () => {
+  const withMilestone = fixture("MOD-1", { milestone_name: "0.2.0" });
+  expect(planUndo(withMilestone, { clear_milestone: true })?.patch).toEqual({
+    milestone: "0.2.0",
+  });
+  const without = fixture("MOD-1", { milestone_name: null });
+  expect(planUndo(without, { milestone: "0.2.0" })?.patch).toEqual({ clear_milestone: true });
+});
+
+test("noChangeMeansNothingToUndo", () => {
+  const task = fixture("MOD-1");
+  expect(planUndo(task, { priority: "P0", status: task.status_name.toLowerCase() })).toBeNull();
+  expect(planUndo(task, { title: "New" })).toBeNull();
+  expect(planUndo(task, { before: "MOD-2" })).toBeNull();
+});
+
+test("positionIsNotPartOfTheUndoPatch", () => {
+  const plan = planUndo(fixture("MOD-1"), { priority: "P1", before: "MOD-2" });
+  expect(plan?.patch).toEqual({ priority: "P0" });
+});
