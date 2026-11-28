@@ -87,6 +87,10 @@ answer to a question or feedback from a user.
 - Move the task to a `done` category status only when the user says the
   work is done. A merged PR or passing tests alone is not enough. When the
   work seems finished, say so and ask.
+- The owner's visual check happens after the merge. Do not wait for it before
+  merging or finishing your part. When a check is still open (for example your
+  verification line is `skip`), say what the owner should look at, leave the
+  task in its `in_progress` status after the merge and let the owner close it.
 - Use a `canceled` category status only when the user decides to drop the
   task.
 - Inside a task session hosted by fuda (the Agent tab), you cannot close your
