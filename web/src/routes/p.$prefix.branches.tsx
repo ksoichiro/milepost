@@ -6,7 +6,7 @@ type BranchesSearch = {
   view?: "graph" | "merged";
   from?: string;
   to?: string;
-  hide_reviewed?: number;
+  hide_reviewed?: 0;
   auto_merged?: number;
   sha?: string;
 };
@@ -20,7 +20,8 @@ export const Route = createFileRoute("/p/$prefix/branches")({
     ...(search.view === "graph" || search.view === "merged" ? { view: search.view } : {}),
     ...(typeof search.from === "string" ? { from: search.from } : {}),
     ...(typeof search.to === "string" ? { to: search.to } : {}),
-    ...(search.hide_reviewed === 1 || search.hide_reviewed === "1" ? { hide_reviewed: 1 } : {}),
+    // Hiding is the default, so only an explicit 0 (switched off) is kept.
+    ...(search.hide_reviewed === 0 || search.hide_reviewed === "0" ? { hide_reviewed: 0 } : {}),
     ...(typeof search.sha === "string" && search.sha !== "" ? { sha: search.sha } : {}),
     ...(search.auto_merged === 1 || search.auto_merged === "1" ? { auto_merged: 1 } : {}),
   }),
