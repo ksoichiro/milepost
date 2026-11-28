@@ -39,6 +39,7 @@ import { flatten, groupTasks, type Group } from "./grouping";
 import type { TaskListSearch } from "./search";
 import type { DropRequest } from "./dropPlan";
 import { useChecked, useSelection } from "./selection";
+import { useUndoableUpdate } from "./useUndoableUpdate";
 import { BulkBar, type BulkField, type LabelMode } from "./BulkBar";
 import { takeCreateRequest, useCreateRequested } from "./createRequest";
 import {
@@ -182,6 +183,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const detailOpen = openId !== undefined;
 
   const updateTask = useUpdateTask(prefix);
+  const updateUndoable = useUndoableUpdate(prefix);
   const moveTask = useMoveTask(prefix);
   // Reports once for the whole set instead of once per task.
   const bulkUpdate = useUpdateTask(prefix, { quiet: true });
@@ -224,7 +226,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     } else if (value !== null) {
       patch[field] = value;
     }
-    updateTask.mutate({ id: task.display_id, patch });
+    updateUndoable(task, patch);
   }
 
   // Sends one PATCH per task, so each keeps its optimistic update, its offline
@@ -337,7 +339,11 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
 
   function onDrop(request: Exclude<DropRequest, null>) {
     if (request.kind === "move") moveTask.mutate({ id: request.id, move: request.move });
-    else updateTask.mutate({ id: request.id, patch: request.patch });
+    else {
+      const task = tasks?.find((candidate) => candidate.display_id === request.id);
+      if (task) updateUndoable(task, request.patch);
+      else updateTask.mutate({ id: request.id, patch: request.patch });
+    }
   }
 
   function open(id: string | null) {
