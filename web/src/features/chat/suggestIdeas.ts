@@ -63,8 +63,9 @@ export function ideasPrompt(id: DirectionId, random: () => number = Math.random)
     "- Start from the directory layout, the README, the design documents and the task list, then read only the files an idea needs. Do not read every file.",
     "- Read the project's tasks, open and done, and the git history. Leave out anything already registered or already implemented.",
     `- Give exactly ${ideaCount} ideas, best first. For each: what to do, why it is worth doing now, and a rough size, in 1 to 3 lines.`,
+    `- Write all ${ideaCount} ideas out in full in your reply text first, as a numbered list. The owner reads them there. The question card is only for choosing, so it must never be the only place an idea is described.`,
     "- Do not create tasks while suggesting.",
-    `- After the ${ideaCount} ideas, call AskUserQuestion once, with multiSelect: true and one option per idea (the idea's short heading, best first), asking which ideas to turn into tasks. Do not ask this in plain text.`,
+    `- Only after that text, call AskUserQuestion once, with multiSelect: true and one option per idea (the idea's short heading, best first), asking which ideas to turn into tasks. Do not ask this in plain text.`,
     "- Create only the ideas the owner selects, following your usual task creation rules. If they pick none, create nothing.",
   ].join("\n");
 }

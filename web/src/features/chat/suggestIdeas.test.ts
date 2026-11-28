@@ -31,6 +31,10 @@ test("promptAsksWhichIdeasToTurnIntoTasksWithAMultiSelectQuestion", () => {
   expect(prompt).toContain("AskUserQuestion");
   expect(prompt).toContain("multiSelect: true");
   expect(prompt).toMatch(/one option per idea/);
+  expect(prompt).toMatch(/in full in your reply text first/);
+  expect(prompt.indexOf("in full in your reply text")).toBeLessThan(
+    prompt.indexOf("call AskUserQuestion"),
+  );
   expect(prompt).toMatch(/Create only the ideas the owner selects/);
 });
 
