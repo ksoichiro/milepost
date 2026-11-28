@@ -103,6 +103,41 @@ test("showsPendingSuggestionsOnRefineAndOnTheProjectRow", async () => {
   expect(screen.getByLabelText("Needs you: 4")).toBeInTheDocument();
 });
 
+test("showsWorkingCountsOfTheCurrentProjectOnTasksAndAsk", async () => {
+  const item = (kind: string, badge: string, prefix: string, id: string) => ({
+    session_id: id,
+    kind,
+    display_id: "",
+    project_prefix: prefix,
+    title: "t",
+    badge,
+    question: false,
+    reason: "",
+    resume_at: null,
+  });
+  server.use(
+    http.get("*/api/v1/agent-sessions/attention", () =>
+      HttpResponse.json({
+        items: [
+          item("task", "working", "MOD", "a"),
+          item("task", "working", "MOD", "b"),
+          item("chat", "working", "MOD", "c"),
+          item("task", "working", "FUDA", "d"),
+        ],
+      }),
+    ),
+  );
+  renderWithProviders(<ProjectMenu currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  await userEvent.click(await screen.findByRole("button", { name: "Project menu" }));
+
+  const tasks = await screen.findByRole("menuitem", { name: /^Tasks/ });
+  expect(await within(tasks).findByLabelText("Working: 2")).toBeInTheDocument();
+  expect(
+    within(screen.getByRole("menuitem", { name: /^Ask/ })).getByLabelText("Working: 1"),
+  ).toBeInTheDocument();
+});
+
 test("showsUnreviewedMergesOnMergedAndOnTheProjectRow", async () => {
   server.use(
     http.get("*/api/v1/projects", () =>

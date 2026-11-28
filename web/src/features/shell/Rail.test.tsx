@@ -171,13 +171,40 @@ test("showsNeedsYouCountsOnEveryProjectRow", async () => {
   expect(within(projects).getByLabelText("Needs you: 2")).toBeInTheDocument();
 });
 
-test("showsNoBadgeWhenNothingNeedsYou", async () => {
+test("showsWorkingButNoNeedsYouBadgeWhenOnlyWorking", async () => {
   attention([{ kind: "task", prefix: "MOD", badge: "working" }]);
   renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
 
-  await screen.findByRole("navigation", { name: "Project sections" });
-  await screen.findByRole("link", { name: /MOD/ });
+  const sections = await screen.findByRole("navigation", { name: "Project sections" });
+  const tasks = within(sections).getByRole("link", { name: /^Tasks/ });
+  expect(await within(tasks).findByLabelText("Working: 1")).toBeInTheDocument();
   expect(screen.queryByTestId("attention")).toBeNull();
+});
+
+test("showsWorkingCountsOfTheCurrentProjectForTasksAndAsk", async () => {
+  attention([
+    { kind: "task", prefix: "MOD", badge: "working" },
+    { kind: "task", prefix: "MOD", badge: "working" },
+    { kind: "task", prefix: "MOD", badge: "needs_you" },
+    { kind: "chat", prefix: "MOD", badge: "working" },
+    { kind: "task", prefix: "FUDA", badge: "working" },
+  ]);
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  const sections = await screen.findByRole("navigation", { name: "Project sections" });
+  const tasks = within(sections).getByRole("link", { name: /^Tasks/ });
+  const ask = within(sections).getByRole("link", { name: /^Ask/ });
+  expect(await within(tasks).findByLabelText("Working: 2")).toHaveTextContent("2");
+  expect(within(tasks).getByLabelText("Needs you: 1")).toBeInTheDocument();
+  expect(within(ask).getByLabelText("Working: 1")).toBeInTheDocument();
+});
+
+test("drawsNoWorkingBadgeWhenNothingWorks", async () => {
+  attention([{ kind: "task", prefix: "MOD", badge: "needs_you" }]);
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  await screen.findAllByLabelText("Needs you: 1");
+  expect(screen.queryByTestId("working")).toBeNull();
 });
 
 test("listsTheInboxFirstWithAnInboxIcon", async () => {

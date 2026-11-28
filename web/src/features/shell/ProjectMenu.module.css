@@ -86,6 +86,15 @@
   text-align: center;
 }
 
+.working {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--fg-muted);
+  font-size: calc(11px * var(--font-scale));
+  font-variant-numeric: tabular-nums;
+}
+
 .separator {
   height: 1px;
   margin: 4px 0;
