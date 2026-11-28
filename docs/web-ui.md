@@ -62,7 +62,9 @@ repository path has no data here.
 One row per branch other than `main`, newest first, with the tip commit, the
 task it belongs to ("No task" when none recorded it), the base branch it was cut
 from, and whether it is merged. A branch that was merged and deleted stays
-visible while a task recorded it. More rows load as you scroll.
+visible while a task recorded it. More rows load as you scroll. A merged
+branch also shows its review mark ("OK", "Problem" or "Not reviewed"), which
+links to its row in the Merged view.
 
 ### Graph
 
@@ -104,6 +106,14 @@ the palette, or the "Merged" button of Branches. Use it once a day.
      problem that needs no task.
 
 A mark does not change the task. A "Problem" mark does not reopen it.
+
+To correct a mark later, start from the task. The Branches section of the task
+detail (and the List view above) shows the mark of each merged branch, with the
+note as a tooltip. Click it to open the Merged view on the day of that merge
+(`?view=merged&sha=<merge commit>`) with the row selected. The row stays listed
+even when "Hide reviewed" is on, so "OK", "Problem" and "Clear mark" work on it
+as usual. Marks are changed only there, and the task detail shows the new mark
+when you go back.
 
 ## Ask
 

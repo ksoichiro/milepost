@@ -484,6 +484,11 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 	}
 	s.fillBranchMerge(ctx, repoPath, out.Branches)
 	s.fillBranchBases(ctx, out.ProjectID, repoPath, out.Branches)
+	merges := make([]*model.BranchMerge, len(out.Branches))
+	for i := range out.Branches {
+		merges[i] = &out.Branches[i].Merge
+	}
+	s.fillMergeReviews(ctx, out.ProjectID, merges)
 	return out, nil
 }
 

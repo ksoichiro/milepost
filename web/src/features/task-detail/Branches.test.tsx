@@ -80,6 +80,39 @@ test("showsMergedStageWithShortMergeCommit", async () => {
   expect(screen.getByText("fedcba9")).toBeInTheDocument();
 });
 
+const mergeCommit = "fedcba9876543210fedcba9876543210fedcba98";
+
+test("showsNotReviewedLinkToTheMergedRow", async () => {
+  await renderBranches(
+    <Branches task={detail([branch({}, { stage: "merged", merge_commit: mergeCommit })])} />,
+  );
+  const link = screen.getByRole("link", { name: "Merge review: Not reviewed" });
+  expect(link).toHaveAttribute("href", expect.stringContaining(`sha=${mergeCommit}`));
+  expect(link).toHaveAttribute("href", expect.stringContaining("view=merged"));
+});
+
+test("showsTheVerdictAndNoteOfTheReview", async () => {
+  const review = {
+    verdict: "problem" as const,
+    note: "broke the tests",
+    actor: "owner",
+    created_at: "2026-11-28T01:00:00Z",
+    updated_at: "2026-11-28T01:00:00Z",
+  };
+  await renderBranches(
+    <Branches
+      task={detail([branch({}, { stage: "pushed", merge_commit: mergeCommit, review })])}
+    />,
+  );
+  const link = screen.getByRole("link", { name: "Merge review: Problem" });
+  expect(link).toHaveAttribute("title", expect.stringContaining("broke the tests"));
+});
+
+test("hasNoReviewLinkBeforeTheMerge", async () => {
+  await renderBranches(<Branches task={detail([branch()])} />);
+  expect(screen.queryByRole("link", { name: /Merge review/ })).not.toBeInTheDocument();
+});
+
 test("showsPushedStage", async () => {
   await renderBranches(<Branches task={detail([branch({}, { stage: "pushed" })])} />);
   expect(screen.getByText("Pushed")).toBeInTheDocument();

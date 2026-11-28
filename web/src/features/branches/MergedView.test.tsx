@@ -564,3 +564,50 @@ test("with hide reviewed, OK selects the row that takes its place", async () => 
   await waitFor(() => expect(screen.queryByText("second")).not.toBeInTheDocument());
   expect(selectedBranch()).toBe("third");
 });
+
+test("a sha in the URL keeps its reviewed row listed and selected under Hide reviewed", async () => {
+  const requests: string[] = [];
+  server.use(
+    http.get("*/api/v1/projects/:prefix/merged", ({ request }) => {
+      requests.push(new URL(request.url).search);
+      return HttpResponse.json({
+        repo_path: "/repo",
+        from: "2026-11-20",
+        to: "2026-11-20",
+        items: [
+          {
+            sha: "aaa",
+            merged_at: "2026-11-20T09:00:00Z",
+            branch: "other",
+            tasks: [],
+            pull_requests: [],
+            diff: { files: 1, additions: 1, deletions: 1 },
+            kinds: ["docs"],
+            review: { verdict: "ok" },
+          },
+          {
+            sha: "bbb",
+            merged_at: "2026-11-20T10:00:00Z",
+            branch: "wanted",
+            tasks: [],
+            pull_requests: [],
+            diff: { files: 1, additions: 1, deletions: 1 },
+            kinds: ["docs"],
+            review: { verdict: "problem", note: "bad" },
+          },
+        ],
+      });
+    }),
+  );
+  renderApp("/p/MOD/branches?view=merged&hide_reviewed=1&sha=bbb");
+
+  expect(await screen.findByText("wanted")).toBeInTheDocument();
+  // Another reviewed row is still hidden.
+  expect(screen.queryByText("other")).not.toBeInTheDocument();
+  const row = screen.getByRole("option", { selected: true });
+  expect(within(row).getByText("wanted")).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "Clear mark" })).toBeInTheDocument();
+  // The server picks the day, so no range is sent.
+  expect(requests[0]).toContain("sha=bbb");
+  expect(requests[0]).not.toContain("from=");
+});

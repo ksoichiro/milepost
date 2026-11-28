@@ -334,6 +334,29 @@ func decodeBranchCursor(raw string) (branchCursor, error) {
 // no longer exist (usually merged and deleted). limit 0 uses
 // DefaultBranchPage. Git problems are notes in the result, never errors.
 func (s *Store) ListProjectBranches(ctx context.Context, prefix, cursor string, limit int) (*model.ProjectBranches, error) {
+	out, err := s.listProjectBranches(ctx, prefix, cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	var projectID string
+	if err := s.readTx(ctx, func(tx *sql.Tx) error {
+		p, err := projectByPrefix(tx, prefix)
+		if err == nil {
+			projectID = p.ID
+		}
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	merges := make([]*model.BranchMerge, len(out.Branches))
+	for i := range out.Branches {
+		merges[i] = &out.Branches[i].Merge
+	}
+	s.fillMergeReviews(ctx, projectID, merges)
+	return out, nil
+}
+
+func (s *Store) listProjectBranches(ctx context.Context, prefix, cursor string, limit int) (*model.ProjectBranches, error) {
 	if limit == 0 {
 		limit = DefaultBranchPage
 	}

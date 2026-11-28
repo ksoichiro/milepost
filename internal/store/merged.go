@@ -19,8 +19,14 @@ const mergedDateLayout = "2006-01-02"
 // ProjectMerged lists the merge commits of the project's main branch whose
 // committer date falls on a day from..to (YYYY-MM-DD in the server's time
 // zone, both inclusive), riskiest first. Empty from and to mean yesterday.
+// When both are empty and sha names a merge commit, the range is the day of
+// that commit, so a link to one merge opens the right day; a sha that cannot
+// be resolved falls back to yesterday.
 // Git problems are notes in the result, never errors.
-func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to string) (*model.MergedList, error) {
+func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to, sha string) (*model.MergedList, error) {
+	if from == "" && to == "" && sha != "" {
+		from = s.mergedDay(ctx, prefix, sha)
+	}
 	start, end, err := mergedRange(time.Now(), from, to)
 	if err != nil {
 		return nil, err
@@ -103,6 +109,24 @@ func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to string) (*mo
 		return b.MergedAt.Compare(a.MergedAt)
 	})
 	return out, nil
+}
+
+// mergedDay is the day (YYYY-MM-DD, server time zone) of the merge commit sha,
+// or "" when it is not a merge commit of main or git cannot tell.
+func (s *Store) mergedDay(ctx context.Context, prefix, sha string) string {
+	d, ok := s.git.(gitstate.MergeDater)
+	if !ok {
+		return ""
+	}
+	p, full, err := s.mainMerge(ctx, prefix, sha)
+	if err != nil {
+		return ""
+	}
+	at, err := d.CommitDate(ctx, *p.RepoPath, full)
+	if err != nil {
+		return ""
+	}
+	return at.In(time.Local).Format(mergedDateLayout)
 }
 
 // mergedRange resolves from and to into the first and last day of the range

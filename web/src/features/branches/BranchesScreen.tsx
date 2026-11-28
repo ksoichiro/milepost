@@ -7,6 +7,7 @@ import { baseOf } from "../../lib/branchBase";
 import { relativeTime } from "../../lib/relativeTime";
 import { MergedView } from "./MergedView";
 import { BranchGraphView } from "./BranchGraphView";
+import { MergeReviewLink } from "./MergeReviewLink";
 import { shortSha, stageLabels } from "./branchText";
 import { TaskLink } from "./TaskLink";
 import styles from "./BranchesScreen.module.css";
@@ -82,6 +83,7 @@ function Row({
         {merge.merge_commit !== "" && merge.stage !== "branch" && (
           <span className={styles.sha}>merge {shortSha(merge.merge_commit)}</span>
         )}
+        <MergeReviewLink prefix={prefix} merge={merge} />
         <span className={styles.spacer} />
         {branch.committed_at !== null && (
           <time

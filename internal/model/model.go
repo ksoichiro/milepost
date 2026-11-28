@@ -422,6 +422,9 @@ type BranchMerge struct {
 	// Known is false when neither the branch nor a recorded SHA could be found.
 	Known bool   `json:"known"`
 	Error string `json:"error,omitempty"`
+	// Review is the owner's mark on the merge commit, filled on read. It is
+	// absent when the branch is not merged or the commit has no mark.
+	Review *MergedReview `json:"review,omitempty" required:"false"`
 }
 
 // TaskBranch is a branch recorded on a task.

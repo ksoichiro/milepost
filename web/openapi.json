@@ -1721,6 +1721,9 @@
           "merge_commit": {
             "type": "string"
           },
+          "review": {
+            "$ref": "#/components/schemas/MergedReview"
+          },
           "stage": {
             "type": "string"
           },
@@ -11187,6 +11190,16 @@
             "name": "to",
             "schema": {
               "description": "Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or yesterday when both are empty",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Merge commit SHA; when from and to are empty, the range is the day of this commit",
+            "explode": false,
+            "in": "query",
+            "name": "sha",
+            "schema": {
+              "description": "Merge commit SHA; when from and to are empty, the range is the day of this commit",
               "type": "string"
             }
           }

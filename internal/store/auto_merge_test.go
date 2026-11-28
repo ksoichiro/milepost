@@ -25,7 +25,7 @@ func TestRecordAutoMergeMarksMergedItems(t *testing.T) {
 	if err := s.RecordAutoMerge(t.Context(), id, "not a sha"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("malformed sha: err = %v, want ErrInvalid", err)
 	}
-	got, err := s.ProjectMerged(t.Context(), "MOD", "2026-11-22", "2026-11-22")
+	got, err := s.ProjectMerged(t.Context(), "MOD", "2026-11-22", "2026-11-22", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -247,3 +247,28 @@ func (g Git) MergeCommit(ctx context.Context, repoPath, sha string) MergedResult
 	res.Commits = []MergedCommit{c}
 	return res
 }
+
+// MergeDater reads the committer date of a commit, so that a link to one merge
+// can open the day it belongs to. The store looks for it on its Evaluator,
+// like MergedLister.
+type MergeDater interface {
+	CommitDate(ctx context.Context, repoPath, sha string) (time.Time, error)
+}
+
+var _ MergeDater = Git{}
+
+// CommitDate returns the committer date of sha, the date Merged filters by.
+// sha must be a full or abbreviated object name.
+func (g Git) CommitDate(ctx context.Context, repoPath, sha string) (time.Time, error) {
+	if repoPath == "" || !commitHexRe.MatchString(strings.ToLower(sha)) {
+		return time.Time{}, errGit("show", -1)
+	}
+	out, code, err := g.run(ctx, repoPath, "show", "-s", "--format=%cI", strings.ToLower(sha)+"^{commit}", "--")
+	if err != nil {
+		return time.Time{}, err
+	}
+	if code != 0 {
+		return time.Time{}, errGit("show", code)
+	}
+	return time.Parse(time.RFC3339, strings.TrimSpace(out))
+}

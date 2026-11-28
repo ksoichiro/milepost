@@ -185,3 +185,33 @@ test("loadsTheNextPageWhenTheEndComesIntoView", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+test("showsTheMergeReviewAndLinksToItsMergedRow", async () => {
+  const sha = "11223344556677889900aabbccddeeff00112233";
+  serve({
+    branches: [
+      branch({
+        name: "old",
+        exists: false,
+        merge: {
+          known: true,
+          stage: "merged",
+          merge_commit: sha,
+          tip: "",
+          review: {
+            verdict: "ok",
+            note: "",
+            actor: "owner",
+            created_at: "2026-11-28T01:00:00Z",
+            updated_at: "2026-11-28T01:00:00Z",
+          },
+        },
+      }),
+    ],
+  });
+  renderApp("/p/MOD/branches");
+
+  const row = await screen.findByRole("listitem", { name: "Branch old" });
+  const link = within(row).getByRole("link", { name: "Merge review: OK" });
+  expect(link).toHaveAttribute("href", expect.stringContaining(`sha=${sha}`));
+});
