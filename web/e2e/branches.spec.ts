@@ -109,11 +109,11 @@ test("showsAutoMergedBadgeAndFiltersToIt", async ({ page }) => {
   );
 
   await page.goto("/p/MOD/branches?view=merged");
-  await expect(page.getByText("manual")).toBeVisible();
+  await expect(page.getByText("manual", { exact: true })).toBeVisible();
   await expect(page.getByText("auto-merged", { exact: true })).toHaveCount(1);
 
   await page.getByRole("checkbox", { name: "Auto-merged only" }).check();
   await expect(page).toHaveURL(/auto_merged=1/);
-  await expect(page.getByText("manual")).toBeHidden();
-  await expect(page.getByText("robot")).toBeVisible();
+  await expect(page.getByText("manual", { exact: true })).toBeHidden();
+  await expect(page.getByText("robot", { exact: true })).toBeVisible();
 });

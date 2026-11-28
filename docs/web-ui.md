@@ -83,7 +83,8 @@ the palette, or the "Merged" button of Branches. Use it once a day.
    heading.
 2. Read the rows. There is one row per merge commit on `main` (so squash and
    rebase merges are not listed). Each row shows the merge time, the task
-   ("No task" when none matches), the branch or pull request number, the diff
+   ("No task" when none matches), the branch or pull request number, the short
+   commit hash (click it to copy the full hash) with the merge subject, the diff
    size (for example `12 files +340 -58`) and chips for the kind of files
    changed. The instruction chip is highlighted: it means files that tell agents
    what to do changed. Riskiest rows come first: instruction file changes, then

@@ -59,6 +59,18 @@
   font-family: var(--font-mono);
 }
 
+.shaButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.shaButton:hover {
+  text-decoration: underline;
+}
+
 .subject {
   min-width: 0;
   overflow-wrap: anywhere;
