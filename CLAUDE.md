@@ -14,7 +14,8 @@
   what to report instead.
 - Design changes go through the spec first
   (`docs/superpowers/specs/2026-10-24-fuda-design.md`), then the plan,
-  then the code.
+  then the code. For a screen, command or operation, the spec says how the
+  owner uses it (see "Rules" in `AGENTS.md`).
 - Project permissions for `go`, `make`, `golangci-lint`, and `pnpm` are in
   `.claude/settings.json`; add new allow rules there, not in personal
   settings, when they are needed by every agent working on this repo.

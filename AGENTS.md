@@ -162,6 +162,13 @@ to get green: ask the owner instead.
   session finishing, say), the proxy removes its preview within a minute. Run it like the other make targets (outside
   the sandbox in Claude Code) so the server outlives the session and can
   write `~/.local/share/fuda-preview`. See `deploy/README.md` ("Previews").
+- A design that adds or changes a screen, command or operation has a "How the
+  owner uses it" section in its spec: when and why they use it, where they
+  open it (Rail, palette, a button), each step and what it does and does not
+  do, and what to do when done. Check it by reading as someone who has never
+  seen the screen. The plan task for such a change also updates the matching
+  section of `docs/web-ui.md`. A feature that works but is not clear to use
+  is not done.
 - Do not start the next plan task, commit, or push without being asked,
   unless the operator has explicitly delegated a run of tasks.
 
