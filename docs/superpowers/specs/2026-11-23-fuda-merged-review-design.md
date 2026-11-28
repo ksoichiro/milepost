@@ -59,7 +59,9 @@ be too much work by hand.
 - `repo_path`, `error` (a note, the response stays 200, as in the list and the
   graph).
 - `from`, `to`: the range actually used, as dates in the server's time zone.
-  The range is inclusive of both days. The default is yesterday, and the
+  The range is inclusive of both days. The default is the last 7 days, today included, the same period the
+  unreviewed badge counts (so opening the view from the badge lists what it
+  counts), and the
   screen sends the shortcuts "Today", "Yesterday", "Last 7 days" and a picked
   date as plain `from` and `to`.
 - `items`: one `MergedItem` per merge commit.

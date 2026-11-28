@@ -114,16 +114,17 @@ test("changes dates and hides reviewed items using URL state", async () => {
   );
 });
 
-test("shortcuts use the server's default date and preserve the selected branch", async () => {
+test("shortcuts use the server's default range end and preserve the selected branch", async () => {
   const user = userEvent.setup();
-  let yesterday = "2026-11-22";
+  // The default range is the last 7 days, so it ends today.
+  let today = "2026-11-23";
   server.use(
     http.get("*/api/v1/projects/:prefix/merged", ({ request }) => {
       const url = new URL(request.url);
       return HttpResponse.json({
         repo_path: "/repo",
-        from: url.searchParams.get("from") ?? yesterday,
-        to: url.searchParams.get("to") ?? yesterday,
+        from: url.searchParams.get("from") ?? "2026-11-17",
+        to: url.searchParams.get("to") ?? today,
         items: [],
       });
     }),
@@ -146,7 +147,7 @@ test("shortcuts use the server's default date and preserve the selected branch",
   await waitFor(() =>
     expect(router.state.location.search).toMatchObject({ from: "2026-11-22", to: "2026-11-22" }),
   );
-  yesterday = "2026-11-23";
+  today = "2026-11-24";
   await user.click(screen.getByRole("button", { name: "Today" }));
   await waitFor(() =>
     expect(router.state.location.search).toMatchObject({ from: "2026-11-24", to: "2026-11-24" }),
@@ -483,6 +484,17 @@ test("marking a merge refreshes the unreviewed badge on the Merged item", async 
   await waitFor(() => expect(within(rail).queryByLabelText(/^Unreviewed merges/)).toBeNull());
 });
 
+test("shows how many listed merges are unreviewed and starts on the first of them", async () => {
+  serveReviews([
+    mergedItem("aaa", "first", { verdict: "ok" }),
+    mergedItem("bbb", "second"),
+    mergedItem("ccc", "third"),
+  ]);
+  renderApp("/p/MOD/branches?view=merged");
+  expect(await screen.findByText("Unreviewed 2")).toBeInTheDocument();
+  expect(selectedBranch()).toBe("second");
+});
+
 function selectedBranch() {
   return screen.getByRole("option", { selected: true }).querySelector("span:last-of-type")
     ?.textContent;
@@ -573,7 +585,8 @@ test("Enter opens and closes the note of a Problem", async () => {
   ]);
   renderApp("/p/MOD/branches?view=merged&hide_reviewed=0");
   await screen.findByText("first");
-  await user.keyboard("{Enter}");
+  // The view starts on the first unreviewed row, so go back up to the Problem.
+  await user.keyboard("k{Enter}");
   expect(await screen.findByRole("textbox", { name: "Note" })).toHaveValue("old");
 });
 

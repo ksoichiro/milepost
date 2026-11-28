@@ -11174,22 +11174,22 @@
             }
           },
           {
-            "description": "First day (YYYY-MM-DD, server time zone), inclusive; empty uses to, or yesterday when both are empty",
+            "description": "First day (YYYY-MM-DD, server time zone), inclusive; empty uses to, or the last 7 days including today when both are empty",
             "explode": false,
             "in": "query",
             "name": "from",
             "schema": {
-              "description": "First day (YYYY-MM-DD, server time zone), inclusive; empty uses to, or yesterday when both are empty",
+              "description": "First day (YYYY-MM-DD, server time zone), inclusive; empty uses to, or the last 7 days including today when both are empty",
               "type": "string"
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or yesterday when both are empty",
+            "description": "Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or the last 7 days including today when both are empty",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or yesterday when both are empty",
+              "description": "Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or the last 7 days including today when both are empty",
               "type": "string"
             }
           },

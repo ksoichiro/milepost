@@ -6586,9 +6586,9 @@ export interface operations {
     "list-project-merged": {
         parameters: {
             query?: {
-                /** @description First day (YYYY-MM-DD, server time zone), inclusive; empty uses to, or yesterday when both are empty */
+                /** @description First day (YYYY-MM-DD, server time zone), inclusive; empty uses to, or the last 7 days including today when both are empty */
                 from?: string;
-                /** @description Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or yesterday when both are empty */
+                /** @description Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or the last 7 days including today when both are empty */
                 to?: string;
                 /** @description Merge commit SHA; when from and to are empty, the range is the day of this commit */
                 sha?: string;

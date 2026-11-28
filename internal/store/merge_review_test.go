@@ -222,13 +222,14 @@ func TestProjectMergedSHAPicksDay(t *testing.T) {
 	if err != nil || got.From != "2026-11-22" {
 		t.Fatalf("explicit range: %v, %+v", err, got)
 	}
-	// A SHA that is not a merge of main falls back to yesterday.
+	// A SHA that is not a merge of main falls back to the default range.
 	got, err = s.ProjectMerged(ctx, "MOD", "", "", "3333333333333333333333333333333333333333")
 	if err != nil {
 		t.Fatal(err)
 	}
-	yesterday := time.Now().In(time.Local).AddDate(0, 0, -1).Format("2006-01-02")
-	if got.From != yesterday {
-		t.Fatalf("from = %s, want %s", got.From, yesterday)
+	now := time.Now().In(time.Local)
+	wantFrom := now.AddDate(0, 0, -(UnreviewedMergedDays - 1)).Format("2006-01-02")
+	if got.From != wantFrom || got.To != now.Format("2006-01-02") {
+		t.Fatalf("range = %s..%s, want %s..today", got.From, got.To, wantFrom)
 	}
 }
