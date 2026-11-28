@@ -53,6 +53,9 @@ type Props = {
   onEdit(id: string, edit: RowEdit | null): void;
   onPick(task: Task, field: PopoverField, value: string | null): void;
   onRename(task: Task, title: string): void;
+  // The rows ticked for a bulk edit, and the click on a row's checkbox.
+  checkedIds?: ReadonlySet<string>;
+  onCheck?(id: string, range: boolean): void;
   // The key of the group a new-task row is open in, if any.
   creatingIn: string | null;
   onAdd(group: Group): void;
@@ -129,6 +132,8 @@ function Overlay({ task }: { task: Task }) {
   );
 }
 
+const noneChecked: ReadonlySet<string> = new Set();
+
 export function TaskList({
   prefix,
   tasks,
@@ -143,6 +148,8 @@ export function TaskList({
   onEdit,
   onPick,
   onRename,
+  checkedIds = noneChecked,
+  onCheck,
   creatingIn,
   onAdd,
   onCreate,
@@ -218,6 +225,7 @@ export function TaskList({
       }}
       role="listbox"
       aria-label="Tasks"
+      aria-multiselectable="true"
       className={styles.list}
       data-project={prefix}
     >
@@ -254,6 +262,9 @@ export function TaskList({
               onEdit,
               onPick,
               onRename,
+              checked: checkedIds.has(task.id),
+              checkVisible: checkedIds.size > 0,
+              onCheck,
               extra: rowExtra?.(task),
             };
             return (

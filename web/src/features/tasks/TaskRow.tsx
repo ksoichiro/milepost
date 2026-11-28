@@ -66,6 +66,12 @@ type Props = {
   onEdit(id: string, edit: RowEdit | null): void;
   onPick(task: Task, field: PopoverField, value: string | null): void;
   onRename(task: Task, title: string): void;
+  // Ticked for a bulk edit. Without onCheck the row has no checkbox.
+  checked?: boolean;
+  // Shown on every row once one is ticked, else only on hover (always on a
+  // touch screen, which has no hover).
+  checkVisible?: boolean;
+  onCheck?(id: string, range: boolean): void;
   dragHandle?: DragHandle;
   dragging?: boolean;
   dropSide?: Side | null;
@@ -94,6 +100,9 @@ export function TaskRow({
   onEdit,
   onPick,
   onRename,
+  checked = false,
+  checkVisible = false,
+  onCheck,
   dragHandle,
   dragging,
   dropSide,
@@ -167,11 +176,35 @@ export function TaskRow({
       data-draggable={dragHandle ? "true" : undefined}
       data-dragging={dragging || undefined}
       data-drop-side={dropSide ?? undefined}
-      onClick={() => onSelect(task.id)}
+      data-checked={checked || undefined}
+      onClick={(event) => {
+        // Shift+click extends the checked rows instead of opening the row.
+        if (event.shiftKey && onCheck) onCheck(task.id, true);
+        else onSelect(task.id);
+      }}
       onDoubleClick={() => onOpen(task.id)}
       onKeyDown={onKeyDown}
     >
       <span className={styles.id}>{task.display_id}</span>
+      {onCheck && (
+        // After the ID in the markup so the ID stays the row's first child;
+        // CSS puts the box first.
+        <input
+          type="checkbox"
+          className={styles.check}
+          data-visible={checkVisible || undefined}
+          aria-label={`Select ${task.display_id}`}
+          checked={checked}
+          // The click handler toggles, so the row's click and drag do not.
+          onChange={() => {}}
+          onClick={(event) => {
+            event.stopPropagation();
+            onCheck(task.id, event.shiftKey);
+          }}
+          onDoubleClick={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+        />
+      )}
       {gripRef && (
         // After the ID in the markup so the ID stays the row's first child;
         // CSS puts the grip first. A tap on it must not reach the row, which

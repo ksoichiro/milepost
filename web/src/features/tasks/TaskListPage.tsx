@@ -12,6 +12,7 @@ import {
 } from "react";
 import { ApiError } from "../../api/client";
 import { useCreateTask, useMoveTask, useUpdateTask } from "../../api/mutations";
+import { errorMessage, queuedMessage } from "../../api/mutations.tasks";
 import {
   queryTouchesFinished,
   useInbox,
@@ -22,6 +23,7 @@ import {
 } from "../../api/queries";
 import type { CreateTaskInput, Task, UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
+import { toast } from "../../components/Toast";
 import { copyText } from "../../lib/clipboard";
 import { rememberListState } from "../../lib/lastVisited";
 import { useAgentStart } from "../agent/useAgentStart";
@@ -36,8 +38,9 @@ import type { PopoverField } from "./FieldPopover";
 import { flatten, groupTasks, type Group } from "./grouping";
 import type { TaskListSearch } from "./search";
 import type { DropRequest } from "./dropPlan";
-import { useSelection } from "./selection";
+import { useChecked, useSelection } from "./selection";
 import { useUndoableUpdate } from "./useUndoableUpdate";
+import { BulkBar, type BulkField, type LabelMode } from "./BulkBar";
 import { takeCreateRequest, useCreateRequested } from "./createRequest";
 import {
   clampDetailWidth,
@@ -155,6 +158,10 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     urlId: openId !== undefined ? (openedTask?.id ?? null) : null,
   });
   const { selectedId } = selection;
+  const checked = useChecked(flat);
+  // One ticked row is just a mark: the keys keep acting on the current row
+  // until a second one makes it a set.
+  const bulk = checked.tasks.length >= 2;
   const baseGroups = useMemo(
     () =>
       tasks === undefined ? [] : groupTasks(tasks, group, groupLookups, { showDone, selectedId }),
@@ -178,6 +185,9 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const updateTask = useUpdateTask(prefix);
   const updateUndoable = useUndoableUpdate(prefix);
   const moveTask = useMoveTask(prefix);
+  // Reports once for the whole set instead of once per task.
+  const bulkUpdate = useUpdateTask(prefix, { quiet: true });
+  const [bulkOpen, setBulkOpen] = useState<BulkField | null>(null);
   const [editing, setEditing] = useState<{ id: string; field: RowEdit } | null>(null);
   const popoverLookups = useMemo(
     () => ({
@@ -217,6 +227,90 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
       patch[field] = value;
     }
     updateUndoable(task, patch);
+  }
+
+  // Sends one PATCH per task, so each keeps its optimistic update, its offline
+  // queue entry and its own conflict check. There is no transaction across
+  // them: the ones that went through stay, and the failures are named.
+  async function applyBulk(patchFor: (task: Task) => UpdateTaskInput | null) {
+    const jobs = checked.tasks.flatMap((task) => {
+      const patch = patchFor(task);
+      return patch === null ? [] : [{ task, patch }];
+    });
+    if (jobs.length === 0) return;
+    const results = await Promise.allSettled(
+      jobs.map(({ task, patch }) => bulkUpdate.mutateAsync({ id: task.display_id, patch })),
+    );
+    const failed = results.flatMap((result, index) => {
+      const job = jobs[index];
+      if (result.status !== "rejected" || !job) return [];
+      // The owner is asked about this one and the write is sent again by the
+      // mutation itself, so it is not a failure of the set.
+      if (
+        result.reason instanceof ApiError &&
+        result.reason.status === 409 &&
+        result.reason.detail.includes("stop_sessions")
+      ) {
+        return [];
+      }
+      return [`${job.task.display_id} (${errorMessage(result.reason)})`];
+    });
+    if (failed.length > 0) {
+      toast.error(
+        `Could not update ${failed.length} of ${jobs.length} tasks: ${failed.join(", ")}`,
+      );
+    } else if (results.every((result) => result.status === "fulfilled" && result.value === null)) {
+      toast.info(queuedMessage);
+    } else {
+      toast.info(`Updated ${jobs.length} tasks`);
+    }
+  }
+
+  function onBulkPick(field: PopoverField, value: string | null) {
+    void applyBulk((task) => {
+      const patch: UpdateTaskInput = {};
+      const current = {
+        priority: task.priority,
+        status: task.status_name,
+        type: task.type_name,
+        milestone: task.milestone_name,
+      }[field];
+      if (value === current) return null;
+      if (field === "priority") {
+        if (value === null) patch.clear_priority = true;
+        else patch.priority = value;
+      } else if (field === "milestone") {
+        if (value === null) patch.clear_milestone = true;
+        else patch.milestone = value;
+      } else if (value !== null) {
+        patch[field] = value;
+      }
+      return patch;
+    });
+  }
+
+  function onBulkLabel(mode: LabelMode, name: string) {
+    const same = (a: string) => a.toLowerCase() === name.toLowerCase();
+    void applyBulk((task) => {
+      const names = (task.labels ?? []).map((label) => label.name);
+      const has = names.some(same);
+      if (mode === "add") return has ? null : { labels: [...names, name] };
+      return has ? { labels: names.filter((existing) => !same(existing)) } : null;
+    });
+  }
+
+  // x ticks the current row; shift+click and shift+checkbox tick a range from
+  // the last ticked row to this one.
+  function onCheck(id: string, range: boolean) {
+    if (range) checked.range(id, selectedId);
+    else checked.toggle(id);
+    selection.select(id);
+  }
+
+  // p s t m act on the whole set once there is one, else on the current row.
+  function startFieldEdit(field: PopoverField) {
+    if (bulk) setBulkOpen(field);
+    else startEdit(field);
   }
 
   function onRename(task: Task, title: string) {
@@ -384,10 +478,15 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
       ? []
       : [
           { keys: "c", when: "global" as const, handler: () => startCreate() },
-          { keys: "p", when: "global" as const, handler: () => startEdit("priority") },
-          { keys: "s", when: "global" as const, handler: () => startEdit("status") },
-          { keys: "t", when: "global" as const, handler: () => startEdit("type") },
-          { keys: "m", when: "global" as const, handler: () => startEdit("milestone") },
+          { keys: "p", when: "global" as const, handler: () => startFieldEdit("priority") },
+          { keys: "s", when: "global" as const, handler: () => startFieldEdit("status") },
+          { keys: "t", when: "global" as const, handler: () => startFieldEdit("type") },
+          { keys: "m", when: "global" as const, handler: () => startFieldEdit("milestone") },
+          {
+            keys: "x",
+            when: "global" as const,
+            handler: () => selectedId && onCheck(selectedId, false),
+          },
         ]),
     // With the detail open, e edits the title there rather than in the row.
     {
@@ -397,7 +496,10 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     },
     ...(detailOpen
       ? [{ keys: "r", when: "global" as const, handler: () => focusDetailField("comment") }]
-      : []),
+      : // With the detail open "l" belongs to its label picker.
+        bulk && !listHidden
+        ? [{ keys: "l", when: "global" as const, handler: () => setBulkOpen("labels") }]
+        : []),
     { keys: "alt+arrowup", when: "global", handler: () => moveSelected("up") },
     { keys: "alt+arrowdown", when: "global", handler: () => moveSelected("down") },
     { keys: "alt+shift+arrowup", when: "global", handler: () => moveSelected("top") },
@@ -411,6 +513,11 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
       keys: "escape",
       when: "global",
       handler: () => {
+        // A set of ticked rows is dropped before anything else is closed.
+        if (checked.tasks.length > 0) {
+          checked.clear();
+          return;
+        }
         if (detailOpen) {
           void navigate({ to: "/p/$prefix", params: { prefix }, search: true, resetScroll: false });
           return;
@@ -454,6 +561,8 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         ]),
   ]);
 
+  const checkedIds = useMemo(() => new Set(checked.tasks.map((task) => task.id)), [checked.tasks]);
+
   const filterRejected =
     tasksQuery.error instanceof ApiError &&
     (tasksQuery.error.status === 400 || tasksQuery.error.status === 422);
@@ -475,6 +584,8 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         onEdit={onEdit}
         onPick={onPick}
         onRename={onRename}
+        checkedIds={checkedIds}
+        onCheck={onCheck}
         creatingIn={creating?.sheet ? null : (creatingGroup?.key ?? null)}
         onAdd={startCreate}
         onCreate={createIn}
@@ -514,6 +625,18 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
             onChange={onSearchChange}
           />
           <SavedFilters q={q} onApply={(next) => onSearchChange({ q: next })} />
+          {bulk && (
+            <BulkBar
+              tasks={checked.tasks}
+              lookups={popoverLookups}
+              labels={lookups.labels ?? []}
+              open={bulkOpen}
+              onOpenChange={setBulkOpen}
+              onPick={onBulkPick}
+              onLabel={onBulkLabel}
+              onClear={checked.clear}
+            />
+          )}
           {body}
           {isInbox && tasks !== undefined && <SortedRecently prefix={prefix} />}
           {tasks !== undefined && <AskFab prefix={prefix} stacked />}

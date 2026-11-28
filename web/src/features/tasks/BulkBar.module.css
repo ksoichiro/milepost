@@ -1,0 +1,74 @@
+/* Stays in view while the list scrolls: the owner ticks rows far down and still
+   needs the buttons. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-raised);
+  font-size: calc(13px * var(--font-scale));
+}
+
+.count {
+  margin-right: 4px;
+  font-weight: 600;
+}
+
+.button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:hover,
+.button[aria-expanded="true"] {
+  border-color: var(--fg-muted);
+}
+
+.button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.clear {
+  margin-left: auto;
+  color: var(--fg-muted);
+}
+
+@media (pointer: coarse) {
+  .button {
+    min-height: 40px;
+  }
+}
+
+.modes {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.mode {
+  flex: 1;
+  min-height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mode[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--fg);
+}

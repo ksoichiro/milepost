@@ -26,6 +26,40 @@
   outline-offset: -1px;
 }
 
+/* A row ticked for a bulk edit. Not the accent bar, which marks the selected
+   row, so a ticked row that is also selected shows both. */
+.row[data-checked] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.check {
+  flex: none;
+  order: -2;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  /* Takes its room always, so the title does not shift when it appears. */
+  opacity: 0;
+}
+
+.row:hover .check,
+.check:focus-visible,
+.check[data-visible] {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .check {
+    opacity: 1;
+    /* A thumb-sized target without growing the row. */
+    padding: 12px;
+    margin: -12px;
+    box-sizing: content-box;
+  }
+}
+
 .row[data-finished] {
   opacity: 0.55;
 }
