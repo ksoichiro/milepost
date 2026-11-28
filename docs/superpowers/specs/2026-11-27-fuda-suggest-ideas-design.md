@@ -27,6 +27,12 @@ burns tokens. The owner narrows the question to one direction first.
   names the resulting direction, so the chat shows what was asked.
 - **Three ideas per run (owner chose the recommendation).** Ordered by
   recommendation, each with what, why now, and a rough size in 1 to 3 lines.
+  Each idea opens by naming the screen, view, command or flow it is about by
+  its product name ("the list in the Tasks view", not "the list"). The owner
+  asks vaguely on purpose and reads only the chat, so the context the agent
+  found while reading must be in the idea itself (owner chose this over fixed
+  fields per idea, which would break the 1 to 3 lines, and over a general rule
+  in `chat_prompt.tmpl`, which would reach every Ask).
 - **Ideas stay in the chat (owner chose option A).** The prompt forbids
   creating tasks while suggesting. The agent first writes the ideas out in
   full in its reply, then calls `AskUserQuestion` once with `multiSelect: true` and one option per idea, so
