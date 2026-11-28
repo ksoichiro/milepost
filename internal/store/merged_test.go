@@ -35,6 +35,60 @@ func (f *shaGit) MergedSHAs(_ context.Context, _ string, since, until time.Time)
 	return f.shas, nil
 }
 
+func TestListProjectSummariesSkipsMergedReviewOffProjects(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	fake := &shaGit{shas: []string{"c1", "c2"}}
+	s.SetGitState(fake)
+	repo := t.TempDir()
+	if _, err := s.CreateProject(t.Context(), "me", model.CreateProjectInput{Prefix: "OFF", Name: "off", RepoPath: &repo, MergedReviewEnabled: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateProject(t.Context(), "me", model.CreateProjectInput{Prefix: "ONN", Name: "on", RepoPath: &repo}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ListProjectSummaries(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int64{}
+	for _, p := range got {
+		counts[p.Prefix] = p.UnreviewedMergedCount
+	}
+	if counts["OFF"] != 0 || counts["ONN"] != 2 {
+		t.Fatalf("counts = %v, want OFF 0, ONN 2", counts)
+	}
+}
+
+func TestProjectMergedReviewEnabledRoundTrips(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	p := mustProject(t, s, "MOD")
+	if !p.MergedReviewEnabled {
+		t.Error("default should be on")
+	}
+	p, err := s.UpdateProject(t.Context(), "o", "MOD", model.UpdateProjectInput{MergedReviewEnabled: ptr(false)})
+	if err != nil || p.MergedReviewEnabled {
+		t.Fatalf("off: %+v, %v", p, err)
+	}
+	p, err = s.UpdateProject(t.Context(), "o", "MOD", model.UpdateProjectInput{Name: ptr("renamed")})
+	if err != nil || p.MergedReviewEnabled {
+		t.Errorf("omitted must leave it off: %+v, %v", p, err)
+	}
+	snap, err := s.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), snap); err != nil {
+		t.Fatal(err)
+	}
+	q, err := dst.GetProject(t.Context(), "MOD")
+	if err != nil || q.MergedReviewEnabled {
+		t.Errorf("import must keep it off: %+v, %v", q, err)
+	}
+}
+
 func TestListProjectSummariesCountsUnreviewedMerges(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

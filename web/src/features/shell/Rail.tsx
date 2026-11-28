@@ -101,8 +101,15 @@ export function Rail({
   const currentProject = projects.find((project) => project.prefix === currentPrefix);
   const pendingSuggestions = currentProject?.pending_suggestion_count ?? 0;
   const unreviewedMerged = currentProject?.unreviewed_merged_count ?? 0;
+  const mergedReview = currentProject?.merged_review_enabled ?? true;
   const { pathname, search } = useLocation();
-  const merged = sectionOf(pathname) === "branches" && "view" in search && search.view === "merged";
+  // With Merged review off a ?view=merged URL shows the branch list, so the
+  // Branches item stays the current one.
+  const merged =
+    mergedReview &&
+    sectionOf(pathname) === "branches" &&
+    "view" in search &&
+    search.view === "merged";
   const section = sectionOf(pathname);
   const current = (name: Section) => (section === name ? "page" : undefined);
 
@@ -239,24 +246,26 @@ export function Rail({
                     </Link>
                   </RailTip>
                 </li>
-                <li>
-                  <RailTip label={attentionLabel("Merged", unreviewedMerged, "Unreviewed")}>
-                    <Link
-                      to="/p/$prefix/branches"
-                      params={{ prefix: currentPrefix }}
-                      search={{ view: "merged" }}
-                      className={styles.item}
-                    >
-                      <GitMerge size={16} aria-hidden className={styles.icon} />
-                      <span className={styles.label}>Merged</span>
-                      <AttentionBadge
-                        count={unreviewedMerged}
-                        label="Unreviewed merges"
-                        className={styles.attention}
-                      />
-                    </Link>
-                  </RailTip>
-                </li>
+                {mergedReview && (
+                  <li>
+                    <RailTip label={attentionLabel("Merged", unreviewedMerged, "Unreviewed")}>
+                      <Link
+                        to="/p/$prefix/branches"
+                        params={{ prefix: currentPrefix }}
+                        search={{ view: "merged" }}
+                        className={styles.item}
+                      >
+                        <GitMerge size={16} aria-hidden className={styles.icon} />
+                        <span className={styles.label}>Merged</span>
+                        <AttentionBadge
+                          count={unreviewedMerged}
+                          label="Unreviewed merges"
+                          className={styles.attention}
+                        />
+                      </Link>
+                    </RailTip>
+                  </li>
+                )}
                 <li>
                   <RailTip label={sessionsLabel("Ask", chatAttention, chatWorking)}>
                     <Link

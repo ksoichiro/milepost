@@ -2555,6 +2555,7 @@ export interface components {
             integration?: string;
             launch_template?: string;
             merge_method?: string;
+            merged_review_enabled?: boolean;
             name: string;
             prefix: string;
             refine_analysis_enabled?: boolean;
@@ -3211,6 +3212,7 @@ export interface components {
             launch_template?: string;
             /** @enum {string} */
             merge_method?: "" | "merge" | "squash" | "rebase";
+            merged_review_enabled?: boolean;
             name: string;
             /** Format: int64 */
             next_task_number: number;
@@ -3283,6 +3285,7 @@ export interface components {
             /** @enum {string} */
             merge_method?: "" | "merge" | "squash" | "rebase";
             merge_reviews?: components["schemas"]["MergeReviewSnapshot"][] | null;
+            merged_review_enabled?: boolean;
             milestones: components["schemas"]["Milestone"][] | null;
             name: string;
             /** Format: int64 */
@@ -3330,6 +3333,7 @@ export interface components {
             launch_template?: string;
             /** @enum {string} */
             merge_method?: "" | "merge" | "squash" | "rebase";
+            merged_review_enabled?: boolean;
             name: string;
             /** Format: int64 */
             next_task_number: number;
@@ -4130,6 +4134,7 @@ export interface components {
             integration?: string;
             launch_template?: string;
             merge_method?: string;
+            merged_review_enabled?: boolean;
             name?: string;
             prefix?: string;
             refine_analysis_enabled?: boolean;

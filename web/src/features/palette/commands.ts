@@ -32,6 +32,8 @@ export type Command = {
   // Offered only when a project is flagged as the inbox.
   needsInbox?: boolean;
   needsReview?: boolean;
+  // Hidden when the project turned Merged review off.
+  needsMergedReview?: boolean;
   // The chat an "open-chat" command opens.
   sessionId?: string;
   // The query a "saved-filter" command puts in the task list filter.
@@ -50,7 +52,7 @@ const all: readonly Command[] = [
   { id: "milestones", label: "Milestones", scoped: true },
   { id: "labels", label: "Go to Labels", scoped: true },
   { id: "branches", label: "Show branch status", scoped: true },
-  { id: "merged", label: "Show merged changes", scoped: true },
+  { id: "merged", label: "Show merged changes", scoped: true, needsMergedReview: true },
   { id: "ask", label: "Ask about this project", scoped: true },
   { id: "suggest-ideas", label: "Suggest ideas for this project", scoped: true },
   { id: "review", label: "Review this task's changes", scoped: true, needsReview: true },
@@ -78,6 +80,7 @@ export function commandsFor(
   hasInbox = false,
   canReview = false,
   savedFilters: readonly { id: string; name: string; query: string }[] = [],
+  mergedReview = true,
 ): Command[] {
   const needle = text.trim().toLowerCase();
   const chatCommands: Command[] = chats
@@ -104,6 +107,7 @@ export function commandsFor(
       (!command.needsOverride || overrideActive) &&
       (!command.needsInbox || hasInbox) &&
       (!command.needsReview || canReview) &&
+      (!command.needsMergedReview || mergedReview) &&
       command.label.toLowerCase().includes(needle),
   );
 }

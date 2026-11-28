@@ -38,6 +38,7 @@ export function ProjectMenu({
   const current = projects.find((project) => project.prefix === currentPrefix);
   const pendingSuggestions = current?.pending_suggestion_count ?? 0;
   const unreviewedMerged = current?.unreviewed_merged_count ?? 0;
+  const mergedReview = current?.merged_review_enabled ?? true;
 
   return (
     <DropdownMenu.Root>
@@ -109,21 +110,23 @@ export function ProjectMenu({
                   Branches
                 </Link>
               </DropdownMenu.Item>
-              <DropdownMenu.Item className={styles.item} asChild>
-                <Link
-                  to="/p/$prefix/branches"
-                  params={{ prefix: currentPrefix }}
-                  search={{ view: "merged" }}
-                >
-                  <GitBranch size={14} aria-hidden />
-                  <span className={styles.name}>Merged</span>
-                  <AttentionBadge
-                    count={unreviewedMerged}
-                    label="Unreviewed merges"
-                    className={styles.attention}
-                  />
-                </Link>
-              </DropdownMenu.Item>
+              {mergedReview && (
+                <DropdownMenu.Item className={styles.item} asChild>
+                  <Link
+                    to="/p/$prefix/branches"
+                    params={{ prefix: currentPrefix }}
+                    search={{ view: "merged" }}
+                  >
+                    <GitBranch size={14} aria-hidden />
+                    <span className={styles.name}>Merged</span>
+                    <AttentionBadge
+                      count={unreviewedMerged}
+                      label="Unreviewed merges"
+                      className={styles.attention}
+                    />
+                  </Link>
+                </DropdownMenu.Item>
+              )}
               <DropdownMenu.Item className={styles.item} asChild>
                 <Link to="/p/$prefix/ask" params={{ prefix: currentPrefix }}>
                   <MessageSquare size={14} aria-hidden />

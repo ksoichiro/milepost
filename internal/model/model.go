@@ -127,6 +127,10 @@ type Project struct {
 	// RefineReviewToTodo moves a backlog task to the first todo status when its
 	// auto-applied refinement is marked reviewed.
 	RefineReviewToTodo bool `json:"refine_review_to_todo" required:"false"`
+	// MergedReviewEnabled shows the Merged view and counts unreviewed merges
+	// in the badges. Off, the project's merges are neither listed nor counted
+	// (for projects that commit to main outside fuda).
+	MergedReviewEnabled bool `json:"merged_review_enabled" required:"false"`
 	// AgentLocalFiles are glob patterns, relative to the repository root, of
 	// untracked files copied into an agent session's worktree. Never null.
 	AgentLocalFiles []string `json:"agent_local_files" required:"false"`
@@ -766,12 +770,12 @@ type MergeReviewSnapshot struct {
 	MergedReview
 }
 
-// UnmarshalJSON defaults refine_auto_apply, refine_analysis_enabled, refine_review_to_todo, inbox_auto_move and inbox_auto_sort to true and agent_local_files to
+// UnmarshalJSON defaults refine_auto_apply, refine_analysis_enabled, refine_review_to_todo, merged_review_enabled, inbox_auto_move and inbox_auto_sort to true and agent_local_files to
 // DefaultAgentLocalFiles when the key is missing, so snapshots written before
 // the settings existed import the same as a migrated project.
 func (p *ProjectSnapshot) UnmarshalJSON(b []byte) error {
 	type plain ProjectSnapshot // drops this method to avoid recursion
-	v := plain{Project: Project{RefineAutoApply: true, RefineAnalysisEnabled: true, RefineReviewToTodo: true, InboxAutoMove: true, InboxAutoSort: true, AgentLocalFiles: slices.Clone(DefaultAgentLocalFiles), Integration: IntegrationPR}}
+	v := plain{Project: Project{RefineAutoApply: true, RefineAnalysisEnabled: true, RefineReviewToTodo: true, MergedReviewEnabled: true, InboxAutoMove: true, InboxAutoSort: true, AgentLocalFiles: slices.Clone(DefaultAgentLocalFiles), Integration: IntegrationPR}}
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}

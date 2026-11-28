@@ -626,3 +626,20 @@ test("a sha in the URL keeps its reviewed row listed and selected under Hide rev
   expect(requests[0]).toContain("sha=bbb");
   expect(requests[0]).not.toContain("from=");
 });
+
+test("a project with Merged review off has no Merged entry points", async () => {
+  server.use(
+    http.get("*/api/v1/projects", () =>
+      HttpResponse.json(projects.map((p) => ({ ...p, merged_review_enabled: p.prefix !== "MOD" }))),
+    ),
+  );
+  // A ?view=merged URL falls back to the list, and Branches stays current.
+  renderApp("/p/MOD/branches?view=merged");
+  const rail = await screen.findByRole("navigation", { name: "Project sections" });
+  expect(await within(rail).findByRole("link", { name: /^Branches/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(within(rail).queryByRole("link", { name: /^Merged/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Merged" })).toBeNull();
+});

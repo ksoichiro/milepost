@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { useProjectBranches } from "../../api/queries";
+import { useProjectBranches, useProjects } from "../../api/queries";
 import type { BranchBase, ProjectBranch } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { baseOf } from "../../lib/branchBase";
@@ -162,10 +162,12 @@ function ViewSwitch({
   prefix,
   highlight,
   view,
+  mergedReview,
 }: {
   prefix: string;
   highlight?: string;
   view: BranchesView;
+  mergedReview: boolean;
 }) {
   const branch = highlight === undefined ? {} : { branch: highlight };
   return (
@@ -192,17 +194,19 @@ function ViewSwitch({
       >
         Graph
       </Link>
-      <Link
-        to="/p/$prefix/branches"
-        params={{ prefix }}
-        search={{ ...branch, view: "merged" }}
-        aria-current={view === "merged" ? "page" : undefined}
-        data-selected={view === "merged" || undefined}
-        className={styles.switchButton}
-        activeOptions={exactSearch}
-      >
-        Merged
-      </Link>
+      {mergedReview && (
+        <Link
+          to="/p/$prefix/branches"
+          params={{ prefix }}
+          search={{ ...branch, view: "merged" }}
+          aria-current={view === "merged" ? "page" : undefined}
+          data-selected={view === "merged" || undefined}
+          className={styles.switchButton}
+          activeOptions={exactSearch}
+        >
+          Merged
+        </Link>
+      )}
     </div>
   );
 }
@@ -218,13 +222,15 @@ export function BranchesScreen({
   highlight?: string;
   view?: BranchesView;
 }) {
+  const project = (useProjects().data ?? []).find((p) => p.prefix === prefix);
+  const mergedReview = project?.merged_review_enabled ?? true;
   return (
     <section className={styles.screen}>
       <div className={styles.header}>
         <h1 className={styles.heading}>Branches</h1>
-        <ViewSwitch prefix={prefix} highlight={highlight} view={view} />
+        <ViewSwitch prefix={prefix} highlight={highlight} view={view} mergedReview={mergedReview} />
       </div>
-      {view === "merged" ? (
+      {view === "merged" && mergedReview ? (
         <MergedView prefix={prefix} />
       ) : view === "graph" ? (
         <BranchGraphView prefix={prefix} highlight={highlight} />

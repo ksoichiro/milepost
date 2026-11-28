@@ -376,6 +376,23 @@ test("refineReviewToTodoBoxSavesTheProject", async () => {
   );
 });
 
+test("mergedReviewBoxSavesTheProject", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const box = await screen.findByLabelText("Review merges in the Merged view");
+  expect(box).toBeChecked();
+  await user.click(box);
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { merged_review_enabled: false },
+    }),
+  );
+});
+
 test("weeklyRefineAnalysisSwitchSavesTheProject", async () => {
   const user = userEvent.setup();
   renderApp("/p/MOD/settings");

@@ -110,6 +110,7 @@ function PaletteBody({
       hasInbox,
       canReview,
       savedFilters,
+      projects.find((project) => project.prefix === prefix)?.merged_review_enabled ?? true,
     )) {
       const id =
         command.sessionId === undefined ? command.id : `${command.id}-${command.sessionId}`;
