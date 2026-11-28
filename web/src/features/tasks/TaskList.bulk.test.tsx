@@ -1,9 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
+import { toast } from "../../components/Toast";
 import { server } from "../../test/server";
 import { failWith500, seedLabels, tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
+
+// Undo toasts outlive the page that raised them.
+afterEach(() => toast.clear());
 
 async function waitForRows() {
   const list = await screen.findByRole("listbox", { name: "Tasks" });
@@ -101,6 +105,7 @@ test("pKeyChangesPriorityOfEveryTickedTask", async () => {
   // Still ticked, so the next change can follow.
   expect(box("MOD-1")).toBeChecked();
   expect(await screen.findByText("Updated 2 tasks")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
 });
 
 test("barButtonChangesStatusOfEveryTickedTask", async () => {
@@ -176,4 +181,92 @@ test("aFailureNamesTheTaskAndKeepsTheOthers", async () => {
     await screen.findByText(/Could not update 1 of 2 tasks: MOD-2 \(database is locked\)/),
   ).toBeInTheDocument();
   expect(writes.some((write) => write.id === "MOD-1")).toBe(true);
+});
+
+test("undoAfterABulkChangeWritesEveryOldValueBack", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.click(box("MOD-2"));
+  await user.click(box("MOD-3"));
+  // Copied now: the mock server edits the task objects in place.
+  const before = ["MOD-2", "MOD-3"].map((id) => ({
+    id,
+    priority: tasks.find((task) => task.display_id === id)?.priority ?? null,
+  }));
+
+  await user.keyboard("p1");
+  await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+  await waitFor(() => expect(writes).toHaveLength(4));
+  for (const task of before) {
+    const write = writes.slice(2).find((candidate) => candidate.id === task.id);
+    // A task that had no priority goes back to none.
+    const old = task.priority === null ? { clear_priority: true } : { priority: task.priority };
+    expect(write?.body).toMatchObject({ ...old, expected_updated_at: expect.any(String) });
+  }
+});
+
+test("undoAfterAddingALabelRemovesItOnlyFromTheTasksThatGotIt", async () => {
+  seedLabels();
+  const user = userEvent.setup();
+  const first = tasks.find((task) => task.display_id === "MOD-1");
+  if (first) first.labels = [{ id: "l-0", name: "bug", color: "#d73a4a" }];
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.click(box("MOD-1"));
+  await user.click(box("MOD-2"));
+
+  await user.keyboard("l");
+  const input = await screen.findByRole("combobox", { name: "Filter labels" });
+  await user.type(input, "bug{Enter}");
+  await waitFor(() => expect(writes).toHaveLength(1));
+  await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toMatchObject({
+    id: "MOD-2",
+    body: { labels: [], expected_updated_at: expect.any(String) },
+  });
+});
+
+test("undoAfterRemovingALabelPutsItBackOnTheTasksThatLostIt", async () => {
+  seedLabels();
+  const user = userEvent.setup();
+  const first = tasks.find((task) => task.display_id === "MOD-1");
+  if (first) first.labels = [{ id: "l-0", name: "bug", color: "#d73a4a" }];
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.click(box("MOD-1"));
+  await user.click(box("MOD-2"));
+
+  await user.keyboard("l");
+  await user.click(await screen.findByRole("button", { name: "Remove from all" }));
+  const labels = await screen.findByRole("listbox", { name: "Labels" });
+  await user.click(within(labels).getByRole("option", { name: /bug/ }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toMatchObject({
+    id: "MOD-1",
+    body: { labels: ["bug"], expected_updated_at: expect.any(String) },
+  });
+});
+
+test("undoNamesTheTaskThatCouldNotBeWrittenBack", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.click(box("MOD-1"));
+  await user.click(box("MOD-2"));
+  await user.keyboard("p3");
+  const undo = await screen.findByRole("button", { name: "Undo" });
+  server.use(failWith500("patch", "*/api/v1/tasks/MOD-2", { once: true }));
+
+  await user.click(undo);
+
+  expect(
+    await screen.findByText(/Could not undo 1 of 2 tasks: MOD-2 \(database is locked\)/),
+  ).toBeInTheDocument();
 });

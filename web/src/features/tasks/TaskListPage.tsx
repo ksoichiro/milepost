@@ -39,7 +39,8 @@ import { flatten, groupTasks, type Group } from "./grouping";
 import type { TaskListSearch } from "./search";
 import type { DropRequest } from "./dropPlan";
 import { useChecked, useSelection } from "./selection";
-import { useUndoableUpdate } from "./useUndoableUpdate";
+import { showUndoToast, useUndoableUpdate } from "./useUndoableUpdate";
+import { planUndo } from "./undoPatch";
 import { BulkBar, type BulkField, type LabelMode } from "./BulkBar";
 import { takeCreateRequest, useCreateRequested } from "./createRequest";
 import {
@@ -271,8 +272,37 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
       );
     } else if (results.every((result) => result.status === "fulfilled" && result.value === null)) {
       toast.info(queuedMessage);
-    } else {
-      toast.info(`Updated ${jobs.length} tasks`);
+    }
+    // Only the writes the server took can be undone; null is the offline queue.
+    const done = results.flatMap((result, index) => {
+      const job = jobs[index];
+      if (result.status !== "fulfilled" || result.value === null || !job) return [];
+      const back: UpdateTaskInput = { ...planUndo(job.task, job.patch)?.patch };
+      // Labels are replaced as a whole, so the old list puts them back.
+      if (job.patch.labels !== undefined) {
+        back.labels = (job.task.labels ?? []).map((label) => label.name);
+      }
+      if (Object.keys(back).length === 0) return [];
+      return [{ id: job.task.display_id, patch: back, updatedAt: result.value.updated_at }];
+    });
+    if (done.length === 0) return;
+    showUndoToast(`Updated ${done.length} tasks`, () => void undoBulk(done));
+  }
+
+  async function undoBulk(done: { id: string; patch: UpdateTaskInput; updatedAt: string }[]) {
+    // expected_updated_at stops the write for a task changed elsewhere since.
+    const results = await Promise.allSettled(
+      done.map(({ id, patch, updatedAt }) =>
+        bulkUpdate.mutateAsync({ id, patch: { ...patch, expected_updated_at: updatedAt } }),
+      ),
+    );
+    const failed = results.flatMap((result, index) =>
+      result.status === "rejected" && done[index]
+        ? [`${done[index].id} (${errorMessage(result.reason)})`]
+        : [],
+    );
+    if (failed.length > 0) {
+      toast.error(`Could not undo ${failed.length} of ${done.length} tasks: ${failed.join(", ")}`);
     }
   }
 
