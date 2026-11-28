@@ -419,6 +419,22 @@ export function ProjectSection({ project }: { project: Project }) {
           <input
             type="checkbox"
             // Servers that predate the setting omit it, and the default is on.
+            checked={project.merged_review_enabled ?? true}
+            disabled={update.isPending}
+            onChange={(changed) => update.mutate({ merged_review_enabled: changed.target.checked })}
+          />
+          Review merges in the Merged view
+        </label>
+        <small className={styles.hint}>
+          Off hides the Merged view and its Unreviewed merges badge. Turn it off for a project that
+          commits to main outside fuda, where the merges need no review.
+        </small>
+      </div>
+      <div className={styles.field}>
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
+            // Servers that predate the setting omit it, and the default is on.
             checked={project.refine_auto_apply ?? true}
             // Not the quiet autosave: only useAutosave reports its failures,
             // and a one-shot toggle would otherwise snap back silently.

@@ -985,3 +985,33 @@ func TestTaskMoveProject(t *testing.T) {
 		t.Error("move to the same project should fail")
 	}
 }
+
+func TestProjectUpdateMergedReview(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	show := func() model.Project {
+		var p model.Project
+		if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "project", "show", "MOD")), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if !show().MergedReviewEnabled {
+		t.Fatal("merged review should start on")
+	}
+	mustRun(t, srv, "project", "update", "MOD", "--merged-review=false")
+	if show().MergedReviewEnabled {
+		t.Error("--merged-review=false did not turn it off")
+	}
+	if out := mustRun(t, srv, "project", "show", "MOD"); !strings.Contains(out, "merged review: no") {
+		t.Errorf("show = %s", out)
+	}
+	mustRun(t, srv, "project", "update", "MOD", "--name", "Renamed")
+	if show().MergedReviewEnabled {
+		t.Error("an unrelated update turned it back on")
+	}
+	mustRun(t, srv, "project", "update", "MOD", "--merged-review")
+	if !show().MergedReviewEnabled {
+		t.Error("--merged-review did not turn it on")
+	}
+}

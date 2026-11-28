@@ -26,6 +26,8 @@ type CreateProjectInput struct {
 	RefineAnalysisEnabled *bool `json:"refine_analysis_enabled,omitempty" required:"false"`
 	// RefineReviewToTodo defaults to true when omitted.
 	RefineReviewToTodo *bool `json:"refine_review_to_todo,omitempty" required:"false"`
+	// MergedReviewEnabled defaults to true when omitted.
+	MergedReviewEnabled *bool `json:"merged_review_enabled,omitempty" required:"false"`
 	// AgentLocalFiles defaults to DefaultAgentLocalFiles when omitted.
 	AgentLocalFiles *[]string `json:"agent_local_files,omitempty" required:"false"`
 	// InstructionPaths defaults to none, which means DefaultInstructionPaths.
@@ -72,6 +74,7 @@ type UpdateProjectInput struct {
 	LaunchTemplate        *string `json:"launch_template,omitempty" required:"false"`
 	RefineAnalysisEnabled *bool   `json:"refine_analysis_enabled,omitempty" required:"false"`
 	RefineReviewToTodo    *bool   `json:"refine_review_to_todo,omitempty" required:"false"`
+	MergedReviewEnabled   *bool   `json:"merged_review_enabled,omitempty" required:"false"`
 	// AgentLocalFiles replaces the list when set (an empty array clears it).
 	AgentLocalFiles *[]string `json:"agent_local_files,omitempty" required:"false"`
 	// InstructionPaths replaces the list when set (an empty array restores the default).

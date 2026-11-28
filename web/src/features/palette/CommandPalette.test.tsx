@@ -125,6 +125,20 @@ test("showBranchStatusCommandOpensTheBranchesPage", async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/branches"));
 });
 
+test("showMergedChangesCommandIsHiddenWhenMergedReviewIsOff", async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.get("*/api/v1/projects", () =>
+      HttpResponse.json(projects.map((p) => ({ ...p, merged_review_enabled: false }))),
+    ),
+  );
+  renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+  await within(dialog).findByRole("option", { name: "Show branch status" });
+  expect(within(dialog).queryByRole("option", { name: "Show merged changes" })).toBeNull();
+});
+
 test("showMergedChangesCommandOpensMergedView", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/p/MOD");

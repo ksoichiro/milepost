@@ -77,6 +77,10 @@ Squash and rebase merges look like a branch that stops at its tip.
 The Merged view is for looking at what was merged after the fact, instead of
 reviewing every change before it merges. Open it from "Merged" in the Rail or
 the palette, or the "Merged" button of Branches. Use it once a day.
+A project that commits to main outside fuda can turn it off: untick "Review
+merges in the Merged view" in its settings (or `fuda project update --merged-review=false`).
+The Merged entries and the Unreviewed merges badge then disappear for that
+project. Marks already written stay in the database.
 
 1. Pick the days to look at: "Today", "Yesterday", "Last 7 days" (the default,
    the same period the unreviewed badge counts), or "Pick date" for one day. A range of several days is grouped under a date
@@ -147,6 +151,9 @@ lists of statuses and task types (rename, reorder, add, remove, and choose which
 status is the default). A status always belongs to one fixed category (backlog,
 todo, in progress, waiting, done, canceled), and what a status means comes from
 its category, not its name.
+
+"Review merges in the Merged view" (on by default) shows or hides the Merged
+view and its Unreviewed merges badge for the project.
 
 ## Preferences
 

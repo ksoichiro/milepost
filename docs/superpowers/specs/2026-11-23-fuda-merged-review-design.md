@@ -247,3 +247,9 @@ branch created by fuda.
 - A very large merge (thousands of files) is shown with its `--shortstat`
   numbers and the file kinds. The file list is not shown on the row, only in
   the draft body, and capped at 200 paths with a "and N more" line.
+- A project can turn the review off with `merged_review_enabled` (default on,
+  `fuda project update --merged-review=false`). Off, the Rail, project menu,
+  palette and Branches switch hide the Merged entries, the project list returns
+  `unreviewed_merged_count` 0 and skips the git read for it. The Merged
+  endpoints still answer, and existing marks stay. It is for projects that
+  commit to main outside fuda, where nothing needs review.

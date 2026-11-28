@@ -130,6 +130,7 @@ func newProjectShowCmd(a *app) *cobra.Command {
 			_, _ = fmt.Fprintf(w, "work kinds: %s\n", workKinds)
 			_, _ = fmt.Fprintf(w, "refine analysis: %s\n", yesNo(p.RefineAnalysisEnabled))
 			_, _ = fmt.Fprintf(w, "refine review to todo: %s\n", yesNo(p.RefineReviewToTodo))
+			_, _ = fmt.Fprintf(w, "merged review: %s\n", yesNo(p.MergedReviewEnabled))
 			_, _ = fmt.Fprintf(w, "Archived: %s\n", yesNo(p.ArchivedAt != nil))
 			_, _ = fmt.Fprintln(w, "\nTask types:")
 			typeRows := make([][]string, 0, len(types))
@@ -157,7 +158,7 @@ func defaultMark(b bool) string {
 
 func newProjectUpdateCmd(a *app) *cobra.Command {
 	var name, description, prefix, repoPath, refineInstructions, launchTemplate, workKinds string
-	var archive, unarchive, clearLocalFiles, refineAnalysis, refineReviewToTodo, inbox bool
+	var archive, unarchive, clearLocalFiles, refineAnalysis, refineReviewToTodo, mergedReview, inbox bool
 	var localFiles []string
 	cmd := &cobra.Command{
 		Use:   "update <PREFIX>",
@@ -211,6 +212,9 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 			if f.Changed("refine-review-to-todo") {
 				in.RefineReviewToTodo = &refineReviewToTodo
 			}
+			if f.Changed("merged-review") {
+				in.MergedReviewEnabled = &mergedReview
+			}
 			if f.Changed("inbox") {
 				in.Inbox = &inbox
 			}
@@ -238,6 +242,7 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 	f.StringVar(&workKinds, "work-kinds", "", "comma-separated names of the work kinds the project uses, replacing the list (empty clears it)")
 	f.BoolVar(&refineAnalysis, "refine-analysis", true, "run the weekly refine analysis (--refine-analysis=false turns it off)")
 	f.BoolVar(&refineReviewToTodo, "refine-review-to-todo", true, "move a backlog task to Todo when its refinement is marked reviewed (--refine-review-to-todo=false turns it off)")
+	f.BoolVar(&mergedReview, "merged-review", true, "show the Merged view and count unreviewed merges (--merged-review=false turns both off)")
 	f.StringArrayVar(&localFiles, "agent-local-file", nil, "git-ignored file pattern to copy into agent worktrees (repeatable, replaces the list)")
 	f.BoolVar(&clearLocalFiles, "clear-agent-local-files", false, "clear the agent local files list")
 	f.BoolVar(&inbox, "inbox", true, "make the project the inbox, clearing the flag on the previous one (--inbox=false clears it)")

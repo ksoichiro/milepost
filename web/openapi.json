@@ -2043,6 +2043,9 @@
           "merge_method": {
             "type": "string"
           },
+          "merged_review_enabled": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -3946,6 +3949,9 @@
             ],
             "type": "string"
           },
+          "merged_review_enabled": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -4239,6 +4245,9 @@
               "null"
             ]
           },
+          "merged_review_enabled": {
+            "type": "boolean"
+          },
           "milestones": {
             "items": {
               "$ref": "#/components/schemas/Milestone"
@@ -4463,6 +4472,9 @@
               "rebase"
             ],
             "type": "string"
+          },
+          "merged_review_enabled": {
+            "type": "boolean"
           },
           "name": {
             "type": "string"
@@ -7344,6 +7356,9 @@
           },
           "merge_method": {
             "type": "string"
+          },
+          "merged_review_enabled": {
+            "type": "boolean"
           },
           "name": {
             "type": "string"
