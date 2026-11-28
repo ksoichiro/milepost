@@ -12122,6 +12122,15 @@
             }
           },
           {
+            "description": "Set by agent sessions",
+            "in": "header",
+            "name": "X-Fuda-Agent",
+            "schema": {
+              "description": "Set by agent sessions",
+              "type": "string"
+            }
+          },
+          {
             "description": "Project prefix (case-insensitive)",
             "in": "path",
             "name": "prefix",
@@ -13349,6 +13358,15 @@
             "name": "X-Fuda-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Set by agent sessions",
+            "in": "header",
+            "name": "X-Fuda-Agent",
+            "schema": {
+              "description": "Set by agent sessions",
               "type": "string"
             }
           },

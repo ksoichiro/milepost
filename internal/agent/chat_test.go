@@ -902,7 +902,7 @@ func TestHostInfoCodexTaskSessionGetsFudaContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{agent.AskInstruction, "project MOD", "related_to", "category todo", "## Starting work on a task", "link_pull_request", "so refine is not needed"} {
+	for _, want := range []string{agent.AskInstruction, "project MOD", "related_to", "category todo", "## Starting work on a task", "link_pull_request", "so refine is not needed", "answerable by itself"} {
 		if !strings.Contains(info.AppendSystemPrompt, want) {
 			t.Errorf("codex prompt lacks %q: %q", want, info.AppendSystemPrompt)
 		}

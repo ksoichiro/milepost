@@ -870,6 +870,39 @@ func (m *Manager) checkBlanks(ctx context.Context, rc model.RefineContext, out O
 	return ReplaceLabels(out.Body, blanks, rewrites)
 }
 
+// CheckTaskBlanks returns body with the blank labels that cannot stand alone
+// rewritten, for a task an agent wrote directly (no refine run). It uses the
+// default backend and the same check as a refine run. Any failure, including
+// an unavailable backend, returns body unchanged: the write must not be lost
+// over a polish step. language "" means the server default.
+func (m *Manager) CheckTaskBlanks(ctx context.Context, language, title, body string) string {
+	blanks := FindBlanks(body)
+	if len(blanks) == 0 {
+		return body
+	}
+	b, name, err := m.pick("")
+	if err != nil {
+		return body
+	}
+	mdl, err := m.checkModel(ctx, name)
+	if err != nil {
+		slog.Warn("task blank check failed", "err", err)
+		return body
+	}
+	labels := make([]string, len(blanks))
+	for i, bl := range blanks {
+		labels[i] = bl.Label
+	}
+	rewrites, err := b.runner.CheckBlanks(ctx, CheckInput{
+		Language: cmp.Or(language, m.cfg.Language), Title: title, Body: body, Model: mdl, Labels: labels,
+	})
+	if err != nil {
+		slog.Warn("task blank check failed", "model", mdl, "err", err)
+		return body
+	}
+	return ReplaceLabels(body, blanks, rewrites)
+}
+
 // finishFailed handles a store write that did not go through. A vanished task
 // needs nothing more. Any other error would leave the run in running forever,
 // so it is recorded as a failure (one attempt).

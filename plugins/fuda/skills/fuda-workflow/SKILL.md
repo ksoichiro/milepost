@@ -67,7 +67,13 @@ answer to a question or feedback from a user.
   cause and place are known), pass a status of category `todo` (see
   `list_statuses`) to `create_task`. When something is left for the owner to
   decide, keep the default Backlog status and write each open point in the
-  body as `**[TBD: question]**`, translated to the task language. Tell the
+  body as `**[TBD: question]**`, translated to the task language. The owner
+  sees each question alone as one line of the Open questions list, without
+  the body, so write it to be answerable by itself: name the thing it asks
+  about (file, screen, setting, command) instead of pointing with "the
+  above", "this" or "it", write every option of a choice by name and mark
+  the recommended one with "(recommended)" right after its name, and never
+  ask about what the implementer can decide while building it. Tell the
   owner which you chose and why.
 - Use `update_task` for title, body, priority, or status changes the
   user asked for.
