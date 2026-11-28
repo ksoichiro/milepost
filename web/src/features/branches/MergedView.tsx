@@ -9,6 +9,7 @@ import { copyText } from "../../lib/clipboard";
 import { useShortcuts } from "../../lib/useShortcuts";
 import { useViewport } from "../../lib/useViewport";
 import { Route } from "../../routes/p.$prefix.branches";
+import { shortSha } from "./branchText";
 import { PreventionTaskDialog } from "./PreventionTaskDialog";
 import { TaskLink } from "./TaskLink";
 import styles from "./BranchesScreen.module.css";
@@ -273,6 +274,21 @@ function MergedRow({
         <span className={styles.name}>
           {item.branch || (item.pull_requests?.[0] ? `#${item.pull_requests[0].number}` : "")}
         </span>
+      </div>
+      <div className={styles.meta}>
+        <button
+          type="button"
+          className={`${styles.sha} ${styles.shaButton}`}
+          aria-label={`Copy commit hash ${shortSha(item.sha)}`}
+          title="Copy the full commit hash"
+          onClick={(event) => {
+            event.stopPropagation();
+            void copyText(item.sha);
+          }}
+        >
+          {shortSha(item.sha)}
+        </button>
+        <span className={styles.subject}>{item.subject}</span>
       </div>
       <div className={styles.meta}>
         <span>

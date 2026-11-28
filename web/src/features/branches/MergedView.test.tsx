@@ -328,6 +328,21 @@ test("Copy revert command copies the command of the row", async () => {
   expect(await screen.findByText("Copied")).toBeInTheDocument();
 });
 
+test("a row shows the short sha and subject, and the sha copies the full sha", async () => {
+  const user = userEvent.setup();
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const item = { ...mergedItem(sha, ""), subject: "Merge remote-tracking branch 'origin/odd'" };
+  serveReviews([item, mergedItem("fedcba9876543210fedcba9876543210fedcba98", "other")]);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  renderApp("/p/MOD/branches?view=merged");
+  expect(await screen.findByText("Merge remote-tracking branch 'origin/odd'")).toBeInTheDocument();
+  // Rows with a task or branch show them too.
+  expect(screen.getByText("fedcba9")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Copy commit hash 0123456" }));
+  expect(writeText).toHaveBeenCalledWith(sha);
+});
+
 test("Create prevention task opens the draft and saves it only on Save", async () => {
   const user = userEvent.setup();
   const { calls } = serveReviews([mergedItem("aaa", "first")]);

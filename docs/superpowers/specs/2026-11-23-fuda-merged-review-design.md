@@ -164,6 +164,8 @@ covers more than one day, the rows are grouped under a date heading. A row
 shows:
 
 - merge time, task (display ID and title, or "No task"), branch or `#N`;
+- the short commit hash (click to copy the full hash) and the merge commit
+  subject, so a merge with no task and no branch can still be found in git;
 - the diff size, for example `12 files +340 -58`;
 - chips for the kinds, with the instruction chip in the warning colour;
 - the mark, with two buttons, "OK" and "Problem".
