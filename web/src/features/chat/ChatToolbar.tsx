@@ -1,11 +1,13 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Trash2, Check, RotateCcw } from "lucide-react";
+import { ArrowLeft, Trash2, Check, RotateCcw, Link as LinkIcon } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useDeleteChat, useRenameChat, useSetChatDone } from "../../api/mutations";
 import type { AgentSession } from "../../api/types";
 import { TitleMarquee } from "../../components/TitleMarquee";
 import { useTitleOverflow } from "../../lib/marquee";
+import { copyText } from "../../lib/clipboard";
 import { useOnline } from "../../lib/online";
+import { sessionLink } from "../../lib/sessionLink";
 import toolbarStyles from "../agent/AgentToolbar.module.css";
 import { stateLabel } from "../agent/stateLabel";
 import styles from "./chat.module.css";
@@ -171,6 +173,18 @@ export function ChatToolbar({ prefix, session, title, done, question, back, onDe
           : stateLabel(session.state, question, session.attention)}
       </span>
       <span className={toolbarStyles.spacer} />
+      <ToolbarAction label="Copy link">
+        <button
+          type="button"
+          aria-label="Copy link"
+          className={toolbarStyles.button}
+          onClick={() =>
+            void copyText(sessionLink(window.location, session.id, { prefix, tab: "ask" }))
+          }
+        >
+          <LinkIcon size={14} aria-hidden />
+        </button>
+      </ToolbarAction>
       <ToolbarAction label={done ? "Reopen" : "Mark done"}>
         <button
           type="button"
