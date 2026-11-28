@@ -8,6 +8,7 @@ import {
 } from "../../api/queries";
 import type { AgentSession } from "../../api/types";
 import { copyText } from "../../lib/clipboard";
+import { sessionLink } from "../../lib/sessionLink";
 import { useOnline } from "../../lib/online";
 import { AgentJobs } from "./AgentJobs";
 import { ChangesPopover } from "./ChangesPopover";
@@ -24,6 +25,7 @@ import { ToolbarAction } from "../../components/ToolbarAction";
 import {
   Check,
   Clipboard,
+  Link as LinkIcon,
   ExternalLink,
   GitMerge,
   GitPullRequestArrow,
@@ -117,6 +119,23 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
           </a>
         </ToolbarAction>
       )}
+      <ToolbarAction label="Copy link">
+        <button
+          type="button"
+          aria-label="Copy link"
+          className={styles.button}
+          onClick={() =>
+            void copyText(
+              sessionLink(window.location, session.id, {
+                prefix: taskId.split("-")[0],
+                tab: "agent",
+              }),
+            )
+          }
+        >
+          <LinkIcon size={14} aria-hidden />
+        </button>
+      </ToolbarAction>
       {!finished && (
         <ToolbarAction label="Copy path">
           <button

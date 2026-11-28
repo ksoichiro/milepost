@@ -99,6 +99,16 @@ test("toolbarShowsTitleStateAndDeleteOnly", async () => {
   }
 });
 
+test("copyLinkWritesTheChatUrl", async () => {
+  const user = userEvent.setup();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  renderPage();
+  const toolbar = await screen.findByRole("toolbar", { name: "Chat" });
+  await user.click(within(toolbar).getByRole("button", { name: "Copy link" }));
+  expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/p/MOD/ask/c1`);
+});
+
 test("markDoneSendsDone", async () => {
   const user = userEvent.setup();
   renderPage();

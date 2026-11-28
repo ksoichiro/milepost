@@ -98,6 +98,17 @@ test("copyPathWritesWorktree", async () => {
   expect(writeText).toHaveBeenCalledWith("/w/one");
 });
 
+test("copyLinkWritesTheSessionUrl", async () => {
+  const user = userEvent.setup();
+  serve();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  renderToolbar();
+  await user.click(screen.getByRole("button", { name: "Copy link" }));
+  expect(writeText).toHaveBeenCalledOnce();
+  expect(String(writeText.mock.calls[0]?.[0])).toContain("session=s1");
+});
+
 test("changesCountAndList", async () => {
   const user = userEvent.setup();
   serve({
