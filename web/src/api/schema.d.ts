@@ -7175,6 +7175,8 @@ export interface operations {
             header?: {
                 /** @description Who is making the change; defaults to unknown */
                 "X-Fuda-Actor"?: string;
+                /** @description Set by agent sessions */
+                "X-Fuda-Agent"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -8048,6 +8050,8 @@ export interface operations {
             header?: {
                 /** @description Who is making the change; defaults to unknown */
                 "X-Fuda-Actor"?: string;
+                /** @description Set by agent sessions */
+                "X-Fuda-Agent"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */

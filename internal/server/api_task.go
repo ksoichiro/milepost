@@ -18,12 +18,14 @@ type taskIDInput struct {
 
 type createTaskInput struct {
 	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Agent  string `header:"X-Fuda-Agent" doc:"Set by agent sessions"`
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	Body   model.CreateTaskInput
 }
 
 type updateTaskInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Agent string `header:"X-Fuda-Agent" doc:"Set by agent sessions"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  model.UpdateTaskInput
 }
@@ -134,12 +136,28 @@ func parseID(s string) (model.DisplayID, error) {
 	return id, nil
 }
 
+// polishAgentBody rewrites, in place, the open-question labels of a body an
+// agent wrote, so each reads alone in the Open questions list. Writes by the
+// owner (web UI, CLI with their own actor) are left as typed. A failed check
+// leaves the body as it was.
+func (s *server) polishAgentBody(ctx context.Context, actor, agentHeader, prefix, title string, body *string) {
+	if s.refine == nil || body == nil || isHumanActor(actor, agentHeader) {
+		return
+	}
+	lang := ""
+	if p, err := s.st.GetProject(ctx, prefix); err == nil && p.RefineLanguage != nil {
+		lang = *p.RefineLanguage
+	}
+	*body = s.refine.CheckTaskBlanks(ctx, lang, title, *body)
+}
+
 func (s *server) registerTasks(api huma.API) {
 	tags := []string{"tasks"}
 	huma.Register(api, huma.Operation{OperationID: "create-task", Method: http.MethodPost,
 		Path: "/api/v1/projects/{prefix}/tasks", Summary: "Create a task", Tags: tags,
 		DefaultStatus: http.StatusCreated},
 		func(ctx context.Context, in *createTaskInput) (*taskOutput, error) {
+			s.polishAgentBody(ctx, actorFrom(in.Actor), in.Agent, upper(in.Prefix), in.Body.Title, in.Body.Body)
 			t, err := s.st.CreateTask(ctx, actorFrom(in.Actor), upper(in.Prefix), in.Body)
 			if err != nil {
 				return nil, mapErr(err)
@@ -189,6 +207,15 @@ func (s *server) registerTasks(api huma.API) {
 				if err := s.requireImages(taskID, *in.Body.ImageIDs); err != nil {
 					return nil, err
 				}
+			}
+			if in.Body.Body != nil && !isHumanActor(actorFrom(in.Actor), in.Agent) && s.refine != nil {
+				title := ""
+				if in.Body.Title != nil {
+					title = *in.Body.Title
+				} else if d, err := s.st.GetTask(ctx, id); err == nil {
+					title = d.Title
+				}
+				s.polishAgentBody(ctx, actorFrom(in.Actor), in.Agent, id.Prefix, title, in.Body.Body)
 			}
 			closes := false
 			if s.agent != nil && in.Body.Status != nil {
