@@ -8,6 +8,13 @@ import { planUndo } from "./undoPatch";
 // stays undoable, because an older Undo would overwrite the newer change.
 let lastToast: number | null = null;
 
+// Shows the Undo toast and closes the previous one, so that only the latest
+// change (single or bulk) stays undoable.
+export function showUndoToast(message: string, onUndo: () => void): void {
+  if (lastToast !== null) toast.dismiss(lastToast);
+  lastToast = toast.info(message, { action: { label: "Undo", onClick: onUndo } });
+}
+
 // Sends a patch and, once the server has taken it, offers an Undo toast for
 // the field changes in it.
 export function useUndoableUpdate(prefix: string) {
@@ -27,16 +34,11 @@ export function useUndoableUpdate(prefix: string) {
         (saved) => {
           // null: the write went to the offline queue, which has its own toast.
           if (saved === null) return;
-          if (lastToast !== null) toast.dismiss(lastToast);
-          lastToast = toast.info(plan.message, {
-            action: {
-              label: "Undo",
-              // expected_updated_at stops the write when the task changed
-              // elsewhere in the meantime; the error toast tells the user.
-              onClick: () =>
-                mutate({ id, patch: { ...plan.patch, expected_updated_at: saved.updated_at } }),
-            },
-          });
+          // expected_updated_at stops the write when the task changed
+          // elsewhere in the meantime; the error toast tells the user.
+          showUndoToast(plan.message, () =>
+            mutate({ id, patch: { ...plan.patch, expected_updated_at: saved.updated_at } }),
+          );
         },
         () => {},
       );
