@@ -47,3 +47,12 @@ test("surpriseMeResolvesToAConcreteDirection", () => {
     expect(prompt).toContain(direction.focus);
   });
 });
+
+test("promptMakesEveryIdeaNameTheScreenOrCommandItIsAbout", () => {
+  for (const direction of DIRECTIONS) {
+    const prompt = ideasPrompt(direction.id, () => 0);
+    expect(prompt).toMatch(/Open each idea by naming .*screen, view, command or flow/);
+    expect(prompt).toMatch(/never a bare generic word such as "the list"/);
+    expect(prompt).toMatch(/has not read the code/);
+  }
+});
