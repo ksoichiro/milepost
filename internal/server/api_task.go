@@ -495,8 +495,8 @@ type mergedOutput struct{ Body *model.MergedList }
 
 type mergedInput struct {
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
-	From   string `query:"from" doc:"First day (YYYY-MM-DD, server time zone), inclusive; empty uses to, or yesterday when both are empty"`
-	To     string `query:"to" doc:"Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or yesterday when both are empty"`
+	From   string `query:"from" doc:"First day (YYYY-MM-DD, server time zone), inclusive; empty uses to, or the last 7 days including today when both are empty"`
+	To     string `query:"to" doc:"Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or the last 7 days including today when both are empty"`
 	SHA    string `query:"sha" doc:"Merge commit SHA; when from and to are empty, the range is the day of this commit"`
 }
 

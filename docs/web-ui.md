@@ -78,8 +78,8 @@ The Merged view is for looking at what was merged after the fact, instead of
 reviewing every change before it merges. Open it from "Merged" in the Rail or
 the palette, or the "Merged" button of Branches. Use it once a day.
 
-1. Pick the days to look at: "Today", "Yesterday" (the default), "Last 7 days",
-   or "Pick date" for one day. A range of several days is grouped under a date
+1. Pick the days to look at: "Today", "Yesterday", "Last 7 days" (the default,
+   the same period the unreviewed badge counts), or "Pick date" for one day. A range of several days is grouped under a date
    heading.
 2. Read the rows. There is one row per merge commit on `main` (so squash and
    rebase merges are not listed). Each row shows the merge time, the task

@@ -18,10 +18,12 @@ const mergedDateLayout = "2006-01-02"
 
 // ProjectMerged lists the merge commits of the project's main branch whose
 // committer date falls on a day from..to (YYYY-MM-DD in the server's time
-// zone, both inclusive), riskiest first. Empty from and to mean yesterday.
+// zone, both inclusive), riskiest first. Empty from and to mean the last
+// UnreviewedMergedDays days, today included, the period the unreviewed badge
+// counts, so the default view lists what the badge counts.
 // When both are empty and sha names a merge commit, the range is the day of
 // that commit, so a link to one merge opens the right day; a sha that cannot
-// be resolved falls back to yesterday.
+// be resolved falls back to that default range.
 // Git problems are notes in the result, never errors.
 func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to, sha string) (*model.MergedList, error) {
 	if from == "" && to == "" && sha != "" {
@@ -131,11 +133,13 @@ func (s *Store) mergedDay(ctx context.Context, prefix, sha string) string {
 
 // mergedRange resolves from and to into the first and last day of the range
 // at midnight in the server's time zone. Empty values fall back to the other
-// one, and to yesterday when both are empty.
+// one, and to the last UnreviewedMergedDays days (today included) when both
+// are empty.
 func mergedRange(now time.Time, from, to string) (time.Time, time.Time, error) {
 	if from == "" && to == "" {
-		y := now.In(time.Local).AddDate(0, 0, -1).Format(mergedDateLayout)
-		from, to = y, y
+		today := now.In(time.Local)
+		from = today.AddDate(0, 0, -(UnreviewedMergedDays - 1)).Format(mergedDateLayout)
+		to = today.Format(mergedDateLayout)
 	}
 	if from == "" {
 		from = to

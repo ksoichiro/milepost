@@ -104,7 +104,7 @@ func TestMergedRange(t *testing.T) {
 		start, end time.Time
 		bad        bool
 	}{
-		{"", "", day(22), day(22), false},
+		{"", "", day(17), day(23), false},
 		{"2026-11-20", "2026-11-21", day(20), day(21), false},
 		{"2026-11-20", "", day(20), day(20), false},
 		{"", "2026-11-21", day(21), day(21), false},

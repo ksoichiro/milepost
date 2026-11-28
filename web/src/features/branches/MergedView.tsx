@@ -32,7 +32,8 @@ export function MergedView({ prefix }: { prefix: string }) {
   const chooseShortcut = async (fromOffset: number, toOffset: number) => {
     const result = await defaultRange.refetch();
     if (!result.isSuccess) return;
-    const today = dateOffset(result.data.to, 1);
+    // The default range ends today.
+    const today = result.data.to;
     setRange(dateOffset(today, fromOffset), dateOffset(today, toOffset));
   };
   // The row whose note panel is open stays listed while "Hide reviewed" is on,
@@ -49,6 +50,14 @@ export function MergedView({ prefix }: { prefix: string }) {
   // list) the first row is selected, so a key press always has a target.
   const [selectedSha, setSelectedSha] = useState<string | undefined>(search.sha);
   const selected = items.find((item) => item.sha === selectedSha) ?? items[0];
+  // The first load picks the first unreviewed row, so the review starts where
+  // work is left. It is stored, not derived, so that marking that row (which
+  // makes it reviewed) does not move the selection.
+  const firstUnreviewed = (data?.items ?? []).find((item) => !item.review);
+  if (selectedSha === undefined && firstUnreviewed) setSelectedSha(firstUnreviewed.sha);
+  // Counted over the whole range, not the filtered list, so it equals the
+  // badge when the range is the badge's period.
+  const unreviewed = (data?.items ?? []).filter((item) => !item.review).length;
   const selectedIndex = selected ? items.indexOf(selected) : -1;
   const moveBy = (delta: number) => {
     const target = items[Math.min(items.length - 1, Math.max(0, selectedIndex + delta))];
@@ -136,6 +145,11 @@ export function MergedView({ prefix }: { prefix: string }) {
           />{" "}
           Auto-merged only
         </label>
+        {data && (
+          <span title="Merges in the shown days that you have not marked OK or Problem">
+            Unreviewed {unreviewed}
+          </span>
+        )}
       </div>
       {data === undefined ? (
         query.isPending ? (
