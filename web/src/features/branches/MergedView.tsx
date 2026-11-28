@@ -41,9 +41,12 @@ export function MergedView({ prefix }: { prefix: string }) {
   // a link pointed at (`sha`): the link exists to correct a mark.
   const [noteOpen, setNoteOpen] = useState<string>();
   const data = query.data;
+  // On unless the URL says `hide_reviewed=0`: the view exists to mark rows, so
+  // it opens on what is left to do.
+  const hideReviewed = search.hide_reviewed !== 0;
   const items = (data?.items ?? []).filter(
     (item) =>
-      (!search.hide_reviewed || !item.review || item.sha === noteOpen || item.sha === search.sha) &&
+      (!hideReviewed || !item.review || item.sha === noteOpen || item.sha === search.sha) &&
       (!search.auto_merged || item.auto_merged),
   );
   // The selected row takes the keys. Until one is chosen (or when it left the
@@ -116,10 +119,10 @@ export function MergedView({ prefix }: { prefix: string }) {
         <label title="Hide the changes you already marked OK or Problem">
           <input
             type="checkbox"
-            checked={!!search.hide_reviewed}
+            checked={hideReviewed}
             onChange={(e) =>
               void navigate({
-                search: (old) => ({ ...old, hide_reviewed: e.target.checked ? 1 : undefined }),
+                search: (old) => ({ ...old, hide_reviewed: e.target.checked ? undefined : 0 }),
               })
             }
           />{" "}
@@ -153,7 +156,11 @@ export function MergedView({ prefix }: { prefix: string }) {
             </p>
           )}
           {items.length === 0 ? (
-            <p className={styles.empty}>No merged changes.</p>
+            <p className={styles.empty}>
+              {hideReviewed && (data.items?.length ?? 0) > 0
+                ? "No unreviewed changes."
+                : "No merged changes."}
+            </p>
           ) : (
             <ul className={styles.list} role="listbox" aria-label="Merged changes">
               {items.map((item, index) => {

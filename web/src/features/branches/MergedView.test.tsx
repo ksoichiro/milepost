@@ -33,7 +33,13 @@ test("opens the merged view and displays merge information", async () => {
   expect(screen.getByText("No task")).toBeInTheDocument();
   expect(screen.getByText("instruction")).toBeInTheDocument();
   expect(screen.getByText("10:00")).toBeInTheDocument();
-  expect(screen.getByRole("checkbox", { name: "Hide reviewed" })).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Hide reviewed" })).toBeChecked();
+});
+
+test("says so when hiding reviewed rows leaves nothing to do", async () => {
+  serveReviews([mergedItem("aaa", "first", { verdict: "ok", note: "", actor: "owner" })]);
+  renderApp("/p/MOD/branches?view=merged");
+  expect(await screen.findByText("No unreviewed changes.")).toBeInTheDocument();
 });
 
 test("explains what to do in the merged view", async () => {
@@ -80,13 +86,18 @@ test("changes dates and hides reviewed items using URL state", async () => {
     }),
   );
   const { router } = renderApp("/p/MOD/branches?view=merged&branch=feature");
-  expect(await screen.findByRole("heading", { name: "2026-11-22" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "2026-11-21" })).toBeInTheDocument();
+  // Reviewed rows are hidden until the box is unchecked.
+  expect(await screen.findByText("second")).toBeInTheDocument();
+  expect(screen.queryByText("first")).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "MOD-1" })).toHaveAttribute("href", "/p/MOD/tasks/MOD-1");
   await user.click(screen.getByRole("checkbox", { name: "Hide reviewed" }));
+  expect(screen.getByText("first")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "2026-11-22" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "2026-11-21" })).toBeInTheDocument();
+  expect(router.state.location.searchStr).toContain("hide_reviewed=0");
+  await user.click(screen.getByRole("checkbox", { name: "Hide reviewed" }));
   expect(screen.queryByText("first")).not.toBeInTheDocument();
-  expect(screen.getByText("second")).toBeInTheDocument();
-  expect(router.state.location.searchStr).toContain("hide_reviewed=1");
+  expect(router.state.location.searchStr).not.toContain("hide_reviewed");
   // A range opens the calendar on its last day.
   await user.click(screen.getByRole("button", { name: "Pick date" }));
   await user.click(screen.getByRole("button", { name: "Friday, November 20, 2026" }));
@@ -207,7 +218,7 @@ function serveReviews(items: ReturnType<typeof mergedItem>[]) {
 test("marks a merge OK and removes the mark", async () => {
   const user = userEvent.setup();
   const { calls, listed } = serveReviews([mergedItem("aaa", "first")]);
-  renderApp("/p/MOD/branches?view=merged");
+  renderApp("/p/MOD/branches?view=merged&hide_reviewed=0");
   const row = (await screen.findByText("first")).closest("li")!;
   const ok = within(row).getByRole("button", { name: "OK" });
   expect(ok).toHaveAttribute("aria-pressed", "false");
@@ -229,7 +240,7 @@ test("marks a merge OK and removes the mark", async () => {
 test("Problem saves the mark and opens a note panel", async () => {
   const user = userEvent.setup();
   const { calls } = serveReviews([mergedItem("aaa", "first")]);
-  renderApp("/p/MOD/branches?view=merged");
+  renderApp("/p/MOD/branches?view=merged&hide_reviewed=0");
   const row = (await screen.findByText("first")).closest("li")!;
 
   await user.click(within(row).getByRole("button", { name: "Problem" }));
@@ -259,7 +270,7 @@ test("Problem on a marked problem opens its note without saving again", async ()
   const { calls } = serveReviews([
     mergedItem("aaa", "first", { verdict: "problem", note: "old note", actor: "owner" }),
   ]);
-  renderApp("/p/MOD/branches?view=merged");
+  renderApp("/p/MOD/branches?view=merged&hide_reviewed=0");
   const row = (await screen.findByText("first")).closest("li")!;
   await user.click(within(row).getByRole("button", { name: "Problem" }));
   expect(await within(row).findByRole("textbox", { name: "Note" })).toHaveValue("old note");
@@ -271,7 +282,7 @@ test("Problem on a marked problem opens its note without saving again", async ()
 test("marks auto-merged changes and shows only them on request", async () => {
   const user = userEvent.setup();
   serveReviews([mergedItem("aaa", "manual"), mergedItem("bbb", "robot", null, true)]);
-  const { router } = renderApp("/p/MOD/branches?view=merged");
+  const { router } = renderApp("/p/MOD/branches?view=merged&hide_reviewed=0");
   const manual = (await screen.findByText("manual")).closest("li")!;
   const robot = screen.getByText("robot").closest("li")!;
   expect(within(robot).getByText("auto-merged")).toBeInTheDocument();
@@ -301,7 +312,7 @@ test("auto_merged in the URL starts with the filter on", async () => {
 test("hide reviewed keeps the row whose note panel is open", async () => {
   const user = userEvent.setup();
   serveReviews([mergedItem("aaa", "first"), mergedItem("bbb", "second")]);
-  renderApp("/p/MOD/branches?view=merged&hide_reviewed=1");
+  renderApp("/p/MOD/branches?view=merged");
   const first = (await screen.findByText("first")).closest("li")!;
   const second = screen.getByText("second").closest("li")!;
 
@@ -514,7 +525,7 @@ test("OK skips rows that are already marked and wraps to the ones above", async 
     mergedItem("bbb", "second", { verdict: "ok", note: "", actor: "owner" }),
     mergedItem("ccc", "third"),
   ]);
-  renderApp("/p/MOD/branches?view=merged");
+  renderApp("/p/MOD/branches?view=merged&hide_reviewed=0");
   await screen.findByText("first");
   await user.keyboard("jjo");
   // Nothing unreviewed below, so the first unreviewed row above takes over.
@@ -560,7 +571,7 @@ test("Enter opens and closes the note of a Problem", async () => {
     mergedItem("aaa", "first", { verdict: "problem", note: "old", actor: "owner" }),
     mergedItem("bbb", "second"),
   ]);
-  renderApp("/p/MOD/branches?view=merged");
+  renderApp("/p/MOD/branches?view=merged&hide_reviewed=0");
   await screen.findByText("first");
   await user.keyboard("{Enter}");
   expect(await screen.findByRole("textbox", { name: "Note" })).toHaveValue("old");
@@ -573,7 +584,7 @@ test("with hide reviewed, OK selects the row that takes its place", async () => 
     mergedItem("bbb", "second"),
     mergedItem("ccc", "third"),
   ]);
-  renderApp("/p/MOD/branches?view=merged&hide_reviewed=1");
+  renderApp("/p/MOD/branches?view=merged");
   await screen.findByText("first");
   await user.keyboard("jo");
   await waitFor(() => expect(screen.queryByText("second")).not.toBeInTheDocument());
@@ -614,7 +625,7 @@ test("a sha in the URL keeps its reviewed row listed and selected under Hide rev
       });
     }),
   );
-  renderApp("/p/MOD/branches?view=merged&hide_reviewed=1&sha=bbb");
+  renderApp("/p/MOD/branches?view=merged&sha=bbb");
 
   expect(await screen.findByText("wanted")).toBeInTheDocument();
   // Another reviewed row is still hidden.
