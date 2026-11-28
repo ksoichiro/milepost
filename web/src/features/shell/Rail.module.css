@@ -230,18 +230,26 @@
     line-height: 14px;
   }
 
+  /* A plain circle with the number, like the Needs you badge but gray. The
+     icon is dropped: it does not fit in a corner badge. */
   .working {
     position: absolute;
     right: -2px;
     bottom: -2px;
-    min-width: 14px;
-    padding: 0 3px;
-    border-radius: 8px;
-    background: var(--bg-raised);
-    border: 1px solid var(--border);
     justify-content: center;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    border-radius: 7px;
+    background: var(--fg-muted);
+    color: var(--bg);
     font-size: calc(10px * var(--font-scale));
-    line-height: 12px;
+    font-weight: 600;
+    line-height: 14px;
+  }
+
+  .working svg {
+    display: none;
   }
 
   .label,
@@ -314,14 +322,20 @@
   position: absolute;
   right: -2px;
   bottom: -2px;
-  min-width: 14px;
-  padding: 0 3px;
-  border-radius: 8px;
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
   justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--fg-muted);
+  color: var(--bg);
   font-size: calc(10px * var(--font-scale));
-  line-height: 12px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+.rail[data-collapsed] .working svg {
+  display: none;
 }
 
 .rail[data-collapsed] .label,
