@@ -1,0 +1,18 @@
+.link {
+  font-size: 0.85em;
+  padding: 0 0.4em;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--fg-muted);
+  text-decoration: none;
+}
+
+.link[data-verdict="ok"] {
+  color: var(--accent);
+  border-color: currentcolor;
+}
+
+.link[data-verdict="problem"] {
+  color: var(--danger);
+  border-color: currentcolor;
+}

@@ -8,9 +8,11 @@ type BranchesSearch = {
   to?: string;
   hide_reviewed?: number;
   auto_merged?: number;
+  sha?: string;
 };
 
 // `branch` marks one row, so the task detail can point at its own branch.
+// `sha` picks one merge in the Merged view (and its day when no range is given).
 // `view=graph` shows the commit graph instead of the list.
 export const Route = createFileRoute("/p/$prefix/branches")({
   validateSearch: (search: Record<string, unknown>): BranchesSearch => ({
@@ -19,6 +21,7 @@ export const Route = createFileRoute("/p/$prefix/branches")({
     ...(typeof search.from === "string" ? { from: search.from } : {}),
     ...(typeof search.to === "string" ? { to: search.to } : {}),
     ...(search.hide_reviewed === 1 || search.hide_reviewed === "1" ? { hide_reviewed: 1 } : {}),
+    ...(typeof search.sha === "string" && search.sha !== "" ? { sha: search.sha } : {}),
     ...(search.auto_merged === 1 || search.auto_merged === "1" ? { auto_merged: 1 } : {}),
   }),
   component: BranchesPage,

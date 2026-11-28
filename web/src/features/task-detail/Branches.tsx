@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useRemoveBranch } from "../../api/mutations";
 import type { TaskDetail } from "../../api/types";
 import { baseOf } from "../../lib/branchBase";
+import { MergeReviewLink } from "../branches/MergeReviewLink";
 import styles from "./Section.module.css";
 import branchStyles from "./Branches.module.css";
 
@@ -52,6 +53,7 @@ export function Branches({ task }: { task: TaskDetail }) {
                   <span className={branchStyles.badge} data-stage={item.merge.stage}>
                     {stageLabels[item.merge.stage] ?? item.merge.stage}
                   </span>
+                  <MergeReviewLink prefix={task.prefix} merge={item.merge} />
                 </>
               ) : (
                 <span className={branchStyles.hint} title={item.merge.error}>

@@ -24,7 +24,7 @@ function dateOffset(date: string, days: number): string {
 export function MergedView({ prefix }: { prefix: string }) {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/p/$prefix/branches" });
-  const query = useMerged(prefix, search.from, search.to);
+  const query = useMerged(prefix, search.from, search.to, search.sha);
   const phone = useViewport() === "phone";
   const setRange = (from: string, to: string) =>
     void navigate({ search: (old) => ({ ...old, from, to }) });
@@ -36,17 +36,18 @@ export function MergedView({ prefix }: { prefix: string }) {
     setRange(dateOffset(today, fromOffset), dateOffset(today, toOffset));
   };
   // The row whose note panel is open stays listed while "Hide reviewed" is on,
-  // so that marking it "Problem" does not take the panel away.
+  // so that marking it "Problem" does not take the panel away. So does the row
+  // a link pointed at (`sha`): the link exists to correct a mark.
   const [noteOpen, setNoteOpen] = useState<string>();
   const data = query.data;
   const items = (data?.items ?? []).filter(
     (item) =>
-      (!search.hide_reviewed || !item.review || item.sha === noteOpen) &&
+      (!search.hide_reviewed || !item.review || item.sha === noteOpen || item.sha === search.sha) &&
       (!search.auto_merged || item.auto_merged),
   );
   // The selected row takes the keys. Until one is chosen (or when it left the
   // list) the first row is selected, so a key press always has a target.
-  const [selectedSha, setSelectedSha] = useState<string>();
+  const [selectedSha, setSelectedSha] = useState<string | undefined>(search.sha);
   const selected = items.find((item) => item.sha === selectedSha) ?? items[0];
   const selectedIndex = selected ? items.indexOf(selected) : -1;
   const moveBy = (delta: number) => {

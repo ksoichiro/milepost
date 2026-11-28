@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/gitstate"
 	"github.com/ksoichiro/fuda/internal/model"
@@ -15,6 +16,12 @@ type reviewGit struct {
 	mergedGit
 	merges map[string]string
 	repo   string
+	// day is what CommitDate answers.
+	day time.Time
+}
+
+func (f *reviewGit) CommitDate(_ context.Context, _, _ string) (time.Time, error) {
+	return f.day, nil
 }
 
 func (f *reviewGit) MainMerge(_ context.Context, repo, rev string) (string, error) {
@@ -151,7 +158,7 @@ func TestProjectMergedCarriesReviews(t *testing.T) {
 	if _, err := s.PutMergedReview(ctx, "owner", "MOD", reviewSHA2, model.PutMergedReviewInput{Verdict: "problem", Note: "n"}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.ProjectMerged(ctx, "MOD", "2026-11-22", "2026-11-22")
+	got, err := s.ProjectMerged(ctx, "MOD", "2026-11-22", "2026-11-22", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,5 +172,63 @@ func TestProjectMergedCarriesReviews(t *testing.T) {
 	r := by[reviewSHA2].Review
 	if r == nil || r.Verdict != "problem" || r.Note != "n" || r.Actor != "owner" {
 		t.Fatalf("review = %+v", r)
+	}
+}
+
+func TestGetTaskBranchCarriesReview(t *testing.T) {
+	t.Parallel()
+	s, fake, _ := newReviewStore(t)
+	ctx := t.Context()
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	id := mustDisplayID(t, "MOD-1")
+	if _, err := s.RecordBranch(ctx, "me", id, model.RecordBranchInput{Branch: "feat/x"}); err != nil {
+		t.Fatal(err)
+	}
+	fake.fakeGit.res = model.BranchMerge{Stage: model.BranchStageMerged, MergeCommit: reviewSHA, Known: true}
+
+	d, err := s.GetTask(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := d.Branches[0].Merge.Review; r != nil {
+		t.Fatalf("unmarked merge has %+v", r)
+	}
+	if _, err := s.PutMergedReview(ctx, "owner", "MOD", reviewSHA, model.PutMergedReviewInput{Verdict: "problem", Note: "n"}); err != nil {
+		t.Fatal(err)
+	}
+	if d, err = s.GetTask(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if r := d.Branches[0].Merge.Review; r == nil || r.Verdict != "problem" || r.Note != "n" {
+		t.Fatalf("review = %+v", r)
+	}
+}
+
+func TestProjectMergedSHAPicksDay(t *testing.T) {
+	t.Parallel()
+	s, fake, _ := newReviewStore(t)
+	fake.day = time.Date(2026, 11, 20, 15, 0, 0, 0, time.Local)
+	ctx := t.Context()
+
+	got, err := s.ProjectMerged(ctx, "MOD", "", "", reviewSHA[:7])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.From != "2026-11-20" || got.To != "2026-11-20" {
+		t.Fatalf("range = %s..%s", got.From, got.To)
+	}
+	// An explicit range wins over the SHA.
+	got, err = s.ProjectMerged(ctx, "MOD", "2026-11-22", "2026-11-22", reviewSHA)
+	if err != nil || got.From != "2026-11-22" {
+		t.Fatalf("explicit range: %v, %+v", err, got)
+	}
+	// A SHA that is not a merge of main falls back to yesterday.
+	got, err = s.ProjectMerged(ctx, "MOD", "", "", "3333333333333333333333333333333333333333")
+	if err != nil {
+		t.Fatal(err)
+	}
+	yesterday := time.Now().In(time.Local).AddDate(0, 0, -1).Format("2006-01-02")
+	if got.From != yesterday {
+		t.Fatalf("from = %s, want %s", got.From, yesterday)
 	}
 }

@@ -205,3 +205,24 @@ func TestMergeCommit(t *testing.T) {
 		t.Fatal("empty repo path must be a note")
 	}
 }
+
+func TestCommitDate(t *testing.T) {
+	r := newRepo(t)
+	r.feature("feat")
+	r.git("merge", "-q", "--no-ff", "-m", "Merge branch 'feat'", "feat")
+	merge := r.git("rev-parse", "HEAD")
+	ctx := context.Background()
+
+	got, err := Git{}.CommitDate(ctx, r.dir, merge[:10])
+	if err != nil || got.IsZero() || time.Since(got) > time.Hour {
+		t.Fatalf("CommitDate = %v, %v", got, err)
+	}
+	for _, rev := range []string{"main", merge + "^1", "", strings.Repeat("0", 40)} {
+		if got, err := (Git{}).CommitDate(ctx, r.dir, rev); err == nil {
+			t.Errorf("rev %q: got %v, want an error", rev, got)
+		}
+	}
+	if _, err := (Git{}).CommitDate(ctx, "", merge); err == nil {
+		t.Error("no repo path: want an error")
+	}
+}

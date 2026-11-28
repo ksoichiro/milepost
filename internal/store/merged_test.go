@@ -174,7 +174,7 @@ func TestProjectMerged(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := s.ProjectMerged(t.Context(), "MOD", "2026-11-22", "2026-11-22")
+	got, err := s.ProjectMerged(t.Context(), "MOD", "2026-11-22", "2026-11-22", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,20 +226,20 @@ func TestProjectMergedNotes(t *testing.T) {
 	}
 	// A git that cannot list merges.
 	s.SetGitState(&fakeGit{})
-	got, err := s.ProjectMerged(t.Context(), "MOD", "", "")
+	got, err := s.ProjectMerged(t.Context(), "MOD", "", "", "")
 	if err != nil || got.Error == "" || got.Items == nil || len(got.Items) != 0 {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	// A note from git leaves the items empty and the response ok.
 	s.SetGitState(&mergedGit{res: gitstate.MergedResult{Error: "project has no repo_path"}})
-	got, err = s.ProjectMerged(t.Context(), "MOD", "", "")
+	got, err = s.ProjectMerged(t.Context(), "MOD", "", "", "")
 	if err != nil || got.Error != "project has no repo_path" || len(got.Items) != 0 || got.From == "" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
-	if _, err := s.ProjectMerged(t.Context(), "MOD", "bad", ""); !errors.Is(err, ErrInvalid) {
+	if _, err := s.ProjectMerged(t.Context(), "MOD", "bad", "", ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := s.ProjectMerged(t.Context(), "NOPE", "", ""); !errors.Is(err, ErrNotFound) {
+	if _, err := s.ProjectMerged(t.Context(), "NOPE", "", "", ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v", err)
 	}
 }

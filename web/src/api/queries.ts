@@ -59,8 +59,8 @@ export const queryKeys = {
   agentJobs: (taskId: string) => ["agent-jobs", taskId] as const,
   // Matches every cached Merged view of a project, whatever its range.
   merged: (prefix: string) => ["projects", prefix, "merged"] as const,
-  mergedRange: (prefix: string, from?: string, to?: string) =>
-    ["projects", prefix, "merged", from, to] as const,
+  mergedRange: (prefix: string, from?: string, to?: string, sha?: string) =>
+    ["projects", prefix, "merged", from, to, sha] as const,
   preventionDraft: (prefix: string, sha: string, note: string) =>
     ["projects", prefix, "merged", sha, "prevention-draft", note] as const,
   reviewPrompt: (taskId: string, sessionId: string) =>
@@ -392,13 +392,13 @@ export function useProjectBranches(prefix: string) {
   });
 }
 
-export function useMerged(prefix: string, from?: string, to?: string) {
+export function useMerged(prefix: string, from?: string, to?: string, sha?: string) {
   return useQuery({
-    queryKey: queryKeys.mergedRange(prefix, from, to),
+    queryKey: queryKeys.mergedRange(prefix, from, to, sha),
     queryFn: async ({ signal }) =>
       expectData(
         await api.GET("/api/v1/projects/{prefix}/merged", {
-          params: { path: { prefix }, query: { from, to } },
+          params: { path: { prefix }, query: { from, to, sha } },
           signal,
         }),
       ),

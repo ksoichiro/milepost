@@ -2437,6 +2437,7 @@ export interface components {
             error?: string;
             known: boolean;
             merge_commit: string;
+            review?: components["schemas"]["MergedReview"];
             stage: string;
             tip: string;
         };
@@ -6589,6 +6590,8 @@ export interface operations {
                 from?: string;
                 /** @description Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or yesterday when both are empty */
                 to?: string;
+                /** @description Merge commit SHA; when from and to are empty, the range is the day of this commit */
+                sha?: string;
             };
             header?: never;
             path: {

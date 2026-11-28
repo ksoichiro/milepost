@@ -125,3 +125,29 @@ func mergeReviews(tx *sql.Tx, projectID string, shas []string) (map[string]*mode
 	}
 	return out, rows.Err()
 }
+
+// fillMergeReviews sets Review on the merges that reached main and have a mark.
+// It is best effort, like the git judgement it follows: a failed read leaves
+// the branches without a mark instead of failing the whole view.
+func (s *Store) fillMergeReviews(ctx context.Context, projectID string, merges []*model.BranchMerge) {
+	var shas []string
+	for _, m := range merges {
+		if m.MergeCommit != "" {
+			shas = append(shas, m.MergeCommit)
+		}
+	}
+	if len(shas) == 0 {
+		return
+	}
+	var reviews map[string]*model.MergedReview
+	if err := s.readTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		reviews, err = mergeReviews(tx, projectID, shas)
+		return err
+	}); err != nil {
+		return
+	}
+	for _, m := range merges {
+		m.Review = reviews[m.MergeCommit]
+	}
+}

@@ -905,6 +905,9 @@ function setCachedReview(
   // The unreviewed count of the rail badge comes with the project list, which
   // sits at exactly this key (the prefixed keys below it are other data).
   void qc.invalidateQueries({ queryKey: queryKeys.projects, exact: true });
+  // The task detail and the branch list show the mark next to the merge.
+  void qc.invalidateQueries({ queryKey: queryKeys.taskAll });
+  void qc.invalidateQueries({ queryKey: queryKeys.branches(prefix) });
 }
 
 export function usePutMergedReview(prefix: string) {

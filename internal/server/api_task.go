@@ -497,6 +497,7 @@ type mergedInput struct {
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	From   string `query:"from" doc:"First day (YYYY-MM-DD, server time zone), inclusive; empty uses to, or yesterday when both are empty"`
 	To     string `query:"to" doc:"Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or yesterday when both are empty"`
+	SHA    string `query:"sha" doc:"Merge commit SHA; when from and to are empty, the range is the day of this commit"`
 }
 
 type mergedReviewInput struct {
@@ -561,7 +562,7 @@ func (s *server) registerBranches(api huma.API) {
 		Path: "/api/v1/projects/{prefix}/merged", Tags: tags,
 		Summary: "List the merge commits of a project's main branch in a date range, riskiest first"},
 		func(ctx context.Context, in *mergedInput) (*mergedOutput, error) {
-			l, err := s.st.ProjectMerged(ctx, upper(in.Prefix), in.From, in.To)
+			l, err := s.st.ProjectMerged(ctx, upper(in.Prefix), in.From, in.To, in.SHA)
 			if err != nil {
 				return nil, mapErr(err)
 			}
