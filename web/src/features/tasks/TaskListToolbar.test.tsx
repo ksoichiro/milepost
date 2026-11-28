@@ -104,3 +104,93 @@ test("groupControlReportsTheChosenMode", async () => {
   await user.click(screen.getByRole("button", { name: "Milestone" }));
   expect(onChange).toHaveBeenLastCalledWith({ group: "milestone" });
 });
+
+const lookups = {
+  labels: ["ore", "needs review"],
+  statuses: ["Todo"],
+  types: ["Feature"],
+  milestones: ["v1"],
+};
+
+function renderWithLookups(onChange = vi.fn()) {
+  render(
+    <TaskListToolbar
+      q=""
+      group="priority"
+      done={false}
+      doneDisabled={false}
+      error={null}
+      lookups={lookups}
+      onChange={onChange}
+    />,
+  );
+  return { onChange, filter: screen.getByRole("searchbox", { name: "Filter" }) };
+}
+
+test("typingAKeyPrefixOffersTheKeyAndPickingItFillsTheKey", async () => {
+  const user = userEvent.setup();
+  const { filter } = renderWithLookups();
+
+  await user.type(filter, "la");
+  await user.click(screen.getByRole("option", { name: "label:" }));
+  expect(filter).toHaveValue("label:");
+  expect(filter).toHaveFocus();
+  // The values of the key follow at once.
+  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["ore", "needs review"]);
+});
+
+test("valueCandidatesAreChosenWithTheKeyboardAndQuotedWhenNeeded", async () => {
+  const user = userEvent.setup();
+  const { filter, onChange } = renderWithLookups();
+
+  await user.type(filter, "label:");
+  await user.keyboard("{ArrowDown}{ArrowDown}");
+  expect(filter).toHaveAttribute(
+    "aria-activedescendant",
+    screen.getByRole("option", { name: "needs review" }).id,
+  );
+  await user.keyboard("{Enter}");
+  expect(filter).toHaveValue('label:"needs review" ');
+  expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith({ q: 'label:"needs review" ' }));
+});
+
+test("tabPicksTheFirstCandidate", async () => {
+  const user = userEvent.setup();
+  const { filter } = renderWithLookups();
+
+  await user.type(filter, "status:t");
+  await user.tab();
+  expect(filter).toHaveValue("status:Todo ");
+  expect(filter).toHaveFocus();
+});
+
+test("escapeClosesTheListFirstAndIsNotPassedOn", async () => {
+  const user = userEvent.setup();
+  const { filter } = renderWithLookups();
+  const outer = vi.fn();
+  document.addEventListener("keydown", outer);
+
+  await user.type(filter, "label:");
+  expect(screen.getByRole("listbox")).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  const escapes = () => outer.mock.calls.filter(([event]) => event.key === "Escape");
+  expect(escapes()).toHaveLength(0);
+
+  // Typing on opens it again.
+  await user.type(filter, "o");
+  expect(screen.getByRole("listbox")).toBeInTheDocument();
+  await user.keyboard("{Escape}{Escape}");
+  // The second Escape finds the list closed and goes on as before.
+  expect(escapes()).toHaveLength(1);
+  document.removeEventListener("keydown", outer);
+});
+
+test("enterWithoutAChosenCandidateStillAppliesTheFilter", async () => {
+  const user = userEvent.setup();
+  const { filter, onChange } = renderWithLookups();
+
+  await user.type(filter, "label:{Enter}");
+  expect(onChange).toHaveBeenCalledWith({ q: "label:" });
+});

@@ -19,7 +19,14 @@ Detail, Agent and Ask tabs. Children and related tasks appear in the detail,
 not in the list.
 
 - Filter: type in the filter box (`/` focuses it). Clicking a label chip filters
-  by that label.
+  by that label. The keys are `project`, `status`, `category`, `type`,
+  `priority`, `milestone`, `parent`, `label`, `pr`, `branch`, `open` and
+  `blocked`, written as `key:value` (a `-` before the key excludes). Typing the
+  start of a key shows a list of keys, and after `label:`, `status:`, `type:`,
+  `milestone:`, `priority:`, `category:`, `open:` or `blocked:` a list of
+  values (this project's names, or the fixed values). Pick one by click or
+  tap, with ↑ ↓ and Enter, or with Tab for the first value. A name with a space is
+  inserted in quotes. `Esc` closes the list first.
 - Create: `c`, or "New task" in the palette.
 - Reorder: drag a row. Dropping it into another group changes its priority,
   status or milestone. On a touch screen a grip handle appears for dragging.
