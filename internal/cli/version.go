@@ -49,6 +49,9 @@ func newVersionCmd() *cobra.Command {
 		Use:   "version",
 		Short: "Print the fuda version",
 		Args:  cobra.NoArgs,
+		// version never calls the API, so it must not load the client config
+		// (token_command may fail where the keychain is unavailable).
+		Annotations: map[string]string{noClientAnnotation: "true"},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, err := fmt.Fprintf(cmd.OutOrStdout(), "fuda %s\n", Version)
 			return err
