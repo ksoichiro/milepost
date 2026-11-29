@@ -48,6 +48,13 @@ export function AgentTab({
     <OpenFileProvider value={opener}>
       <section className={styles.tab} aria-label="Agent" data-task-id={taskId}>
         <FinishFailedBanner taskId={taskId} sessions={sessions} />
+        {shown?.state === "failed" && shown.state_detail !== "" && (
+          // The start toast is gone by the time the owner opens this tab, so the
+          // reason is kept on screen.
+          <div className={styles.failure} role="alert">
+            Session failed: {shown.state_detail}
+          </div>
+        )}
         {shown === undefined ? (
           <p className={styles.message}>No agent session yet.</p>
         ) : (

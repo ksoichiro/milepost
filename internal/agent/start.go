@@ -174,13 +174,13 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	}
 	defer unlock()
 
-	wt, err := m.createWorktree(ctx, repo, d.DisplayID, base)
+	wt, initWarnings, err := m.createWorktree(ctx, repo, d.DisplayID, base, p)
 	if err != nil {
 		return nil, fmt.Errorf("%w: create worktree: %v", ErrStartFailed, err)
 	}
 	// From here on a client disconnect must not leave a half-started session.
 	bg := context.WithoutCancel(ctx)
-	warnings := m.cfg.Worktrees.CopyLocalFiles(bg, repo, wt.Path, p.AgentLocalFiles)
+	warnings := append(initWarnings, m.cfg.Worktrees.CopyLocalFiles(bg, repo, wt.Path, p.AgentLocalFiles)...)
 	a, err := m.st.CreateAgentSession(ctx, actor, id, model.NewAgentSession{
 		Backend: in.Backend, ConversationID: newConversationID(in.Backend), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit,
 		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
@@ -200,11 +200,26 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	return m.Session(bg, a.ID)
 }
 
-func (m *Manager) createWorktree(ctx context.Context, repo, task string, base *startBase) (Worktree, error) {
+// createWorktree makes the worktree of a new session. A repository without
+// commits (a fresh git init, or a clone of an empty remote) gets an initial
+// commit first, because a worktree needs a commit to start from. A session
+// that starts from a prerequisite's branch has commits already. The warning
+// tells the owner the commit was made.
+func (m *Manager) createWorktree(ctx context.Context, repo, task string, base *startBase, p *model.Project) (Worktree, []string, error) {
+	var warnings []string
 	if base == nil {
-		return m.cfg.Worktrees.Create(ctx, repo, task)
+		made, err := m.cfg.Worktrees.EnsureInitialCommit(ctx, repo, p.Name, p.Description)
+		if err != nil {
+			return Worktree{}, nil, fmt.Errorf("make initial commit: %w", err)
+		}
+		if made {
+			warnings = []string{"The repository had no commits, so fuda made an initial commit (README.md) to start the worktree from."}
+		}
+		wt, err := m.cfg.Worktrees.Create(ctx, repo, task)
+		return wt, warnings, err
 	}
-	return m.cfg.Worktrees.CreateFrom(ctx, repo, task, base.Base)
+	wt, err := m.cfg.Worktrees.CreateFrom(ctx, repo, task, base.Base)
+	return wt, nil, err
 }
 
 // bringUp is what Start and the background start share once the session row
@@ -330,7 +345,7 @@ func (m *Manager) runStartJob(ctx context.Context, actor string, id model.Displa
 }
 
 func (m *Manager) provisionAndBringUp(ctx context.Context, actor string, id model.DisplayID, display string, in StartInput, base *startBase, p *model.Project, repo string, a *model.AgentSession) error {
-	wt, err := m.createWorktree(ctx, repo, display, base)
+	wt, initWarnings, err := m.createWorktree(ctx, repo, display, base, p)
 	if err != nil {
 		reason := fmt.Sprintf("create worktree: %v", err)
 		m.failBeforeWorktree(ctx, a.ID, reason)
@@ -342,7 +357,7 @@ func (m *Manager) provisionAndBringUp(ctx context.Context, actor string, id mode
 		m.failBeforeWorktree(ctx, a.ID, err.Error())
 		return err
 	}
-	warnings := m.cfg.Worktrees.CopyLocalFiles(ctx, repo, wt.Path, p.AgentLocalFiles)
+	warnings := append(initWarnings, m.cfg.Worktrees.CopyLocalFiles(ctx, repo, wt.Path, p.AgentLocalFiles)...)
 	return m.bringUp(ctx, actor, id, display, in, base, a, repo, wt, warnings)
 }
 

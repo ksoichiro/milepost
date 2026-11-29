@@ -1242,3 +1242,43 @@ func TestShellRejectsBlankAndLongCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestStartInEmptyRepositoryMakesInitialCommit(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	// Make the repository empty again, as after git init.
+	if err := os.RemoveAll(filepath.Join(e.repo, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_AUTHOR_NAME", "t")
+	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "t")
+	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
+	if out, err := exec.Command("git", "-C", e.repo, "init", "-q", "-b", "main").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	a, err := startTask(t, e, agent.StartInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.State == model.AgentFailed {
+		t.Fatalf("state = %s (%s)", a.State, a.StateDetail)
+	}
+	out, err := exec.Command("git", "-C", e.repo, "show", "HEAD:README.md").Output()
+	if err != nil || !strings.HasPrefix(string(out), "# Module") {
+		t.Errorf("README.md = %q, %v", out, err)
+	}
+	evs, err := e.st.AgentEvents(t.Context(), a.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var warned bool
+	for _, ev := range evs {
+		if ev.Type == "host/warning" && strings.Contains(string(ev.Payload), "initial commit") {
+			warned = true
+		}
+	}
+	if !warned {
+		t.Errorf("no initial commit warning in %d events", len(evs))
+	}
+}
