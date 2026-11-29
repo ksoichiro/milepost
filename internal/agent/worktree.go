@@ -89,6 +89,37 @@ func (w Worktrees) base(ctx context.Context, repo string) (string, error) {
 	return "", errors.New("the repository has no commits")
 }
 
+// EnsureInitialCommit makes a first commit in repo when it has none, so a
+// worktree has a commit to start from. It reports whether it made one. The
+// commit holds a README.md with the project name and description, as the
+// repository fuda creates itself does. An existing README.md is left alone
+// and other files stay untracked: the commit is empty then, so nothing the
+// owner has not staged is committed for them. The owner's git config applies
+// (identity, signing).
+func (w Worktrees) EnsureInitialCommit(ctx context.Context, repo, name, description string) (bool, error) {
+	if _, err := w.base(ctx, repo); err == nil {
+		return false, nil
+	}
+	readme := filepath.Join(repo, "README.md")
+	if !exists(readme) {
+		body := "# " + name + "\n"
+		if d := strings.TrimSpace(description); d != "" {
+			body += "\n" + d + "\n"
+		}
+		if err := os.WriteFile(readme, []byte(body), 0o644); err != nil {
+			return false, fmt.Errorf("write README.md: %w", err)
+		}
+		if _, err := w.git(ctx, repo, "add", "--", "README.md"); err != nil {
+			return false, err
+		}
+	}
+	// --allow-empty covers the existing README.md case, where nothing is staged.
+	if _, err := w.git(ctx, repo, "commit", "--quiet", "--allow-empty", "-m", "Initial commit"); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (w Worktrees) branchExists(ctx context.Context, repo, branch string) bool {
 	_, err := w.git(ctx, repo, "rev-parse", "--verify", "-q", "refs/heads/"+branch)
 	return err == nil

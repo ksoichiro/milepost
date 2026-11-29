@@ -10,12 +10,18 @@ import { AgentTab } from "./AgentTab";
 import { needsOlder } from "./needsOlder";
 import type { TimelineItem } from "./timeline";
 
-const state = vi.hoisted(() => ({ value: "running", events: [] as unknown[], real: false }));
+const state = vi.hoisted(() => ({
+  value: "running",
+  detail: "",
+  events: [] as unknown[],
+  real: false,
+}));
 
 const session = (value: string) =>
   ({
     id: "s1",
     state: value,
+    state_detail: state.detail,
     worktree_path: "/w",
     created_at: "2026-10-31T00:00:00Z",
   }) as AgentSession;
@@ -45,6 +51,7 @@ vi.mock("./useAgentStream", async (importOriginal) => {
 let changesCalls = 0;
 beforeEach(() => {
   state.events = [];
+  state.detail = "";
   state.real = false;
   changesCalls = 0;
   server.use(
@@ -360,4 +367,19 @@ test("jobHistoryOpensFromTheToolbar", async () => {
   const toolbar = screen.getByRole("toolbar", { name: "Agent session" });
   await user.click(await within(toolbar).findByRole("button", { name: "Job history (1)" }));
   expect(await screen.findByRole("listitem")).toHaveTextContent("finish");
+});
+
+test("showsWhyTheSessionFailed", () => {
+  state.value = "failed";
+  state.detail = "create worktree: the repository has no commits";
+  renderWithProviders(<AgentTab taskId="MOD-1" />);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Session failed: create worktree: the repository has no commits",
+  );
+});
+
+test("showsNoFailureNoteWithoutADetail", () => {
+  state.value = "failed";
+  renderWithProviders(<AgentTab taskId="MOD-1" />);
+  expect(screen.queryByText(/Session failed/)).not.toBeInTheDocument();
 });

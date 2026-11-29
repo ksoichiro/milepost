@@ -5,6 +5,14 @@
   min-width: 0;
 }
 
+.failure {
+  padding: 8px;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  font-size: calc(12px * var(--font-scale));
+  overflow-wrap: anywhere;
+}
+
 /* On a wide screen the pane has a fixed height (see TaskDetail), so the tab
    fills what the header and the tabs leave and the conversation scrolls inside
    it. Below 1024px the page scrolls and the timeline keeps its own cap. */

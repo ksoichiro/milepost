@@ -795,3 +795,57 @@ func TestRecreateFallsBackToRoot(t *testing.T) {
 		t.Errorf("checked out branch = %q", got)
 	}
 }
+
+// newEmptyRepo returns a repository with no commits.
+func newEmptyRepo(t *testing.T) string {
+	t.Helper()
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	return repo
+}
+
+func TestEnsureInitialCommitMakesReadmeCommit(t *testing.T) {
+	repo := newEmptyRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	made, err := w.EnsureInitialCommit(t.Context(), repo, "Module", "A module.")
+	if err != nil || !made {
+		t.Fatalf("EnsureInitialCommit = %v, %v", made, err)
+	}
+	if got, want := gitIn(t, repo, "show", "HEAD:README.md"), "# Module\n\nA module."; got != want {
+		t.Errorf("README.md = %q, want %q", got, want)
+	}
+	if got := gitIn(t, repo, "log", "-1", "--format=%s"); got != "Initial commit" {
+		t.Errorf("subject = %q", got)
+	}
+	// The worktree can now start from it.
+	if _, err := w.Create(t.Context(), repo, "MOD-1"); err != nil {
+		t.Fatal(err)
+	}
+	// A repository with a commit is left alone.
+	if made, err := w.EnsureInitialCommit(t.Context(), repo, "Module", ""); err != nil || made {
+		t.Errorf("second call = %v, %v", made, err)
+	}
+}
+
+func TestEnsureInitialCommitKeepsExistingFiles(t *testing.T) {
+	repo := newEmptyRepo(t)
+	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "notes.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w := Worktrees{Root: t.TempDir()}
+	if made, err := w.EnsureInitialCommit(t.Context(), repo, "Module", ""); err != nil || !made {
+		t.Fatalf("EnsureInitialCommit = %v, %v", made, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(repo, "README.md")); string(got) != "mine\n" {
+		t.Errorf("README.md was overwritten: %q", got)
+	}
+	if got := gitIn(t, repo, "ls-tree", "-r", "--name-only", "HEAD"); got != "" {
+		t.Errorf("commit holds files: %q", got)
+	}
+	if got := gitIn(t, repo, "status", "--short"); !strings.Contains(got, "notes.txt") {
+		t.Errorf("status = %q, notes.txt should stay untracked", got)
+	}
+}
