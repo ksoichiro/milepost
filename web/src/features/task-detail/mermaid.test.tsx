@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { Markdown } from "./Markdown";
 import { renderMermaid, svgImageUrl } from "./mermaid";
@@ -58,6 +59,16 @@ test("anSvgWithScriptsNeverReachesTheDocument", async () => {
   expect(container.querySelector("[onload], [onerror]")).toBeNull();
   expect(container.querySelectorAll("img")).toHaveLength(1);
   expect(globalThis.pwned).toBeUndefined();
+});
+
+test("aDiagramOpensInTheZoomDialog", async () => {
+  mermaid.render.mockResolvedValue({ svg });
+  render(<Markdown diagrams>{fence("graph TD; A-->B")}</Markdown>);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Open image" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("img", { name: "Diagram" })).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "Zoom in" })).toBeInTheDocument();
 });
 
 test("aDiagramThatDoesNotRenderStaysACodeBlock", async () => {

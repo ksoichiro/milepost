@@ -31,11 +31,14 @@ export function ImageThumb({
   url,
   error,
   size,
+  alt = "Attached image",
 }: {
   boxRef: RefObject<HTMLDivElement | null>;
   url?: string;
   error?: boolean;
-  size: "message" | "reply";
+  // "diagram": a Mermaid diagram in Markdown, as wide as its column.
+  size: "message" | "reply" | "diagram";
+  alt?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState({ scale: 1, x: 0, y: 0 });
@@ -193,7 +196,7 @@ export function ImageThumb({
     >
       <Dialog.Trigger asChild>
         <button type="button" className={styles.thumb} data-size={size} aria-label="Open image">
-          <img src={url} alt="Attached image" />
+          <img src={url} alt={alt} />
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
@@ -247,7 +250,7 @@ export function ImageThumb({
               ref={image}
               className={styles.full}
               src={url}
-              alt="Attached image"
+              alt={alt}
               draggable={false}
               style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
             />
