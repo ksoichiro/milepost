@@ -16,6 +16,11 @@
   max-height: 320px;
 }
 
+/* A diagram is drawn at the column width, so it keeps its own height. */
+.thumb[data-size="diagram"] {
+  max-width: 100%;
+}
+
 .thumb img {
   display: block;
   max-width: 100%;
