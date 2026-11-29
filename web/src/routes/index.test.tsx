@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
 import { rememberProject } from "../lib/lastVisited";
@@ -37,7 +37,10 @@ test("offersProjectCreationWhenThereAreNoProjects", async () => {
   server.use(http.get("*/api/v1/projects", () => HttpResponse.json([])));
   const { router } = renderApp("/");
 
-  expect(await screen.findByRole("dialog", { name: "Create a project" })).toBeInTheDocument();
+  const dialog = await screen.findByRole("dialog", { name: "Create a project" });
+  expect(dialog).toBeInTheDocument();
+  // The repository is made in Settings, so the dialog says where.
+  expect(within(dialog).getByText(/use Create repository/)).toBeInTheDocument();
   expect(router.state.location.pathname).toBe("/");
 });
 

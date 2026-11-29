@@ -55,7 +55,8 @@ export function NewProjectDialog({ open, onOpenChange }: Props) {
         >
           <Dialog.Title className={styles.title}>Create a project</Dialog.Title>
           <Dialog.Description className={styles.description}>
-            The prefix starts every task ID, for example MOD-1.
+            The prefix starts every task ID, for example MOD-1. To have fuda create or clone the
+            project's repository, open Settings after creating it and use Create repository.
           </Dialog.Description>
           <form className={styles.form} onSubmit={create}>
             <label className={styles.field}>
