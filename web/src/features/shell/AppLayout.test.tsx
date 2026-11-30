@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
@@ -136,4 +136,25 @@ test("barPositionPreferenceMovesThePhoneBarOnlyOnPhones", async () => {
   const wide = renderApp("/");
   await screen.findByRole("navigation", { name: "Projects" });
   expect(wide.container.querySelector("[data-topbar-bottom]")).toBeNull();
+});
+
+test("showsTheUsageBadgeInThePhoneTopbarWithoutClicking", async () => {
+  mockViewport(767);
+  const resets = new Date(Date.now() + 3_600_000).toISOString();
+  server.use(
+    http.get("*/api/v1/agent-sessions/rate-limit", () =>
+      HttpResponse.json({
+        five_hour: { utilization: 0.42, resets_at: resets, status: "allowed" },
+        seven_day: null,
+        received_at: new Date().toISOString(),
+      }),
+    ),
+  );
+  renderApp("/");
+
+  // The rail may also be mounted (a drawer), so look only at the top bar.
+  const banner = await screen.findByRole("banner");
+  const badge = await within(banner).findByTestId("usage-badge");
+  await waitFor(() => expect(badge).toHaveTextContent("42"));
+  expect(within(banner).queryByTestId("usage-glance")).toBeNull();
 });

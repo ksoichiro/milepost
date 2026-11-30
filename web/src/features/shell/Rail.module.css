@@ -88,6 +88,16 @@
   cursor: pointer;
 }
 
+/* The Usage item shows the values under its label, so it wraps. A full rail
+   hides the badge that the icon rail shows instead. */
+.usage {
+  flex-wrap: wrap;
+}
+
+.item [data-usage-badge] {
+  display: none;
+}
+
 .item:hover {
   background: var(--bg);
 }
@@ -252,6 +262,14 @@
     display: none;
   }
 
+  .item [data-usage-glance] {
+    display: none;
+  }
+
+  .item [data-usage-badge] {
+    display: block;
+  }
+
   .label,
   .count,
   .kbd,
@@ -336,6 +354,14 @@
 
 .rail[data-collapsed] .working svg {
   display: none;
+}
+
+.rail[data-collapsed] .item [data-usage-glance] {
+  display: none;
+}
+
+.rail[data-collapsed] .item [data-usage-badge] {
+  display: block;
 }
 
 .rail[data-collapsed] .label,

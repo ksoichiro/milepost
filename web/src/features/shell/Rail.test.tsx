@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { expect, test } from "vitest";
@@ -280,4 +280,34 @@ test("showsNoMergedBadgeWithoutUnreviewedMerges", async () => {
   const sections = await screen.findByRole("navigation", { name: "Project sections" });
   expect(within(sections).getByRole("link", { name: "Merged" })).toBeInTheDocument();
   expect(screen.queryByLabelText(/^Unreviewed merges/)).toBeNull();
+});
+
+const usageWindows = () => {
+  const resets = new Date(Date.now() + 3_600_000).toISOString();
+  return {
+    five_hour: { utilization: 0.42, resets_at: resets, status: "allowed" },
+    seven_day: { utilization: 0.2, resets_at: resets, status: "allowed" },
+    received_at: new Date().toISOString(),
+  };
+};
+
+test("showsBothBackendsUsageInTheFullRailWithoutClicking", async () => {
+  server.use(
+    http.get("*/api/v1/agent-sessions/rate-limit", () => HttpResponse.json(usageWindows())),
+  );
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  const glance = await screen.findByTestId("usage-glance");
+  expect(await within(glance).findAllByText("42%")).toHaveLength(2);
+  expect(within(glance).getByText("Claude Code")).toBeInTheDocument();
+  expect(within(glance).getByText("Codex")).toBeInTheDocument();
+});
+
+test("showsTheNextBackendFiveHourBadgeInTheCollapsedRailWithoutClicking", async () => {
+  server.use(
+    http.get("*/api/v1/agent-sessions/rate-limit", () => HttpResponse.json(usageWindows())),
+  );
+  renderWithProviders(<Rail currentPrefix="MOD" collapsed />, { route: "/p/MOD" });
+
+  await waitFor(() => expect(screen.getByTestId("usage-badge")).toHaveTextContent("42"));
 });
