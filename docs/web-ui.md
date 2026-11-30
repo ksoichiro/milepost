@@ -175,6 +175,17 @@ status is the default). A status always belongs to one fixed category (backlog,
 todo, in progress, waiting, done, canceled), and what a status means comes from
 its category, not its name.
 
+A new project has no repository. While "Local repository path" is empty, "Create
+repository" appears under it. Leave "Remote URL to clone" empty and fuda runs `git
+init` with a README commit in its repos directory (`<repos dir>/<lowercase
+prefix>`) and switches the project to local merge. Enter an https://, ssh:// or
+user@host:path URL and it clones that repository instead. Either way the path
+fills in on success. A failure shows git's message under the button and leaves
+nothing behind, and a directory that already exists at that path is never
+adopted: move or delete it first. The commit uses the server's git identity and
+signing settings, which under launchd can differ from your shell. Set the path by
+hand instead to use a repository you already have.
+
 "Review merges in the Merged view" (on by default) shows or hides the Merged
 view and its Unreviewed merges badge for the project.
 
