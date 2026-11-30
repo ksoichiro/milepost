@@ -381,3 +381,21 @@ func TestPromptKeepsUnansweredBlanks(t *testing.T) {
 		t.Errorf("prompt lacks the rule for existing blanks:\n%s", got)
 	}
 }
+
+func TestPromptCarriesAskPolicy(t *testing.T) {
+	got, err := Prompt(testInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"ask whether the implementer can find the answer",
+		"is not a blank. State it with its source",
+		"The state at the time of a failure",
+		"A technical choice that does not show on the owner's screen",
+		"Compare the options in the body and recommend one",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt lacks policy text %q:\n%s", want, got)
+		}
+	}
+}

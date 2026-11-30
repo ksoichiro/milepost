@@ -243,3 +243,19 @@ func TestAnalyzePromptCarriesRejected(t *testing.T) {
 		t.Error("empty rejected list must be omitted")
 	}
 }
+
+func TestAnalyzePromptCarriesBuiltinPolicy(t *testing.T) {
+	got, err := analyzePrompt(analyzeInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"<builtin_rules>\n- " + askPolicy + "\n</builtin_rules>",
+		"do not propose a question they already forbid",
+		"could look up",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("analysis prompt lacks %q:\n%s", want, got)
+		}
+	}
+}

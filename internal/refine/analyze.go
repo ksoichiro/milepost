@@ -62,6 +62,8 @@ type analyzeData struct {
 	AnalyzeInput
 	MaxSuggestions int
 	Blanks         int
+	// Policy is askPolicy, the built-in rules the refine step always follows.
+	Policy string
 }
 
 // closingTag is neutralised in the data so a label cannot end the untrusted
@@ -69,7 +71,7 @@ type analyzeData struct {
 const closingTag = "</analysis_data>"
 
 func analyzePrompt(in AnalyzeInput) (string, error) {
-	d := analyzeData{AnalyzeInput: in, MaxSuggestions: model.MaxAnalysisSuggestions}
+	d := analyzeData{AnalyzeInput: in, MaxSuggestions: model.MaxAnalysisSuggestions, Policy: askPolicy}
 	d.Refinements = make([]model.AnalysisRefinement, len(in.Refinements))
 	clean := func(s string) string { return strings.ReplaceAll(s, closingTag, "<\\/analysis_data>") }
 	for i, r := range in.Refinements {
