@@ -226,6 +226,22 @@ func TestFinishMergesThenCleansUp(t *testing.T) {
 	}
 }
 
+func TestFinishRecordsOwnerMergeCommit(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.gh.set(1, open(1, true))
+	const prMerge = "4444444444444444444444444444444444444444"
+	e.gh.mergeCommit = prMerge
+
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1)}, ""); err != nil {
+		t.Fatal(err)
+	}
+	// The Merged view leaves the merge out of what needs a review.
+	if got, err := e.st.OwnerMergedCommits(t.Context(), "MOD", []string{prMerge}); err != nil || !got[prMerge] {
+		t.Errorf("owner merged commits = %v, %v; want %s", got, err, prMerge)
+	}
+}
+
 func TestFinishMergeFailureChangesNothing(t *testing.T) {
 	e := newFinishEnv(t)
 	e.link(t, 1, "", e.a.ID)

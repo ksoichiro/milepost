@@ -104,6 +104,12 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 		return err
 	}
 
+	ownerMerges, err := queryAll(tx,
+		`SELECT project_id, merge_commit, created_at FROM owner_merges ORDER BY project_id, merge_commit`, scanAutoMergeRow)
+	if err != nil {
+		return err
+	}
+
 	schedules, err := queryAll(tx, `SELECT `+scheduleCols+` FROM schedules ORDER BY created_at, id`, scanSchedule)
 	if err != nil {
 		return err
@@ -214,6 +220,10 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	for _, r := range autoMerges {
 		p := byProject[r.projectID]
 		p.AutoMerges = append(p.AutoMerges, r.merge)
+	}
+	for _, r := range ownerMerges {
+		p := byProject[r.projectID]
+		p.OwnerMerges = append(p.OwnerMerges, r.merge)
 	}
 	snap.Relations = append(snap.Relations, relations...)
 	if snap.WorkKinds, err = listWorkKindsTx(tx); err != nil {
@@ -672,6 +682,16 @@ func validateSnapshot(snap *model.Snapshot) error {
 			}
 			commits[a.MergeCommit] = true
 		}
+		commits = map[string]bool{}
+		for _, a := range p.OwnerMerges {
+			switch {
+			case !shaPattern.MatchString(a.MergeCommit):
+				return invalid("owner merge %q of %s has a malformed merge_commit", a.MergeCommit, p.Prefix)
+			case commits[a.MergeCommit]:
+				return invalid("owner merge %s of %s is duplicated", a.MergeCommit, p.Prefix)
+			}
+			commits[a.MergeCommit] = true
+		}
 	}
 	// Schedules come after every task ID is known: a run points at a task that
 	// may be in another project than its schedule.
@@ -846,6 +866,12 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 			if _, err := tx.Exec(`INSERT INTO auto_merges (project_id, merge_commit, created_at) VALUES (?, ?, ?)`,
 				p.ID, a.MergeCommit, formatTime(a.CreatedAt)); err != nil {
 				return fmt.Errorf("insert auto merge %s of %s: %w", a.MergeCommit, p.Prefix, err)
+			}
+		}
+		for _, a := range p.OwnerMerges {
+			if _, err := tx.Exec(`INSERT INTO owner_merges (project_id, merge_commit, created_at) VALUES (?, ?, ?)`,
+				p.ID, a.MergeCommit, formatTime(a.CreatedAt)); err != nil {
+				return fmt.Errorf("insert owner merge %s of %s: %w", a.MergeCommit, p.Prefix, err)
 			}
 		}
 	}

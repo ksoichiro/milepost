@@ -35,6 +35,10 @@ This works whatever path the merge took: "Merge and finish" (`pr` or
 2. **Show all of them, riskiest first, and let the owner mark each one.** There
    is no random draw and no top N for now. A day's merges are few enough to
    scan. The order is what makes a later "only the top N" cheap to add.
+   Amended on 2026-12-01: merges the owner made with Merge or Merge and finish
+   are left out by default, because the owner looked at them before merging.
+   Marking them was an OK click with nothing to check, and it buried the
+   merges nobody looked at. Section 8 has the details.
 3. **Marking a change "problem" offers a prevention task draft and a revert
    command, and does neither by itself.** fuda does not run `git revert` and
    does not create a revert branch. The owner or an agent runs the command.
@@ -253,3 +257,31 @@ branch created by fuda.
   `unreviewed_merged_count` 0 and skips the git read for it. The Merged
   endpoints still answer, and existing marks stay. It is for projects that
   commit to main outside fuda, where nothing needs review.
+
+## 8. Only what the owner did not look at (2026-12-01)
+
+The list and the unreviewed badge used to count every merge commit. Most rows
+were merges the owner made with Merge or Merge and finish after reading the
+change, so the review was an OK click with nothing to check, and the merges that
+nobody looked at were hard to find. Top-N sampling would not fix that, since
+owner merges can still fill the top N.
+
+- When the finish or merge job merges a pull request or branch, it records the
+  merge commit in `owner_merges` (project, merge commit, time), like
+  `auto_merges`. It is best effort: a commit that cannot be read leaves the row
+  in the review list. The table is part of the JSON export (`owner_merges` of
+  each project, left out when empty).
+- `MergedItem.owner_merged` is true for those rows, and `review_reasons` says
+  why any other row needs a look, in this order: `auto_merged` or
+  `outside_finish` (the path it took, one of the two), `no_task`,
+  `instruction`. An owner merge has no reasons.
+- `unreviewed_merged_count` and the Unreviewed counter of the view count merges
+  that have neither a mark nor `owner_merged`. The view hides owner merges
+  unless "Show owner-merged" is on (`show_owner_merged=1`). A mark can still be
+  put on any row.
+- `BranchMerge.owner_merged` is filled like `review`, and the Branches views
+  show "Owner merged" instead of "Not reviewed" for such a merge.
+- A merge made before this change has no record and counts as outside Merge
+  and finish. The 7 day window means this fades in a week.
+- Not done: "Verification is skip or has no result" is not a reason, because
+  verification results are not stored as structured data (section 6).

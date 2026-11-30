@@ -703,14 +703,25 @@ func (s *Store) fillUnreviewedMerged(ctx context.Context, out []model.ProjectSum
 			continue
 		}
 		var reviews map[string]*model.MergedReview
+		var owner map[string]bool
 		if err := s.readTx(ctx, func(tx *sql.Tx) error {
 			var err error
-			reviews, err = mergeReviews(tx, out[i].ID, shas[i])
+			if reviews, err = mergeReviews(tx, out[i].ID, shas[i]); err != nil {
+				return err
+			}
+			owner, err = ownerMerges(tx, out[i].ID, shas[i])
 			return err
 		}); err != nil {
 			continue
 		}
-		out[i].UnreviewedMergedCount = int64(len(shas[i]) - len(reviews))
+		// A merge the owner made themselves needs no review, marked or not.
+		var n int64
+		for _, sha := range shas[i] {
+			if reviews[sha] == nil && !owner[sha] {
+				n++
+			}
+		}
+		out[i].UnreviewedMergedCount = n
 	}
 }
 

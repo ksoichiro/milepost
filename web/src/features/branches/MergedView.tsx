@@ -16,6 +16,18 @@ import styles from "./BranchesScreen.module.css";
 
 type MergedItem = components["schemas"]["MergedItem"];
 
+// Why a merge needs a review, one phrase per reason the server gives.
+const REVIEW_REASON_TEXT: Record<string, string> = {
+  auto_merged: "auto-merged, no review before the merge",
+  outside_finish: "merged outside Merge and finish",
+  no_task: "no task",
+  instruction: "changes agent instructions",
+};
+
+// A merge you made with Merge or Merge and finish was looked at before it went
+// in, so only a merge without a mark and without that path is left to review.
+const needsReview = (item: MergedItem) => !item.review && !item.owner_merged;
+
 function dateOffset(date: string, days: number): string {
   const value = new Date(`${date}T12:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);
@@ -48,6 +60,10 @@ export function MergedView({ prefix }: { prefix: string }) {
   const items = (data?.items ?? []).filter(
     (item) =>
       (!hideReviewed || !item.review || item.sha === noteOpen || item.sha === search.sha) &&
+      (!!search.show_owner_merged ||
+        !item.owner_merged ||
+        item.sha === noteOpen ||
+        item.sha === search.sha) &&
       (!search.auto_merged || item.auto_merged),
   );
   // The selected row takes the keys. Until one is chosen (or when it left the
@@ -57,11 +73,11 @@ export function MergedView({ prefix }: { prefix: string }) {
   // The first load picks the first unreviewed row, so the review starts where
   // work is left. It is stored, not derived, so that marking that row (which
   // makes it reviewed) does not move the selection.
-  const firstUnreviewed = (data?.items ?? []).find((item) => !item.review);
+  const firstUnreviewed = (data?.items ?? []).find(needsReview);
   if (selectedSha === undefined && firstUnreviewed) setSelectedSha(firstUnreviewed.sha);
   // Counted over the whole range, not the filtered list, so it equals the
   // badge when the range is the badge's period.
-  const unreviewed = (data?.items ?? []).filter((item) => !item.review).length;
+  const unreviewed = (data?.items ?? []).filter(needsReview).length;
   const selectedIndex = selected ? items.indexOf(selected) : -1;
   const moveBy = (delta: number) => {
     const target = items[Math.min(items.length - 1, Math.max(0, selectedIndex + delta))];
@@ -74,11 +90,7 @@ export function MergedView({ prefix }: { prefix: string }) {
     const from = items.findIndex((item) => item.sha === sha);
     if (from < 0) return;
     const next =
-      items.slice(from + 1).find((item) => !item.review) ??
-      items
-        .slice(0, from)
-        .reverse()
-        .find((item) => !item.review);
+      items.slice(from + 1).find(needsReview) ?? items.slice(0, from).reverse().find(needsReview);
     setSelectedSha(next?.sha ?? sha);
   };
   useShortcuts([
@@ -90,9 +102,10 @@ export function MergedView({ prefix }: { prefix: string }) {
   return (
     <>
       <p className={styles.hint}>
-        Changes merged into main in the chosen period, riskiest first. Mark each one OK, or Problem
-        with a note. A Problem can become a prevention task or copy a revert command (fuda never
-        reverts). Marking does not change any task.
+        Changes merged into main in the chosen period, riskiest first. Each row says why it needs a
+        look: merges you made with Merge or Merge and finish are left out. Mark each one OK, or
+        Problem with a note. A Problem can become a prevention task or copy a revert command (fuda
+        never reverts). Marking does not change any task.
       </p>
       <div className={styles.controls}>
         <button
@@ -137,6 +150,18 @@ export function MergedView({ prefix }: { prefix: string }) {
           />{" "}
           Hide reviewed
         </label>
+        <label title="Also list the changes you merged with Merge or Merge and finish">
+          <input
+            type="checkbox"
+            checked={!!search.show_owner_merged}
+            onChange={(e) =>
+              void navigate({
+                search: (old) => ({ ...old, show_owner_merged: e.target.checked ? 1 : undefined }),
+              })
+            }
+          />{" "}
+          Show owner-merged
+        </label>
         <label title="Show only the changes the gated auto-merge made">
           <input
             type="checkbox"
@@ -150,7 +175,7 @@ export function MergedView({ prefix }: { prefix: string }) {
           Auto-merged only
         </label>
         {data && (
-          <span title="Merges in the shown days that you have not marked OK or Problem">
+          <span title="Merges in the shown days that need a review and that you have not marked OK or Problem">
             Unreviewed {unreviewed}
           </span>
         )}
@@ -172,7 +197,7 @@ export function MergedView({ prefix }: { prefix: string }) {
           {items.length === 0 ? (
             <p className={styles.empty}>
               {hideReviewed && (data.items?.length ?? 0) > 0
-                ? "No unreviewed changes."
+                ? "No changes left to review."
                 : "No merged changes."}
             </p>
           ) : (
@@ -324,12 +349,29 @@ function MergedRow({
             auto-merged
           </span>
         )}
+        {item.owner_merged && (
+          <span
+            className={styles.badge}
+            data-kind="owner-merged"
+            title="You merged this with Merge or Merge and finish, so it needs no review"
+          >
+            owner-merged
+          </span>
+        )}
         {item.kinds?.map((kind) => (
           <span key={kind} className={styles.badge} data-kind={kind}>
             {kind}
           </span>
         ))}
       </div>
+      {(item.review_reasons ?? []).length > 0 && (
+        <div className={styles.meta}>
+          <span className={styles.hint}>
+            Check: {(item.review_reasons ?? []).map((r) => REVIEW_REASON_TEXT[r] ?? r).join(", ")}
+            {item.instruction_files?.length ? ` (${item.instruction_files.join(", ")})` : ""}
+          </span>
+        </div>
+      )}
       <div className={styles.reviewActions}>
         <button
           className={styles.button}

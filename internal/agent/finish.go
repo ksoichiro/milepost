@@ -480,6 +480,7 @@ func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID
 			}
 			return nil, &FinishError{Err: fmt.Errorf("%w: %s: %v%s", ErrMergeFailed, u, err, mergedNote(merged)), Merged: merged}
 		}
+		m.recordOwnerMerge(bg, id, u)
 		merged = append(merged, u)
 		mergedNow++
 	}
@@ -488,6 +489,30 @@ func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID
 		merged = []string{}
 	}
 	return merged, nil
+}
+
+// recordOwnerMerge remembers the merge commit of the merge the owner just made
+// at u, so the Merged view does not ask them to review it. Best effort, like
+// the auto-merge record: the merge is done, and a commit that cannot be read
+// only leaves the row in the review list.
+func (m *Manager) recordOwnerMerge(ctx context.Context, id model.DisplayID, u string) {
+	commit := ""
+	if strings.HasPrefix(u, BranchURLPrefix) {
+		after, err := m.st.GetTask(ctx, id)
+		if err != nil {
+			return
+		}
+		if b, ok := sessionBranch(after, strings.TrimPrefix(u, BranchURLPrefix)); ok {
+			commit = b.Merge.MergeCommit
+		}
+	} else if mc, ok := m.github().(PRMergeCommit); ok {
+		commit, _ = mc.MergeCommit(ctx, u)
+	}
+	if commit != "" {
+		if err := m.st.RecordOwnerMerge(ctx, id, commit); err != nil {
+			slog.Warn("record owner merge", "task", id, "url", u, "err", err)
+		}
+	}
 }
 
 // runFinish is the running part of Finish: merges, status, hosts and

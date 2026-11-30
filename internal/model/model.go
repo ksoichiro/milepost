@@ -429,6 +429,9 @@ type BranchMerge struct {
 	// Review is the owner's mark on the merge commit, filled on read. It is
 	// absent when the branch is not merged or the commit has no mark.
 	Review *MergedReview `json:"review,omitempty" required:"false"`
+	// OwnerMerged is true when the owner made the merge with Merge or Merge
+	// and finish, so it needs no review. Filled on read like Review.
+	OwnerMerged bool `json:"owner_merged,omitempty" required:"false"`
 }
 
 // TaskBranch is a branch recorded on a task.
@@ -756,6 +759,9 @@ type ProjectSnapshot struct {
 	// AutoMerges are the merge commits the gated auto-merge made. Snapshots
 	// written before the Merged view marked them lack the key.
 	AutoMerges []AutoMergeSnapshot `json:"auto_merges,omitempty"`
+	// OwnerMerges are the merge commits the owner made with Merge or Merge
+	// and finish. Snapshots written before they were recorded lack the key.
+	OwnerMerges []AutoMergeSnapshot `json:"owner_merges,omitempty"`
 }
 
 // AutoMergeSnapshot is a merge commit made by the auto-merge.
@@ -1022,6 +1028,14 @@ type MergedRisk struct {
 	NotDocsOnly bool `json:"not_docs_only"`
 }
 
+// Reasons a merge needs a review (MergedItem.ReviewReasons).
+const (
+	ReviewReasonAutoMerged    = "auto_merged"
+	ReviewReasonOutsideFinish = "outside_finish"
+	ReviewReasonNoTask        = "no_task"
+	ReviewReasonInstruction   = "instruction"
+)
+
 // Verdicts of a MergedReview.
 const (
 	MergedVerdictOK      = "ok"
@@ -1064,8 +1078,15 @@ type MergedItem struct {
 	// Review is the saved mark, absent when there is none.
 	Review *MergedReview `json:"review,omitempty" required:"false"`
 	// AutoMerged is true when the gated auto-merge made this merge.
-	AutoMerged    bool   `json:"auto_merged"`
-	RevertCommand string `json:"revert_command"`
+	AutoMerged bool `json:"auto_merged"`
+	// OwnerMerged is true when the owner made the merge with Merge or Merge
+	// and finish: they looked at it before merging, so it needs no review.
+	OwnerMerged bool `json:"owner_merged"`
+	// ReviewReasons say why the merge needs a review, in a fixed order, and are
+	// empty when OwnerMerged. Values: auto_merged, outside_finish, no_task,
+	// instruction.
+	ReviewReasons []string `json:"review_reasons" enum:"auto_merged,outside_finish,no_task,instruction"`
+	RevertCommand string   `json:"revert_command"`
 }
 
 // MergedList is the merges of a date range, riskiest first. Error is a note

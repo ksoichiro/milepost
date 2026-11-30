@@ -71,13 +71,16 @@ func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to, sha string)
 		shas[i] = c.SHA
 	}
 	var reviews map[string]*model.MergedReview
-	var autoMerged map[string]bool
+	var autoMerged, ownerMerged map[string]bool
 	if err := s.readTx(ctx, func(tx *sql.Tx) error {
 		var err error
 		if reviews, err = mergeReviews(tx, p.ID, shas); err != nil {
 			return err
 		}
-		autoMerged, err = autoMerges(tx, p.ID, shas)
+		if autoMerged, err = autoMerges(tx, p.ID, shas); err != nil {
+			return err
+		}
+		ownerMerged, err = ownerMerges(tx, p.ID, shas)
 		return err
 	}); err != nil {
 		return nil, err
@@ -94,8 +97,10 @@ func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to, sha string)
 			InstructionFiles: instruction,
 			Review:           reviews[c.SHA],
 			AutoMerged:       autoMerged[c.SHA],
+			OwnerMerged:      ownerMerged[c.SHA],
 			RevertCommand:    "git revert -m 1 " + c.SHA,
 		}
+		item.ReviewReasons = reviewReasons(item)
 		item.Risk = model.MergedRisk{
 			Instruction: len(instruction) > 0,
 			NoTask:      len(item.Tasks) == 0,
@@ -111,6 +116,28 @@ func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to, sha string)
 		return b.MergedAt.Compare(a.MergedAt)
 	})
 	return out, nil
+}
+
+// reviewReasons says why a merge needs the owner's review. A merge the owner
+// made with Merge or Merge and finish has none: they looked at it before it
+// went in. Every other merge has at least one, the path it took.
+func reviewReasons(item model.MergedItem) []string {
+	reasons := []string{}
+	if item.OwnerMerged {
+		return reasons
+	}
+	if item.AutoMerged {
+		reasons = append(reasons, model.ReviewReasonAutoMerged)
+	} else {
+		reasons = append(reasons, model.ReviewReasonOutsideFinish)
+	}
+	if len(item.Tasks) == 0 {
+		reasons = append(reasons, model.ReviewReasonNoTask)
+	}
+	if len(item.InstructionFiles) > 0 {
+		reasons = append(reasons, model.ReviewReasonInstruction)
+	}
+	return reasons
 }
 
 // mergedDay is the day (YYYY-MM-DD, server time zone) of the merge commit sha,

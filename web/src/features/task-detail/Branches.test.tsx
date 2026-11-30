@@ -91,6 +91,17 @@ test("showsNotReviewedLinkToTheMergedRow", async () => {
   expect(link).toHaveAttribute("href", expect.stringContaining("view=merged"));
 });
 
+test("showsOwnerMergedInsteadOfNotReviewed", async () => {
+  await renderBranches(
+    <Branches
+      task={detail([
+        branch({}, { stage: "merged", merge_commit: mergeCommit, owner_merged: true }),
+      ])}
+    />,
+  );
+  expect(screen.getByRole("link", { name: "Merge review: Owner merged" })).toBeInTheDocument();
+});
+
 test("showsTheVerdictAndNoteOfTheReview", async () => {
   const review = {
     verdict: "problem" as const,

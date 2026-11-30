@@ -2437,6 +2437,7 @@ export interface components {
             error?: string;
             known: boolean;
             merge_commit: string;
+            owner_merged?: boolean;
             review?: components["schemas"]["MergedReview"];
             stage: string;
             tip: string;
@@ -3010,9 +3011,11 @@ export interface components {
             kinds: string[] | null;
             /** Format: date-time */
             merged_at: string;
+            owner_merged: boolean;
             pull_requests: components["schemas"]["GraphPullRequest"][] | null;
             revert_command: string;
             review?: components["schemas"]["MergedReview"];
+            review_reasons: ("auto_merged" | "outside_finish" | "no_task" | "instruction")[] | null;
             risk: components["schemas"]["MergedRisk"];
             sha: string;
             subject: string;
@@ -3290,6 +3293,7 @@ export interface components {
             name: string;
             /** Format: int64 */
             next_task_number: number;
+            owner_merges?: components["schemas"]["AutoMergeSnapshot"][] | null;
             prefix: string;
             refine_analysis_enabled?: boolean;
             refine_auto_apply?: boolean;

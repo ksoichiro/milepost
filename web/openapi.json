@@ -1721,6 +1721,9 @@
           "merge_commit": {
             "type": "string"
           },
+          "owner_merged": {
+            "type": "boolean"
+          },
           "review": {
             "$ref": "#/components/schemas/MergedReview"
           },
@@ -3271,6 +3274,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "owner_merged": {
+            "type": "boolean"
+          },
           "pull_requests": {
             "items": {
               "$ref": "#/components/schemas/GraphPullRequest"
@@ -3285,6 +3291,21 @@
           },
           "review": {
             "$ref": "#/components/schemas/MergedReview"
+          },
+          "review_reasons": {
+            "items": {
+              "enum": [
+                "auto_merged",
+                "outside_finish",
+                "no_task",
+                "instruction"
+              ],
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "risk": {
             "$ref": "#/components/schemas/MergedRisk"
@@ -3317,6 +3338,8 @@
           "instruction_files",
           "risk",
           "auto_merged",
+          "owner_merged",
+          "review_reasons",
           "revert_command"
         ],
         "type": "object"
@@ -4263,6 +4286,15 @@
           "next_task_number": {
             "format": "int64",
             "type": "integer"
+          },
+          "owner_merges": {
+            "items": {
+              "$ref": "#/components/schemas/AutoMergeSnapshot"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "prefix": {
             "type": "string"
