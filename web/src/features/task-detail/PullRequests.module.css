@@ -40,7 +40,7 @@
 .status,
 .time {
   flex: none;
-  color: var(--muted);
+  color: var(--fg-muted);
   font-size: calc(12px * var(--font-scale));
 }
 

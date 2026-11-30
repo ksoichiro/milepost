@@ -32,7 +32,7 @@
 }
 
 .added {
-  color: var(--success, var(--fg));
+  color: var(--ok);
 }
 
 .removed {

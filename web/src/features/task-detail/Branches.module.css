@@ -22,7 +22,7 @@
   padding: 0 6px;
   border: 1px solid var(--border);
   border-radius: 4px;
-  color: var(--muted);
+  color: var(--fg-muted);
   font-size: calc(12px * var(--font-scale));
 }
 
@@ -34,7 +34,7 @@
 .hint {
   overflow: hidden;
   min-width: 0;
-  color: var(--muted);
+  color: var(--fg-muted);
   font-size: calc(12px * var(--font-scale));
   text-overflow: ellipsis;
   white-space: nowrap;
