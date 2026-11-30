@@ -133,12 +133,11 @@ export function AppLayout() {
           {phone && (
             <HistoryNav className={styles.topbarHistory} buttonClassName={styles.iconButton} />
           )}
-          <ProjectMenu currentPrefix={prefix} side={barBottom ? "top" : "bottom"} />
-          {phone && serverVersion !== null && (
-            <span className={styles.version} data-testid="server-version">
-              {serverVersion}
-            </span>
-          )}
+          <ProjectMenu
+            currentPrefix={prefix}
+            side={barBottom ? "top" : "bottom"}
+            version={serverVersion}
+          />
           <InstanceBadge label={instanceLabel} />
           <OfflineBadge />
           <QueueBadge />
