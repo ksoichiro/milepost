@@ -43,6 +43,8 @@ type promptData struct {
 	BodyImageNote string
 	// WorkKindRules are the work kinds that have refine instructions.
 	WorkKindRules []model.RefineWorkKind
+	// Policy is askPolicy, shown to every project.
+	Policy string
 }
 
 // Prompt renders the instructions and the task text for a runner that cannot
@@ -61,7 +63,7 @@ func promptImages(in Input) (string, []string, error) {
 
 func render(in Input, attach bool) (string, []string, error) {
 	in.Body = stripOriginalFold(in.Body)
-	d := promptData{Input: in}
+	d := promptData{Input: in, Policy: askPolicy}
 	d.Comments, d.Omitted = newestComments(in)
 	var ids []string
 	note := func(subject string, total int, want []string) string {
