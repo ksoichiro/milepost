@@ -1,3 +1,79 @@
+.trigger {
+  position: relative;
+}
+
+/* Both backends under the label of the full rail. */
+.glance {
+  display: flex;
+  flex: 0 0 100%;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 0 4px 24px;
+  font-size: calc(11px * var(--font-scale));
+}
+
+.glanceBackend {
+  display: grid;
+  gap: 2px;
+}
+
+.glanceName {
+  color: var(--fg-muted);
+}
+
+.mini {
+  display: grid;
+  grid-template-columns: 20px 1fr 36px;
+  align-items: center;
+  gap: 6px;
+}
+
+.miniLabel {
+  color: var(--fg-muted);
+}
+
+.mini[data-level="warn"] .percent {
+  color: var(--warn);
+}
+
+.mini[data-level="danger"] .percent {
+  color: var(--danger);
+}
+
+.mini[data-level="warn"] .fill {
+  background: var(--warn);
+}
+
+.mini[data-level="danger"] .fill {
+  background: var(--danger);
+}
+
+/* A corner badge on the gauge icon, like the counts of the icon rail. */
+.badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--fg-muted);
+  color: var(--bg);
+  font-size: calc(10px * var(--font-scale));
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+}
+
+.badge[data-level="warn"] {
+  background: var(--warn);
+}
+
+.badge[data-level="danger"] {
+  background: var(--danger);
+}
+
 .popover {
   z-index: 20;
   display: flex;

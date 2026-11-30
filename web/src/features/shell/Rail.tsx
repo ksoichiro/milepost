@@ -320,7 +320,7 @@ export function Rail({
             <WaitingSessionsIndicator variant="rail" />
             <WorkingAgentsIndicator variant="rail" />
             <RefineIndicator variant="rail" />
-            <UsageButton className={styles.item} align="start" side="right">
+            <UsageButton className={`${styles.item} ${styles.usage}`} align="start" side="right">
               <span className={styles.label}>Usage</span>
             </UsageButton>
             <RailTip label="Search (⌘K)">

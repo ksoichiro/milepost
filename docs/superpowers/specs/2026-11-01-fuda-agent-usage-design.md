@@ -232,8 +232,20 @@ revises those two non-goals.
   popover with the 5-hour and weekly windows of Claude Code and Codex: the
   same percentages, colors (80% yellow, 90% red) and "Resets / Updated"
   details as the Agent tab meters.
-- **When it fetches.** Only while the popover is open (the stored value, then
-  every 60 seconds like the Agent tab). There is no polling when it is closed.
+- **Always visible (added 2026-12-01).** The owner should not have to click to
+  see the numbers. The button itself shows them, read from the stored value
+  (`GET .../rate-limit`, which never runs a CLI): in the full rail, under the
+  "Usage" label, the 5h and 7d meters of Claude Code and Codex in the Agent tab
+  format; in the icon rail (768 to 1023px, or a collapsed rail) and in the
+  phone top bar, a corner badge on the gauge icon with the 5h percent of one
+  backend. That backend is the one the next auto start would use
+  (`AutoStartStatus.Backend`, so it follows a fallback), else the "Agent
+  backend" setting, else Claude Code. The badge is yellow from 80% and red from
+  90%, and shows a dash when there is no value or the window has reset.
+  Clicking still opens the popover with the details and Refresh.
+- **When it fetches.** While the button is mounted: the stored value, then
+  every 60 seconds like the Agent tab. The popover reads the same query, so it
+  adds no request. Only Refresh runs a CLI, and only when pressed.
 - **Refresh.** The popover has a Refresh button. It asks the server to read
   the usage from each CLI now: `POST /api/v1/agent-sessions/rate-limit/refresh?backend=`.
   Codex: `codex app-server`, `initialize`, then `account/rateLimits/read`, no
