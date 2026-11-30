@@ -1,11 +1,28 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { projects } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { Rail } from "./Rail";
+
+// The label comes from a meta tag read once at import, so the test fixes it here.
+vi.mock("../../lib/base", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/base")>()),
+  instanceLabel: "pv",
+}));
+
+// The label sits in the rail, not over the screen content, so it cannot cover
+// the toolbar or the detail header on the right.
+test("showsTheInstanceLabelInTheRailWithAFullTitle", async () => {
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  const badge = await screen.findByTestId("instance-badge");
+  expect(badge).toHaveTextContent("pv");
+  expect(badge).toHaveAttribute("title", "pv");
+  expect(badge.closest("aside")).not.toBeNull();
+});
 
 test("rendersProjectsWithOpenCounts", async () => {
   renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });

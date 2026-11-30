@@ -18,6 +18,10 @@ import {
 } from "lucide-react";
 import { createContext, useContext, type ReactElement } from "react";
 import { useAttentionCounts, useProjects, useWorkingCounts } from "../../api/queries";
+import { InstanceBadge } from "../../components/InstanceBadge";
+import { OfflineBadge } from "../../components/OfflineBadge";
+import { instanceLabel } from "../../lib/base";
+import { QueueBadge } from "../../offline/QueueBadge";
 import { openPalette } from "../palette/paletteState";
 import { RefineIndicator } from "../refine/RefineIndicator";
 import { WaitingSessionsIndicator } from "../agent/WaitingSessionsIndicator";
@@ -135,6 +139,12 @@ export function Rail({
                 )}
               </button>
             )}
+          </div>
+
+          <div className={styles.badges}>
+            <InstanceBadge label={instanceLabel} />
+            <OfflineBadge />
+            <QueueBadge />
           </div>
 
           <nav aria-label="Projects" className={styles.group}>

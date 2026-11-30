@@ -20,6 +20,25 @@
   font-weight: 600;
 }
 
+/* The instance label and the offline and queue badges sit under the brand row,
+   where no screen content can cover them. */
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.badges:empty {
+  display: none;
+}
+
+.badges > * {
+  max-width: 100%;
+  overflow: hidden;
+}
+
 .hide {
   display: inline-flex;
   align-items: center;
@@ -223,6 +242,13 @@
     margin: 0;
   }
 
+  .badges {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    padding: 0;
+  }
+
   .item {
     position: relative;
     justify-content: center;
@@ -317,6 +343,13 @@
 
 .rail[data-collapsed] .history {
   margin: 0;
+}
+
+.rail[data-collapsed] .badges {
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  padding: 0;
 }
 
 .rail[data-collapsed] .item {
