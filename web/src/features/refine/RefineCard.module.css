@@ -70,7 +70,7 @@
 .blank {
   padding: 0 3px;
   border-radius: 3px;
-  background: var(--warning-bg, rgb(255 200 0 / 25%));
+  background: color-mix(in srgb, var(--warn) 25%, transparent);
 }
 
 /* A folded card is history, so its label is muted like other folds. */
