@@ -41,20 +41,6 @@
   opacity: 0.4;
 }
 
-/* The top bar carries the badge on phones; this one covers wider screens. */
-.status {
-  position: fixed;
-  top: 12px;
-  right: 16px;
-  z-index: 20;
-  display: flex;
-  gap: 8px;
-}
-
-.status:empty {
-  display: none;
-}
-
 .iconButton {
   display: inline-flex;
   align-items: center;
@@ -108,8 +94,7 @@
       "main";
   }
 
-  .railSlot,
-  .status {
+  .railSlot {
     display: none;
   }
 

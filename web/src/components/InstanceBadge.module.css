@@ -9,5 +9,8 @@
   color: var(--bg);
   font-size: calc(12px * var(--font-scale));
   font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -158,11 +158,6 @@ export function AppLayout() {
           </button>
         </header>
         <main className={styles.main}>
-          <div className={styles.status}>
-            <InstanceBadge label={instanceLabel} />
-            <OfflineBadge />
-            <QueueBadge />
-          </div>
           <Outlet />
         </main>
         <ToastHost />
