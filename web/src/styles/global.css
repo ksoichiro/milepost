@@ -118,3 +118,9 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 summary::marker {
   color: var(--fg-muted);
 }
+
+/* The browser gives a legend 2px of side padding, which pushes every fieldset
+   heading 2px right of the labels around it. */
+legend {
+  padding-inline: 0;
+}
