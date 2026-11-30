@@ -105,15 +105,19 @@ test("showsTheVersionTheHealthEndpointReports", async () => {
   expect(await screen.findByTestId("server-version")).toHaveTextContent("c627798");
 });
 
-test("showsTheServerVersionInTheMobileTopbar", async () => {
+test("keepsTheServerVersionOutOfTheMobileTopbarButShowsItInTheProjectMenu", async () => {
   mockViewport(767);
   server.use(
     http.get("*/api/v1/health", () => HttpResponse.json({ status: "ok", version: "c627798" })),
   );
   renderApp("/");
 
+  const trigger = await screen.findByRole("button", { name: "Project menu" });
+  expect(screen.queryByTestId("server-version")).toBeNull();
+  await userEvent.setup().click(trigger);
   const version = await screen.findByTestId("server-version");
-  expect(screen.getByRole("banner")).toContainElement(version);
+  expect(version).toHaveTextContent("c627798");
+  expect(screen.getByRole("banner", { hidden: true })).not.toContainElement(version);
 });
 
 test("omitsTheVersionWhenHealthFails", async () => {

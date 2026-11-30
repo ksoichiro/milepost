@@ -25,10 +25,13 @@ import styles from "./ProjectMenu.module.css";
 export function ProjectMenu({
   currentPrefix,
   side = "bottom",
+  version = null,
 }: {
   currentPrefix?: string;
   // "top" when the bar sits at the bottom of the screen, so the menu opens up.
   side?: "top" | "bottom";
+  // Kept out of the top bar: on a phone the project name needs that room more.
+  version?: string | null;
 }) {
   const { data } = useProjects();
   const projects = inboxFirst((data ?? []).filter((project) => project.archived_at === null));
@@ -164,6 +167,11 @@ export function ProjectMenu({
               Preferences
             </Link>
           </DropdownMenu.Item>
+          {version !== null && (
+            <DropdownMenu.Label className={styles.label} data-testid="server-version">
+              {version}
+            </DropdownMenu.Label>
+          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
