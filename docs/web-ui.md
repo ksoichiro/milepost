@@ -86,8 +86,9 @@ One row per branch other than `main`, newest first, with the tip commit, the
 task it belongs to ("No task" when none recorded it), the base branch it was cut
 from, and whether it is merged. A branch that was merged and deleted stays
 visible while a task recorded it. More rows load as you scroll. A merged
-branch also shows its review mark ("OK", "Problem" or "Not reviewed"), which
-links to its row in the Merged view.
+branch also shows its review mark ("OK", "Problem", "Owner merged" or "Not reviewed"), which
+links to its row in the Merged view. "Owner merged" means you merged it with
+Merge or Merge and finish, so it needs no review.
 
 ### Graph
 
@@ -98,7 +99,11 @@ Squash and rebase merges look like a branch that stops at its tip.
 ### Merged
 
 The Merged view is for looking at what was merged after the fact, instead of
-reviewing every change before it merges. Open it from "Merged" in the Rail or
+reviewing every change before it merges. It lists only what you did not look at
+yourself: merges you made with "Merge" or "Merge and finish" were checked before
+they went in, so they are left out of the list and of the Unreviewed merges
+badge. What remains is auto-merged changes, merges an agent made on its own
+(outside Merge and finish), and merges made outside fuda. Open it from "Merged" in the Rail or
 the palette, or the "Merged" button of Branches. Use it once a day.
 A project that commits to main outside fuda can turn it off: untick "Review
 merges in the Merged view" in its settings (or `fuda project update --merged-review=false`).
@@ -116,6 +121,12 @@ project. Marks already written stay in the database.
    changed. The instruction chip is highlighted: it means files that tell agents
    what to do changed. Riskiest rows come first: instruction file changes, then
    merges with no task, then bigger diffs, then anything that is not docs only.
+   Under each row a "Check:" line says why it needs a look (auto-merged, merged
+   outside Merge and finish, no task, changes agent instructions with the
+   files). "Show owner-merged" lists the merges you made yourself too, with an
+   "owner-merged" chip, and they still do not count as unreviewed. Merges made
+   before fuda started recording owner merges show up as outside Merge and
+   finish.
 3. Mark each row with "OK" or "Problem". The mark is saved per merge commit and
    can be undone. "Hide reviewed" is on when you open the view, so
    the list shows only what is left to do (uncheck it to see reviewed rows,

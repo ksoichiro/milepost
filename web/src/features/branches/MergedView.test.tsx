@@ -39,7 +39,33 @@ test("opens the merged view and displays merge information", async () => {
 test("says so when hiding reviewed rows leaves nothing to do", async () => {
   serveReviews([mergedItem("aaa", "first", { verdict: "ok", note: "", actor: "owner" })]);
   renderApp("/p/MOD/branches?view=merged");
-  expect(await screen.findByText("No unreviewed changes.")).toBeInTheDocument();
+  expect(await screen.findByText("No changes left to review.")).toBeInTheDocument();
+});
+
+test("owner-merged rows are hidden and not counted until the switch is on", async () => {
+  const user = userEvent.setup();
+  const owner = { ...mergedItem("own", "mine"), owner_merged: true, review_reasons: [] };
+  const other = {
+    ...mergedItem("oth", "theirs"),
+    review_reasons: ["auto_merged", "no_task", "instruction"],
+    instruction_files: ["AGENTS.md"],
+  };
+  serveReviews([owner, other]);
+  renderApp("/p/MOD/branches?view=merged");
+
+  expect(await screen.findByText("theirs")).toBeInTheDocument();
+  expect(screen.queryByText("mine")).not.toBeInTheDocument();
+  expect(screen.getByText("Unreviewed 1")).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Check: auto-merged, no review before the merge, no task, changes agent instructions (AGENTS.md)",
+    ),
+  ).toBeInTheDocument();
+
+  await user.click(screen.getByRole("checkbox", { name: "Show owner-merged" }));
+  expect(await screen.findByText("mine")).toBeInTheDocument();
+  expect(screen.getByText("owner-merged")).toBeInTheDocument();
+  expect(screen.getByText("Unreviewed 1")).toBeInTheDocument();
 });
 
 test("explains what to do in the merged view", async () => {

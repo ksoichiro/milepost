@@ -9,7 +9,14 @@ type BranchMerge = components["schemas"]["BranchMerge"];
 export function MergeReviewLink({ prefix, merge }: { prefix: string; merge: BranchMerge }) {
   if (!merge.known || merge.stage === "branch" || merge.merge_commit === "") return null;
   const review = merge.review;
-  const label = review ? (review.verdict === "ok" ? "OK" : "Problem") : "Not reviewed";
+  // A merge the owner made with Merge or Merge and finish needs no review.
+  const label = review
+    ? review.verdict === "ok"
+      ? "OK"
+      : "Problem"
+    : merge.owner_merged
+      ? "Owner merged"
+      : "Not reviewed";
   return (
     <Link
       to="/p/$prefix/branches"

@@ -140,14 +140,19 @@ func (s *Store) fillMergeReviews(ctx context.Context, projectID string, merges [
 		return
 	}
 	var reviews map[string]*model.MergedReview
+	var owner map[string]bool
 	if err := s.readTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		reviews, err = mergeReviews(tx, projectID, shas)
+		if reviews, err = mergeReviews(tx, projectID, shas); err != nil {
+			return err
+		}
+		owner, err = ownerMerges(tx, projectID, shas)
 		return err
 	}); err != nil {
 		return
 	}
 	for _, m := range merges {
 		m.Review = reviews[m.MergeCommit]
+		m.OwnerMerged = owner[m.MergeCommit]
 	}
 }
