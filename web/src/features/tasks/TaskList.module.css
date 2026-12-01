@@ -14,9 +14,9 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
   height: 28px;
-  padding: 0 12px;
+  padding: 0 var(--space-5);
   border-bottom: 1px solid var(--border);
   background: var(--bg);
   color: var(--fg-muted);
@@ -34,7 +34,7 @@
 
 .empty {
   margin: 0;
-  padding: 16px 12px;
+  padding: var(--space-6) var(--space-5);
   color: var(--fg-muted);
   font-size: calc(13px * var(--font-scale));
 }
@@ -79,10 +79,10 @@
 /* Follows the pointer; one line styled like a row. */
 .overlay {
   display: flex;
-  gap: 8px;
+  gap: var(--space-4);
   align-items: center;
   height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--space-5);
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);

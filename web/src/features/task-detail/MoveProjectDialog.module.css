@@ -11,7 +11,7 @@
   left: 50%;
   z-index: 31;
   width: min(400px, calc(100vw - 32px));
-  padding: 16px;
+  padding: var(--space-6);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg);
@@ -20,25 +20,25 @@
 }
 
 .title {
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-2);
   font-size: calc(16px * var(--font-scale));
 }
 
 .description {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-5);
   color: var(--fg-muted);
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-5);
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .fill {
@@ -53,14 +53,14 @@
 .actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .primary,
 .secondary {
   display: inline-flex;
   align-items: center;
-  padding: 6px 12px;
+  padding: var(--space-3) var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);

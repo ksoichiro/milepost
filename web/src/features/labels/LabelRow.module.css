@@ -1,21 +1,21 @@
 .row {
-  padding: 8px 4px;
+  padding: var(--space-4) var(--space-2);
   border-bottom: 1px solid var(--border);
 }
 
 .line {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-5);
 }
 
 .swatchButton {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
   min-height: 24px;
-  padding: 0 6px;
+  padding: 0 var(--space-3);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -37,14 +37,14 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
 .title {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .name {
@@ -72,7 +72,7 @@
 .nameInput {
   flex: 1;
   height: 24px;
-  padding: 0 6px;
+  padding: 0 var(--space-3);
   border-color: var(--border);
   background: var(--bg);
   font-weight: 600;
@@ -80,8 +80,8 @@
 
 .description {
   height: 22px;
-  padding: 0 6px;
-  margin-left: -6px;
+  padding: 0 var(--space-3);
+  margin-left: calc(var(--space-3) * -1);
   color: var(--fg-muted);
 }
 
@@ -129,8 +129,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 8px 0 0 40px;
+  gap: var(--space-3);
+  padding: var(--space-4) 0 0 40px;
 }
 
 .paletteButton {
@@ -154,7 +154,7 @@
 .hex {
   width: 9ch;
   height: 24px;
-  padding: 0 6px;
+  padding: 0 var(--space-3);
   border-color: var(--border);
   background: var(--bg);
   font-family: var(--font-mono);

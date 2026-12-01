@@ -52,12 +52,12 @@
   z-index: 61;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   width: 96vw;
   height: 92vh;
   box-sizing: border-box;
   max-height: 92vh;
-  padding: 12px;
+  padding: var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg);
@@ -71,11 +71,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-5);
 }
 
 .close {
-  padding: 4px 10px;
+  padding: var(--space-2) var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-raised);
@@ -86,7 +86,7 @@
 
 .controls {
   display: flex;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .viewport {
@@ -113,8 +113,8 @@
     width: 100vw;
     height: 100dvh;
     max-height: none;
-    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
-      max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    padding: max(var(--space-5), env(safe-area-inset-top)) max(var(--space-5), env(safe-area-inset-right))
+      max(var(--space-5), env(safe-area-inset-bottom)) max(var(--space-5), env(safe-area-inset-left));
     border: 0;
     border-radius: 0;
     transform: none;

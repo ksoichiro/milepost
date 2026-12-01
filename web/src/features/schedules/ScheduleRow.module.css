@@ -1,19 +1,19 @@
 .row {
-  padding: 8px 4px;
+  padding: var(--space-4) var(--space-2);
   border-bottom: 1px solid var(--border);
 }
 
 .line {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-5);
 }
 
 .main {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -38,7 +38,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
   font-size: calc(12px * var(--font-scale));
 }
 
@@ -53,13 +53,13 @@
 .editor {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 0 4px;
+  gap: var(--space-5);
+  padding: var(--space-5) 0 var(--space-2);
 }
 
 .actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .overlay {

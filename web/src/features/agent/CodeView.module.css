@@ -1,6 +1,6 @@
 .code {
   margin: 0;
-  padding: 8px;
+  padding: var(--space-4);
   border-radius: var(--radius-md);
   background: var(--bg-raised);
   font-family: var(--font-mono);
@@ -20,8 +20,8 @@
   display: flex;
   gap: 1ch;
   min-height: 1.4em;
-  margin: 0 -8px;
-  padding: 0 8px 0 18px;
+  margin: 0 calc(var(--space-4) * -1);
+  padding: 0 var(--space-4) 0 18px;
 }
 
 /* One number per row, so a wrapped line does not get a second one. */

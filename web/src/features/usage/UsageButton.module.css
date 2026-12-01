@@ -7,8 +7,8 @@
   display: flex;
   flex: 0 0 100%;
   flex-direction: column;
-  gap: 2px;
-  padding: 0 0 2px 8px;
+  gap: var(--space-1);
+  padding: 0 0 var(--space-1) var(--space-4);
   font-size: calc(11px * var(--font-scale));
 }
 
@@ -19,7 +19,7 @@
       max-content
     );
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .glanceName {
@@ -56,7 +56,7 @@
   right: -2px;
   min-width: 14px;
   height: 14px;
-  padding: 0 3px;
+  padding: 0 var(--space-2);
   border-radius: var(--radius-lg);
   background: var(--fg-muted);
   color: var(--bg);
@@ -79,9 +79,9 @@
   z-index: 20;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-5);
   width: min(340px, calc(100vw - 16px));
-  padding: 10px 12px;
+  padding: var(--space-5) var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg);
@@ -91,7 +91,7 @@
 
 .backend {
   display: grid;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .heading {
@@ -104,7 +104,7 @@
   display: grid;
   grid-template-columns: 24px 1fr 40px;
   align-items: center;
-  gap: 2px 8px;
+  gap: var(--space-1) var(--space-4);
 }
 
 .rowLabel {
@@ -160,11 +160,11 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .refresh {
-  padding: 4px 10px;
+  padding: var(--space-2) var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);

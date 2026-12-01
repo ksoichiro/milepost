@@ -6,7 +6,7 @@
 .page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--space-6);
 }
 
 .listPane {
@@ -15,7 +15,7 @@
 
 .detailPane {
   min-width: 0;
-  padding-left: 16px;
+  padding-left: var(--space-6);
   border-left: 1px solid var(--border);
 }
 
@@ -26,7 +26,7 @@
 
 .message {
   margin: 0;
-  padding: 16px 12px;
+  padding: var(--space-6) var(--space-5);
   color: var(--fg-muted);
   font-size: calc(13px * var(--font-scale));
 }
@@ -74,7 +74,7 @@
   }
 
   .page[data-detail] .listPane {
-    padding-right: 16px;
+    padding-right: var(--space-6);
   }
 
   /* Full screen: the list and divider are not rendered, the pane takes the

@@ -2,9 +2,9 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
   height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--space-5);
   border-bottom: 1px solid var(--border);
   font-size: calc(13px * var(--font-scale));
   white-space: nowrap;
@@ -54,8 +54,8 @@
   .check {
     opacity: 1;
     /* A thumb-sized target without growing the row. */
-    padding: 12px;
-    margin: -12px;
+    padding: var(--space-5);
+    margin: calc(var(--space-5) * -1);
     box-sizing: content-box;
   }
 }
@@ -76,7 +76,7 @@
 .richness {
   display: inline-flex;
   flex: none;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .segment {
@@ -188,7 +188,7 @@
   flex: none;
   max-width: 14ch;
   overflow: hidden;
-  padding: 1px 6px;
+  padding: 1px var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--fg-muted);
@@ -238,7 +238,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .resumeTime {
@@ -251,7 +251,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-2);
   color: var(--fg-muted);
   font-family: var(--font-mono);
   font-size: calc(11px * var(--font-scale));
@@ -273,7 +273,7 @@
   flex: 1;
   min-width: 0;
   height: 22px;
-  padding: 0 4px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   background: var(--bg);
@@ -286,8 +286,8 @@
 .dotButton {
   display: inline-flex;
   flex: none;
-  padding: 4px;
-  margin: -4px;
+  padding: var(--space-2);
+  margin: calc(var(--space-2) * -1);
   border: 0;
   background: transparent;
   cursor: pointer;
@@ -309,7 +309,7 @@ button.chip:hover {
 .milestoneEmpty {
   flex: none;
   min-width: 2ch;
-  padding: 1px 2px;
+  padding: 1px var(--space-1);
   border: 0;
   background: transparent;
   color: var(--fg-muted);
@@ -342,8 +342,8 @@ button.chip:focus-visible {
   align-content: center;
   height: auto;
   min-height: 56px;
-  padding: 6px 12px;
-  row-gap: 4px;
+  padding: var(--space-3) var(--space-5);
+  row-gap: var(--space-2);
 }
 
 .row[data-layout="stacked"]::after {
@@ -355,8 +355,8 @@ button.chip:focus-visible {
 
 .row[data-layout="stacked"] .dotButton {
   order: 1;
-  padding: 12px;
-  margin: -12px;
+  padding: var(--space-5);
+  margin: calc(var(--space-5) * -1);
 }
 
 .row[data-layout="stacked"] .title,
@@ -371,7 +371,7 @@ button.chip:focus-visible {
   order: 2;
   min-width: 40px;
   min-height: 40px;
-  margin: -12px 0;
+  margin: calc(var(--space-5) * -1) 0;
 }
 
 .row[data-layout="stacked"] .id,
@@ -436,5 +436,5 @@ button.chip:focus-visible {
 .labels {
   display: inline-flex;
   flex: none;
-  gap: 4px;
+  gap: var(--space-2);
 }

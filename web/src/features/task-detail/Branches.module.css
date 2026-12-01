@@ -19,7 +19,7 @@
 
 .badge {
   flex: none;
-  padding: 0 6px;
+  padding: 0 var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--fg-muted);

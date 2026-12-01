@@ -2,14 +2,14 @@
    actions: wider than a phone, so it wraps rather than widen the page. */
 .row {
   flex-wrap: wrap;
-  row-gap: 2px;
+  row-gap: var(--space-1);
 }
 
 .number {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
   color: var(--accent);
   font-size: calc(13px * var(--font-scale));
 }

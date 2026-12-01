@@ -1,7 +1,7 @@
 .detail {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -28,17 +28,17 @@
   z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-6);
   /* Keeps a gap under the chips while content scrolls beneath the header.
      The background is here, so the padding also hides what slides under it. */
-  padding-bottom: 8px;
+  padding-bottom: var(--space-4);
   background: var(--bg);
 }
 
 .activity {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .heading {
@@ -57,14 +57,14 @@
 
 .tabs {
   display: flex;
-  gap: 4px;
+  gap: var(--space-2);
   border-bottom: 1px solid var(--border);
 }
 
 .detailPanel {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -78,7 +78,7 @@
 
 .tab {
   margin-bottom: -1px;
-  padding: 4px 10px;
+  padding: var(--space-2) var(--space-5);
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;

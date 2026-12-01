@@ -3,7 +3,7 @@
 }
 .tooltip {
   z-index: 60;
-  padding: 4px 8px;
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);

@@ -8,7 +8,7 @@ import { expect, test } from "vitest";
 // commit. Never raise one: use the token instead.
 const ceilings: Record<string, number> = {
   radius: 0,
-  space: 607,
+  space: 0,
   fontSize: 302,
   fontWeight: 57,
   shadow: 11,
@@ -16,6 +16,29 @@ const ceilings: Record<string, number> = {
   pageWidth: 7,
   breakpoint: 1,
 };
+
+// Spacing declarations that stay literal: 1px optical corrections, layout
+// dimensions (icon columns, indents) and em values that follow their own
+// text. Matched as "<file>: <declaration>" so a new literal still fails.
+const spaceExceptions = new Set([
+  "features/settings/SettingsScreen.module.css: padding: var(--space-3) var(--space-2) var(--space-5) 28px",
+  "features/preferences/UpdaterSection.module.css: margin-top: 0.2em",
+  "features/tasks/TaskRow.module.css: padding: 1px var(--space-3)",
+  "features/tasks/TaskRow.module.css: padding: 1px var(--space-1)",
+  "features/inbox/Sorting.module.css: padding: 1px var(--space-3)",
+  "features/shell/Rail.module.css: padding: 1px var(--space-3)",
+  "features/shell/ProjectMenu.module.css: padding: 1px var(--space-3)",
+  "features/labels/LabelRow.module.css: padding: var(--space-4) 0 0 40px",
+  "features/agent/Attachments.module.css: padding: 1px var(--space-1)",
+  "features/agent/CodeView.module.css: padding: 0 var(--space-4) 0 18px",
+  "features/task-detail/Markdown.module.css: padding-left: 1.5em",
+  "features/task-detail/Markdown.module.css: padding-left: 2em",
+  "features/task-detail/TaskDetail.module.css: margin-bottom: -1px",
+  "features/task-detail/AttachmentList.module.css: padding: 1px var(--space-1)",
+  "features/refine-analysis/RefineAnalysisScreen.module.css: margin-top: 20px",
+  "features/branches/MergeReviewLink.module.css: padding: 0 0.4em",
+  "components/ShortcutOverlay.module.css: padding: 1px var(--space-3)",
+]);
 
 const srcDir = join(__dirname, "..");
 // tokens.css is where the values are defined.
@@ -73,7 +96,12 @@ function scan(): Record<string, Hit[]> {
       const at = m.index ?? 0;
       const text = `${prop}: ${value}`;
       if (radiusProp.test(prop) && hasLiteralLength(value)) add("radius", file, css, at, text);
-      else if (spaceProp.test(prop) && hasLiteralLength(value)) add("space", file, css, at, text);
+      else if (
+        spaceProp.test(prop) &&
+        hasLiteralLength(value) &&
+        !spaceExceptions.has(`${file}: ${prop}: ${value.trim()}`)
+      )
+        add("space", file, css, at, text);
       else if (prop === "font-size" && hasLiteralLength(value))
         add("fontSize", file, css, at, text);
       else if (prop === "font-weight" && /^\s*\d+\s*$/.test(value))

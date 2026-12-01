@@ -1,8 +1,8 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px;
+  gap: var(--space-4);
+  padding: var(--space-4);
   border: 1px solid var(--warn);
   border-radius: var(--radius-md);
   font-size: calc(12px * var(--font-scale));
@@ -15,13 +15,13 @@
 
 .actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 /* Same look as the permission and question card buttons in PromptCard. */
 .button {
   height: 26px;
-  padding: 0 10px;
+  padding: 0 var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);

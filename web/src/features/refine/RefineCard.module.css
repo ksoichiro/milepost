@@ -1,7 +1,7 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .heading {
@@ -19,8 +19,8 @@
 .objection {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
   border: 1px solid var(--warn);
   border-radius: var(--radius-sm);
 }
@@ -38,11 +38,11 @@
 
 .actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .button {
-  padding: 2px 10px;
+  padding: var(--space-1) var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: none;
@@ -68,7 +68,7 @@
 /* A blank the refine run could not fill in: it has to stand out so it is
    answered before the proposal is applied. */
 .blank {
-  padding: 0 3px;
+  padding: 0 var(--space-2);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--warn) 25%, transparent);
 }

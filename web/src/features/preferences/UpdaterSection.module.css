@@ -4,13 +4,13 @@
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .statusRow {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-4);
   height: 4.2em;
   overflow: auto;
   overflow-wrap: anywhere;
@@ -52,7 +52,7 @@
   box-sizing: border-box;
   height: 220px;
   margin: 0;
-  padding: 8px;
+  padding: var(--space-4);
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
