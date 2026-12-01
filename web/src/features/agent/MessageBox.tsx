@@ -193,6 +193,13 @@ export function MessageBox({
           The command is too long.
         </p>
       )}
+      {pending && (
+        // A loaded machine makes the agent's host slow to take a command; the
+        // server keeps the request open meanwhile instead of failing it.
+        <p className={styles.waiting} role="status">
+          Waiting for the agent…
+        </p>
+      )}
       {send.isError && (
         <p className={styles.error} role="alert">
           {send.error.message}

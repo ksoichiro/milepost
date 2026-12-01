@@ -27,6 +27,13 @@
   outline-offset: -1px;
 }
 
+.waiting {
+  align-self: stretch;
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
 .error {
   align-self: stretch;
   margin: 0;

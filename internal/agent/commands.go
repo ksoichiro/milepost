@@ -27,11 +27,21 @@ type CommandFailedError struct{ Reason string }
 func (e *CommandFailedError) Error() string { return e.Reason }
 
 // defaultAckTimeout is how long a command waits for its host (design 4.3).
+// While the host is still alive (see SetAlive) the wait is extended by this
+// much again instead of failing.
 const defaultAckTimeout = 15 * time.Second
 
+// maxCommandWait caps the total wait of a command whose host stays alive but
+// never acknowledges it, so a wedged host cannot hold a request open forever.
+const maxCommandWait = 5 * time.Minute
+
 type queued struct {
-	cmd       Command
+	cmd Command
+	// deadline and limit are guarded by Queue.mu. A waited command is
+	// expired by its waiter, which may extend deadline up to limit.
 	deadline  time.Time
+	limit     time.Time
+	waited    bool
 	delivered bool
 	acked     chan struct{}
 	// failure is set, before acked is closed, when the host reports that it
@@ -44,8 +54,13 @@ type queued struct {
 // acknowledges it or when its wait runs out, so it is never delivered twice.
 type Queue struct {
 	ackTimeout time.Duration
+	// alive tells whether the session's host is still there. Nil means no
+	// host is ever assumed, so a wait ends at its first deadline.
+	alive func(sessionID string) bool
 
-	mu       sync.Mutex
+	mu sync.Mutex
+	// polling counts the host polls that are open now, per session.
+	polling  map[string]int
 	sessions map[string][]*queued
 	// wake is closed and replaced when a command arrives for the session.
 	wake map[string]chan struct{}
@@ -63,7 +78,25 @@ func NewQueueWithAckTimeout(ackTimeout time.Duration) *Queue {
 	if ackTimeout <= 0 {
 		ackTimeout = defaultAckTimeout
 	}
-	return &Queue{ackTimeout: ackTimeout, sessions: map[string][]*queued{}, wake: map[string]chan struct{}{}}
+	return &Queue{ackTimeout: ackTimeout, sessions: map[string][]*queued{}, polling: map[string]int{}, wake: map[string]chan struct{}{}}
+}
+
+// SetAlive installs the check that decides, when a command's wait runs out,
+// whether to keep waiting. A host under heavy load answers late, not never:
+// failing the command at the deadline would drop a message the host is about
+// to write, and sending it again would reach claude twice (design 4.3).
+func (q *Queue) SetAlive(alive func(sessionID string) bool) {
+	q.mu.Lock()
+	q.alive = alive
+	q.mu.Unlock()
+}
+
+// Polling reports whether a host poll is open for the session: the host is
+// connected right now, whatever host_seen_at says.
+func (q *Queue) Polling(sessionID string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.polling[sessionID] > 0
 }
 
 // Push queues c for the session's host, giving it an ID when it has none.
@@ -87,7 +120,8 @@ func (q *Queue) push(sessionID string, c Command, timeout time.Duration) (wait f
 	if c.ID == "" {
 		c.ID = ulid.Make().String()
 	}
-	e := &queued{cmd: c, deadline: time.Now().Add(timeout), acked: make(chan struct{})}
+	now := time.Now()
+	e := &queued{cmd: c, deadline: now.Add(timeout), limit: now.Add(max(timeout, maxCommandWait)), acked: make(chan struct{})}
 	q.mu.Lock()
 	q.dropAllExpiredLocked(time.Now())
 	q.sessions[sessionID] = append(q.sessions[sessionID], e)
@@ -98,23 +132,57 @@ func (q *Queue) push(sessionID string, c Command, timeout time.Duration) (wait f
 	q.mu.Unlock()
 
 	return func(ctx context.Context) error {
-		timer := time.NewTimer(time.Until(e.deadline))
-		defer timer.Stop()
-		select {
-		case <-e.acked:
-			return e.result()
-		case <-timer.C:
-			if q.remove(sessionID, e) {
-				return ErrNotReachable
+		q.mu.Lock()
+		e.waited = true
+		q.mu.Unlock()
+		for {
+			timer := time.NewTimer(time.Until(q.deadlineOf(e)))
+			select {
+			case <-e.acked:
+				timer.Stop()
+				return e.result()
+			case <-timer.C:
+				if q.extend(sessionID, e) {
+					continue
+				}
+				if q.remove(sessionID, e) {
+					return ErrNotReachable
+				}
+				return e.result() // acked at the last moment
+			case <-ctx.Done():
+				timer.Stop()
+				if q.remove(sessionID, e) {
+					return ctx.Err()
+				}
+				return e.result()
 			}
-			return e.result() // acked at the last moment
-		case <-ctx.Done():
-			if q.remove(sessionID, e) {
-				return ctx.Err()
-			}
-			return e.result()
 		}
 	}
+}
+
+func (q *Queue) deadlineOf(e *queued) time.Time {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return e.deadline
+}
+
+// extend gives e another ackTimeout when its host is still alive and the
+// command has not used up its limit. It reports whether it did.
+func (q *Queue) extend(sessionID string, e *queued) bool {
+	q.mu.Lock()
+	alive := q.alive
+	q.mu.Unlock()
+	if alive == nil || !alive(sessionID) {
+		return false
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	now := time.Now()
+	if !now.Before(e.limit) {
+		return false
+	}
+	e.deadline = now.Add(q.ackTimeout)
+	return true
 }
 
 // result is what wait reports once e left the queue through Ack or Fail.
@@ -153,7 +221,8 @@ func (q *Queue) dropExpiredLocked(sessionID string, now time.Time) {
 	list := q.sessions[sessionID]
 	kept := list[:0:0]
 	for _, e := range list {
-		if now.Before(e.deadline) {
+		// A command somebody waits for is expired by its waiter, which may extend it.
+		if e.waited || now.Before(e.deadline) {
 			kept = append(kept, e)
 		}
 	}
@@ -172,6 +241,16 @@ func (q *Queue) dropAllExpiredLocked(now time.Time) {
 // Poll returns the session's commands that were not handed out yet, in
 // order. With none queued it waits up to wait for one, or until ctx ends.
 func (q *Queue) Poll(ctx context.Context, sessionID string, wait time.Duration) []Command {
+	q.mu.Lock()
+	q.polling[sessionID]++
+	q.mu.Unlock()
+	defer func() {
+		q.mu.Lock()
+		if q.polling[sessionID]--; q.polling[sessionID] <= 0 {
+			delete(q.polling, sessionID)
+		}
+		q.mu.Unlock()
+	}()
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	for {

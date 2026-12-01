@@ -119,6 +119,11 @@ func (m *Manager) hostGone(a *model.AgentSession, now time.Time) bool {
 	case model.AgentStopped, model.AgentFailed, model.AgentFinished:
 		return true
 	}
+	// An open poll means the host is connected now, however slow the
+	// machine made its last report (design 4.3).
+	if m.queue.Polling(a.ID) {
+		return false
+	}
 	seen := a.CreatedAt
 	if a.HostSeenAt != nil {
 		seen = *a.HostSeenAt

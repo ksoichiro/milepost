@@ -465,7 +465,7 @@ func (m *Manager) SetChatDone(ctx context.Context, sessionID string, done bool) 
 // A host StartChat is spawning needs no case: DeleteChat holds the chat's
 // resuming slot, which StartChat holds until the host is tracked or has failed.
 func (m *Manager) chatHostMayRun(a *model.AgentSession) bool {
-	if m.hostAlive(a.ID) {
+	if m.hostAlive(a.ID) || m.queue.Polling(a.ID) {
 		return true
 	}
 	switch a.State {
