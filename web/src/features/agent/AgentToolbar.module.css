@@ -63,7 +63,7 @@
 }
 
 .popover {
-  z-index: 20;
+  z-index: var(--z-popover);
   max-width: min(480px, 90vw);
   max-height: 280px;
   padding: var(--space-3);

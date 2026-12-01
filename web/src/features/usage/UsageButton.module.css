@@ -76,7 +76,7 @@
 }
 
 .popover {
-  z-index: 20;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);

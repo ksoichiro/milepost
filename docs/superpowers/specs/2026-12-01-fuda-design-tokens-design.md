@@ -146,7 +146,7 @@ nothing changes on screen.
 
 | Token | Value | Parts (today's value) |
 |---|---|---|
-| `--z-raised` | 1 | local stacking inside one part (1, 2, 5) |
+| `--z-raised` | 1 | local stacking inside one part (1, 2, 5). The bulk bar is `+ 1`, to stay above the sticky group headers |
 | `--z-sticky` | 10 | sticky bars, the add button, the bottom bar |
 | `--z-popover` | 20 | popovers, toolbar menus, usage meters |
 | `--z-dialog` | 30 | dialog backdrop. The panel is `calc(var(--z-dialog) + 1)` |

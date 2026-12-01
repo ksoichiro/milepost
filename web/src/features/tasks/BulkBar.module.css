@@ -3,7 +3,7 @@
 .bar {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: calc(var(--z-raised) + 1);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

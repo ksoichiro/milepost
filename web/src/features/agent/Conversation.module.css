@@ -20,7 +20,7 @@
     /* The page scrolls here, so the dock must stop above a bottom bar. The
        task tabs scroll inside themselves and ask for 0 (--dock-bottom). */
     bottom: var(--dock-bottom, var(--bar-bottom, 0px));
-    z-index: 5;
+    z-index: var(--z-raised);
     padding-bottom: calc(var(--space-4) + var(--safe-bottom, env(safe-area-inset-bottom)));
     border-radius: var(--radius-md) var(--radius-md) 0 0;
     box-shadow: var(--shadow-bar-up);

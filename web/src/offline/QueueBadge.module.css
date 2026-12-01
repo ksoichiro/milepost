@@ -23,7 +23,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: var(--z-system);
   background: var(--overlay);
 }
 
@@ -31,7 +31,7 @@
   position: fixed;
   top: 10vh;
   left: 50%;
-  z-index: 71;
+  z-index: calc(var(--z-system) + 1);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);

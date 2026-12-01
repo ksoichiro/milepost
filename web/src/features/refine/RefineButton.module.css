@@ -4,7 +4,7 @@
 }
 
 .content {
-  z-index: 40;
+  z-index: var(--z-menu);
   min-width: 180px;
   padding: var(--space-2);
   border: 1px solid var(--border);
