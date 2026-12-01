@@ -21,7 +21,7 @@
 
 .railTrigger {
   width: 28px;
-  height: 28px;
+  height: var(--control-md);
 }
 
 .topbarTrigger {
@@ -81,7 +81,7 @@
   align-items: center;
   justify-content: center;
   width: 28px;
-  height: 28px;
+  height: var(--control-md);
   border: 0;
   border-radius: var(--radius-sm);
   background: none;

@@ -127,6 +127,6 @@
 }
 
 [data-sheet] .action {
-  min-height: 40px;
+  min-height: var(--control-touch);
   padding: var(--space-4) var(--space-5);
 }

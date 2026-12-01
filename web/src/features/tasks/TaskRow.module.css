@@ -272,7 +272,7 @@
 .titleInput {
   flex: 1;
   min-width: 0;
-  height: 22px;
+  height: var(--control-sm);
   padding: 0 var(--space-2);
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
@@ -369,8 +369,8 @@ button.chip:focus-visible {
 
 .row[data-layout="stacked"] .priority {
   order: 2;
-  min-width: 40px;
-  min-height: 40px;
+  min-width: var(--control-touch);
+  min-height: var(--control-touch);
   margin: calc(var(--space-5) * -1) 0;
 }
 
@@ -390,7 +390,7 @@ button.chip:focus-visible {
 }
 
 .row[data-layout="stacked"] button.chip {
-  min-height: 28px;
+  min-height: var(--control-md);
 }
 
 .grip {
@@ -400,7 +400,7 @@ button.chip:focus-visible {
   align-items: center;
   justify-content: center;
   min-width: 24px;
-  min-height: 24px;
+  min-height: var(--control-sm);
   color: var(--fg-muted);
   /* The row scrolls under a finger; only the grip takes the drag. */
   touch-action: none;

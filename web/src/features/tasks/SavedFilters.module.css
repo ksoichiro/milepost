@@ -18,7 +18,7 @@
 
 .chip,
 .action {
-  min-height: 28px;
+  min-height: var(--control-md);
   padding: 0 var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -47,7 +47,7 @@
 }
 
 .input {
-  height: 28px;
+  height: var(--control-md);
   min-width: 0;
   padding: 0 var(--space-4);
   border: 1px solid var(--border);

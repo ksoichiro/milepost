@@ -212,7 +212,7 @@
 
 /* Phones have no keys: the marks are tapped, so they get a full touch target. */
 .row[data-phone="true"] .reviewActions .button {
-  min-height: 44px;
+  min-height: var(--control-touch);
   min-width: 44px;
 }
 

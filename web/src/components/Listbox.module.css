@@ -50,7 +50,7 @@
 
 /* Tap targets of at least 40px in a phone bottom sheet. */
 [data-sheet] .item {
-  min-height: 40px;
+  min-height: var(--control-touch);
   padding: var(--space-4) var(--space-5);
 }
 

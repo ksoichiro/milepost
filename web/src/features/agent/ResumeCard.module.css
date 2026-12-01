@@ -20,7 +20,7 @@
 
 /* Same look as the permission and question card buttons in PromptCard. */
 .button {
-  height: 26px;
+  height: var(--control-md);
   padding: 0 var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
