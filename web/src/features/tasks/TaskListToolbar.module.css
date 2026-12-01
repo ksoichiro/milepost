@@ -96,7 +96,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+  box-shadow: var(--shadow-popover);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }

@@ -11,7 +11,7 @@ const ceilings: Record<string, number> = {
   space: 0,
   fontSize: 0,
   fontWeight: 0,
-  shadow: 11,
+  shadow: 0,
   zIndex: 53,
   pageWidth: 7,
   breakpoint: 1,
@@ -121,7 +121,9 @@ function scan(): Record<string, Hit[]> {
       else if (
         prop === "box-shadow" &&
         !/^\s*(none|inherit|initial|unset)\s*$/.test(value) &&
-        !/^\s*var\(/.test(value)
+        !/^\s*var\(/.test(value) &&
+        // inset shadows are state marks (selection edge, focus ring), not elevation.
+        !/^\s*inset\b/.test(value)
       )
         add("shadow", file, css, at, text);
       else if (prop === "z-index" && /^\s*-?\d+\s*$/.test(value) && Number(value) !== 0)
