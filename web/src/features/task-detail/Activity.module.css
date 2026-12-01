@@ -17,7 +17,7 @@
    the bordered comment box below it. */
 .comment {
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-raised);
 }
 
@@ -62,7 +62,7 @@
   margin: 4px 0 0;
   padding: 6px 8px;
   overflow-x: auto;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-raised);
   color: var(--fg);
   font-family: var(--font-mono);

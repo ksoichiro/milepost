@@ -15,7 +15,7 @@
   width: min(560px, calc(100vw - 32px));
   max-height: 70vh;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: var(--bg);
   color: var(--fg);
   transform: translateX(-50%);
@@ -35,7 +35,7 @@
   padding: 0 14px;
   border: 0;
   border-bottom: 1px solid var(--border);
-  border-radius: 8px 8px 0 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: var(--bg);
   color: var(--fg);
   font: inherit;
@@ -65,7 +65,7 @@
   align-items: baseline;
   gap: 8px;
   padding: 6px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: calc(13px * var(--font-scale));
   cursor: default;
 }
@@ -90,7 +90,7 @@
 }
 
 .title mark {
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent) 25%, transparent);
   color: inherit;
 }

@@ -113,7 +113,7 @@
 .name {
   padding: 0 6px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
@@ -139,7 +139,7 @@
 .tag {
   padding: 0 6px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-xl);
   background: var(--bg-raised);
   color: var(--fg-muted);
   font-family: var(--font-mono);
@@ -204,7 +204,7 @@
 .button {
   padding: 2px 10px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;

@@ -6,7 +6,7 @@
   gap: 6px;
   padding: 8px 10px;
   border: 1px solid var(--warn);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .title {
@@ -63,7 +63,7 @@
   min-width: 0;
   padding: 4px 6px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
@@ -78,7 +78,7 @@
 .button {
   padding: 2px 10px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--fg);
   font: inherit;

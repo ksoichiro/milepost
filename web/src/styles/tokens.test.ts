@@ -7,7 +7,7 @@ import { expect, test } from "vitest";
 // still in the CSS files under src (tokens.css itself is skipped). A replacement task lowers its ceiling in the same
 // commit. Never raise one: use the token instead.
 const ceilings: Record<string, number> = {
-  radius: 224,
+  radius: 0,
   space: 607,
   fontSize: 302,
   fontWeight: 57,

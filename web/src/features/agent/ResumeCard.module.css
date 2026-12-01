@@ -4,7 +4,7 @@
   gap: 8px;
   padding: 8px;
   border: 1px solid var(--warn);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   font-size: calc(12px * var(--font-scale));
   min-width: 0;
 }
@@ -23,7 +23,7 @@
   height: 26px;
   padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;

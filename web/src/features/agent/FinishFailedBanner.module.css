@@ -5,7 +5,7 @@
   align-items: center;
   padding: 8px;
   border: 1px solid var(--danger);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   font-size: calc(12px * var(--font-scale));
   min-width: 0;
 }
@@ -19,7 +19,7 @@
 .button {
   padding: 4px 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-raised);
   color: inherit;
   font: inherit;

@@ -14,7 +14,7 @@
   /* The dock behind it is --bg-raised, so the field is the one light (or dark)
      slab with a visible edge. A phone user otherwise taps the empty space. */
   border: 1px solid var(--fg-muted);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
@@ -45,7 +45,7 @@
   height: 28px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
@@ -93,13 +93,13 @@
   overflow-y: auto;
   list-style: none;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg);
 }
 
 .slashItem {
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--fg);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: calc(12px * var(--font-scale));

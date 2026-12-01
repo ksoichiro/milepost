@@ -77,7 +77,7 @@
   display: inline-flex;
   padding: 4px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--fg-muted);
   cursor: pointer;
