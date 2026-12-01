@@ -14,7 +14,7 @@
 
 .glanceRow {
   display: grid;
-  grid-template-columns: minmax(44px, max-content) 1fr minmax(22px, max-content);
+  grid-template-columns: minmax(44px, max-content) 1fr minmax(30px, max-content);
   align-items: center;
   gap: 6px;
 }

@@ -41,10 +41,9 @@ test("showsTheRecordedValuesWithoutOpeningAndNeverRefreshes", async () => {
   );
   renderWithProviders(<UsageButton className="x">Usage</UsageButton>);
   const glance = await screen.findByTestId("usage-glance");
-  // 5h only, as bare numbers: the rail is narrow and short.
-  expect(await within(glance).findByText("30")).toBeInTheDocument();
-  expect(within(glance).getByText("50")).toBeInTheDocument();
-  expect(glance).not.toHaveTextContent("%");
+  // 5h only, with the % sign: the rail is narrow and short.
+  expect(await within(glance).findByText("30%")).toBeInTheDocument();
+  expect(within(glance).getByText("50%")).toBeInTheDocument();
   expect(glance).not.toHaveTextContent("7d");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(refreshes).toBe(0);
