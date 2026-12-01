@@ -157,7 +157,7 @@ func TestLiveAgentSessionsIncludesChats(t *testing.T) {
 	}
 }
 
-func TestAgentAttentionHidesStoppedChats(t *testing.T) {
+func TestAgentAttentionListsStoppedChatsUntilDone(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	mustRepoProject(t, s, "AAA")
@@ -166,7 +166,29 @@ func TestAgentAttentionHidesStoppedChats(t *testing.T) {
 	stopped := newChat(t, s, "AAA", "stopped")
 	setState(t, s, stopped.ID, model.AgentStopped)
 	items, err := s.AgentAttention(t.Context())
+	if err != nil || len(items) != 2 {
+		t.Fatalf("attention = %+v, %v", items, err)
+	}
+	if err := s.SetAgentChatDone(t.Context(), stopped.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	items, err = s.AgentAttention(t.Context())
 	if err != nil || len(items) != 1 || items[0].SessionID != idle.ID {
+		t.Errorf("attention after done = %+v, %v", items, err)
+	}
+}
+
+func TestAgentAttentionIncludesHelpChat(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	c, err := s.CreateHelpChat(t.Context(), "owner", model.NewAgentChat{
+		ConversationID: "33333333-3333-3333-3333-333333333333", Prompt: "how do I use fuda?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	setState(t, s, c.ID, model.AgentIdle)
+	items, err := s.AgentAttention(t.Context())
+	if err != nil || len(items) != 1 || items[0].SessionID != c.ID || items[0].ProjectPrefix != "" || items[0].Badge != "your_turn" {
 		t.Errorf("attention = %+v, %v", items, err)
 	}
 }
@@ -411,8 +433,8 @@ func TestChatListBadges(t *testing.T) {
 		{model.AgentRequiresAction, "needs_you"},
 		{model.AgentIdle, "your_turn"},
 		{model.AgentFailed, "failed"},
-		// A chat that ended normally has nothing to ask of the owner.
-		{model.AgentStopped, ""},
+		// A chat that stopped after its answer still has it to read.
+		{model.AgentStopped, "your_turn"},
 	} {
 		setState(t, s, chat.ID, c.state)
 		list, err := s.ListAgentChats(t.Context(), "AAA", "")

@@ -60,6 +60,30 @@ test("waitingIndicatorCountsNeedsYouAndFailedTasksAndChats", async () => {
   expect(button).toHaveTextContent(/^3$/);
 });
 
+test("waitingIndicatorCountsAChatAnswerButNotATaskYourTurn", async () => {
+  serve([
+    item(1, { badge: "your_turn" }),
+    item(2, { kind: "chat", display_id: "", title: "Answered chat", badge: "your_turn" }),
+    item(3, {
+      kind: "chat",
+      display_id: "",
+      project_prefix: "",
+      title: "Help chat",
+      badge: "your_turn",
+    }),
+  ]);
+  const user = userEvent.setup();
+  renderWithProviders(<WaitingSessionsIndicator variant="rail" />, { route: "/p/MOD" });
+
+  await user.click(await screen.findByRole("button", { name: "2 sessions waiting for you" }));
+  const list = await screen.findByRole("list", { name: listName });
+  const chat = within(list).getByRole("link", { name: /MOD Ask/ });
+  expect(chat).toHaveAttribute("href", "/p/MOD/ask/01SES2");
+  expect(chat).toHaveTextContent("Your turn");
+  const help = within(list).getByRole("link", { name: /Help/ });
+  expect(help).toHaveAttribute("href", "/help/01SES3");
+});
+
 test("waitingIndicatorSingular", async () => {
   serve([item(1)]);
   renderWithProviders(<WaitingSessionsIndicator variant="topbar" />, { route: "/p/MOD" });

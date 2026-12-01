@@ -228,13 +228,56 @@ func TestChatPushOnStateChange(t *testing.T) {
 	if len(got) != 1 || got[0].Kind != "chat" || got[0].SessionID != c.ID || got[0].Badge != "needs_you" {
 		t.Fatalf("notifications = %+v", got)
 	}
-	// A chat waiting for the owner's next message is not news.
+	// The answer arriving is news, the host stopping after it is not.
 	setState(t, s, c.ID, model.AgentIdle)
-	if n := len(r.items()); n != 1 {
-		t.Errorf("idle notified: %+v", r.items())
+	if got := r.items(); len(got) != 2 || got[1].Badge != "your_turn" {
+		t.Fatalf("idle: %+v", got)
+	}
+	setState(t, s, c.ID, model.AgentStopped)
+	if n := len(r.items()); n != 2 {
+		t.Errorf("stopped notified: %+v", r.items())
 	}
 	setState(t, s, c.ID, model.AgentFailed)
-	if got := r.items(); len(got) != 2 || got[1].Badge != "failed" {
+	if got := r.items(); len(got) != 3 || got[2].Badge != "failed" {
 		t.Errorf("notifications = %+v", got)
+	}
+}
+
+func TestAgentAttentionKeepsStoppedChatUntilDone(t *testing.T) {
+	t.Parallel()
+	s, _, c := chatStore(t)
+	setState(t, s, c.ID, model.AgentStopped)
+	items, err := s.AgentAttention(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Badge != "your_turn" || items[0].Kind != "chat" {
+		t.Fatalf("stopped chat: %+v", items)
+	}
+	if err := s.SetAgentChatDone(t.Context(), c.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if items, _ = s.AgentAttention(t.Context()); len(items) != 0 {
+		t.Errorf("done chat listed: %+v", items)
+	}
+	// A message reopens it, and the answer to it is waiting again.
+	if err := s.SetAgentChatDone(t.Context(), c.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if items, _ = s.AgentAttention(t.Context()); len(items) != 1 {
+		t.Errorf("reopened chat not listed: %+v", items)
+	}
+}
+
+func TestAgentAttentionDoneChatStillShowsWork(t *testing.T) {
+	t.Parallel()
+	s, _, c := chatStore(t)
+	if err := s.SetAgentChatDone(t.Context(), c.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	setState(t, s, c.ID, model.AgentRequiresAction)
+	items, _ := s.AgentAttention(t.Context())
+	if len(items) != 1 || items[0].Badge != "needs_you" {
+		t.Errorf("done chat that asks: %+v", items)
 	}
 }

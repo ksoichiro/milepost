@@ -483,9 +483,20 @@ export function useRelationScan(id: string) {
 
 export type AttentionCounts = { tasks: number; chats: number };
 
+// Whether an attention item waits for the owner: approval, question or
+// failure, and a chat's answer to read (Your turn), which stays until the
+// chat is marked done or answered. A task's Your turn is not counted.
+export function waitsForOwner(item: Schemas["AgentAttention"]): boolean {
+  return (
+    item.badge === "needs_you" ||
+    item.badge === "failed" ||
+    (item.kind === "chat" && item.badge === "your_turn")
+  );
+}
+
 // Per project prefix, the sessions that wait for the owner. Failed counts too:
-// a failed session also needs a human, and Your turn is left out because a
-// chat shows it after every answer.
+// a failed session also needs a human. A help chat has no project, so it is
+// left out of the per project counts and shows in the bell list only.
 export function useAttentionCounts(): Map<string, AttentionCounts> {
   const { data } = useQuery({
     queryKey: queryKeys.agentAttention,
@@ -496,7 +507,7 @@ export function useAttentionCounts(): Map<string, AttentionCounts> {
     select: (body) => {
       const counts = new Map<string, AttentionCounts>();
       for (const item of body.items ?? []) {
-        if (item.badge !== "needs_you" && item.badge !== "failed") continue;
+        if (!waitsForOwner(item) || item.project_prefix === "") continue;
         const entry = counts.get(item.project_prefix) ?? { tasks: 0, chats: 0 };
         if (item.kind === "chat") entry.chats += 1;
         else entry.tasks += 1;
@@ -561,8 +572,7 @@ export function useWaitingSessions() {
       expectData(await api.GET("/api/v1/agent-sessions/attention", { signal })),
     refetchInterval: taskListAgentRefreshMs,
     refetchIntervalInBackground: false,
-    select: (body) =>
-      (body.items ?? []).filter((item) => item.badge === "needs_you" || item.badge === "failed"),
+    select: (body) => (body.items ?? []).filter(waitsForOwner),
   });
   return data ?? emptyWaiting;
 }

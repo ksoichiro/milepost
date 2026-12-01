@@ -75,7 +75,8 @@ The owner's decisions (task description, 2026-11-01 and 2026-11-02):
   message.
 - Showing chats in the task list, in task details, or in the JSON and
   Markdown export. The database backup covers them.
-- "Your turn" notifications for chats (section 4.9).
+- Notifications for usage limit resets of chats (section 4.9). An answer to
+  read does notify.
 - A hard guarantee that nothing in the repository can change (anti-goal
   below, section 4.4).
 
@@ -146,9 +147,10 @@ Chats are never `finished`: that state belongs to Merge and finish. A chat
 whose host ended is `stopped` (or `failed`), and the next message resumes it
 (sessions 4.3 and 4.7, without the worktree branch of resume).
 
-Done: since a chat is never finished, an `idle` chat would read "Your turn"
-until the idle timeout, long after the owner got their answer. The owner
-marks such a chat done, like answering "yes" to "did this solve it?". Done
+Done: since a chat is never finished, a chat that answered reads "Your turn"
+and stays in the owner's attention list, even after the idle timeout stopped
+it, until the owner has dealt with the answer. The owner marks such a chat
+done, like answering "yes" to "did this solve it?". Done
 is a record on the chat, not a state: `done_at` is set, the host is stopped
 if it is live (the chat becomes `stopped`), and the list keeps the chat in
 place with no "Your turn" badge. Sending a message to a done chat resumes it
@@ -381,11 +383,18 @@ disabled.
 Chats take part in `GET /api/v1/agent-sessions/attention`, the browser
 notifications and Web Push, with these rules:
 
-- A chat notifies when it needs an approval or an answer, and when it
-  failed. It does not notify for "Your turn" or for usage limit resets (my
-  call: a chat answers a question the owner just asked and is probably
-  still looking at the screen, so a notification per answer would be
-  noise).
+- A chat notifies when it needs an approval or an answer, when it failed,
+  and when its answer arrives ("Your turn: <PREFIX> Ask", or "Your turn:
+  Help" for a chat about fuda, which has no project). The owner often asks
+  a question and leaves, and forgets the answer, so an answer to read counts
+  as waiting for the owner: the rail's Ask badge, the bell list, the app icon
+  badge and the Ask tab's badge count it. It does not notify for usage
+  limit resets.
+- That wait ends when the chat is marked done or the owner sends the next
+  message (it works again). Opening the chat does not end it, so a chat that
+  was seen and not dealt with stays. It also stays after the idle timeout
+  stopped the host. Chats that were already stopped when this was added were
+  marked done by the migration, so they do not all appear at once.
 - `AgentAttention` gains `kind` (`task` or `chat`). For a chat,
   `display_id` is empty, `title` is the chat's title, and the client opens
   `/p/<prefix>/ask/<session id>` instead of the task.
@@ -433,7 +442,7 @@ notifications and Web Push, with these rules:
 
 The rest of section 4 is the designer's call and may be changed in review.
 The calls most worth a look are marked "my call": chats do not count
-against the auto start limit, no "Your turn" notifications, no auto resume,
+against the auto start limit, no auto resume,
 `Shift+Q`, the permission mode not being selectable, and a title taken from
 the first question.
 

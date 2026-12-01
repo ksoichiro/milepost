@@ -72,6 +72,9 @@ self.addEventListener("notificationclick", (event) => {
   if (data.kind === "chat") {
     if (data.sessionId && data.projectPrefix) {
       path = `p/${encodeURIComponent(data.projectPrefix)}/ask/${encodeURIComponent(data.sessionId)}`;
+    } else if (data.sessionId) {
+      // A help chat belongs to no project.
+      path = `help/${encodeURIComponent(data.sessionId)}`;
     }
   } else if (data.kind === "analysis") {
     // The payload has no task or chat, so the project's Refine page is the target.

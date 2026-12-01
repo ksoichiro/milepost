@@ -213,7 +213,8 @@ Needs you, Your turn or Failed, and when a refine finishes ("refined", "refined
 and applied" or "refine failed"), so it arrives with every fuda tab closed. A
 session that stops on the Claude or Codex usage limit is announced as "Usage limit" with
 the time it resumes (a Codex session whose reset time is unknown is not resumed and gets the usual notification), and "Resumed" follows when auto resume has sent its
-message. Turn it on per browser with "Notify when an agent needs you or a
+message. An Ask chat's answer is announced too and counts as waiting for you
+until you mark the chat done or send the next message. Turn it on per browser with "Notify when an agent needs you or a
 refine finishes" in Preferences. Quiet hours in the same place make notifications arrive without
 sound. Web Push needs HTTPS (the Tailscale URL) or `localhost`, and the
 installed service worker. The server creates its VAPID keys once and keeps them

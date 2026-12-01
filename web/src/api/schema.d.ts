@@ -1927,7 +1927,7 @@ export interface components {
             changes: components["schemas"]["Change"][] | null;
         };
         AgentChat: {
-            /** @description working, needs_you, your_turn or failed; empty for a stopped chat, and for a done chat that would read your_turn */
+            /** @description working, needs_you, your_turn or failed; empty for a done chat that would read your_turn; a stopped chat that is not done reads your_turn */
             badge: string;
             /** Format: date-time */
             created_at: string;

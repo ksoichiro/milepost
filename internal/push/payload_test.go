@@ -115,7 +115,7 @@ func TestNewPayloadChat(t *testing.T) {
 		{"approval", "needs_you", false, false, "Approval needed: FUD Ask", "agent-s1-needs_you", true},
 		{"question", "needs_you", true, false, "Question: FUD Ask", "agent-s1-needs_you", true},
 		{"failed", "failed", false, false, "Failed: FUD Ask", "agent-s1-failed", true},
-		{"your turn", "your_turn", false, false, "", "", false},
+		{"your turn", "your_turn", false, false, "Your turn: FUD Ask", "agent-s1-your_turn", true},
 		{"resumed", "your_turn", false, true, "", "", false},
 	}
 	for _, tt := range tests {
@@ -136,6 +136,19 @@ func TestNewPayloadChat(t *testing.T) {
 				t.Errorf("payload = %+v", p)
 			}
 		})
+	}
+}
+
+func TestNewPayloadChatLimitAndHelp(t *testing.T) {
+	at := time.Date(2026, 11, 1, 6, 0, 0, 0, time.UTC)
+	limit := model.AgentAttention{SessionID: "s1", Kind: "chat", ProjectPrefix: "FUD", Title: "q", Badge: "your_turn", ResumeAt: &at}
+	if _, ok := NewPayload(limit); ok {
+		t.Error("a chat's limit result notified")
+	}
+	help := model.AgentAttention{SessionID: "s2", Kind: "chat", Title: "q", Badge: "your_turn"}
+	p, ok := NewPayload(help)
+	if !ok || p.Title != "Your turn: Help" || p.SessionID != "s2" || p.ProjectPrefix != "" {
+		t.Errorf("payload = %+v, ok = %v", p, ok)
 	}
 }
 

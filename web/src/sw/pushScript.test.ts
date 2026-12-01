@@ -145,6 +145,20 @@ test("click on a chat notification opens the chat page", async () => {
   expect(self.clients.openWindow).toHaveBeenCalledWith("https://h.example/fuda/p/A%2FB/ask/01CHAT");
 });
 
+test("click on a help chat notification opens the help chat", async () => {
+  const { listeners, self, state } = load("https://h.example/fuda/");
+  state.windows = [];
+  const { event, waits } = clickEvent({
+    displayId: "",
+    projectPrefix: "",
+    kind: "chat",
+    sessionId: "01HELP",
+  });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(self.clients.openWindow).toHaveBeenCalledWith("https://h.example/fuda/help/01HELP");
+});
+
 test("click on a chat notification without a session falls back to the scope root", async () => {
   const { listeners, self, state } = load();
   state.windows = [];

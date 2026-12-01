@@ -205,7 +205,7 @@ type AgentChat struct {
 	Title     string     `json:"title"`
 	Task      string     `json:"task,omitempty" doc:"Display ID of the task the chat asks about"`
 	State     AgentState `json:"state"`
-	Badge     string     `json:"badge" doc:"working, needs_you, your_turn or failed; empty for a stopped chat, and for a done chat that would read your_turn"`
+	Badge     string     `json:"badge" doc:"working, needs_you, your_turn or failed; empty for a done chat that would read your_turn; a stopped chat that is not done reads your_turn"`
 	Done      bool       `json:"done"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at" doc:"When the chat was last active: its newest event, or created_at before the first"`

@@ -51,7 +51,9 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   useFinishJobWatch(task?.display_id ?? "");
   // Shares its query with the Ask tab; the tab label shows a chat that needs you.
   const chats = useTaskChats(prefix, task?.display_id ?? "", task !== undefined);
-  const askNeedsYou = (chats.data ?? []).some((chat) => chat.badge === "needs_you");
+  const askNeedsYou = (chats.data ?? []).some(
+    (chat) => chat.badge === "needs_you" || chat.badge === "your_turn",
+  );
   const { tab: requestedTab, session, file } = tasksRoute.useSearch();
   const hasSessions = (task?.agent_sessions ?? []).length > 0;
   // Without ?tab, a task with an unfinished session opens on Agent: that is

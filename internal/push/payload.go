@@ -91,9 +91,10 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 	tag := "agent-" + a.SessionID + "-" + a.Badge
 	chat := a.Kind == "chat"
 	switch {
-	// A chat has no auto resume and no turn to take: only a wait for the owner
-	// or a failure is news.
-	case chat && (a.Resumed || (a.Badge != "needs_you" && a.Badge != "failed")):
+	// A chat has no auto resume, so a resume or a limit result (your_turn with
+	// a resume time) is not news. Its answer (your_turn) is.
+	case chat && (a.Resumed || (a.Badge == "your_turn" && a.ResumeAt != nil) ||
+		(a.Badge != "needs_you" && a.Badge != "failed" && a.Badge != "your_turn")):
 		return Payload{}, false
 	case a.Resumed:
 		// The session is still idle, stopped or failed when the resume is
@@ -127,11 +128,15 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 	default:
 		return Payload{}, false
 	}
-	// A chat has no display ID, so the project prefix names where it is. The
-	// chat's title is already in the body.
+	// A chat has no display ID, so the project prefix names where it is (Help
+	// for a chat about fuda, which has no project). The chat's title is already
+	// in the body.
 	subject := a.DisplayID
 	if chat {
 		subject = a.ProjectPrefix + " Ask"
+		if a.ProjectPrefix == "" {
+			subject = "Help"
+		}
 	}
 	p := Payload{
 		Title:         label + ": " + subject,

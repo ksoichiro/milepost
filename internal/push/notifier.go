@@ -150,7 +150,7 @@ func (n *Notifier) handle(ctx context.Context, e event) {
 }
 
 // needsYou counts the sessions that wait for the owner, the same set the web
-// UI counts for its rail (needs_you and failed, tasks and chats). It reports
+// UI counts for its rail (needs_you and failed, and a chat's your_turn). It reports
 // false on a read error, so the badge is left alone instead of cleared.
 func (n *Notifier) needsYou(ctx context.Context) (int, bool) {
 	items, err := n.st.AgentAttention(ctx)
@@ -160,7 +160,7 @@ func (n *Notifier) needsYou(ctx context.Context) (int, bool) {
 	}
 	count := 0
 	for _, it := range items {
-		if it.Badge == "needs_you" || it.Badge == "failed" {
+		if it.Badge == "needs_you" || it.Badge == "failed" || (it.Kind == "chat" && it.Badge == "your_turn") {
 			count++
 		}
 	}

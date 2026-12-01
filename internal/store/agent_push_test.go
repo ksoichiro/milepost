@@ -322,7 +322,7 @@ func TestPushDueChat(t *testing.T) {
 	}{
 		{"needs you", chat("needs_you", nil), true},
 		{"failed", chat("failed", nil), true},
-		{"your turn", chat("your_turn", nil), false},
+		{"your turn", chat("your_turn", nil), true},
 		{"limit with resume time", chat("your_turn", &at), false},
 		{"working", chat("working", nil), false},
 	}
