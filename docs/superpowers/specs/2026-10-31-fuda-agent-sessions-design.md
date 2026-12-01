@@ -274,28 +274,39 @@ The host:
    `idle` state.
 
 The server keeps pending commands in memory, per session. A command
-waits for the host's ack for up to 15 seconds. A message sent to a
+waits for the host's ack for 15 seconds. A message sent to a
 session that had no host (see below), or whose newly spawned host has not
 yet polled for commands, waits the start wait longer (30
 seconds by default, the same limit as for claude's init event), 45
 seconds in all by default, because the host acks only after its login
 shell environment and claude are up.
-Answers and interrupts always wait 15 seconds. Without an ack the
-request that created it fails with 503 "The agent is not reachable" and
-the command is dropped, and the owner can resend it. The drop does not
-reach the host, so a write that was blocked on a full stdin pipe may
-still complete later. For an `answer` this is harmless: the host
+
+A wait that runs out does not fail the command while the session still has
+a host (below, or a host process this server started that has not exited;
+a stopped, failed or finished session never has one, and a database error
+counts as "still there"): the server gives it another 15 seconds, up to 5 minutes in
+all. A loaded machine makes a host late, not gone, and dropping a command
+the host is about to write would lose it, or deliver it twice once the
+owner resent it. The owner's request stays open meanwhile, and the message
+box shows its pending state. Once the host counts as gone, or the 5 minutes
+are over, the request fails with 503 "The agent is not reachable" and the
+command is dropped, and the owner can resend it. A host that is gone cannot
+write the command later, so a resend does not duplicate it. The 5-minute
+limit is the one case where a write blocked on a full stdin pipe may still
+complete after the drop. For an `answer` a repeat is harmless: the host
 remembers the request_id of every control_response it wrote to the
 current claude process (the first answer wins, and the memory
 ends with the host) and acks a repeated one without writing it, so
 claude gets one response per request. A `message` has no such key, so
-a message resent after a 503 can reach claude twice when the first
-write was only delayed. Commands lost in a server restart fail the same
-way.
+a message resent after that 503 can reach claude twice. Commands lost in a
+server restart fail the way a gone host does.
 
-A session is considered to have no host when `host_seen_at` is older than
-60 seconds. Sending a message to such a session starts a new host that
-resumes the conversation (4.7).
+A session is considered to have no host when no poll of its host is open
+and `host_seen_at` is older than 60 seconds. A poll counts as open from the
+moment the server accepts it until it returns, and `host_seen_at` is set
+at both ends of a poll (not at the end of one that was cut off), so a host that is only slow to poll is not swept
+into `failed` and not replaced. Sending a message to a session without a
+host starts a new host that resumes the conversation (4.7).
 
 A session has one host at a time, even when the old host was only asleep
 and comes back. `GET .../host` returns a new random `host_token` on every

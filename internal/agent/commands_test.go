@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -200,5 +201,81 @@ func TestExpiredCommandsOfOtherSessionsAreDropped(t *testing.T) {
 	q.mu.Unlock()
 	if left {
 		t.Error("expired stop of another session is still queued")
+	}
+}
+
+func TestPushKeepsWaitingWhileHostIsAlive(t *testing.T) {
+	t.Parallel()
+	q := NewQueueWithAckTimeout(40 * time.Millisecond)
+	q.SetAlive(func(string) bool { return true })
+	wait := q.Push("s1", Command{Kind: "message"})
+	done := make(chan error, 1)
+	go func() { done <- wait(t.Context()) }()
+
+	// The host takes the command late, and acks later still: both are past
+	// several ack timeouts, yet the command must neither fail nor be lost.
+	time.Sleep(120 * time.Millisecond)
+	got := q.Poll(t.Context(), "s1", time.Second)
+	if len(got) != 1 {
+		t.Fatalf("poll = %+v, want the command that waited", got)
+	}
+	time.Sleep(120 * time.Millisecond)
+	select {
+	case err := <-done:
+		t.Fatalf("wait returned %v before the ack", err)
+	default:
+	}
+	if !q.Ack("s1", got[0].ID) {
+		t.Fatal("ack of a delivered command that outlived the ack timeout = false")
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("wait = %v", err)
+	}
+	// Delivered once only.
+	if again := q.Poll(t.Context(), "s1", 10*time.Millisecond); len(again) != 0 {
+		t.Errorf("second poll = %+v, want none", again)
+	}
+}
+
+func TestPushFailsOnceHostIsGone(t *testing.T) {
+	t.Parallel()
+	q := NewQueueWithAckTimeout(40 * time.Millisecond)
+	var gone atomic.Bool
+	q.SetAlive(func(string) bool { return !gone.Load() })
+	wait := q.Push("s1", Command{Kind: "message"})
+	done := make(chan error, 1)
+	go func() { done <- wait(t.Context()) }()
+	time.Sleep(100 * time.Millisecond)
+	gone.Store(true)
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrNotReachable) {
+			t.Fatalf("wait = %v, want ErrNotReachable", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("wait did not end after the host was gone")
+	}
+}
+
+func TestPollingIsTracked(t *testing.T) {
+	t.Parallel()
+	q := NewQueue()
+	if q.Polling("s1") {
+		t.Fatal("polling before any poll")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { q.Poll(ctx, "s1", time.Minute); close(done) }()
+	deadline := time.Now().Add(time.Second)
+	for !q.Polling("s1") {
+		if time.Now().After(deadline) {
+			t.Fatal("open poll not reported")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	<-done
+	if q.Polling("s1") {
+		t.Error("polling after the poll ended")
 	}
 }

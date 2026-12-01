@@ -212,10 +212,29 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 	if cfg.StartWait <= 0 {
 		cfg.StartWait = DefaultStartWait
 	}
-	return &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
+	m := &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
 		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, awaitingPoll: map[string]struct{}{}, provisioning: map[string]struct{}{}, answering: map[string]int64{},
 		restartAfter: map[string]struct{}{}, rewinds: map[string]model.AgentRewind{},
 		resumeNotes: map[string]string{}}
+	q.SetAlive(m.hostStillThere)
+	return m
+}
+
+// hostStillThere is the queue's check when a command's wait runs out: the
+// session still has a host, so the command keeps waiting. A store error counts
+// as yes, since a database busy under load must not fail a command whose host
+// is fine; the command's own limit ends the wait anyway.
+func (m *Manager) hostStillThere(sessionID string) bool {
+	a, err := m.st.GetAgentSession(context.Background(), sessionID)
+	if err != nil {
+		return !errors.Is(err, store.ErrNotFound)
+	}
+	switch a.State {
+	case model.AgentStopped, model.AgentFailed, model.AgentFinished:
+		// A process that is still winding down must not keep a sender waiting.
+		return false
+	}
+	return !m.hostGone(a, time.Now()) || m.hostAlive(sessionID)
 }
 
 // Subscribe returns a channel that gets a signal after events were stored for
@@ -433,7 +452,15 @@ func (m *Manager) PollCommands(ctx context.Context, sessionID string, wait time.
 	m.mu.Lock()
 	delete(m.awaitingPoll, sessionID)
 	m.mu.Unlock()
-	return m.queue.Poll(ctx, sessionID, wait), nil
+	cmds := m.queue.Poll(ctx, sessionID, wait)
+	// The next poll may be late on a loaded machine: measure the host's
+	// silence from the end of this one, not its start.
+	// A poll cut off by ctx may mean the host just died: say nothing then.
+	if ctx.Err() == nil {
+		end := time.Now()
+		_ = m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{HostSeenAt: &end})
+	}
+	return cmds, nil
 }
 
 // AckCommand confirms that the host wrote a command to claude. A command that

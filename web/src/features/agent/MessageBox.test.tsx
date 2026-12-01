@@ -221,6 +221,23 @@ test("send stays disabled while an upload runs", async () => {
   await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
 });
 
+test("shows a waiting note while the server holds the send", async () => {
+  let release: () => void = () => {};
+  server.use(
+    http.post("*/api/v1/agent-sessions/s1/messages", async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "hi");
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Waiting for the agent");
+  release();
+  await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+});
+
 test("removing a thumbnail drops its id", async () => {
   captureUploads();
   const sent = capture();
