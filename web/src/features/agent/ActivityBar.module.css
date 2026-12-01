@@ -4,7 +4,7 @@
   flex-wrap: wrap;
   align-items: center;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .spinner {
@@ -45,7 +45,7 @@
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 

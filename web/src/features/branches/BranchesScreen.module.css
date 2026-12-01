@@ -6,7 +6,7 @@
 
 .heading {
   margin: 0 0 var(--space-4);
-  font-size: calc(18px * var(--font-scale));
+  font-size: var(--text-2xl);
 }
 
 .list {
@@ -44,14 +44,14 @@
 
 .meta {
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .name {
   min-width: 0;
   overflow-wrap: anywhere;
   font-family: var(--font-mono);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .mono,
@@ -86,7 +86,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .badge[data-stage="merged"],
@@ -96,13 +96,13 @@
 
 .hint {
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .error {
   margin: var(--space-4) 0 0;
   color: var(--danger);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .empty {
@@ -126,7 +126,7 @@
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   cursor: pointer;
 }
 
@@ -171,7 +171,7 @@
 .switchButton {
   padding: var(--space-1) var(--space-5);
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   text-decoration: none;
 }
 
@@ -203,7 +203,7 @@
 
 .dateHeading h2 {
   margin: var(--space-4) 0 0;
-  font-size: calc(14px * var(--font-scale));
+  font-size: var(--text-lg);
 }
 
 .row[data-phone="true"] .head {
@@ -238,7 +238,7 @@
 .reviewNote {
   min-width: 0;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 

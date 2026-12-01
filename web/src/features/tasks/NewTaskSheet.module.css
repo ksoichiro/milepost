@@ -23,8 +23,8 @@
 
 .title {
   margin: 0;
-  font-size: calc(14px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
 }
 
 .input {
@@ -37,12 +37,12 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 /* Only iOS Safari zooms the page when a field under 16px gets focus. */
 @supports (-webkit-touch-callout: none) {
   .input {
-    font-size: calc(16px * var(--font-scale));
+    font-size: var(--text-xl);
   }
 }

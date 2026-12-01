@@ -49,7 +49,7 @@
 
 .name {
   color: var(--fg);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   text-decoration: none;
 }
 
@@ -66,7 +66,7 @@
   background: transparent;
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .nameInput {
@@ -75,7 +75,7 @@
   padding: 0 var(--space-3);
   border-color: var(--border);
   background: var(--bg);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .description {
@@ -99,7 +99,7 @@
 .counts {
   flex: none;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 

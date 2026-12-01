@@ -37,7 +37,7 @@
   padding: 1px var(--space-1);
   background: var(--bg-raised);
   color: var(--fg-muted);
-  font-size: calc(10px * var(--font-scale));
+  font-size: var(--text-2xs);
   text-align: center;
 }
 
@@ -53,7 +53,7 @@
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   line-height: 1;
   cursor: pointer;
 }
@@ -62,5 +62,5 @@
   align-self: stretch;
   margin: 0;
   color: var(--danger, var(--fg));
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }

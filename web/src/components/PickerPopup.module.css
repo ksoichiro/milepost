@@ -12,7 +12,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   font-variant-numeric: tabular-nums;
   text-align: left;
   cursor: pointer;
@@ -66,7 +66,7 @@
   background: var(--bg);
   box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
   color: var(--fg);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .overlay {
@@ -90,14 +90,14 @@
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: var(--bg);
   color: var(--fg);
-  font-size: calc(15px * var(--font-scale));
+  font-size: var(--text-xl);
 }
 
 .sheetTitle {
   margin: 0;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
 }
 
 /* The row of actions under a picker: Today, Clear, Done. */

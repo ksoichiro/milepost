@@ -87,7 +87,7 @@
 
 .heading {
   margin: 0;
-  font-size: calc(18px * var(--font-scale));
+  font-size: var(--text-2xl);
 }
 
 .add {
@@ -101,7 +101,7 @@
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   cursor: pointer;
 }
 
@@ -131,7 +131,7 @@
 .hint {
   margin: 0;
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .list {
@@ -172,7 +172,7 @@
 
 .rowTitle {
   overflow: hidden;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -182,13 +182,13 @@
   align-items: center;
   gap: var(--space-3);
   color: var(--fg-muted);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }
 
 .rowTask {
   flex: none;
   color: var(--fg-muted);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }
 
 .rowTask:hover {
@@ -235,7 +235,7 @@
   min-height: 32px;
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-sm);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   outline: none;
   cursor: pointer;
 }
@@ -255,7 +255,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 /* The conversation of one chat; the same height rules as the Agent tab. */
@@ -289,8 +289,8 @@
   background: none;
   color: var(--fg);
   font: inherit;
-  font-size: calc(14px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -306,7 +306,7 @@
    would. */
 .marquee {
   padding: var(--space-1) var(--space-2);
-  font-size: calc(14px * var(--font-scale));
+  font-size: var(--text-lg);
 }
 
 .title:hover:not(:disabled) {
@@ -338,7 +338,7 @@
 
 .formHeading {
   margin: 0;
-  font-size: calc(15px * var(--font-scale));
+  font-size: var(--text-xl);
 }
 
 .formBody {
@@ -357,7 +357,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   resize: vertical;
   scrollbar-width: thin;
 }
@@ -369,7 +369,7 @@
 
 .options summary {
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   cursor: pointer;
 }
 
@@ -385,7 +385,7 @@
   flex: 1 1 120px;
   flex-direction: column;
   gap: var(--space-2);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .fill {
@@ -395,7 +395,7 @@
 .error {
   margin: 0;
   color: var(--danger);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   overflow-wrap: anywhere;
 }
 
@@ -417,7 +417,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   cursor: pointer;
 }
 
@@ -431,7 +431,7 @@
   align-items: center;
   gap: var(--space-3);
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .spinner {
@@ -459,7 +459,7 @@
   background: var(--accent);
   color: var(--bg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   cursor: pointer;
 }
 
@@ -471,7 +471,7 @@
 @media (max-width: 767px) {
   .prompt,
   .titleInput {
-    font-size: calc(13px * var(--font-scale));
+    font-size: var(--text-md);
   }
 }
 
@@ -481,7 +481,7 @@
   @media (max-width: 767px) {
     .prompt,
     .titleInput {
-      font-size: 16px;
+      font-size: var(--text-xl);
     }
   }
 }
@@ -500,7 +500,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   cursor: pointer;
 }
 

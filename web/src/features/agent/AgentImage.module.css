@@ -37,7 +37,7 @@
   border: 1px dashed var(--border);
   border-radius: var(--radius-md);
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .placeholder[data-error] {
@@ -113,8 +113,10 @@
     width: 100vw;
     height: 100dvh;
     max-height: none;
-    padding: max(var(--space-5), env(safe-area-inset-top)) max(var(--space-5), env(safe-area-inset-right))
-      max(var(--space-5), env(safe-area-inset-bottom)) max(var(--space-5), env(safe-area-inset-left));
+    padding: max(var(--space-5), env(safe-area-inset-top))
+      max(var(--space-5), env(safe-area-inset-right))
+      max(var(--space-5), env(safe-area-inset-bottom))
+      max(var(--space-5), env(safe-area-inset-left));
     border: 0;
     border-radius: 0;
     transform: none;

@@ -20,8 +20,8 @@
   border-bottom: 1px solid var(--border);
   background: var(--bg);
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
 }
 
 .label {
@@ -29,14 +29,14 @@
 }
 
 .count {
-  font-weight: 400;
+  font-weight: var(--weight-normal);
 }
 
 .empty {
   margin: 0;
   padding: var(--space-6) var(--space-5);
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .add {
@@ -87,7 +87,7 @@
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--fg);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   white-space: nowrap;
   /* A long title is cut like in a row instead of running off the screen. */
   max-width: calc(100vw - 32px);

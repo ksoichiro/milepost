@@ -33,19 +33,19 @@
 
 /* The current value is marked without relying on color alone. */
 .item[aria-selected="true"] .label {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .description {
   color: var(--fg-muted);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }
 
 .hint {
   flex: none;
   color: var(--fg-muted);
   font-family: var(--font-mono);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }
 
 /* Tap targets of at least 40px in a phone bottom sheet. */

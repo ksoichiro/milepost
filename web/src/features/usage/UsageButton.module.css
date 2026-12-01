@@ -9,7 +9,7 @@
   flex-direction: column;
   gap: var(--space-1);
   padding: 0 0 var(--space-1) var(--space-4);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }
 
 .glanceRow {
@@ -60,9 +60,9 @@
   border-radius: var(--radius-lg);
   background: var(--fg-muted);
   color: var(--bg);
-  font-size: calc(10px * var(--font-scale));
+  font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   line-height: 14px;
   text-align: center;
 }
@@ -86,7 +86,7 @@
   border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--fg);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .backend {
@@ -96,8 +96,8 @@
 
 .heading {
   margin: 0;
-  font-size: calc(12px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
 }
 
 .row {
@@ -133,7 +133,7 @@
 .detail {
   grid-column: 2 / -1;
   color: var(--fg-muted);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }
 
 .row[data-level="warn"] .percent {
@@ -180,5 +180,5 @@
 
 .note {
   color: var(--fg-muted);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }

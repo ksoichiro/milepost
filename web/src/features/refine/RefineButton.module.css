@@ -20,7 +20,7 @@
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-sm);
   outline: none;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .item[data-highlighted] {

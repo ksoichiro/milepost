@@ -2,7 +2,7 @@
   margin-right: var(--space-5);
   margin-left: auto;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .status {
@@ -10,7 +10,7 @@
   margin-left: auto;
   padding-left: var(--space-4);
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 /* The summary shares the row with the title and the status, so it gives way
@@ -20,7 +20,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

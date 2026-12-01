@@ -6,7 +6,7 @@
   height: 32px;
   padding: 0 var(--space-5);
   border-bottom: 1px solid var(--border);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   white-space: nowrap;
   cursor: default;
   user-select: none;
@@ -70,7 +70,7 @@
   min-width: 9ch;
   color: var(--fg-muted);
   font-family: var(--font-mono);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .richness {
@@ -181,7 +181,7 @@
   flex: none;
   color: var(--fg-muted);
   font-family: var(--font-mono);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }
 
 .chip {
@@ -192,7 +192,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--fg-muted);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
   text-overflow: ellipsis;
 }
 
@@ -243,7 +243,7 @@
 
 .resumeTime {
   color: var(--fg-muted);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
   white-space: nowrap;
 }
 
@@ -254,7 +254,7 @@
   gap: var(--space-2);
   color: var(--fg-muted);
   font-family: var(--font-mono);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
   text-decoration: none;
 }
 
@@ -266,7 +266,7 @@
   flex: none;
   color: var(--fg-muted);
   font-family: var(--font-mono);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }
 
 .titleInput {
@@ -315,7 +315,7 @@ button.chip:hover {
   color: var(--fg-muted);
   cursor: pointer;
   font-family: var(--font-mono);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
   text-align: center;
 }
 

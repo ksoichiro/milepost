@@ -42,7 +42,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -73,15 +73,15 @@
 
 .heading {
   margin: 0;
-  font-size: calc(13px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
 }
 
 .status {
   flex: 1;
   min-width: 16ch;
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .candidates {
@@ -95,7 +95,7 @@
   align-items: baseline;
   gap: var(--space-4);
   padding: var(--space-2) 0;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .reason {

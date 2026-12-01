@@ -28,7 +28,7 @@
   margin: 0;
   padding: var(--space-6) var(--space-5);
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .visuallyHidden {

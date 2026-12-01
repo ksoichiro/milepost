@@ -20,14 +20,14 @@
 .title {
   overflow: hidden;
   color: var(--fg);
-  font-size: calc(14px * var(--font-scale));
+  font-size: var(--text-lg);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .meta {
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .cron {
@@ -39,7 +39,7 @@
   flex: none;
   align-items: center;
   gap: var(--space-3);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .button {

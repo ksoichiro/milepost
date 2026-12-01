@@ -6,7 +6,7 @@
   padding: var(--space-4);
   border: 1px solid var(--danger);
   border-radius: var(--radius-md);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   min-width: 0;
 }
 

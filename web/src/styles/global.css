@@ -10,7 +10,7 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-sans);
-  font-size: calc(14px * var(--font-scale));
+  font-size: var(--text-lg);
   line-height: 1.5;
 }
 

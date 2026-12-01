@@ -7,7 +7,7 @@
   padding: 0 0 var(--space-4);
   overflow-x: auto;
   scrollbar-width: thin;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .filter {
@@ -27,7 +27,7 @@
   color: var(--fg);
   font: inherit;
   font-family: var(--font-mono);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .input[aria-invalid="true"] {
@@ -37,7 +37,7 @@
 .error {
   margin: 0;
   color: var(--danger);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .segmented {
@@ -65,7 +65,7 @@
 .segment[aria-pressed="true"] {
   background: var(--bg-raised);
   color: var(--fg);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .toggle {
@@ -98,7 +98,7 @@
   background: var(--bg-raised);
   box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
   font-family: var(--font-mono);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .suggestion {
@@ -114,5 +114,5 @@
 .suggestion[aria-selected="true"],
 .suggestion:hover {
   background: var(--bg);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }

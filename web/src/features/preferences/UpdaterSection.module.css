@@ -58,7 +58,7 @@
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
   font-family: var(--font-mono, monospace);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   /* The log is scrolled by code to its end, so the browser must not also try
