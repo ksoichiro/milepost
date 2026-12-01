@@ -109,6 +109,14 @@ code changes and takes it only from your own comment. Write:
 - `skip` when you could not verify, or when any item of step 3 applies to the
   change, however well the rest went. The owner reviews it and merges by hand.
 
+Judge the task's completion conditions one by one before you pick the line.
+List each condition from the task body, and mark each `pass` or `fail` from
+what you observed (a number, an assertion or a screenshot you looked at). A
+condition that is not met stays `fail`. Do not turn it into `pass` with another
+reason, such as "the full text is in the title attribute" for a label that is
+cut off on screen. A condition you could not observe is not a `pass` either. If any condition
+fails, the result line is `fail`.
+
 The rest of the comment:
 
 - what you operated (screen, URL path, command) and at which widths,

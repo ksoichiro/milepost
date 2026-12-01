@@ -145,7 +145,11 @@ to get green: ask the owner instead.
   explain why, not what.
 - On darwin/arm64, run race tests with Go 1.26.10 or later. Earlier 1.26
   patch releases can crash a forked child before `exec`.
-- The owner's visual check comes after the merge, never before it. The merge
+- The owner's visual check comes after the merge, never before it. Only the
+  owner's look is deferred: always run verify-change yourself, even when you
+  expect its result line to be `skip`. Run it
+  before you report a change to a screen, the API or the CLI as done, even
+  though the owner will look again after the merge. The merge
   gate is `make ci`, `make web-e2e` and the verify-change result. Do not hold
   a pull request open to wait for the owner to look at it. A change that
   still needs the owner's eyes (`Verification: skip`, for example the Pixel 8
