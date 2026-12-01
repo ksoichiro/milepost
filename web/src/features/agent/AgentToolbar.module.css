@@ -13,7 +13,7 @@
 
 .state {
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 /* Same pulse as the Working badge in the lists and the running tool call. */
@@ -44,7 +44,7 @@
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   text-decoration: none;
   cursor: pointer;
 }
@@ -72,7 +72,7 @@
   border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--fg);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .empty {

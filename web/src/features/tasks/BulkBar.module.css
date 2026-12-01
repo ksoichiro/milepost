@@ -11,12 +11,12 @@
   padding: var(--space-3) var(--space-5);
   border-bottom: 1px solid var(--border);
   background: var(--bg-raised);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .count {
   margin-right: var(--space-2);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .button {

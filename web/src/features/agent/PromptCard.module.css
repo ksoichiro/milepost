@@ -5,12 +5,12 @@
   padding: var(--space-4);
   border: 1px solid var(--warn);
   border-radius: var(--radius-md);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   min-width: 0;
 }
 
 .title {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .path {
@@ -26,7 +26,7 @@
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
   font-family: var(--font-mono);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -52,7 +52,7 @@
 .header {
   color: var(--fg-muted);
   text-transform: uppercase;
-  font-size: calc(10px * var(--font-scale));
+  font-size: var(--text-2xs);
 }
 
 .options {

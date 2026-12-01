@@ -14,14 +14,14 @@
   margin: 0;
   margin-right: auto;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
   text-transform: uppercase;
 }
 
 .status {
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .status[data-status="failed"] {
@@ -34,7 +34,7 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 
@@ -45,5 +45,5 @@
 .imageError {
   margin: 0;
   color: var(--danger, var(--fg));
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }

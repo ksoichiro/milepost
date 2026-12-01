@@ -12,8 +12,8 @@
 .title {
   margin: 0;
   color: var(--warn);
-  font-size: calc(13px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
 }
 
 /* With every blank answered nothing is left to act on, so the warning
@@ -29,7 +29,7 @@
 .hint {
   margin: 0;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .list {
@@ -50,12 +50,12 @@
 
 .label {
   flex: 1 1 100%;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .code {
   font-family: var(--font-mono);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .input {
@@ -67,7 +67,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .input:focus-visible {
@@ -82,7 +82,7 @@
   background: none;
   color: var(--fg);
   font: inherit;
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 

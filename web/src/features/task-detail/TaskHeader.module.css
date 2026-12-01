@@ -14,7 +14,7 @@
 .id {
   color: var(--fg-muted);
   font-family: var(--font-mono);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .spacer {
@@ -33,7 +33,7 @@
   background: none;
   color: var(--fg-muted);
   font: inherit;
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 
@@ -69,8 +69,8 @@
   background: none;
   color: var(--fg);
   font: inherit;
-  font-size: calc(18px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-strong);
 }
 
 .title:hover {
@@ -96,7 +96,7 @@
 .marquee {
   padding: var(--space-1) var(--space-2);
   border: 1px solid transparent;
-  font-size: calc(18px * var(--font-scale));
+  font-size: var(--text-2xl);
 }
 
 .summary {
@@ -108,7 +108,7 @@
   background: none;
   color: var(--fg-muted);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   text-overflow: ellipsis;
 }
 

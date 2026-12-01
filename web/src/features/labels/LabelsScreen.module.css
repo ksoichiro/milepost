@@ -13,7 +13,7 @@
 
 .heading {
   margin: 0;
-  font-size: calc(18px * var(--font-scale));
+  font-size: var(--text-2xl);
 }
 
 .list {
@@ -25,5 +25,5 @@
 
 .empty {
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }

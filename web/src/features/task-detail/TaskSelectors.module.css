@@ -22,7 +22,7 @@
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 
@@ -45,6 +45,6 @@
     min-height: 40px;
     padding: 0 var(--space-6);
     border-radius: var(--radius-pill);
-    font-size: calc(14px * var(--font-scale));
+    font-size: var(--text-lg);
   }
 }

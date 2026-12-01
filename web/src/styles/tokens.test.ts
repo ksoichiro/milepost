@@ -9,8 +9,8 @@ import { expect, test } from "vitest";
 const ceilings: Record<string, number> = {
   radius: 0,
   space: 0,
-  fontSize: 302,
-  fontWeight: 57,
+  fontSize: 0,
+  fontWeight: 0,
   shadow: 11,
   zIndex: 53,
   pageWidth: 7,
@@ -38,6 +38,14 @@ const spaceExceptions = new Set([
   "features/refine-analysis/RefineAnalysisScreen.module.css: margin-top: 20px",
   "features/branches/MergeReviewLink.module.css: padding: 0 0.4em",
   "components/ShortcutOverlay.module.css: padding: 1px var(--space-3)",
+]);
+
+// Heading sizes in the Markdown editor and its glyphs stay relative to the
+// text around them, so they are not tokens.
+const fontSizeExceptions = new Set([
+  "features/markdown-editor/MarkdownEditor.module.css: font-size: 1.6em",
+  "features/markdown-editor/MarkdownEditor.module.css: font-size: 1.4em",
+  "features/markdown-editor/MarkdownEditor.module.css: font-size: 1.2em",
 ]);
 
 const srcDir = join(__dirname, "..");
@@ -102,7 +110,11 @@ function scan(): Record<string, Hit[]> {
         !spaceExceptions.has(`${file}: ${prop}: ${value.trim()}`)
       )
         add("space", file, css, at, text);
-      else if (prop === "font-size" && hasLiteralLength(value))
+      else if (
+        prop === "font-size" &&
+        hasLiteralLength(value) &&
+        !fontSizeExceptions.has(`${file}: ${prop}: ${value.trim()}`)
+      )
         add("fontSize", file, css, at, text);
       else if (prop === "font-weight" && /^\s*\d+\s*$/.test(value))
         add("fontWeight", file, css, at, text);

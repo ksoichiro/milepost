@@ -24,7 +24,7 @@
 
 .title {
   margin: 0 0 var(--space-2);
-  font-size: calc(16px * var(--font-scale));
+  font-size: var(--text-xl);
 }
 
 .description {

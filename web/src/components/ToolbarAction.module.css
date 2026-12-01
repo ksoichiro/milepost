@@ -8,5 +8,5 @@
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--fg);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }

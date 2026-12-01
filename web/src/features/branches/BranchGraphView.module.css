@@ -1,6 +1,6 @@
 .hint {
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .mono,
@@ -11,7 +11,7 @@
 .error {
   margin: var(--space-4) 0 0;
   color: var(--danger);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .empty {
@@ -72,13 +72,13 @@
   align-items: baseline;
   gap: var(--space-4);
   min-width: 0;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .sha {
   flex: none;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .subject {
@@ -92,14 +92,14 @@
 .time {
   flex: none;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .labels {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-5);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .label {
@@ -168,13 +168,13 @@
 .more {
   padding: var(--space-3) 0 0 var(--space-4);
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .unplaced {
   margin: var(--space-6) 0 0;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .unplaced ul {

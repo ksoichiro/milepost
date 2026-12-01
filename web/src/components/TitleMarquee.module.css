@@ -6,7 +6,7 @@
   box-sizing: border-box;
   overflow: hidden;
   color: var(--fg);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   white-space: nowrap;
   pointer-events: none;
 }

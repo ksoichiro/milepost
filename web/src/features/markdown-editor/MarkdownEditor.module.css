@@ -9,7 +9,7 @@
 
 .editor :global(.cm-editor) {
   min-height: 6em;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   line-height: 1.5;
 }
 
@@ -45,32 +45,32 @@
 /* The source view is plain Markdown in the code font. */
 .editor[data-source] :global(.cm-content) {
   font-family: var(--font-mono);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .editor :global(.cm-md-h1) {
   font-size: 1.6em;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .editor :global(.cm-md-h2) {
   font-size: 1.4em;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .editor :global(.cm-md-h3) {
   font-size: 1.2em;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .editor :global(.cm-md-h4),
 .editor :global(.cm-md-h5),
 .editor :global(.cm-md-h6) {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .editor :global(.cm-md-strong) {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .editor :global(.cm-md-em) {
@@ -84,7 +84,7 @@
 .editor :global(.cm-md-code),
 .editor :global(.cm-md-codeblock) {
   font-family: var(--font-mono);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .editor :global(.cm-md-code) {

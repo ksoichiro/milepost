@@ -10,7 +10,7 @@
 
 .formHeading {
   margin: 0;
-  font-size: calc(14px * var(--font-scale));
+  font-size: var(--text-lg);
 }
 
 .field {
@@ -29,13 +29,13 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .error {
   margin: 0;
   color: var(--danger);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .preview {
@@ -43,7 +43,7 @@
   padding: 0;
   list-style: none;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 

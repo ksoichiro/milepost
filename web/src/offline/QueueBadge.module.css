@@ -8,7 +8,7 @@
   background: transparent;
   color: var(--fg-muted);
   font: inherit;
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -48,7 +48,7 @@
 
 .title {
   margin: 0;
-  font-size: calc(16px * var(--font-scale));
+  font-size: var(--text-xl);
 }
 
 .description {
@@ -93,7 +93,7 @@
 .tag {
   flex: none;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .note {
@@ -105,7 +105,7 @@
 .diff {
   width: 100%;
   border-collapse: collapse;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .diff th,
