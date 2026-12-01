@@ -4,13 +4,16 @@
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--fg);
   color: var(--bg);
   font-size: calc(12px * var(--font-scale));
   font-weight: 600;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+
+  /* The label names the instance (task ID and name for a preview), so it wraps
+     instead of being cut: a narrow rail has no room for it on one line. */
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
