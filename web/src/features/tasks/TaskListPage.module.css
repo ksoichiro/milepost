@@ -90,7 +90,7 @@
 
   .resizer {
     position: relative;
-    z-index: 1;
+    z-index: var(--z-raised);
     display: block;
   }
 
@@ -134,7 +134,7 @@
     position: fixed;
     right: 16px;
     bottom: calc(16px + var(--bar-bottom, 0px) + var(--safe-bottom, env(safe-area-inset-bottom)));
-    z-index: 10;
+    z-index: var(--z-sticky);
     display: inline-flex;
     align-items: center;
     justify-content: center;

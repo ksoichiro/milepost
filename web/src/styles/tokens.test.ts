@@ -12,7 +12,7 @@ const ceilings: Record<string, number> = {
   fontSize: 0,
   fontWeight: 0,
   shadow: 0,
-  zIndex: 53,
+  zIndex: 0,
   pageWidth: 7,
   breakpoint: 1,
 };

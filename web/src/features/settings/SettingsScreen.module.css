@@ -241,7 +241,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: var(--z-dialog);
   background: var(--overlay);
 }
 
@@ -249,7 +249,7 @@
   position: fixed;
   top: 20vh;
   left: 50%;
-  z-index: 31;
+  z-index: calc(var(--z-dialog) + 1);
   width: min(400px, calc(100vw - 32px));
   padding: var(--space-6);
   border: 1px solid var(--border);

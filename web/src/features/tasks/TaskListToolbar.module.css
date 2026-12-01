@@ -85,7 +85,7 @@
    toolbar scrolls sideways and would clip an absolute list. */
 .suggestions {
   position: fixed;
-  z-index: 20;
+  z-index: var(--z-popover);
   min-width: 200px;
   max-width: min(320px, 90vw);
   max-height: 240px;

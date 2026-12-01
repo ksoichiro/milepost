@@ -25,7 +25,7 @@
 .stickyHeader {
   position: sticky;
   top: var(--bar-top, var(--topbar-height, 0px));
-  z-index: 5;
+  z-index: var(--z-raised);
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
