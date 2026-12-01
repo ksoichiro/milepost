@@ -1,7 +1,9 @@
+import { useRef } from "react";
 import { ApiError } from "../../api/client";
 import { useAgentFile } from "../../api/queries";
 import { Skeleton } from "../../components/Skeleton";
 import { Markdown } from "../task-detail/Markdown";
+import { ImageThumb } from "./AgentImage";
 import { CodeView } from "./CodeView";
 import styles from "./FileTab.module.css";
 import { isMarkdownPath } from "./filePaths";
@@ -18,6 +20,23 @@ function describeError(error: unknown): string {
 
 function formatSize(bytes: number): string {
   return bytes < 1024 ? `${bytes} bytes` : `${(bytes / 1024).toFixed(0)} KB`;
+}
+
+// The file API carries a worktree image as base64, so it needs no second
+// request and the bearer token is not an issue for an <img>.
+function FileImage({
+  mediaType,
+  content,
+  path,
+}: {
+  mediaType: string;
+  content: string;
+  path: string;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  return (
+    <ImageThumb boxRef={box} url={`data:${mediaType};base64,${content}`} size="reply" alt={path} />
+  );
 }
 
 // Read-only view of one file of a session's worktree. Markdown is rendered,
@@ -49,6 +68,8 @@ export function FileTab({
           <p className={styles.message}>{describeError(file.error)}</p>
         ) : file.data.kind === "binary" ? (
           <p className={styles.message}>This is a binary file ({formatSize(file.data.size)}).</p>
+        ) : file.data.kind === "image" ? (
+          <FileImage mediaType={file.data.media_type} content={file.data.content} path={path} />
         ) : file.data.kind === "too_large" ? (
           <p className={styles.message}>
             This file is too large to show here ({formatSize(file.data.size)}).

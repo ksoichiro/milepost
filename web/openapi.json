@@ -2496,7 +2496,7 @@
             "type": "string"
           },
           "content": {
-            "description": "The file text; empty unless kind is text",
+            "description": "The file text, or the image bytes in base64 when kind is image; empty otherwise",
             "type": "string"
           },
           "diff": {
@@ -2504,12 +2504,17 @@
             "type": "string"
           },
           "kind": {
-            "description": "text carries content; binary and too_large do not",
+            "description": "text and image carry content; binary and too_large do not",
             "enum": [
               "text",
               "binary",
+              "image",
               "too_large"
             ],
+            "type": "string"
+          },
+          "media_type": {
+            "description": "The image media type; empty unless kind is image",
             "type": "string"
           },
           "path": {
@@ -2527,6 +2532,7 @@
           "kind",
           "size",
           "content",
+          "media_type",
           "change",
           "diff"
         ],

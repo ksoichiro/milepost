@@ -23,6 +23,8 @@ export type TimelineItem =
       filePath?: string;
       input: unknown;
       result?: string;
+      // Images the result carries (the Read tool on a PNG, for one).
+      resultImages: ImageRef[];
       isError: boolean;
       children: TimelineItem[];
     }
@@ -295,6 +297,7 @@ export function buildTimeline(
             summary: toolSummary(name, block.input, worktree),
             filePath: toolFilePath(name, block.input, worktree),
             input: block.input,
+            resultImages: [],
             isError: false,
             children: [],
           };
@@ -310,6 +313,12 @@ export function buildTimeline(
         const tool = tools.get(block.tool_use_id);
         if (tool === undefined) continue;
         tool.result = textOf(block.content);
+        tool.resultImages = Array.isArray(block.content)
+          ? block.content.flatMap((b) => {
+              const found = imageRef(rec(b) ?? {});
+              return found === undefined ? [] : [found];
+            })
+          : [];
         tool.isError = block.is_error === true;
       }
     } else if (event.type === "control_request/can_use_tool") {

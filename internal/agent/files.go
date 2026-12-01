@@ -3,9 +3,11 @@ package agent
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,18 +26,20 @@ const MaxFileBytes = 512 * 1024
 const (
 	FileText     = "text"
 	FileBinary   = "binary"
+	FileImage    = "image"
 	FileTooLarge = "too_large"
 )
 
 // FileContent is a file of a session's worktree, for the file viewer. Content
-// is only set for kind "text".
+// is set for kind "text" (the text) and "image" (the bytes, base64).
 type FileContent struct {
-	Path    string `json:"path" doc:"The path as asked, relative to the worktree"`
-	Kind    string `json:"kind" enum:"text,binary,too_large" doc:"text carries content; binary and too_large do not"`
-	Size    int64  `json:"size" doc:"Size in bytes"`
-	Content string `json:"content" doc:"The file text; empty unless kind is text"`
-	Change  string `json:"change" doc:"Status against the session base: A, M, R or ? (untracked, every line new); empty when unchanged or not text"`
-	Diff    string `json:"diff" doc:"Unified patch against the session base with the whole file as context; empty unless the file is tracked and changed"`
+	Path      string `json:"path" doc:"The path as asked, relative to the worktree"`
+	Kind      string `json:"kind" enum:"text,binary,image,too_large" doc:"text and image carry content; binary and too_large do not"`
+	Size      int64  `json:"size" doc:"Size in bytes"`
+	Content   string `json:"content" doc:"The file text, or the image bytes in base64 when kind is image; empty otherwise"`
+	MediaType string `json:"media_type" doc:"The image media type; empty unless kind is image"`
+	Change    string `json:"change" doc:"Status against the session base: A, M, R or ? (untracked, every line new); empty when unchanged or not text"`
+	Diff      string `json:"diff" doc:"Unified patch against the session base with the whole file as context; empty unless the file is tracked and changed"`
 }
 
 // ReadFile returns a file of the session's worktree. Only paths inside the
@@ -111,12 +115,27 @@ func readWorktreeFile(root, rel string) (FileContent, error) {
 		out.Kind = FileTooLarge
 		return out, nil
 	}
+	// Only raster formats the image upload accepts: SVG can carry script, so it
+	// stays text. The type comes from the magic bytes, never the extension.
+	if mt := http.DetectContentType(data); isRasterImage(mt) {
+		out.Kind, out.MediaType = FileImage, mt
+		out.Content = base64.StdEncoding.EncodeToString(data)
+		return out, nil
+	}
 	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
 		out.Kind = FileBinary
 		return out, nil
 	}
 	out.Kind, out.Content = FileText, string(data)
 	return out, nil
+}
+
+func isRasterImage(mediaType string) bool {
+	switch mediaType {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		return true
+	}
+	return false
 }
 
 // cleanRelPath accepts only a plain relative path. The .git entry of a

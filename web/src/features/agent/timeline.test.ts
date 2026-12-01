@@ -534,7 +534,7 @@ describe("buildTimeline", () => {
       ]);
     });
 
-    it("tool result images are still ignored", () => {
+    it("tool result images are kept on the tool item", () => {
       const items = buildTimeline(
         [
           ev(1, "claude", "assistant", lines.assistant_tool_use),
@@ -555,7 +555,11 @@ describe("buildTimeline", () => {
         wt,
       );
       expect(items).toHaveLength(1);
-      expect(items[0]).toMatchObject({ kind: "tool", result: "ok" });
+      expect(items[0]).toMatchObject({
+        kind: "tool",
+        result: "ok",
+        resultImages: [{ id: "d4", mediaType: "image/png" }],
+      });
     });
 
     it("a base64 image block without a ref is ignored", () => {

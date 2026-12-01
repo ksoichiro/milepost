@@ -18,7 +18,15 @@ function serve(body: object | null, status = 200) {
 }
 
 it("rendersAMarkdownFile", async () => {
-  serve({ path: "docs/a.md", kind: "text", size: 8, content: "# Heading\n", change: "", diff: "" });
+  serve({
+    path: "docs/a.md",
+    kind: "text",
+    size: 8,
+    content: "# Heading\n",
+    change: "",
+    diff: "",
+    media_type: "",
+  });
   renderWithProviders(<FileTab sessionId="s1" path="docs/a.md" onClose={() => {}} />);
   expect(await screen.findByRole("heading", { name: "Heading" })).toBeInTheDocument();
 });
@@ -38,9 +46,32 @@ it("showsOtherFilesAsPlainText", async () => {
 });
 
 it("explainsABinaryAndAnOversizeFile", async () => {
-  serve({ path: "a.png", kind: "binary", size: 2048, content: "", change: "", diff: "" });
+  serve({
+    path: "a.png",
+    kind: "binary",
+    size: 2048,
+    content: "",
+    change: "",
+    diff: "",
+    media_type: "",
+  });
   renderWithProviders(<FileTab sessionId="s1" path="a.png" onClose={() => {}} />);
   expect(await screen.findByText(/binary file \(2 KB\)/)).toBeInTheDocument();
+});
+
+it("showsAnImageFile", async () => {
+  serve({
+    path: "a.png",
+    kind: "image",
+    size: 4,
+    content: "AAAA",
+    media_type: "image/png",
+    change: "",
+    diff: "",
+  });
+  renderWithProviders(<FileTab sessionId="s1" path="a.png" onClose={() => {}} />);
+  const img = await screen.findByRole("img", { name: "a.png" });
+  expect(img).toHaveAttribute("src", "data:image/png;base64,AAAA");
 });
 
 it("explainsAFileThatIsGone", async () => {
@@ -50,7 +81,15 @@ it("explainsAFileThatIsGone", async () => {
 });
 
 it("goesBackToTheAgentTab", async () => {
-  serve({ path: "a.md", kind: "text", size: 1, content: "x", change: "", diff: "" });
+  serve({
+    path: "a.md",
+    kind: "text",
+    size: 1,
+    content: "x",
+    change: "",
+    diff: "",
+    media_type: "",
+  });
   const onClose = vi.fn();
   renderWithProviders(<FileTab sessionId="s1" path="a.md" onClose={onClose} />);
   await userEvent.click(screen.getByRole("button", { name: "Back to Agent" }));
@@ -106,7 +145,15 @@ it("marksEveryLineOfAnUntrackedFileAsAdded", async () => {
 });
 
 it("showsAnUnchangedFileWithoutDiffMarks", async () => {
-  serve({ path: "a.go", kind: "text", size: 12, content: "package a\n", change: "", diff: "" });
+  serve({
+    path: "a.go",
+    kind: "text",
+    size: 12,
+    content: "package a\n",
+    change: "",
+    diff: "",
+    media_type: "",
+  });
   const { container } = renderWithProviders(
     <FileTab sessionId="s1" path="a.go" onClose={() => {}} />,
   );
@@ -115,7 +162,15 @@ it("showsAnUnchangedFileWithoutDiffMarks", async () => {
 });
 
 it("numbersTheLinesOfAnUnchangedFile", async () => {
-  serve({ path: "a.txt", kind: "text", size: 6, content: "a\nb\nc\n", change: "", diff: "" });
+  serve({
+    path: "a.txt",
+    kind: "text",
+    size: 6,
+    content: "a\nb\nc\n",
+    change: "",
+    diff: "",
+    media_type: "",
+  });
   const { container } = renderWithProviders(
     <FileTab sessionId="s1" path="a.txt" onClose={() => {}} />,
   );

@@ -81,6 +81,8 @@ function sameItem(a: TimelineItem, b: TimelineItem): boolean {
       return (
         a.summary === o.summary &&
         a.result === o.result &&
+        a.resultImages.length === o.resultImages.length &&
+        a.resultImages.every((image, i) => image.id === o.resultImages[i]!.id) &&
         a.isError === o.isError &&
         a.children.length === o.children.length &&
         a.children.every((child, i) => sameItem(child, o.children[i]!))
@@ -129,6 +131,14 @@ function ToolRow({
               {item.result}
             </pre>
           )}
+          {item.resultImages.map((image, index) => (
+            <AgentImage
+              key={`${index}-${image.id}`}
+              sessionId={sessionId}
+              id={image.id}
+              size="reply"
+            />
+          ))}
           {item.children.length > 0 && (
             <div className={styles.children}>
               {item.children.map((child) => (

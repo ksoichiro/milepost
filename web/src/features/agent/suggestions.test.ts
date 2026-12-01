@@ -296,6 +296,7 @@ describe("suggestionSource", () => {
       name: "AskUserQuestion",
       summary: "",
       input: {},
+      resultImages: [],
       isError: false,
       children: [],
     };
@@ -314,6 +315,7 @@ describe("suggestionSource", () => {
       name: "Task",
       summary: "",
       input: {},
+      resultImages: [],
       isError: false,
       children: [card(5, true, "Bash")],
     };

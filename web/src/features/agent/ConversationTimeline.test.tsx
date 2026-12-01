@@ -18,6 +18,10 @@ vi.mock("../task-detail/Markdown", async (importOriginal) => {
   };
 });
 
+vi.mock("./AgentImage", () => ({
+  AgentImage: ({ id }: { id: string }) => <img alt={`image ${id}`} />,
+}));
+
 // Props the older-page paging needs; most tests do not care about it.
 function T(props: Partial<ComponentProps<typeof Timeline>> & { items: TimelineItem[] }) {
   return (
@@ -42,6 +46,7 @@ const tool: TimelineItem = {
   summary: "make ci",
   input: { command: "make ci" },
   result: "all green",
+  resultImages: [],
   isError: false,
   children: [],
 };
@@ -55,6 +60,18 @@ test("rendersMarkdown", () => {
     />,
   );
   expect(screen.getByText("bold").tagName).toBe("STRONG");
+});
+
+test("showsTheImagesOfAToolResultWhenOpened", async () => {
+  const withImages: TimelineItem = {
+    ...tool,
+    name: "Read",
+    resultImages: [{ id: "a.png", mediaType: "image/png" }],
+  };
+  render(<T items={[withImages]} />);
+  expect(screen.queryByRole("img", { name: "image a.png" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: /Read/ }));
+  expect(screen.getByRole("img", { name: "image a.png" })).toBeInTheDocument();
 });
 
 test("expandsTool", async () => {
