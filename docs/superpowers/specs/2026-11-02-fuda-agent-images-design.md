@@ -35,10 +35,6 @@ Non-goals:
   at the end of this document.
 - Attaching images to task bodies or comments. That is a different
   feature (Markdown rendering, a different store) and gets its own task.
-- Showing images from tool results (for example the Read tool on a PNG).
-  They are not shown in the conversation. The host does extract base64
-  images nested in tool results into stored files, because the stream
-  extractor recurses, so the event payload stays small.
 - Phones. Safari and PWA attachment is not tested and not designed here.
 - Editing, cropping or annotating images in the browser.
 - CLI and MCP support for sending messages with images. Sending a message
@@ -251,7 +247,14 @@ Timeline (`timeline.ts` and the renderer):
   for replies), `alt` text such as "Attached image", and open the full
   image in a dialog on click. Keyboard and screen reader use follow the
   existing dialog conventions.
-- Tool results are unchanged.
+- A tool result that carries images (the Read tool on a PNG, an MCP tool)
+  shows them as thumbnails under the result text when the tool row is opened,
+  with the same enlarge dialog. The host already stores images nested in tool
+  results, so the timeline only reads their `fuda_ref` blocks.
+- The file viewer shows a worktree PNG, JPEG, GIF or WebP file as an image.
+  The file API returns `kind: "image"` with `media_type` and the bytes in
+  base64 `content`, judged from the magic bytes, within the 512 KiB limit.
+  SVG is not an image here, it stays text.
 
 ### 4.7 Docs
 

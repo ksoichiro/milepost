@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/base64"
 	"errors"
 	"os"
 	"path/filepath"
@@ -38,6 +39,28 @@ func TestReadWorktreeFile(t *testing.T) {
 	}
 	if err := os.Symlink("docs/a.md", filepath.Join(root, "inside-link.md")); err != nil {
 		t.Fatal(err)
+	}
+
+	// A 1x1 PNG, and a file named .png that is not one.
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89")
+	if err := os.WriteFile(filepath.Join(root, "shot.png"), png, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "fake.png"), []byte("\x00\x01 not an image"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "icon.svg"), []byte("<svg><script>1</script></svg>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readWorktreeFile(root, "shot.png"); err != nil || got.Kind != FileImage ||
+		got.MediaType != "image/png" || got.Content != base64.StdEncoding.EncodeToString(png) {
+		t.Errorf("png = %+v, %v", got, err)
+	}
+	if got, _ := readWorktreeFile(root, "fake.png"); got.Kind != FileBinary || got.MediaType != "" {
+		t.Errorf("a non-image named .png = %+v, want binary", got)
+	}
+	if got, _ := readWorktreeFile(root, "icon.svg"); got.Kind != FileText {
+		t.Errorf("svg = %+v, want text", got)
 	}
 
 	ok := []struct{ name, path, kind, content string }{

@@ -2743,15 +2743,17 @@ export interface components {
             readonly $schema?: string;
             /** @description Status against the session base: A, M, R or ? (untracked, every line new); empty when unchanged or not text */
             change: string;
-            /** @description The file text; empty unless kind is text */
+            /** @description The file text, or the image bytes in base64 when kind is image; empty otherwise */
             content: string;
             /** @description Unified patch against the session base with the whole file as context; empty unless the file is tracked and changed */
             diff: string;
             /**
-             * @description text carries content; binary and too_large do not
+             * @description text and image carry content; binary and too_large do not
              * @enum {string}
              */
-            kind: "text" | "binary" | "too_large";
+            kind: "text" | "binary" | "image" | "too_large";
+            /** @description The image media type; empty unless kind is image */
+            media_type: string;
             /** @description The path as asked, relative to the worktree */
             path: string;
             /**
