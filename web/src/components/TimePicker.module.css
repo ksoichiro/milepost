@@ -7,22 +7,22 @@
 .columns {
   display: flex;
   justify-content: center;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .column {
   display: flex;
   height: calc(220px * var(--font-scale));
   flex-direction: column;
-  gap: 2px;
-  padding: 2px;
+  gap: var(--space-1);
+  padding: var(--space-1);
   overflow-y: auto;
   scrollbar-width: thin;
 }
 
 .option {
   min-width: calc(44px * var(--font-scale));
-  padding: 2px 8px;
+  padding: var(--space-1) var(--space-4);
   border-radius: var(--radius-sm);
   text-align: center;
   cursor: pointer;
@@ -44,7 +44,7 @@
 }
 
 [data-sheet] .columns {
-  gap: 24px;
+  gap: var(--space-7);
 }
 
 [data-sheet] .column {
@@ -53,5 +53,5 @@
 
 [data-sheet] .option {
   min-width: 64px;
-  padding: 8px 12px;
+  padding: var(--space-4) var(--space-5);
 }

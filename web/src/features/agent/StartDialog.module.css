@@ -12,8 +12,8 @@
   z-index: 61;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+  gap: var(--space-5);
+  padding: var(--space-6);
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--fg);
@@ -36,7 +36,7 @@
   right: 0;
   bottom: 0;
   left: 0;
-  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom));
   max-height: 90vh;
   overflow-y: auto;
   border-width: 1px 0 0;
@@ -59,13 +59,13 @@
 .result {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-5);
 }
 
 .selects {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .selects .field {
@@ -75,7 +75,7 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-2);
   font-size: calc(12px * var(--font-scale));
 }
 
@@ -86,7 +86,7 @@
 .control {
   box-sizing: border-box;
   width: 100%;
-  padding: 6px 8px;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
@@ -116,7 +116,7 @@
 /* Lines the spinner up with the text, like the spinner on the primary button. */
 .checking {
   display: flex;
-  gap: 6px;
+  gap: var(--space-3);
   align-items: center;
 }
 
@@ -133,16 +133,16 @@
 
 .actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-4);
   justify-content: flex-end;
 }
 
 .primary,
 .secondary {
   display: inline-flex;
-  gap: 6px;
+  gap: var(--space-3);
   align-items: center;
-  padding: 6px 12px;
+  padding: var(--space-3) var(--space-5);
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   font: inherit;

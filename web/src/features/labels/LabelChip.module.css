@@ -4,10 +4,10 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
   max-width: 16ch;
   height: 18px;
-  padding: 0 6px;
+  padding: 0 var(--space-3);
   border: 1px solid color-mix(in srgb, var(--label-color, var(--fg-muted)) 50%, transparent);
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--label-color, var(--fg-muted)) 14%, transparent);
@@ -22,7 +22,7 @@
 .chip.large {
   max-width: 24ch;
   height: 24px;
-  padding: 0 8px;
+  padding: 0 var(--space-4);
   border-radius: var(--radius-xl);
   font-size: calc(12px * var(--font-scale));
 }
@@ -31,7 +31,7 @@
   .chip.large {
     height: auto;
     min-height: 40px;
-    padding: 0 14px;
+    padding: 0 var(--space-6);
     border-radius: var(--radius-pill);
     font-size: calc(14px * var(--font-scale));
   }

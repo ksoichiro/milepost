@@ -1,14 +1,14 @@
 .screen {
   max-width: 880px;
   margin: 0 auto;
-  padding: 16px;
+  padding: var(--space-6);
 }
 
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: var(--space-5);
 }
 
 .heading {
@@ -29,7 +29,7 @@
 }
 
 .hint {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-5);
   color: var(--fg-muted);
   font-size: calc(13px * var(--font-scale));
 }

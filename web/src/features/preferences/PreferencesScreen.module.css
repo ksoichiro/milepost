@@ -2,9 +2,9 @@
   display: flex;
   max-width: 560px;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-6);
   margin: 0 auto;
-  padding: 16px;
+  padding: var(--space-6);
 }
 
 .heading {
@@ -16,7 +16,7 @@
 .fieldset {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   border: 0;
@@ -24,7 +24,7 @@
 }
 
 .input {
-  padding: 6px 8px;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
@@ -47,7 +47,7 @@ textarea.input {
 }
 
 .preview {
-  padding: 6px 8px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--fg);
@@ -57,11 +57,11 @@ textarea.input {
 .radio {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .button {
-  padding: 4px 12px;
+  padding: var(--space-2) var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
@@ -102,16 +102,16 @@ textarea.input {
 .section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 16px;
+  gap: var(--space-4);
+  padding-top: var(--space-6);
   border-top: 1px solid var(--border);
 }
 
 .group {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-top: 16px;
+  gap: var(--space-6);
+  padding-top: var(--space-6);
   border-top: 2px solid var(--border);
 }
 
@@ -121,7 +121,7 @@ textarea.input {
 }
 
 .subheading {
-  margin: 8px 0 0;
+  margin: var(--space-4) 0 0;
   font-size: calc(14px * var(--font-scale));
 }
 
@@ -136,7 +136,7 @@ textarea.input {
 }
 
 .saveButton {
-  padding: 4px 12px;
+  padding: var(--space-2) var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
@@ -167,7 +167,7 @@ textarea.input {
 .saveRow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .saveStatus {
@@ -193,9 +193,9 @@ textarea.input {
   display: flex;
   max-width: 360px;
   flex-direction: column;
-  gap: 12px;
-  margin: 16px;
-  padding: 16px;
+  gap: var(--space-5);
+  margin: var(--space-6);
+  padding: var(--space-6);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-raised);
@@ -206,7 +206,7 @@ textarea.input {
 .leaveActions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .grow {
@@ -217,7 +217,7 @@ textarea.input {
 .importedList {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -228,13 +228,13 @@ textarea.input {
 }
 
 .importedSection > .importedList {
-  margin-top: 4px;
+  margin-top: var(--space-2);
 }
 
 /* The Remove button sits at the far end of the row; the highlight ties it
    to the name it removes. */
 .importedRow {
-  padding: 2px 4px 2px 8px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
   border-radius: var(--radius-sm);
 }
 
@@ -248,7 +248,7 @@ textarea.input {
 .schemeList {
   max-height: 240px;
   margin: 0;
-  padding: 2px;
+  padding: var(--space-1);
   overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -259,8 +259,8 @@ textarea.input {
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
   border: 0;
   border-radius: var(--radius-sm);
   background: none;

@@ -1,7 +1,7 @@
 .section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .bar {
@@ -37,16 +37,16 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .item {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
   min-width: 0;
-  padding: 4px 0;
+  padding: var(--space-2) 0;
   border: 0;
   background: none;
   color: var(--fg);
@@ -75,7 +75,7 @@
 
 .icon {
   display: inline-flex;
-  padding: 4px;
+  padding: var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
   background: none;

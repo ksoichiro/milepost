@@ -1,5 +1,5 @@
 .icon {
   flex: none;
-  margin-right: 6px;
+  margin-right: var(--space-3);
   vertical-align: -2px;
 }

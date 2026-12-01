@@ -1,12 +1,12 @@
 .tab {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
 .failure {
-  padding: 8px;
+  padding: var(--space-4);
   border: 1px solid var(--danger);
   border-radius: var(--radius-md);
   font-size: calc(12px * var(--font-scale));

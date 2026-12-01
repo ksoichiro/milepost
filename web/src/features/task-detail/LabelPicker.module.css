@@ -2,8 +2,8 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 200px;
-  margin-bottom: 4px;
-  padding: 4px 8px;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
@@ -27,7 +27,7 @@
   display: inline-flex;
   flex: 1;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -36,16 +36,16 @@
 }
 
 .empty {
-  padding: 4px 8px;
+  padding: var(--space-2) var(--space-4);
   color: var(--fg-muted);
 }
 
 .trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
   height: 24px;
-  padding: 0 8px;
+  padding: 0 var(--space-4);
   border: 1px dashed var(--border);
   border-radius: var(--radius-xl);
   background: transparent;
@@ -68,7 +68,7 @@
 @media (max-width: 767px) {
   .trigger {
     min-height: 40px;
-    padding: 0 14px;
+    padding: 0 var(--space-6);
     border-radius: var(--radius-pill);
     font-size: calc(14px * var(--font-scale));
   }

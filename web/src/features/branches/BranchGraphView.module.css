@@ -9,18 +9,18 @@
 }
 
 .error {
-  margin: 8px 0 0;
+  margin: var(--space-4) 0 0;
   color: var(--danger);
   font-size: calc(12px * var(--font-scale));
 }
 
 .empty {
-  margin: 12px 0 0;
+  margin: var(--space-5) 0 0;
   color: var(--fg-muted);
 }
 
 .graph {
-  margin: 12px 0 0;
+  margin: var(--space-5) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -61,16 +61,16 @@
 .content {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
   flex: 1;
-  padding: 5px 0 5px 4px;
+  padding: var(--space-3) 0 var(--space-3) var(--space-2);
 }
 
 .line {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-4);
   min-width: 0;
   font-size: calc(13px * var(--font-scale));
 }
@@ -98,7 +98,7 @@
 .labels {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: var(--space-2) var(--space-5);
   font-size: calc(12px * var(--font-scale));
 }
 
@@ -106,12 +106,12 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 6px;
+  gap: var(--space-2) var(--space-3);
   min-width: 0;
 }
 
 .name {
-  padding: 0 6px;
+  padding: 0 var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
@@ -137,7 +137,7 @@
 }
 
 .tag {
-  padding: 0 6px;
+  padding: 0 var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--bg-raised);
@@ -166,13 +166,13 @@
 }
 
 .more {
-  padding: 6px 0 0 8px;
+  padding: var(--space-3) 0 0 var(--space-4);
   color: var(--fg-muted);
   font-size: calc(12px * var(--font-scale));
 }
 
 .unplaced {
-  margin: 16px 0 0;
+  margin: var(--space-6) 0 0;
   color: var(--fg-muted);
   font-size: calc(12px * var(--font-scale));
 }
@@ -180,9 +180,9 @@
 .unplaced ul {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 8px 0 0;
-  padding: 0 0 0 16px;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0 0 0 var(--space-6);
 }
 
 .prLink {
@@ -198,11 +198,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .button {
-  padding: 2px 10px;
+  padding: var(--space-1) var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);

@@ -1,7 +1,7 @@
 .tab {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -14,7 +14,7 @@
 
 .head {
   display: flex;
-  gap: 8px;
+  gap: var(--space-4);
   align-items: baseline;
   min-width: 0;
 }
@@ -27,7 +27,7 @@
 }
 
 .back {
-  padding: 2px 8px;
+  padding: var(--space-1) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: none;

@@ -1,8 +1,8 @@
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   background: transparent;
@@ -34,10 +34,10 @@
   z-index: 71;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   width: min(560px, calc(100vw - 32px));
   max-height: 80vh;
-  padding: 16px;
+  padding: var(--space-6);
   overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -59,7 +59,7 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -68,8 +68,8 @@
 .item {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px;
+  gap: var(--space-3);
+  padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
@@ -83,7 +83,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .what {
@@ -110,7 +110,7 @@
 
 .diff th,
 .diff td {
-  padding: 4px 6px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
@@ -121,7 +121,7 @@
 .actions,
 .footer {
   display: flex;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .footer {
@@ -130,7 +130,7 @@
 
 .button,
 .primary {
-  padding: 6px 12px;
+  padding: var(--space-3) var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);

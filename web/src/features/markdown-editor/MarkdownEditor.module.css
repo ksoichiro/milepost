@@ -25,7 +25,7 @@
 }
 
 .editor :global(.cm-content) {
-  padding: 8px;
+  padding: var(--space-4);
   caret-color: var(--fg);
   overflow-wrap: anywhere;
 }
@@ -88,7 +88,7 @@
 }
 
 .editor :global(.cm-md-code) {
-  padding: 0 2px;
+  padding: 0 var(--space-1);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
 }
@@ -103,7 +103,7 @@
 }
 
 .editor :global(.cm-md-quote) {
-  padding-left: 8px;
+  padding-left: var(--space-4);
   border-left: 3px solid var(--border);
   color: var(--fg-muted);
 }
@@ -117,13 +117,13 @@
 }
 
 .editor :global(.cm-md-checkbox) {
-  margin: 0 4px 0 0;
+  margin: 0 var(--space-2) 0 0;
   vertical-align: middle;
   cursor: pointer;
 }
 
 .editor :global(.cm-md-block) {
-  padding: 4px 0;
+  padding: var(--space-2) 0;
   cursor: text;
   min-width: 0;
   max-width: 100%;
@@ -136,7 +136,7 @@
 }
 
 .editor :global(.cm-md-quote.cm-md-list) {
-  padding-left: calc(8px + var(--md-indent));
+  padding-left: calc(var(--space-4) + var(--md-indent));
 }
 
 .editor :global(.cm-md-list-marker) {

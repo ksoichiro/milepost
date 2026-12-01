@@ -1,14 +1,14 @@
 .header {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-bottom: 6px;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
 }
 
 .bar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .id {
@@ -26,8 +26,8 @@
 .back {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
@@ -63,7 +63,7 @@
 .title {
   width: 100%;
   box-sizing: border-box;
-  padding: 2px 4px;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: none;
@@ -94,7 +94,7 @@
 /* Matches the field's box and font so the text sits where the field's own
    text would. */
 .marquee {
-  padding: 2px 4px;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid transparent;
   font-size: calc(18px * var(--font-scale));
 }
@@ -102,7 +102,7 @@
 .summary {
   width: 100%;
   box-sizing: border-box;
-  padding: 2px 4px;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: none;

@@ -1,8 +1,8 @@
 .picker {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px;
+  gap: var(--space-2);
+  padding: var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg);
@@ -10,7 +10,7 @@
 
 .input {
   height: 28px;
-  padding: 0 6px;
+  padding: 0 var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
@@ -32,7 +32,7 @@
 }
 
 .option {
-  padding: 4px 6px;
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   font-size: calc(13px * var(--font-scale));
   cursor: default;
@@ -50,7 +50,7 @@
 
 .actions {
   display: flex;
-  gap: 12px;
+  gap: var(--space-5);
 }
 
 .link {

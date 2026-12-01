@@ -1,10 +1,10 @@
 .trigger {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
   min-width: 0;
   min-height: 36px;
-  padding: 4px 8px;
+  padding: var(--space-2) var(--space-4);
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
@@ -24,7 +24,7 @@
   z-index: 40;
   min-width: 220px;
   max-width: calc(100vw - 32px);
-  padding: 4px;
+  padding: var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-raised);
@@ -32,7 +32,7 @@
 }
 
 .label {
-  padding: 4px 8px;
+  padding: var(--space-2) var(--space-4);
   color: var(--fg-muted);
   font-size: calc(12px * var(--font-scale));
 }
@@ -40,9 +40,9 @@
 .item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
   min-height: 36px;
-  padding: 4px 8px;
+  padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-sm);
   color: var(--fg);
   text-decoration: none;
@@ -75,7 +75,7 @@
 
 .attention {
   min-width: 16px;
-  padding: 1px 5px;
+  padding: 1px var(--space-3);
   border-radius: var(--radius-lg);
   background: var(--warn);
   color: var(--bg);
@@ -89,7 +89,7 @@
 .working {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
   color: var(--fg-muted);
   font-size: calc(11px * var(--font-scale));
   font-variant-numeric: tabular-nums;
@@ -97,6 +97,6 @@
 
 .separator {
   height: 1px;
-  margin: 4px 0;
+  margin: var(--space-2) 0;
   background: var(--border);
 }

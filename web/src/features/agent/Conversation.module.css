@@ -3,9 +3,9 @@
 .dock {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   min-width: 0;
-  padding: 8px;
+  padding: var(--space-4);
   border-top: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-raised);
@@ -21,7 +21,7 @@
        task tabs scroll inside themselves and ask for 0 (--dock-bottom). */
     bottom: var(--dock-bottom, var(--bar-bottom, 0px));
     z-index: 5;
-    padding-bottom: calc(8px + var(--safe-bottom, env(safe-area-inset-bottom)));
+    padding-bottom: calc(var(--space-4) + var(--safe-bottom, env(safe-area-inset-bottom)));
     border-radius: var(--radius-md) var(--radius-md) 0 0;
     box-shadow: 0 -4px 8px rgb(0 0 0 / 8%);
   }

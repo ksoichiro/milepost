@@ -3,9 +3,9 @@
   top: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-6);
   height: 100vh;
-  padding: 12px 8px;
+  padding: var(--space-5) var(--space-4);
   overflow-y: auto;
   border-right: 1px solid var(--border);
   background: var(--bg-raised);
@@ -16,7 +16,7 @@
   align-items: center;
   justify-content: space-between;
   min-height: 24px;
-  padding: 0 0 0 8px;
+  padding: 0 0 0 var(--space-4);
   font-weight: 600;
 }
 
@@ -25,9 +25,9 @@
 .badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 var(--space-4);
 }
 
 .badges:empty {
@@ -67,7 +67,7 @@
 .history {
   display: flex;
   margin-left: auto;
-  margin-right: 4px;
+  margin-right: var(--space-2);
 }
 
 .group {
@@ -77,7 +77,7 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -86,17 +86,17 @@
 .footer {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   margin-top: auto;
 }
 
 .item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
   width: 100%;
   min-height: 28px;
-  padding: 4px 8px;
+  padding: var(--space-2) var(--space-4);
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
@@ -169,7 +169,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
   color: var(--fg-muted);
   font-size: calc(11px * var(--font-scale));
   font-variant-numeric: tabular-nums;
@@ -179,7 +179,7 @@
 .attention {
   flex: none;
   min-width: 16px;
-  padding: 1px 5px;
+  padding: 1px var(--space-3);
   border-radius: var(--radius-lg);
   background: var(--warn);
   color: var(--bg);
@@ -191,7 +191,7 @@
 }
 
 .version {
-  padding: 4px 8px 0;
+  padding: var(--space-2) var(--space-4) 0;
   overflow: hidden;
   color: var(--fg-muted);
   font-size: calc(11px * var(--font-scale));
@@ -206,7 +206,7 @@
 
 .tooltip {
   z-index: 60;
-  padding: 4px 8px;
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
@@ -228,13 +228,13 @@
 @media (max-width: 1023px) {
   .rail {
     align-items: center;
-    padding: 12px 4px;
+    padding: var(--space-5) var(--space-2);
   }
 
   /* The 56px rail has no room beside the name for the two history buttons. */
   .brand {
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-2);
     padding: 0;
   }
 
@@ -252,7 +252,7 @@
   .item {
     position: relative;
     justify-content: center;
-    padding: 4px;
+    padding: var(--space-2);
   }
 
   /* The icon rail keeps the count, as a corner badge on the icon. */
@@ -261,7 +261,7 @@
     top: -2px;
     right: -2px;
     min-width: 14px;
-    padding: 0 3px;
+    padding: 0 var(--space-2);
     font-size: calc(10px * var(--font-scale));
     line-height: 14px;
   }
@@ -275,7 +275,7 @@
     justify-content: center;
     min-width: 14px;
     height: 14px;
-    padding: 0 3px;
+    padding: 0 var(--space-2);
     border-radius: var(--radius-lg);
     background: var(--fg-muted);
     color: var(--bg);
@@ -331,13 +331,13 @@
 
 .rail[data-collapsed] {
   align-items: center;
-  padding: 12px 4px;
+  padding: var(--space-5) var(--space-2);
 }
 
 /* The 56px rail has no room beside the name for the two history buttons. */
 .rail[data-collapsed] .brand {
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-2);
   padding: 0;
 }
 
@@ -355,7 +355,7 @@
 .rail[data-collapsed] .item {
   position: relative;
   justify-content: center;
-  padding: 4px;
+  padding: var(--space-2);
 }
 
 /* The icon rail keeps the count, as a corner badge on the icon. */
@@ -364,7 +364,7 @@
   top: -2px;
   right: -2px;
   min-width: 14px;
-  padding: 0 3px;
+  padding: 0 var(--space-2);
   font-size: calc(10px * var(--font-scale));
   line-height: 14px;
 }
@@ -376,7 +376,7 @@
   justify-content: center;
   min-width: 14px;
   height: 14px;
-  padding: 0 3px;
+  padding: 0 var(--space-2);
   border-radius: var(--radius-lg);
   background: var(--fg-muted);
   color: var(--bg);
