@@ -180,7 +180,7 @@
   outline: 2px solid var(--accent);
 }
 
-@media (width <= 640px) {
+@media (max-width: 767px) {
   .row {
     flex-wrap: wrap;
   }

@@ -74,7 +74,7 @@
 
 .textarea[data-mode="shell"] {
   border-color: var(--accent);
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
 }
 
 .shellLabel {
@@ -101,7 +101,7 @@
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-sm);
   color: var(--fg);
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: var(--text-sm);
   cursor: pointer;
 }
