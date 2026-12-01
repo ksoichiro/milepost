@@ -9,7 +9,7 @@
 }
 
 .input {
-  height: 28px;
+  height: var(--control-md);
   padding: 0 var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);

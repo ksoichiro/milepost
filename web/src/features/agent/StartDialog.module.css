@@ -96,7 +96,7 @@
 
 @media (max-width: 767px) {
   .control {
-    min-height: 44px;
+    min-height: var(--control-touch);
     font-size: var(--text-md);
   }
 

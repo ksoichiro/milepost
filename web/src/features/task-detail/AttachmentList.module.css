@@ -59,7 +59,7 @@
 
 .attach {
   margin-right: auto;
-  height: 28px;
+  height: var(--control-md);
   padding: 0 var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -79,6 +79,6 @@
 @media (pointer: coarse) {
   .remove {
     width: 28px;
-    height: 28px;
+    height: var(--control-md);
   }
 }

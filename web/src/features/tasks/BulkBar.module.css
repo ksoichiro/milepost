@@ -20,7 +20,7 @@
 }
 
 .button {
-  min-height: 28px;
+  min-height: var(--control-md);
   padding: 0 var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -47,7 +47,7 @@
 
 @media (pointer: coarse) {
   .button {
-    min-height: 40px;
+    min-height: var(--control-touch);
   }
 }
 
@@ -59,7 +59,7 @@
 
 .mode {
   flex: 1;
-  min-height: 28px;
+  min-height: var(--control-md);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);

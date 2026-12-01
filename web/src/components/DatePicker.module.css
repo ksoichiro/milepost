@@ -19,7 +19,7 @@
 .nav {
   display: inline-flex;
   width: 28px;
-  height: 28px;
+  height: var(--control-md);
   align-items: center;
   justify-content: center;
   padding: 0;
@@ -102,5 +102,5 @@
 }
 
 [data-sheet] .day {
-  height: 40px;
+  height: var(--control-touch);
 }
