@@ -8,19 +8,29 @@
   flex: 0 0 100%;
   flex-direction: column;
   gap: 2px;
-  padding: 0 0 2px 24px;
+  padding: 0 0 2px 8px;
   font-size: calc(11px * var(--font-scale));
 }
 
 .glanceRow {
   display: grid;
-  grid-template-columns: minmax(44px, max-content) 1fr minmax(30px, max-content);
+  grid-template-columns: minmax(44px, max-content) 1fr minmax(30px, max-content) minmax(
+      34px,
+      max-content
+    );
   align-items: center;
   gap: 6px;
 }
 
 .glanceName {
   color: var(--fg-muted);
+}
+
+.resetAt {
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .glanceRow[data-level="warn"] .percent {
