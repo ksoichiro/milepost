@@ -29,7 +29,7 @@
 .back {
   padding: 2px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: none;
   color: inherit;
   font: inherit;

@@ -2,7 +2,7 @@
   display: block;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-raised);
   cursor: zoom-in;
   overflow: hidden;
@@ -35,7 +35,7 @@
   width: 160px;
   height: 80px;
   border: 1px dashed var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   color: var(--fg-muted);
   font-size: calc(12px * var(--font-scale));
 }
@@ -59,7 +59,7 @@
   max-height: 92vh;
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: var(--bg);
   color: var(--fg);
   transform: translateX(-50%);
@@ -77,7 +77,7 @@
 .close {
   padding: 4px 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;

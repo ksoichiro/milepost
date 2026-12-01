@@ -8,7 +8,7 @@
   gap: 8px;
   padding: 4px 8px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
@@ -62,7 +62,7 @@
   z-index: 65;
   padding: 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
   color: var(--fg);
@@ -87,7 +87,7 @@
   gap: 8px;
   padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: var(--bg);
   color: var(--fg);
   font-size: calc(15px * var(--font-scale));
@@ -111,7 +111,7 @@
 .action {
   padding: 2px 8px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--accent);
   font: inherit;

@@ -7,7 +7,7 @@
   min-width: 0;
   padding: 8px;
   border-top: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-raised);
 }
 
@@ -22,7 +22,7 @@
     bottom: var(--dock-bottom, var(--bar-bottom, 0px));
     z-index: 5;
     padding-bottom: calc(8px + var(--safe-bottom, env(safe-area-inset-bottom)));
-    border-radius: 6px 6px 0 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
     box-shadow: 0 -4px 8px rgb(0 0 0 / 8%);
   }
 }

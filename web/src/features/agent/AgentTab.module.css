@@ -8,7 +8,7 @@
 .failure {
   padding: 8px;
   border: 1px solid var(--danger);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   font-size: calc(12px * var(--font-scale));
   overflow-wrap: anywhere;
 }

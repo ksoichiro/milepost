@@ -26,7 +26,7 @@
 .input {
   padding: 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
@@ -48,7 +48,7 @@ textarea.input {
 
 .preview {
   padding: 6px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--fg);
   white-space: pre-wrap;
@@ -63,7 +63,7 @@ textarea.input {
 .button {
   padding: 4px 12px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
@@ -138,7 +138,7 @@ textarea.input {
 .saveButton {
   padding: 4px 12px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
@@ -197,7 +197,7 @@ textarea.input {
   margin: 16px;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-raised);
   color: var(--fg);
   font-size: calc(13px * var(--font-scale));
@@ -235,7 +235,7 @@ textarea.input {
    to the name it removes. */
 .importedRow {
   padding: 2px 4px 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 /* The outline too: bg-raised is close to bg in the light palettes. */
@@ -251,7 +251,7 @@ textarea.input {
   padding: 2px;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   list-style: none;
 }
 
@@ -262,7 +262,7 @@ textarea.input {
   gap: 8px;
   padding: 4px 8px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--fg);
   font: inherit;
@@ -284,7 +284,7 @@ textarea.input {
   flex: none;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 .swatch > span {
