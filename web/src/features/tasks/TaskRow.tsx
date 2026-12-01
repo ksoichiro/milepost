@@ -1,4 +1,4 @@
-import { Clock, GripVertical, Sparkles, TriangleAlert } from "lucide-react";
+import { Check, Clock, GripVertical, Sparkles, TriangleAlert } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type { StatusCategory, Task } from "../../api/types";
 import type { Side } from "../../components/dnd/side";
@@ -15,6 +15,7 @@ import { isFinished } from "./grouping";
 import { InlineTitle } from "./InlineTitle";
 import { bodyLength, richness } from "./richness";
 import styles from "./TaskRow.module.css";
+import { TaskId } from "../../components/TaskId";
 
 export function RichnessBar({ body }: { body: string | null | undefined }) {
   const level = richness(body);
@@ -36,7 +37,12 @@ export function RichnessBar({ body }: { body: string | null | undefined }) {
 // The look follows the fixed category, never the status name, so renamed or
 // added statuses keep their meaning.
 export function StatusDot({ name, category }: { name: string; category: StatusCategory }) {
-  return <span className={styles.dot} data-category={category} title={name} aria-label={name} />;
+  return (
+    <span className={styles.dot} data-category={category} title={name} aria-label={name}>
+      {/* Finished work is not just dimmed: the disc carries a check. */}
+      {category === "done" && <Check size={9} strokeWidth={3.5} aria-hidden="true" />}
+    </span>
+  );
 }
 
 const MAX_PR_BADGES = 3;
@@ -172,6 +178,12 @@ export function TaskRow({
       className={styles.row}
       data-task-id={task.id}
       data-finished={isFinished(task) || undefined}
+      // Only the urgent priorities get a stripe, so the list stays calm.
+      data-stripe={
+        task.priority === "P0" || task.priority === "P1" || task.priority === "P2"
+          ? task.priority
+          : undefined
+      }
       data-layout={stacked ? "stacked" : undefined}
       data-draggable={dragHandle ? "true" : undefined}
       data-dragging={dragging || undefined}
@@ -185,7 +197,7 @@ export function TaskRow({
       onDoubleClick={() => onOpen(task.id)}
       onKeyDown={onKeyDown}
     >
-      <span className={styles.id}>{task.display_id}</span>
+      <TaskId id={task.display_id} className={styles.id} />
       {onCheck && (
         // After the ID in the markup so the ID stays the row's first child;
         // CSS puts the box first.

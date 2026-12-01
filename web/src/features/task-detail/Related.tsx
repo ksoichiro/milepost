@@ -7,6 +7,7 @@ import type { TaskDetail } from "../../api/types";
 import { RelationSuggestions } from "./RelationSuggestions";
 import { TaskSearchPicker } from "./TaskSearchPicker";
 import styles from "./Section.module.css";
+import { TaskId } from "../../components/TaskId";
 
 type LinkKind = "related" | "blocks" | "blocked_by" | "duplicates";
 
@@ -57,7 +58,7 @@ export function Related({ task }: { task: TaskDetail }) {
         <ul className={styles.list}>
           {related.map((other) => (
             <li key={other.display_id} className={styles.row}>
-              <span className={styles.id}>{other.display_id}</span>
+              <TaskId id={other.display_id} />
               {kindLabel[other.kind] !== undefined && (
                 <span className={styles.id}>{kindLabel[other.kind]}</span>
               )}

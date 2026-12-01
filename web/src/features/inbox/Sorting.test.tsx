@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { inboxSortOf, inboxSorts, projects, tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
+import { taskIdText } from "../../test/taskId";
 
 // MOD is the inbox, and TOYS is a project its tasks can be sorted into.
 function inboxWithToys() {
@@ -24,7 +25,7 @@ function inboxWithToys() {
 
 async function row(id: string) {
   const list = await screen.findByRole("listbox", { name: "Tasks" });
-  const cell = await within(list).findByText(id);
+  const cell = await within(list).findByText(taskIdText(id));
   const option = cell.closest<HTMLElement>('[role="option"]');
   if (!option) throw new Error(`no row for ${id}`);
   return option;
@@ -68,7 +69,9 @@ test("movesToACandidateFromTheRow", async () => {
     }),
   );
   const list = await screen.findByRole("listbox", { name: "Tasks" });
-  await waitFor(() => expect(within(list).queryByText("MOD-1")).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(within(list).queryByText(taskIdText("MOD-1"))).not.toBeInTheDocument(),
+  );
 });
 
 test("showsAFailedSort", async () => {
@@ -166,5 +169,7 @@ test("aSortThatMovedItsTaskRefreshesTheInbox", async () => {
   await queryClient.invalidateQueries({ queryKey: ["projects", "MOD", "inbox-sorts"] });
 
   const list = await screen.findByRole("listbox", { name: "Tasks" });
-  await waitFor(() => expect(within(list).queryByText("MOD-1")).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(within(list).queryByText(taskIdText("MOD-1"))).not.toBeInTheDocument(),
+  );
 });

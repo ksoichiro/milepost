@@ -11,12 +11,6 @@
   gap: var(--space-4);
 }
 
-.id {
-  color: var(--fg-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-}
-
 .spacer {
   flex: 1;
 }

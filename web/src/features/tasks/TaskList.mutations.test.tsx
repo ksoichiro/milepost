@@ -5,6 +5,7 @@ import { toast } from "../../components/Toast";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
+import { taskIdText } from "../../test/taskId";
 
 // Undo toasts outlive the page that raised them.
 afterEach(() => toast.clear());
@@ -17,7 +18,7 @@ async function waitForRows() {
 function row(displayId: string) {
   const found = screen
     .getAllByRole("option")
-    .find((candidate) => within(candidate).queryByText(displayId) !== null);
+    .find((candidate) => within(candidate).queryByText(taskIdText(displayId)) !== null);
   if (!found) throw new Error(`no row for ${displayId}`);
   return found;
 }
@@ -91,7 +92,7 @@ test("markingDoneWithFinishedHiddenSelectsNextRow", async () => {
   // The status popover starts on the current status; "d" jumps to Done.
   await user.keyboard("sd{Enter}");
 
-  await waitFor(() => expect(screen.queryByText("MOD-2")).toBeNull());
+  await waitFor(() => expect(screen.queryByText(taskIdText("MOD-2"))).toBeNull());
   expect(selectedIds()).toEqual(["MOD-3"]);
   expect(writes).toEqual([{ method: "PATCH", id: "MOD-2", body: { status: "Done" } }]);
 });

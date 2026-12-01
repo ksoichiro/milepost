@@ -6,6 +6,7 @@ import { statuses, tasks as fixtureTasks } from "../../test/handlers";
 import { mockViewport } from "../../test/viewport";
 import { groupTasks } from "./grouping";
 import { TaskList } from "./TaskList";
+import { taskIdText } from "../../test/taskId";
 
 const [ore, hammer, changelog, mappings] = fixtureTasks as [Task, Task, Task, Task];
 
@@ -70,7 +71,7 @@ function renderList(
 function row(displayId: string) {
   const found = screen
     .getAllByRole("option")
-    .find((candidate) => within(candidate).queryByText(displayId) !== null);
+    .find((candidate) => within(candidate).queryByText(taskIdText(displayId)) !== null);
   if (!found) throw new Error(`no row for ${displayId}`);
   return found;
 }
@@ -180,7 +181,7 @@ test("clickSelectsAndEnterOrDoubleClickOpens", async () => {
   expect(onOpen).not.toHaveBeenCalled();
 
   // A double click outside the title opens the row; on the title it edits.
-  await user.dblClick(within(row("MOD-3")).getByText("MOD-3"));
+  await user.dblClick(within(row("MOD-3")).getByText(taskIdText("MOD-3")));
   expect(onOpen).toHaveBeenLastCalledWith("01TASKMOD3");
   onOpen.mockClear();
   await user.dblClick(within(row("MOD-1")).getByText("Add the ore generation config"));

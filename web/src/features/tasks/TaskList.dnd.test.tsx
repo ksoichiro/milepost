@@ -7,6 +7,7 @@ import { failWith500, holdWrites, statuses, tasks, writes } from "../../test/han
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 import { mockViewport } from "../../test/viewport";
+import { taskIdText } from "../../test/taskId";
 
 // The pointer went down at y=80 and moved up to y=20, above the center of a
 // 100px target that starts at the top.
@@ -26,7 +27,7 @@ async function waitForRows() {
 function row(displayId: string) {
   const found = screen
     .getAllByRole("option")
-    .find((candidate) => within(candidate).queryByText(displayId) !== null);
+    .find((candidate) => within(candidate).queryByText(taskIdText(displayId)) !== null);
   if (!found) throw new Error(`no row for ${displayId}`);
   return found;
 }

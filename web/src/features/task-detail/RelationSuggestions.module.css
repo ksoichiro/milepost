@@ -55,12 +55,6 @@
   text-decoration: underline;
 }
 
-.id {
-  color: var(--fg-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-}
-
 .reason {
   margin: 0;
   color: var(--fg-muted);
