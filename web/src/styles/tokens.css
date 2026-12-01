@@ -1,3 +1,64 @@
+/*
+ * Theme-independent design tokens: pick a step, never write the value.
+ * See docs/superpowers/specs/2026-12-01-fuda-design-tokens-design.md.
+ *
+ * Breakpoints cannot be custom properties because @media conditions do not
+ * read them. Use only these two (tokens.test.ts checks it):
+ *   phone: (max-width: 767px)
+ *   wide:  (min-width: 1024px)
+ * (min-width: 768px) and (max-width: 1023px) are their complements.
+ */
+:root {
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-pill: 999px;
+  --radius-round: 50%;
+
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 24px;
+
+  /* Text sizes follow the user's font scale, so parts never multiply it. */
+  --text-2xs: calc(10px * var(--font-scale));
+  --text-xs: calc(11px * var(--font-scale));
+  --text-sm: calc(12px * var(--font-scale));
+  --text-md: calc(13px * var(--font-scale));
+  --text-lg: calc(14px * var(--font-scale));
+  --text-xl: calc(16px * var(--font-scale));
+  --text-2xl: calc(18px * var(--font-scale));
+  --weight-normal: 400;
+  --weight-strong: 600;
+
+  --control-sm: 24px;
+  --control-md: 28px;
+  --control-lg: 34px;
+  --control-touch: 44px;
+
+  --shadow-popover: 0 4px 12px rgb(0 0 0 / 20%);
+  --shadow-bar-up: 0 -4px 8px rgb(0 0 0 / 8%);
+
+  /* Layers keep today's order. A part picks the lowest layer that covers what
+     it must cover. The step is 10 so a layer can be added later. */
+  --z-raised: 1;
+  --z-sticky: 10;
+  --z-popover: 20;
+  --z-dialog: 30;
+  --z-menu: 40;
+  --z-toast: 50;
+  --z-dialog-top: 60;
+  --z-picker: 65;
+  --z-system: 70;
+
+  --page-form: 640px;
+  --page-list: 880px;
+}
+
 :root {
   color-scheme: light;
   --font-sans-default: system-ui, -apple-system, "Segoe UI", sans-serif;
