@@ -1,5 +1,5 @@
 .screen {
-  max-width: 880px;
+  max-width: var(--page-list);
   margin: 0 auto;
   padding: var(--space-6);
 }

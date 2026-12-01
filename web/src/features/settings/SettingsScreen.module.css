@@ -1,5 +1,5 @@
 .screen {
-  max-width: 720px;
+  max-width: var(--page-form);
   margin: 0 auto;
   padding: var(--space-6);
 }
