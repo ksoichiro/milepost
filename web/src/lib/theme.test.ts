@@ -132,7 +132,12 @@ test("followThemeIgnoresTheOsForAnExplicitMode", () => {
 // The color custom properties of tokens.css, without the leading "--".
 function colorTokensOfCss(): string[] {
   const tokensCss = readFileSync("src/styles/tokens.css", "utf8");
-  const rootBlock = /:root\s*\{([^}]*)\}/.exec(tokensCss)?.[1] ?? "";
+  // The first :root block holds the theme-independent layout tokens, so pick
+  // the one that holds the colors.
+  const rootBlock =
+    [...tokensCss.matchAll(/:root\s*\{([^}]*)\}/g)]
+      .map((match) => match[1] ?? "")
+      .find((block) => block.includes("--bg:")) ?? "";
   return [...rootBlock.matchAll(/--([\w-]+):/g)]
     .map((match) => match[1] ?? "")
     .filter((name) => !name.startsWith("font-"))
