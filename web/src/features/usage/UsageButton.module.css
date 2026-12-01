@@ -2,49 +2,40 @@
   position: relative;
 }
 
-/* Both backends under the label of the full rail. */
+/* Both backends under the label of the full rail, one row each. */
 .glance {
   display: flex;
   flex: 0 0 100%;
   flex-direction: column;
-  gap: 6px;
-  padding: 2px 0 4px 24px;
+  gap: 2px;
+  padding: 0 0 2px 24px;
   font-size: calc(11px * var(--font-scale));
 }
 
-.glanceBackend {
+.glanceRow {
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(44px, max-content) 1fr minmax(22px, max-content);
+  align-items: center;
+  gap: 6px;
 }
 
 .glanceName {
   color: var(--fg-muted);
 }
 
-.mini {
-  display: grid;
-  grid-template-columns: 20px 1fr 36px;
-  align-items: center;
-  gap: 6px;
-}
-
-.miniLabel {
-  color: var(--fg-muted);
-}
-
-.mini[data-level="warn"] .percent {
+.glanceRow[data-level="warn"] .percent {
   color: var(--warn);
 }
 
-.mini[data-level="danger"] .percent {
+.glanceRow[data-level="danger"] .percent {
   color: var(--danger);
 }
 
-.mini[data-level="warn"] .fill {
+.glanceRow[data-level="warn"] .fill {
   background: var(--warn);
 }
 
-.mini[data-level="danger"] .fill {
+.glanceRow[data-level="danger"] .fill {
   background: var(--danger);
 }
 

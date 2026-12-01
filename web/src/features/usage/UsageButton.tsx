@@ -8,9 +8,9 @@ import styles from "./UsageButton.module.css";
 
 type Backend = "claude" | "codex";
 
-const backends: { id: Backend; label: string }[] = [
-  { id: "claude", label: "Claude Code" },
-  { id: "codex", label: "Codex" },
+const backends: { id: Backend; label: string; short: string }[] = [
+  { id: "claude", label: "Claude Code", short: "Claude" },
+  { id: "codex", label: "Codex", short: "Codex" },
 ];
 
 function useNow(): Date {
@@ -100,36 +100,24 @@ function useNextBackend(): Backend {
   );
 }
 
-function Mini({ label, percent, level }: { label: string; percent: number | null; level: Level }) {
-  return (
-    <span className={styles.mini} data-level={level}>
-      <span className={styles.miniLabel}>{label}</span>
-      <span className={styles.track} aria-hidden>
-        <span className={styles.fill} style={{ width: `${Math.min(percent ?? 0, 100)}%` }} />
-      </span>
-      <span className={styles.percent}>{percent === null ? "—" : `${percent}%`}</span>
-    </span>
-  );
-}
-
+// One row per backend: name, bar and the bare 5h number. The % sign and the 7d
+// window stay in the popover, to keep the rail item short.
 function GlanceBackend({ backend, label }: { backend: Backend; label: string }) {
   const now = useNow();
   const data = useAgentRateLimit(backend).data;
   const five = planMeter(data?.five_hour, data?.received_at, now);
-  const seven = planMeter(data?.seven_day, data?.received_at, now);
+  const percent = five.percent;
   return (
-    <span className={styles.glanceBackend}>
+    <span
+      className={styles.glanceRow}
+      data-level={percent === null ? "ok" : planLevel(percent)}
+      title={`${label} 5h`}
+    >
       <span className={styles.glanceName}>{label}</span>
-      <Mini
-        label="5h"
-        percent={five.percent}
-        level={five.percent === null ? "ok" : planLevel(five.percent)}
-      />
-      <Mini
-        label="7d"
-        percent={seven.percent}
-        level={seven.percent === null ? "ok" : planLevel(seven.percent)}
-      />
+      <span className={styles.track} aria-hidden>
+        <span className={styles.fill} style={{ width: `${Math.min(percent ?? 0, 100)}%` }} />
+      </span>
+      <span className={styles.percent}>{percent === null ? "—" : percent}</span>
     </span>
   );
 }
@@ -150,7 +138,7 @@ function Glance({ full }: { full: boolean }) {
       {full && (
         <span className={styles.glance} data-usage-glance data-testid="usage-glance">
           {backends.map((b) => (
-            <GlanceBackend key={b.id} backend={b.id} label={b.label} />
+            <GlanceBackend key={b.id} backend={b.id} label={b.short} />
           ))}
         </span>
       )}

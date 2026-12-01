@@ -235,9 +235,10 @@ revises those two non-goals.
 - **Always visible (added 2026-12-01).** The owner should not have to click to
   see the numbers. The button itself shows them, read from the stored value
   (`GET .../rate-limit`, which never runs a CLI): in the full rail, under the
-  "Usage" label, the 5h and 7d meters of Claude Code and Codex in the Agent tab
-  format; in the icon rail (768 to 1023px, or a collapsed rail) and in the
-  phone top bar, a corner badge on the gauge icon with the 5h percent of one
+  "Usage" label, one row per backend (Claude, Codex) with a bar and the bare
+  5h number, no "%" and no 7d, so the item stays two short rows; in the icon
+  rail (768 to 1023px, or a collapsed rail) and in the
+  phone top bar, a corner badge on the gauge icon with the 5h number of one
   backend. That backend is the one the next auto start would use
   (`AutoStartStatus.Backend`, so it follows a fallback), else the "Agent
   backend" setting, else Claude Code. The badge is yellow from 80% and red from
