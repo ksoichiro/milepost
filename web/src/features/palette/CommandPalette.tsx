@@ -27,6 +27,7 @@ import styles from "./CommandPalette.module.css";
 import { commandsFor, nextTheme, type Command } from "./commands";
 import { splitHighlights } from "./highlight";
 import { closePalette, usePaletteOpen } from "./paletteState";
+import { TaskId } from "../../components/TaskId";
 
 const typingPauseMs = 150;
 const displayIdPattern = /^[A-Za-z][A-Za-z0-9]{1,9}-[1-9][0-9]*$/;
@@ -263,7 +264,7 @@ function PaletteBody({
       const { task, snippet } = item.hit;
       return (
         <>
-          <span className={styles.id}>{task.display_id}</span>
+          <TaskId id={task.display_id} />
           <span className={styles.title}>
             <Highlighted text={snippet === "" ? task.title : snippet} />
           </span>

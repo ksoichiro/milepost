@@ -2,15 +2,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
-  padding: 0 0 8px;
-  font-size: calc(12px * var(--font-scale));
+  gap: var(--space-3) var(--space-4);
+  padding: 0 0 var(--space-4);
+  font-size: var(--text-sm);
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -18,10 +18,10 @@
 
 .chip,
 .action {
-  min-height: 28px;
-  padding: 0 10px;
+  min-height: var(--control-md);
+  padding: 0 var(--space-5);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--bg);
   color: var(--fg-muted);
   font: inherit;
@@ -32,7 +32,7 @@
 .action[aria-pressed="true"] {
   background: var(--bg-raised);
   color: var(--fg);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .action:disabled {
@@ -43,15 +43,15 @@
 .form {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .input {
-  height: 28px;
+  height: var(--control-md);
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 var(--space-4);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
   font: inherit;

@@ -1,7 +1,7 @@
 .toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-3);
   align-items: center;
 }
 
@@ -13,7 +13,7 @@
 
 .state {
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 /* Same pulse as the Working badge in the lists and the running tool call. */
@@ -36,15 +36,15 @@
 .button {
   display: inline-flex;
   align-items: center;
-  height: 26px;
-  gap: 3px;
-  padding: 0 6px;
+  height: var(--control-md);
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   text-decoration: none;
   cursor: pointer;
 }
@@ -63,16 +63,16 @@
 }
 
 .popover {
-  z-index: 20;
+  z-index: var(--z-popover);
   max-width: min(480px, 90vw);
   max-height: 280px;
-  padding: 6px;
+  padding: var(--space-3);
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--fg);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .empty {
@@ -83,7 +83,7 @@
 .changes {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -91,7 +91,7 @@
 
 .change {
   display: flex;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .status {

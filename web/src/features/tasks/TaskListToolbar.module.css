@@ -3,31 +3,31 @@
 .toolbar {
   display: flex;
   align-items: flex-start;
-  gap: 8px 12px;
-  padding: 0 0 8px;
+  gap: var(--space-4) var(--space-5);
+  padding: 0 0 var(--space-4);
   overflow-x: auto;
   scrollbar-width: thin;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .filter {
   display: flex;
   flex: 1 0 200px;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .input {
-  height: 30px;
-  padding: 0 8px;
+  height: var(--control-md);
+  padding: 0 var(--space-4);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
   font-family: var(--font-mono);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .input[aria-invalid="true"] {
@@ -37,7 +37,7 @@
 .error {
   margin: 0;
   color: var(--danger);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .segmented {
@@ -45,12 +45,12 @@
   flex: none;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .segment {
-  height: 28px;
-  padding: 0 10px;
+  height: var(--control-md);
+  padding: 0 var(--space-5);
   border: 0;
   background: var(--bg);
   color: var(--fg-muted);
@@ -65,15 +65,15 @@
 .segment[aria-pressed="true"] {
   background: var(--bg-raised);
   color: var(--fg);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .toggle {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-  height: 30px;
+  gap: var(--space-3);
+  height: var(--control-md);
   color: var(--fg-muted);
 }
 
@@ -85,25 +85,25 @@
    toolbar scrolls sideways and would clip an absolute list. */
 .suggestions {
   position: fixed;
-  z-index: 20;
+  z-index: var(--z-popover);
   min-width: 200px;
   max-width: min(320px, 90vw);
   max-height: 240px;
-  margin: 2px 0 0;
-  padding: 4px 0;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2) 0;
   overflow-y: auto;
   list-style: none;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-raised);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+  box-shadow: var(--shadow-popover);
   font-family: var(--font-mono);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .suggestion {
-  min-height: 32px;
-  padding: 6px 10px;
+  min-height: var(--control-lg);
+  padding: var(--space-3) var(--space-5);
   overflow: hidden;
   color: var(--fg);
   text-overflow: ellipsis;
@@ -114,5 +114,5 @@
 .suggestion[aria-selected="true"],
 .suggestion:hover {
   background: var(--bg);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }

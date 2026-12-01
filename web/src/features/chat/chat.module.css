@@ -11,13 +11,13 @@
 .screen {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--space-6);
 }
 
 .listPane {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -33,7 +33,7 @@
   }
 
   .main {
-    padding-left: 16px;
+    padding-left: var(--space-6);
     border-left: 1px solid var(--border);
   }
 }
@@ -77,31 +77,31 @@
 .header {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: var(--z-raised);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-4);
   background: var(--bg);
 }
 
 .heading {
   margin: 0;
-  font-size: calc(18px * var(--font-scale));
+  font-size: var(--text-2xl);
 }
 
 .add {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 10px;
+  gap: var(--space-2);
+  height: var(--control-md);
+  padding: 0 var(--space-5);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   cursor: pointer;
 }
 
@@ -115,14 +115,14 @@
   position: fixed;
   right: 16px;
   bottom: calc(16px + var(--bar-bottom, 0px) + var(--safe-bottom, env(safe-area-inset-bottom)));
-  z-index: 10;
+  z-index: var(--z-sticky);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 48px;
   height: 48px;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--accent);
   color: var(--bg);
   cursor: pointer;
@@ -131,7 +131,7 @@
 .hint {
   margin: 0;
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .list {
@@ -144,7 +144,7 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
   min-width: 0;
   border-bottom: 1px solid var(--border);
 }
@@ -153,10 +153,10 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 8px 6px;
-  border-radius: 4px;
+  padding: var(--space-4) var(--space-3);
+  border-radius: var(--radius-sm);
   color: var(--fg);
   text-decoration: none;
 }
@@ -172,7 +172,7 @@
 
 .rowTitle {
   overflow: hidden;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -180,15 +180,15 @@
 .rowMeta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
   color: var(--fg-muted);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }
 
 .rowTask {
   flex: none;
   color: var(--fg-muted);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }
 
 .rowTask:hover {
@@ -201,10 +201,10 @@
   align-items: center;
   justify-content: center;
   width: 28px;
-  height: 28px;
+  height: var(--control-md);
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--fg-muted);
   cursor: pointer;
@@ -220,11 +220,11 @@
 }
 
 .menu {
-  z-index: 40;
+  z-index: var(--z-menu);
   min-width: 140px;
-  padding: 4px;
+  padding: var(--space-2);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-raised);
   color: var(--fg);
 }
@@ -232,10 +232,10 @@
 .menuItem {
   display: flex;
   align-items: center;
-  min-height: 32px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-size: calc(13px * var(--font-scale));
+  min-height: var(--control-lg);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
   outline: none;
   cursor: pointer;
 }
@@ -248,21 +248,21 @@
   box-sizing: border-box;
   flex: 1;
   min-width: 0;
-  height: 28px;
-  padding: 0 6px;
+  height: var(--control-md);
+  padding: 0 var(--space-3);
   border: 1px solid var(--accent);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 /* The conversation of one chat; the same height rules as the Agent tab. */
 .chat {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -282,15 +282,15 @@
 
 .title {
   max-width: 100%;
-  padding: 2px 4px;
+  padding: var(--space-1) var(--space-2);
   overflow: hidden;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--fg);
   font: inherit;
-  font-size: calc(14px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -305,8 +305,8 @@
 /* Matches the button's box and font so the text sits where its own text
    would. */
 .marquee {
-  padding: 2px 4px;
-  font-size: calc(14px * var(--font-scale));
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-lg);
 }
 
 .title:hover:not(:disabled) {
@@ -318,46 +318,46 @@
   align-items: center;
   justify-content: center;
   width: 28px;
-  height: 28px;
-  border-radius: 4px;
+  height: var(--control-md);
+  border-radius: var(--radius-sm);
   color: var(--fg);
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-5);
   min-width: 0;
 }
 
 .formHeader {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .formHeading {
   margin: 0;
-  font-size: calc(15px * var(--font-scale));
+  font-size: var(--text-xl);
 }
 
 .formBody {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-5);
 }
 
 .prompt {
   box-sizing: border-box;
   width: 100%;
   min-height: 160px;
-  padding: 8px;
+  padding: var(--space-4);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   resize: vertical;
   scrollbar-width: thin;
 }
@@ -369,23 +369,23 @@
 
 .options summary {
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   cursor: pointer;
 }
 
 .selects {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
 }
 
 .field {
   display: flex;
   flex: 1 1 120px;
   flex-direction: column;
-  gap: 4px;
-  font-size: calc(12px * var(--font-scale));
+  gap: var(--space-2);
+  font-size: var(--text-sm);
 }
 
 .fill {
@@ -395,7 +395,7 @@
 .error {
   margin: 0;
   color: var(--danger);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   overflow-wrap: anywhere;
 }
 
@@ -403,21 +403,21 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .attach {
   display: inline-flex;
   align-items: center;
   margin-right: auto;
-  height: 30px;
-  padding: 0 12px;
+  height: var(--control-md);
+  padding: 0 var(--space-5);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   cursor: pointer;
 }
 
@@ -429,9 +429,9 @@
 .starting {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .spinner {
@@ -439,7 +439,7 @@
   height: 12px;
   border: 2px solid currentcolor;
   border-top-color: transparent;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   animation: spin 0.8s linear infinite;
 }
 
@@ -452,14 +452,14 @@
 .primary {
   display: inline-flex;
   align-items: center;
-  height: 30px;
-  padding: 0 14px;
+  height: var(--control-md);
+  padding: 0 var(--space-6);
   border: 1px solid var(--accent);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--accent);
   color: var(--bg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   cursor: pointer;
 }
 
@@ -471,7 +471,7 @@
 @media (max-width: 767px) {
   .prompt,
   .titleInput {
-    font-size: calc(13px * var(--font-scale));
+    font-size: var(--text-md);
   }
 }
 
@@ -481,7 +481,7 @@
   @media (max-width: 767px) {
     .prompt,
     .titleInput {
-      font-size: 16px;
+      font-size: var(--text-xl);
     }
   }
 }
@@ -489,18 +489,18 @@
 .directions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .direction {
-  height: 30px;
-  padding: 0 12px;
+  height: var(--control-md);
+  padding: 0 var(--space-5);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   cursor: pointer;
 }
 

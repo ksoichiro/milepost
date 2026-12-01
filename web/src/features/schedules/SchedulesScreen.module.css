@@ -1,19 +1,19 @@
 .screen {
-  max-width: 880px;
+  max-width: var(--page-list);
   margin: 0 auto;
-  padding: 16px;
+  padding: var(--space-6);
 }
 
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: var(--space-5);
 }
 
 .heading {
   margin: 0;
-  font-size: calc(18px * var(--font-scale));
+  font-size: var(--text-2xl);
 }
 
 .list {
@@ -25,11 +25,11 @@
 
 .empty {
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .hint {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-5);
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }

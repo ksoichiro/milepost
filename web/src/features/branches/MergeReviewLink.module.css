@@ -1,7 +1,7 @@
 .link {
-  font-size: 0.85em;
+  font-size: var(--text-xs);
   padding: 0 0.4em;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   color: var(--fg-muted);
   text-decoration: none;

@@ -1,7 +1,7 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-5);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -10,14 +10,14 @@
 .empty {
   margin: 0;
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 /* A filled card without a border, so a posted comment does not look like
    the bordered comment box below it. */
 .comment {
-  padding: 8px 10px;
-  border-radius: 6px;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-md);
   background: var(--bg-raised);
 }
 
@@ -28,27 +28,27 @@
 }
 
 .meta {
-  margin-bottom: 4px;
-  font-size: calc(12px * var(--font-scale));
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
 }
 
 .change {
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .time {
-  margin-left: 4px;
+  margin-left: var(--space-2);
   color: var(--fg-muted);
 }
 
 .edited {
-  margin-left: 4px;
+  margin-left: var(--space-2);
   color: var(--fg-muted);
 }
 
 .toggle {
-  margin-left: 6px;
+  margin-left: var(--space-3);
   padding: 0;
   border: none;
   background: none;
@@ -59,14 +59,14 @@
 
 /* Pre-wrapped so a long body line breaks inside the narrow detail pane. */
 .diff {
-  margin: 4px 0 0;
-  padding: 6px 8px;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-3) var(--space-4);
   overflow-x: auto;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-raised);
   color: var(--fg);
   font-family: var(--font-mono);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

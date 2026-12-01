@@ -2,21 +2,21 @@
   box-sizing: border-box;
   width: 100%;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
 }
 
 .editor :global(.cm-editor) {
   min-height: 6em;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   line-height: 1.5;
 }
 
 .editor :global(.cm-editor.cm-focused) {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .editor :global(.cm-scroller) {
@@ -25,7 +25,7 @@
 }
 
 .editor :global(.cm-content) {
-  padding: 8px;
+  padding: var(--space-4);
   caret-color: var(--fg);
   overflow-wrap: anywhere;
 }
@@ -45,32 +45,32 @@
 /* The source view is plain Markdown in the code font. */
 .editor[data-source] :global(.cm-content) {
   font-family: var(--font-mono);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .editor :global(.cm-md-h1) {
   font-size: 1.6em;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .editor :global(.cm-md-h2) {
   font-size: 1.4em;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .editor :global(.cm-md-h3) {
   font-size: 1.2em;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .editor :global(.cm-md-h4),
 .editor :global(.cm-md-h5),
 .editor :global(.cm-md-h6) {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .editor :global(.cm-md-strong) {
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .editor :global(.cm-md-em) {
@@ -84,12 +84,12 @@
 .editor :global(.cm-md-code),
 .editor :global(.cm-md-codeblock) {
   font-family: var(--font-mono);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .editor :global(.cm-md-code) {
-  padding: 0 2px;
-  border-radius: 3px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
   background: var(--bg-raised);
 }
 
@@ -103,7 +103,7 @@
 }
 
 .editor :global(.cm-md-quote) {
-  padding-left: 8px;
+  padding-left: var(--space-4);
   border-left: 3px solid var(--border);
   color: var(--fg-muted);
 }
@@ -117,13 +117,13 @@
 }
 
 .editor :global(.cm-md-checkbox) {
-  margin: 0 4px 0 0;
+  margin: 0 var(--space-2) 0 0;
   vertical-align: middle;
   cursor: pointer;
 }
 
 .editor :global(.cm-md-block) {
-  padding: 4px 0;
+  padding: var(--space-2) 0;
   cursor: text;
   min-width: 0;
   max-width: 100%;
@@ -136,7 +136,7 @@
 }
 
 .editor :global(.cm-md-quote.cm-md-list) {
-  padding-left: calc(8px + var(--md-indent));
+  padding-left: calc(var(--space-4) + var(--md-indent));
 }
 
 .editor :global(.cm-md-list-marker) {

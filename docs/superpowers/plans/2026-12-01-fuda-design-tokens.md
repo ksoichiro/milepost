@@ -12,7 +12,7 @@
 
 One commit per task. A task changes values by the spec's table and nothing else.
 
-- [ ] Add the theme-independent tokens (radius, space, text, weight, control, shadow, z, page width) and the breakpoint comment to `tokens.css`. Write `web/src/styles/tokens.test.ts` with the current counts as its ceilings, and see it pass.
+- [x] Add the theme-independent tokens (radius, space, text, weight, control, shadow, z, page width) and the breakpoint comment to `tokens.css`. Write `web/src/styles/tokens.test.ts` with the current counts as its ceilings, and see it pass.
 - [ ] Replace `border-radius` values. Lower the ceiling to zero for radius.
 - [ ] Replace `gap`, `padding` and `margin` values. List the dimension literals that stay (icon columns, indents) in the test's exception list. Lower the ceiling.
 - [ ] Replace `font-size` and `font-weight` values, including the fixed and `em` ones named in the spec, and make the screen titles and section headings follow the heading rule. Update the headings of Settings, Preferences and Schedules.

@@ -1,5 +1,5 @@
 .markdown {
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -18,14 +18,14 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow-x: auto;
-  padding: 8px;
-  border-radius: 4px;
+  padding: var(--space-4);
+  border-radius: var(--radius-sm);
   background: var(--bg-raised);
 }
 
 .markdown code {
   font-family: var(--font-mono);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 /* The browser default (40px) eats too much of the narrow detail pane.
@@ -49,12 +49,12 @@
 
 .markdown th,
 .markdown td {
-  padding: 2px 8px;
+  padding: var(--space-1) var(--space-4);
   border: 1px solid var(--border);
 }
 
 .markdown details {
-  margin: 8px 0;
+  margin: var(--space-4) 0;
 }
 
 .markdown summary {
@@ -63,7 +63,7 @@
 }
 
 .markdown .diagram {
-  margin: 8px 0;
+  margin: var(--space-4) 0;
 }
 
 /* A wide diagram shrinks to the column instead of widening the reply. */
@@ -74,12 +74,12 @@
 }
 
 .markdown .diagram details {
-  margin: 4px 0 0;
+  margin: var(--space-2) 0 0;
 }
 
 /* The frame is as tall as its content, up to 80% of the screen, then scrolls. */
 .markdown .htmlFrame {
-  margin: 8px 0;
+  margin: var(--space-4) 0;
 }
 
 .markdown .htmlFrame iframe {
@@ -88,10 +88,10 @@
   height: 120px;
   max-height: 80vh;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg);
 }
 
 .markdown .htmlFrame details {
-  margin: 4px 0 0;
+  margin: var(--space-2) 0 0;
 }

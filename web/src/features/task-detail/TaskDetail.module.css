@@ -1,7 +1,7 @@
 .detail {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -25,46 +25,46 @@
 .stickyHeader {
   position: sticky;
   top: var(--bar-top, var(--topbar-height, 0px));
-  z-index: 5;
+  z-index: var(--z-raised);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-6);
   /* Keeps a gap under the chips while content scrolls beneath the header.
      The background is here, so the padding also hides what slides under it. */
-  padding-bottom: 8px;
+  padding-bottom: var(--space-4);
   background: var(--bg);
 }
 
 .activity {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .heading {
   margin: 0;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
   text-transform: uppercase;
 }
 
 .message {
   margin: 0;
   color: var(--fg-muted);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .tabs {
   display: flex;
-  gap: 4px;
+  gap: var(--space-2);
   border-bottom: 1px solid var(--border);
 }
 
 .detailPanel {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -78,20 +78,20 @@
 
 .tab {
   margin-bottom: -1px;
-  padding: 4px 10px;
+  padding: var(--space-2) var(--space-5);
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
   color: var(--fg-muted);
   font: inherit;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
   cursor: pointer;
 }
 
 .tab[aria-selected="true"] {
   border-bottom-color: var(--accent);
   color: var(--fg);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .tab:focus-visible {
@@ -100,6 +100,6 @@
 
 @media (max-width: 767px) {
   .tab {
-    min-height: 40px;
+    min-height: var(--control-touch);
   }
 }

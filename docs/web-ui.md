@@ -18,6 +18,15 @@ you edit the fields, read comments and linked pull requests, and use the
 Detail, Agent and Ask tabs. Children and related tasks appear in the detail,
 not in the list.
 
+- Reading a row: the task ID is drawn as a small tag with a punch hole, the
+  project prefix muted and the number in full color. Everywhere a task ID
+  appears (list, detail header, children, related tasks, search pickers, the
+  palette and the indicators) it has this look, and copying it still gives the
+  plain ID such as `MOD-23`. Rows with priority P0, P1 or P2 have a 3px stripe
+  at the left edge in the priority color. P3 and no priority have none, and the
+  priority text stays next to the title. The status mark is a 12px disc: a
+  play triangle for Todo, amber for In Progress, a ring with pause bars for
+  Waiting, a strike for Canceled and a check for Done.
 - Filter: type in the filter box (`/` focuses it). Clicking a label chip filters
   by that label. The keys are `project`, `status`, `category`, `type`,
   `priority`, `milestone`, `parent`, `label`, `pr`, `branch`, `open` and
@@ -211,6 +220,15 @@ the phone bar position, notification quiet hours, the auto start window and the
 server, updater and work kinds sections. Its Help section has the "Ask about
 fuda" button.
 
+## Page layout
+
+A screen with one column is centered at one of two widths. Settings and
+Preferences are forms and use the narrower one (640px). Milestones, Labels,
+Schedules, Branches and Refine are lists and use the wider one (880px). Ask and
+the task list have two panes and fill the available width. On a phone every
+screen uses the full width. Buttons and inputs in one row have the same height,
+and a phone has one touch size (44px).
+
 ## Help (Ask about fuda)
 
 "Ask about fuda" (Help section of Preferences, or the palette) opens a chat
@@ -225,3 +243,16 @@ In a task's Agent tab and in the palette ("Review this task's changes") you
 can start an independent review: a separate chat in the task's Ask tab that
 challenges the implementation. It is started only on request and does not
 affect merging or the task status.
+
+## Design tokens
+
+For contributors. The CSS Modules in `web/src` do not write radius, spacing,
+text size, control height, shadow, z-index or page width as literals. Pick a
+step from `web/src/styles/tokens.css` (`--space-4`, `--text-md`,
+`--radius-md`, `--control-md`, `--shadow-popover`, `--z-popover`,
+`--page-form`) and do not invent a value. If no step fits, update the scale in
+the spec and `tokens.css`, not just one component. Breakpoints are `(max-width: 767px)` for a phone
+and `(min-width: 1024px)` for wide screens. `web/src/styles/tokens.test.ts`
+counts the literals and fails when one is added, and it lists the few that stay
+by design. The scales and the reasons are in
+`docs/superpowers/specs/2026-12-01-fuda-design-tokens-design.md`.

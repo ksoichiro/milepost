@@ -4,7 +4,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: var(--z-system);
   background: var(--overlay);
 }
 
@@ -12,42 +12,42 @@
   position: fixed;
   top: 20vh;
   left: 50%;
-  z-index: 71;
+  z-index: calc(var(--z-system) + 1);
   width: min(400px, calc(100vw - 32px));
-  padding: 16px;
+  padding: var(--space-6);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: var(--bg);
   color: var(--fg);
   transform: translateX(-50%);
 }
 
 .title {
-  margin: 0 0 4px;
-  font-size: calc(16px * var(--font-scale));
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xl);
 }
 
 .description {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-5);
   color: var(--fg-muted);
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-5);
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .field input {
-  padding: 6px 8px;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
@@ -59,9 +59,9 @@
 }
 
 .primary {
-  padding: 6px 12px;
+  padding: var(--space-3) var(--space-5);
   border: 1px solid var(--accent);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--accent);
   color: var(--bg);
   font: inherit;

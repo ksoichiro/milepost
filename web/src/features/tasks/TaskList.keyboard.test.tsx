@@ -6,6 +6,7 @@ import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { projects } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { editorText, editorView } from "../../test/editor";
+import { taskIdText } from "../../test/taskId";
 
 async function waitForRows() {
   const list = await screen.findByRole("listbox", { name: "Tasks" });
@@ -15,7 +16,7 @@ async function waitForRows() {
 function row(displayId: string) {
   const found = screen
     .getAllByRole("option")
-    .find((candidate) => within(candidate).queryByText(displayId) !== null);
+    .find((candidate) => within(candidate).queryByText(taskIdText(displayId)) !== null);
   if (!found) throw new Error(`no row for ${displayId}`);
   return found;
 }
@@ -89,7 +90,7 @@ test("doubleClickOutsideTheTitleOpensTheDetail", async () => {
   const { router } = renderApp("/p/MOD");
   await waitForRows();
 
-  await user.dblClick(within(row("MOD-2")).getByText("MOD-2"));
+  await user.dblClick(within(row("MOD-2")).getByText(taskIdText("MOD-2")));
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-2"));
   expect(selectedRow()).toEqual(["MOD-2"]);
@@ -191,11 +192,11 @@ test("hTogglesDone", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/p/MOD");
   await waitForRows();
-  expect(screen.queryByText("MOD-4")).not.toBeInTheDocument();
+  expect(screen.queryByText(taskIdText("MOD-4"))).not.toBeInTheDocument();
 
   await user.keyboard("h");
   await waitFor(() => expect(router.state.location.search).toMatchObject({ done: true }));
-  expect(await screen.findByText("MOD-4")).toBeInTheDocument();
+  expect(await screen.findByText(taskIdText("MOD-4"))).toBeInTheDocument();
 
   await user.keyboard("h");
   await waitFor(() => expect(router.state.location.search).not.toHaveProperty("done"));

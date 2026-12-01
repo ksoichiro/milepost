@@ -9,13 +9,13 @@
     position: fixed;
     right: 16px;
     bottom: calc(16px + var(--bar-bottom, 0px) + var(--safe-bottom, env(safe-area-inset-bottom)));
-    z-index: 10;
+    z-index: var(--z-sticky);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 48px;
     height: 48px;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--accent);
     color: var(--bg);
   }

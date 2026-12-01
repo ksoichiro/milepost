@@ -1,6 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { useSearch } from "../../api/queries";
 import styles from "./TaskSearchPicker.module.css";
+import { TaskId } from "../../components/TaskId";
 
 type Props = {
   // Limits the hits to one project; omitted searches everywhere.
@@ -71,7 +72,7 @@ export function TaskSearchPicker({ prefix, exclude, onPick, onClose, onClear }: 
             onMouseMove={() => setActive(index)}
             onClick={() => onPick(hit.task.display_id)}
           >
-            <span className={styles.id}>{hit.task.display_id}</span> {hit.task.title}
+            <TaskId id={hit.task.display_id} /> {hit.task.title}
           </div>
         ))}
       </div>

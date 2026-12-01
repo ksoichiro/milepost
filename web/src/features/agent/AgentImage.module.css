@@ -2,7 +2,7 @@
   display: block;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-raised);
   cursor: zoom-in;
   overflow: hidden;
@@ -35,9 +35,9 @@
   width: 160px;
   height: 80px;
   border: 1px dashed var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .placeholder[data-error] {
@@ -49,17 +49,17 @@
   position: fixed;
   top: 4vh;
   left: 50%;
-  z-index: 61;
+  z-index: calc(var(--z-dialog-top) + 1);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   width: 96vw;
   height: 92vh;
   box-sizing: border-box;
   max-height: 92vh;
-  padding: 12px;
+  padding: var(--space-5);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: var(--bg);
   color: var(--fg);
   transform: translateX(-50%);
@@ -71,13 +71,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-5);
 }
 
 .close {
-  padding: 4px 10px;
+  padding: var(--space-2) var(--space-5);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
@@ -86,7 +86,7 @@
 
 .controls {
   display: flex;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .viewport {
@@ -113,8 +113,10 @@
     width: 100vw;
     height: 100dvh;
     max-height: none;
-    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
-      max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    padding: max(var(--space-5), env(safe-area-inset-top))
+      max(var(--space-5), env(safe-area-inset-right))
+      max(var(--space-5), env(safe-area-inset-bottom))
+      max(var(--space-5), env(safe-area-inset-left));
     border: 0;
     border-radius: 0;
     transform: none;

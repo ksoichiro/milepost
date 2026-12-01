@@ -5,6 +5,7 @@ import { toast } from "../../components/Toast";
 import { server } from "../../test/server";
 import { failWith500, seedLabels, tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
+import { taskIdText } from "../../test/taskId";
 
 // Undo toasts outlive the page that raised them.
 afterEach(() => toast.clear());
@@ -17,7 +18,7 @@ async function waitForRows() {
 function row(displayId: string) {
   const found = screen
     .getAllByRole("option")
-    .find((candidate) => within(candidate).queryByText(displayId) !== null);
+    .find((candidate) => within(candidate).queryByText(taskIdText(displayId)) !== null);
   if (!found) throw new Error(`no row for ${displayId}`);
   return found;
 }

@@ -10,9 +10,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 4px 8px;
-  border-radius: 4px;
+  gap: var(--space-6);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
   cursor: default;
 }
 
@@ -28,30 +28,30 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 /* The current value is marked without relying on color alone. */
 .item[aria-selected="true"] .label {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .description {
   color: var(--fg-muted);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }
 
 .hint {
   flex: none;
   color: var(--fg-muted);
   font-family: var(--font-mono);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }
 
 /* Tap targets of at least 40px in a phone bottom sheet. */
 [data-sheet] .item {
-  min-height: 40px;
-  padding: 8px 12px;
+  min-height: var(--control-touch);
+  padding: var(--space-4) var(--space-5);
 }
 
 [data-sheet] .list {

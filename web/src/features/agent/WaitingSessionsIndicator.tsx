@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useWaitingSessions } from "../../api/queries";
 import { panelPosition } from "../refine/panelPosition";
 import styles from "../refine/RefineIndicator.module.css";
+import { TaskId } from "../../components/TaskId";
 import { waitingLabel } from "./stateLabel";
 
 type Variant = "rail" | "topbar";
@@ -86,13 +87,13 @@ export function WaitingSessionsIndicator({ variant }: { variant: Variant }) {
             {waiting.map((item) => {
               const content = (
                 <>
-                  <span className={styles.id}>
-                    {item.kind === "chat"
-                      ? item.project_prefix === ""
-                        ? "Help"
-                        : `${item.project_prefix} Ask`
-                      : item.display_id}
-                  </span>
+                  {item.kind === "chat" ? (
+                    <span className={styles.id}>
+                      {item.project_prefix === "" ? "Help" : `${item.project_prefix} Ask`}
+                    </span>
+                  ) : (
+                    <TaskId id={item.display_id} />
+                  )}
                   <span className={styles.title}>{item.title}</span>
                   <span className={styles.time}>{waitingLabel(item)}</span>
                 </>

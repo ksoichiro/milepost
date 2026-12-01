@@ -1,12 +1,12 @@
 .banner {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-4);
   align-items: center;
-  padding: 8px;
+  padding: var(--space-4);
   border: 1px solid var(--danger);
-  border-radius: 6px;
-  font-size: calc(12px * var(--font-scale));
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
   min-width: 0;
 }
 
@@ -17,9 +17,9 @@
 }
 
 .button {
-  padding: 4px 10px;
+  padding: var(--space-2) var(--space-5);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-raised);
   color: inherit;
   font: inherit;

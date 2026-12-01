@@ -1,0 +1,46 @@
+/* A price tag (札): the left edge has a punch hole, the rest is a quiet
+   rounded box. Only existing tokens, so every theme and color setting works. */
+.tag {
+  --tag-bg: var(--bg-raised);
+  --tag-edge: var(--fg-faint);
+
+  display: inline-block;
+  flex: none;
+  box-sizing: content-box;
+  /* The text width alone, so the hole and padding do not eat into it and
+     titles line up across rows for four-digit numbers. */
+  min-width: 10ch;
+  padding: 0 var(--space-3) 0 var(--space-6);
+  border: 1px solid color-mix(in srgb, var(--tag-edge) 40%, transparent);
+  border-radius: var(--radius-md);
+  background:
+    /* The punch hole: the page color with a ring in the edge color. */
+    radial-gradient(
+        circle at var(--space-4) 50%,
+        var(--bg) 0 var(--space-1),
+        var(--tag-edge) var(--space-1) 3.5px,
+        transparent 4px
+      )
+      no-repeat,
+    var(--tag-bg);
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.prefix {
+  color: var(--fg-muted);
+}
+
+.number {
+  color: var(--fg);
+}
+
+/* The detail header's tag is 1.25 times the list's. */
+.tag[data-size="lg"] {
+  font-size: calc(var(--text-sm) * 1.25);
+}

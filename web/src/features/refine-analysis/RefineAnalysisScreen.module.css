@@ -1,22 +1,22 @@
 .screen {
-  max-width: 880px;
+  max-width: var(--page-list);
   margin: 0 auto;
-  padding: 16px;
+  padding: var(--space-6);
 }
 
 .heading {
-  margin: 0 0 12px;
-  font-size: calc(18px * var(--font-scale));
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-2xl);
 }
 
 .heading + .hint {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-5);
 }
 
 .subheading {
-  margin: 0 0 8px;
-  font-size: calc(14px * var(--font-scale));
-  font-weight: 600;
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
 }
 
 .block {
@@ -27,22 +27,22 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px;
+  gap: var(--space-5);
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: calc(12px * var(--font-scale));
+  gap: var(--space-2);
+  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 
 .input {
   width: 110px;
-  padding: 4px 6px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
@@ -50,9 +50,9 @@
 
 .textarea {
   width: 100%;
-  padding: 6px;
+  padding: var(--space-3);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
@@ -64,13 +64,13 @@
 }
 
 .button {
-  padding: 4px 12px;
+  padding: var(--space-2) var(--space-5);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--fg);
   font: inherit;
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 
@@ -105,7 +105,7 @@
 }
 
 .analysis {
-  padding: 10px 4px;
+  padding: var(--space-5) var(--space-2);
   border-bottom: 1px solid var(--border);
 }
 
@@ -113,12 +113,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  font-size: calc(13px * var(--font-scale));
+  gap: var(--space-5);
+  font-size: var(--text-md);
 }
 
 .state {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .state[data-state="failed"] {
@@ -126,39 +126,39 @@
 }
 
 .suggestions {
-  margin-top: 8px;
+  margin-top: var(--space-4);
 }
 
 .suggestion {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
-  margin-bottom: 6px;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  margin-bottom: var(--space-3);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .text {
   margin: 0;
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .rationale {
   margin: 0;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .status {
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .status[data-status="approved"] {
@@ -166,20 +166,20 @@
 }
 
 .error {
-  margin: 6px 0 0;
+  margin: var(--space-3) 0 0;
   color: var(--danger, var(--fg));
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 .over {
   color: var(--danger, var(--fg));
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .hint,
 .empty {
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .visuallyHidden {

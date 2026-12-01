@@ -7,9 +7,9 @@
   display: flex;
   flex: 0 0 100%;
   flex-direction: column;
-  gap: 2px;
-  padding: 0 0 2px 8px;
-  font-size: calc(11px * var(--font-scale));
+  gap: var(--space-1);
+  padding: 0 0 var(--space-1) var(--space-4);
+  font-size: var(--text-xs);
 }
 
 .glanceRow {
@@ -19,7 +19,7 @@
       max-content
     );
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .glanceName {
@@ -56,13 +56,13 @@
   right: -2px;
   min-width: 14px;
   height: 14px;
-  padding: 0 3px;
-  border-radius: 7px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-lg);
   background: var(--fg-muted);
   color: var(--bg);
-  font-size: calc(10px * var(--font-scale));
+  font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   line-height: 14px;
   text-align: center;
 }
@@ -76,35 +76,35 @@
 }
 
 .popover {
-  z-index: 20;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-5);
   width: min(340px, calc(100vw - 16px));
-  padding: 10px 12px;
+  padding: var(--space-5) var(--space-5);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--fg);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-sm);
 }
 
 .backend {
   display: grid;
-  gap: 6px;
+  gap: var(--space-3);
 }
 
 .heading {
   margin: 0;
-  font-size: calc(12px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
 }
 
 .row {
   display: grid;
   grid-template-columns: 24px 1fr 40px;
   align-items: center;
-  gap: 2px 8px;
+  gap: var(--space-1) var(--space-4);
 }
 
 .rowLabel {
@@ -115,7 +115,7 @@
   display: block;
   height: 4px;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--border);
 }
 
@@ -133,7 +133,7 @@
 .detail {
   grid-column: 2 / -1;
   color: var(--fg-muted);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }
 
 .row[data-level="warn"] .percent {
@@ -160,13 +160,13 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .refresh {
-  padding: 4px 10px;
+  padding: var(--space-2) var(--space-5);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
@@ -180,5 +180,5 @@
 
 .note {
   color: var(--fg-muted);
-  font-size: calc(11px * var(--font-scale));
+  font-size: var(--text-xs);
 }

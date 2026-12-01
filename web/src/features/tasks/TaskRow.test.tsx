@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import type { Task } from "../../api/types";
 import { statuses, tasks as fixtureTasks } from "../../test/handlers";
-import { TaskRow } from "./TaskRow";
+import { StatusDot, TaskRow } from "./TaskRow";
 
 const [base] = fixtureTasks as [Task];
 
@@ -114,4 +114,53 @@ test("showsEveryPullRequestWithinTheLimit", () => {
 test("rendersNoBadgesWhenTheListOmitsThem", () => {
   renderRow(undefined);
   expect(screen.queryByRole("link")).toBeNull();
+});
+
+function renderWith(patch: Partial<Task>) {
+  render(
+    <TaskRow
+      task={{ ...base, ...patch }}
+      selected={false}
+      focusable
+      editing={null}
+      lookups={{ statuses, types: [], milestones: [] }}
+      onSelect={vi.fn()}
+      onOpen={vi.fn()}
+      onEdit={vi.fn()}
+      onPick={vi.fn()}
+      onRename={vi.fn()}
+    />,
+  );
+  return screen.getByRole("option");
+}
+
+test.each([
+  ["P0", "P0"],
+  ["P1", "P1"],
+  ["P2", "P2"],
+  ["P3", undefined],
+  [null, undefined],
+] as const)("priority %s shows the stripe %s", (priority, stripe) => {
+  const row = renderWith({ priority });
+  if (stripe === undefined) expect(row).not.toHaveAttribute("data-stripe");
+  else expect(row).toHaveAttribute("data-stripe", stripe);
+  // The text stays: color is never the only signal.
+  expect(screen.getByRole("button", { name: /^Priority/ })).toHaveTextContent(priority ?? "·");
+});
+
+test("theIdIsATagWhoseTextIsThePlainId", () => {
+  renderWith({ display_id: "MOD-77" });
+  expect(screen.getByTestId("task-id").textContent).toBe("MOD-77");
+});
+
+test.each([
+  ["done", true],
+  ["todo", false],
+  ["in_progress", false],
+  ["waiting", false],
+  ["canceled", false],
+] as const)("statusDot %s has a check: %s", (category, check) => {
+  render(<StatusDot name="Some" category={category} />);
+  const dot = screen.getByLabelText("Some");
+  expect(dot.querySelector("svg") !== null).toBe(check);
 });

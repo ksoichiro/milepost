@@ -1,19 +1,19 @@
 .content {
-  z-index: 20;
+  z-index: var(--z-popover);
   min-width: 160px;
-  padding: 4px;
+  padding: var(--space-2);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--fg);
-  font-size: calc(13px * var(--font-scale));
+  font-size: var(--text-md);
 }
 
 /* Phone bottom sheet, matching NewTaskSheet. */
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: var(--z-dialog);
   background: var(--overlay);
 }
 
@@ -22,21 +22,21 @@
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 31;
+  z-index: calc(var(--z-dialog) + 1);
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-6) calc(var(--space-6) + env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: var(--bg);
   color: var(--fg);
-  font-size: calc(15px * var(--font-scale));
+  font-size: var(--text-xl);
 }
 
 .sheetTitle {
   margin: 0;
   color: var(--fg-muted);
-  font-size: calc(12px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
 }

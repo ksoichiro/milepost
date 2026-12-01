@@ -3,12 +3,12 @@
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  border-radius: 12px;
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-xl);
   background: var(--fg);
   color: var(--bg);
-  font-size: calc(12px * var(--font-scale));
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
   max-width: 100%;
 
   /* The label names the instance (task ID and name for a preview), so it wraps
