@@ -6,6 +6,7 @@ import { useStopRefinement } from "../../api/mutations";
 import { useRefineStatus } from "../../api/queries";
 import { panelPosition } from "./panelPosition";
 import styles from "./RefineIndicator.module.css";
+import { TaskId } from "../../components/TaskId";
 
 type Variant = "rail" | "topbar";
 
@@ -106,7 +107,7 @@ export function RefineIndicator({ variant }: { variant: Variant }) {
                   ) : (
                     <Sparkles size={14} role="img" aria-label="Running" className={styles.state} />
                   )}
-                  <span className={styles.id}>{run.display_id}</span>
+                  <TaskId id={run.display_id} />
                   <span className={styles.title}>{run.title}</span>
                   <span className={styles.time}>{elapsed(run.started_at, now)}</span>
                 </Link>

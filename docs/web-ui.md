@@ -18,6 +18,15 @@ you edit the fields, read comments and linked pull requests, and use the
 Detail, Agent and Ask tabs. Children and related tasks appear in the detail,
 not in the list.
 
+- Reading a row: the task ID is drawn as a small tag with a punch hole, the
+  project prefix muted and the number in full color. Everywhere a task ID
+  appears (list, detail header, children, related tasks, search pickers, the
+  palette and the indicators) it has this look, and copying it still gives the
+  plain ID such as `MOD-23`. Rows with priority P0, P1 or P2 have a 3px stripe
+  at the left edge in the priority color. P3 and no priority have none, and the
+  priority text stays next to the title. The status mark is a 12px disc: a
+  play triangle for Todo, amber for In Progress, a ring with pause bars for
+  Waiting, a strike for Canceled and a check for Done.
 - Filter: type in the filter box (`/` focuses it). Clicking a label chip filters
   by that label. The keys are `project`, `status`, `category`, `type`,
   `priority`, `milestone`, `parent`, `label`, `pr`, `branch`, `open` and

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useWorkingAgents } from "../../api/queries";
 import { panelPosition } from "../refine/panelPosition";
 import styles from "../refine/RefineIndicator.module.css";
+import { TaskId } from "../../components/TaskId";
 
 type Variant = "rail" | "topbar";
 
@@ -94,7 +95,7 @@ export function WorkingAgentsIndicator({ variant }: { variant: Variant }) {
                   className={styles.row}
                   onClick={() => setOpen(false)}
                 >
-                  <span className={styles.id}>{agent.display_id}</span>
+                  <TaskId id={agent.display_id} />
                   <span className={styles.title}>{agent.title}</span>
                   <span className={styles.time}>{elapsed(agent.started_at, now)}</span>
                 </Link>

@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useUpdateRelationCandidate } from "../../api/mutations";
 import type { components } from "../../api/schema";
 import styles from "./RelationSuggestions.module.css";
+import { TaskId } from "../../components/TaskId";
 
 type Candidate = components["schemas"]["RelationCandidate"];
 
@@ -66,7 +67,7 @@ export function RelationSuggestions({
                 })
               }
             >
-              <span className={styles.id}>{c.display_id}</span> {c.title}
+              <TaskId id={c.display_id} /> {c.title}
             </button>
           </div>
           {c.reason !== "" && <p className={styles.reason}>{c.reason}</p>}

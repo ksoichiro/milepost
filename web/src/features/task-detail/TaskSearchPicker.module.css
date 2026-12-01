@@ -42,12 +42,6 @@
   background: var(--bg-raised);
 }
 
-.id {
-  color: var(--fg-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-}
-
 .actions {
   display: flex;
   gap: var(--space-5);

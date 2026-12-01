@@ -21,6 +21,7 @@ import { editorText, setEditorText, typeInEditor } from "../../test/editor";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 import { selectOption } from "../../test/select";
+import { taskIdText } from "../../test/taskId";
 
 // Undo toasts outlive the page that raised them.
 afterEach(() => toast.clear());
@@ -390,7 +391,7 @@ test("markingTheOpenTaskDoneKeepsTheDetailAndMovesTheSelection", async () => {
   await user.click(within(detail).getByRole("button", { name: "Status: In Progress" }));
   await user.click(await screen.findByRole("option", { name: "Done" }));
 
-  await waitFor(() => expect(within(list).queryByText("MOD-1")).toBeNull());
+  await waitFor(() => expect(within(list).queryByText(taskIdText("MOD-1"))).toBeNull());
   expect(selected()).toEqual(["MOD-2"]);
   expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
   const shown = screen.getByRole("region", { name: "Task MOD-1" });
@@ -437,7 +438,7 @@ test("relatedCanBeLinkedAndUnlinked", async () => {
       body: { other: "MOD-2" },
     }),
   );
-  expect(await related.findByText("MOD-2")).toBeInTheDocument();
+  expect(await related.findByText(taskIdText("MOD-2"))).toBeInTheDocument();
   expect(related.getByText("Fix the crafting recipe for the hammer")).toBeInTheDocument();
 
   expect(related.getByRole("button", { name: "Unlink MOD-2" })).toHaveAttribute(
@@ -449,7 +450,7 @@ test("relatedCanBeLinkedAndUnlinked", async () => {
   await waitFor(() =>
     expect(writes).toContainEqual({ method: "DELETE", id: "MOD-1/relations/MOD-2", body: null }),
   );
-  await waitFor(() => expect(related.queryByText("MOD-2")).toBeNull());
+  await waitFor(() => expect(related.queryByText(taskIdText("MOD-2"))).toBeNull());
 });
 
 test("selectorsStayEnabledWhenOfflineExceptTheParentPicker", async () => {

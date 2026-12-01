@@ -7,6 +7,7 @@ import { tasks } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 import { mockViewport } from "../../test/viewport";
+import { taskIdText } from "../../test/taskId";
 
 async function groupLabels() {
   const list = await screen.findByRole("listbox", { name: "Tasks" });
@@ -19,7 +20,7 @@ async function groupLabels() {
 function row(displayId: string) {
   const found = screen
     .getAllByRole("option")
-    .find((candidate) => within(candidate).queryByText(displayId) !== null);
+    .find((candidate) => within(candidate).queryByText(taskIdText(displayId)) !== null);
   if (!found) throw new Error(`no row for ${displayId}`);
   return found;
 }
@@ -30,7 +31,7 @@ test("rendersGroupedTasksAfterASkeleton", async () => {
   expect(await screen.findByLabelText("Loading")).toBeInTheDocument();
   // MOD-4 is done and finished tasks are hidden by default.
   expect(await groupLabels()).toEqual(["P0", "P2", "No priority"]);
-  expect(screen.queryByText("MOD-4")).not.toBeInTheDocument();
+  expect(screen.queryByText(taskIdText("MOD-4"))).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Loading")).not.toBeInTheDocument();
 });
 
@@ -40,7 +41,7 @@ test("appliesRememberedListStateWhenTheUrlOmitsIt", async () => {
 
   expect(await groupLabels()).toEqual(["Backlog", "Todo", "In Progress", "Done", "Canceled"]);
   expect(router.state.location.search).toMatchObject({ group: "status", done: true });
-  expect(screen.getByText("MOD-4")).toBeInTheDocument();
+  expect(screen.getByText(taskIdText("MOD-4"))).toBeInTheDocument();
 });
 
 test("explicitUrlBeatsRememberedListState", async () => {

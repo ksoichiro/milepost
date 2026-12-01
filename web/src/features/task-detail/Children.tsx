@@ -8,6 +8,7 @@ import { NewTaskRow } from "../tasks/NewTaskRow";
 import { StatusDot } from "../tasks/TaskRow";
 import mapStyles from "./Children.module.css";
 import styles from "./Section.module.css";
+import { TaskId } from "../../components/TaskId";
 
 const childGroup = { key: "children", label: "Children", field: {}, tasks: [] };
 
@@ -96,7 +97,7 @@ export function Children({ task }: { task: TaskDetail }) {
                 onClick={() => open(child.prefix, child.display_id)}
               >
                 <StatusDot name={child.status_name} category={child.status_category} />
-                <span className={styles.id}>{child.display_id}</span>
+                <TaskId id={child.display_id} />
                 <span className={styles.title}>{child.title}</span>
                 {child.summary !== "" && <span className={mapStyles.summary}>{child.summary}</span>}
                 <span className={mapStyles.status}>{child.status_name}</span>

@@ -8,6 +8,7 @@ import { RefineButton } from "../refine/RefineButton";
 import { TitleMarquee } from "../../components/TitleMarquee";
 import { useTitleOverflow } from "../../lib/marquee";
 import styles from "./TaskHeader.module.css";
+import { TaskId } from "../../components/TaskId";
 
 type Props = {
   task: TaskDetail;
@@ -83,7 +84,7 @@ export function TaskHeader({
         <button type="button" className={styles.back} aria-label="Back" onClick={onClose}>
           <ArrowLeft size={16} aria-hidden />
         </button>
-        <span className={styles.id}>{task.display_id}</span>
+        <TaskId id={task.display_id} size="lg" />
         <span className={styles.spacer} />
         {(agentReason === null || agentReason === AGENT_BUSY || agentReason === FINISH_RUNNING) && (
           <button
