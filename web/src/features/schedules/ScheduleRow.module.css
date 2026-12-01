@@ -31,7 +31,7 @@
 }
 
 .cron {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
 }
 
 .toggle {

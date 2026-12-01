@@ -14,7 +14,7 @@ const ceilings: Record<string, number> = {
   shadow: 0,
   zIndex: 0,
   pageWidth: 7,
-  breakpoint: 1,
+  breakpoint: 0,
 };
 
 // Spacing declarations that stay literal: 1px optical corrections, layout
