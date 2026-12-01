@@ -100,8 +100,8 @@ function useNextBackend(): Backend {
   );
 }
 
-// One row per backend: name, bar and the bare 5h number. The % sign and the 7d
-// window stay in the popover, to keep the rail item short.
+// One row per backend: name, bar and the 5h percent. The 7d window stays
+// in the popover, to keep the rail item short.
 function GlanceBackend({ backend, label }: { backend: Backend; label: string }) {
   const now = useNow();
   const data = useAgentRateLimit(backend).data;
@@ -117,7 +117,7 @@ function GlanceBackend({ backend, label }: { backend: Backend; label: string }) 
       <span className={styles.track} aria-hidden>
         <span className={styles.fill} style={{ width: `${Math.min(percent ?? 0, 100)}%` }} />
       </span>
-      <span className={styles.percent}>{percent === null ? "—" : percent}</span>
+      <span className={styles.percent}>{percent === null ? "—" : `${percent}%`}</span>
     </span>
   );
 }
