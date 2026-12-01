@@ -100,13 +100,21 @@ function useNextBackend(): Backend {
   );
 }
 
-// One row per backend: name, bar and the 5h percent. The 7d window stays
+function clock(d: Date): string {
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+// One row per backend: name, bar, the 5h percent and its reset time. The 7d window stays
 // in the popover, to keep the rail item short.
 function GlanceBackend({ backend, label }: { backend: Backend; label: string }) {
   const now = useNow();
   const data = useAgentRateLimit(backend).data;
   const five = planMeter(data?.five_hour, data?.received_at, now);
   const percent = five.percent;
+  // planMeter returns a null percent for a window already past its reset, so a
+  // time is shown only for a live window. A 5h window ends within five hours,
+  // so the clock time alone is clear and keeps the narrow rail on one line.
+  const resets = percent === null || !data?.five_hour ? null : new Date(data.five_hour.resets_at);
   return (
     <span
       className={styles.glanceRow}
@@ -118,6 +126,9 @@ function GlanceBackend({ backend, label }: { backend: Backend; label: string }) 
         <span className={styles.fill} style={{ width: `${Math.min(percent ?? 0, 100)}%` }} />
       </span>
       <span className={styles.percent}>{percent === null ? "—" : `${percent}%`}</span>
+      <span className={styles.resetAt} title={resets === null ? undefined : "Resets"}>
+        {resets === null ? "" : clock(resets)}
+      </span>
     </span>
   );
 }

@@ -235,8 +235,9 @@ revises those two non-goals.
 - **Always visible (added 2026-12-01).** The owner should not have to click to
   see the numbers. The button itself shows them, read from the stored value
   (`GET .../rate-limit`, which never runs a CLI): in the full rail, under the
-  "Usage" label, one row per backend (Claude, Codex) with a bar and the 5h
-  percent, no 7d, so the item stays two short rows; in the icon
+  "Usage" label, one row per backend (Claude, Codex) with a bar, the 5h
+  percent and its reset time as `HH:MM` (no weekday, a 5h window ends within five
+  hours; blank when there is no value), no 7d, so the item stays two short rows; in the icon
   rail (768 to 1023px, or a collapsed rail) and in the
   phone top bar, a corner badge on the gauge icon with the 5h number of one
   backend. That backend is the one the next auto start would use

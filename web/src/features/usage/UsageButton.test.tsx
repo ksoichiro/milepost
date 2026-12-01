@@ -45,6 +45,9 @@ test("showsTheRecordedValuesWithoutOpeningAndNeverRefreshes", async () => {
   expect(await within(glance).findByText("30%")).toBeInTheDocument();
   expect(within(glance).getByText("50%")).toBeInTheDocument();
   expect(glance).not.toHaveTextContent("7d");
+  // The reset time of each 5h window, one per backend. Only the shape is checked:
+  // the mocked times are computed per request and could straddle a minute.
+  expect(within(glance).getAllByText(/^\d{2}:\d{2}$/)).toHaveLength(2);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(refreshes).toBe(0);
 });
