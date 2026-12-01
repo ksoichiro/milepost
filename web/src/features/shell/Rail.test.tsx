@@ -315,8 +315,8 @@ test("showsBothBackendsUsageInTheFullRailWithoutClicking", async () => {
   renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
 
   const glance = await screen.findByTestId("usage-glance");
-  expect(await within(glance).findAllByText("42%")).toHaveLength(2);
-  expect(within(glance).getByText("Claude Code")).toBeInTheDocument();
+  expect(await within(glance).findAllByText("42")).toHaveLength(2);
+  expect(within(glance).getByText("Claude")).toBeInTheDocument();
   expect(within(glance).getByText("Codex")).toBeInTheDocument();
 });
 

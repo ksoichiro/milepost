@@ -41,9 +41,11 @@ test("showsTheRecordedValuesWithoutOpeningAndNeverRefreshes", async () => {
   );
   renderWithProviders(<UsageButton className="x">Usage</UsageButton>);
   const glance = await screen.findByTestId("usage-glance");
-  expect(await within(glance).findByText("30%")).toBeInTheDocument();
-  expect(within(glance).getByText("50%")).toBeInTheDocument();
-  expect(within(glance).getAllByText("10%")).toHaveLength(2);
+  // 5h only, as bare numbers: the rail is narrow and short.
+  expect(await within(glance).findByText("30")).toBeInTheDocument();
+  expect(within(glance).getByText("50")).toBeInTheDocument();
+  expect(glance).not.toHaveTextContent("%");
+  expect(glance).not.toHaveTextContent("7d");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(refreshes).toBe(0);
 });
@@ -51,7 +53,7 @@ test("showsTheRecordedValuesWithoutOpeningAndNeverRefreshes", async () => {
 test("showsADashForAWindowWithoutAValue", async () => {
   renderWithProviders(<UsageButton className="x">Usage</UsageButton>);
   const glance = await screen.findByTestId("usage-glance");
-  await waitFor(() => expect(within(glance).getAllByText("—")).toHaveLength(4));
+  await waitFor(() => expect(within(glance).getAllByText("—")).toHaveLength(2));
 });
 
 test("badgeShowsTheFiveHourValueOfTheNextAutoStartBackend", async () => {
