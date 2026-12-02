@@ -96,7 +96,7 @@ function Strip({
                 title={online ? undefined : "offline"}
                 onClick={() => pick(i, option.number)}
               >
-                {option.label}
+                {`${option.number}. ${option.label}`}
               </button>
             ))}
           </div>

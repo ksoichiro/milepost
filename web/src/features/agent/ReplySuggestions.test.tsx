@@ -39,7 +39,7 @@ function capture(status = 204, body?: object) {
 test("oneTopicSendsAtOnce", async () => {
   const sent = capture();
   renderWithProviders(<ReplySuggestions sessionId="s1" items={turn(5, one)} sessionState="idle" />);
-  await userEvent.click(screen.getByRole("button", { name: "Blue" }));
+  await userEvent.click(screen.getByRole("button", { name: "2. Blue" }));
   await waitFor(() => expect(sent).toEqual([{ text: "2. Blue" }]));
 });
 
@@ -48,14 +48,14 @@ test("severalTopicsSendTogether", async () => {
   renderWithProviders(<ReplySuggestions sessionId="s1" items={turn(5, two)} sessionState="idle" />);
   const send = screen.getByRole("button", { name: "Send" });
   expect(send).toBeDisabled();
-  await userEvent.click(screen.getByRole("button", { name: "Blue" }));
+  await userEvent.click(screen.getByRole("button", { name: "2. Blue" }));
   expect(send).toBeDisabled();
-  await userEvent.click(screen.getByRole("button", { name: "Red" }));
-  await userEvent.click(screen.getByRole("button", { name: "Red" }));
+  await userEvent.click(screen.getByRole("button", { name: "1. Red" }));
+  await userEvent.click(screen.getByRole("button", { name: "1. Red" }));
   expect(send).toBeDisabled();
-  await userEvent.click(screen.getByRole("button", { name: "Large" }));
+  await userEvent.click(screen.getByRole("button", { name: "2. Large" }));
   expect(send).toBeDisabled();
-  await userEvent.click(screen.getByRole("button", { name: "Red" }));
+  await userEvent.click(screen.getByRole("button", { name: "1. Red" }));
   expect(send).toBeEnabled();
   expect(sent).toEqual([]);
   await userEvent.click(send);
@@ -74,7 +74,7 @@ test("rendersNothingWhenNotWaiting", () => {
       sessionState="idle"
     />,
   );
-  expect(screen.queryByRole("button", { name: "Blue" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "2. Blue" })).not.toBeInTheDocument();
 });
 
 test("rendersNothingWithPendingQuestion", () => {
@@ -92,34 +92,34 @@ test("rendersNothingWithPendingQuestion", () => {
     ...turn(5, one).slice(2),
   ];
   renderWithProviders(<ReplySuggestions sessionId="s1" items={items} sessionState="idle" />);
-  expect(screen.queryByRole("button", { name: "Blue" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "2. Blue" })).not.toBeInTheDocument();
 });
 
 test("disabledWhenOffline", () => {
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   renderWithProviders(<ReplySuggestions sessionId="s1" items={turn(5, one)} sessionState="idle" />);
-  expect(screen.getByRole("button", { name: "Blue" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "2. Blue" })).toBeDisabled();
 });
 
 test("selectionsResetOnNewTurn", async () => {
   const { rerender } = renderWithProviders(
     <ReplySuggestions sessionId="s1" items={turn(5, two)} sessionState="idle" />,
   );
-  await userEvent.click(screen.getByRole("button", { name: "Red" }));
-  expect(screen.getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(screen.getByRole("button", { name: "1. Red" }));
+  expect(screen.getByRole("button", { name: "1. Red" })).toHaveAttribute("aria-pressed", "true");
   act(() => {
     rerender(<ReplySuggestions sessionId="s1" items={turn(9, two)} sessionState="idle" />);
   });
-  expect(screen.getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("button", { name: "1. Red" })).toHaveAttribute("aria-pressed", "false");
 });
 
 test("failureShowsErrorAndKeepsChoices", async () => {
   capture(503, { title: "Service Unavailable", status: 503, detail: "The agent is not reachable" });
   renderWithProviders(<ReplySuggestions sessionId="s1" items={turn(5, one)} sessionState="idle" />);
-  await userEvent.click(screen.getByRole("button", { name: "Blue" }));
+  await userEvent.click(screen.getByRole("button", { name: "2. Blue" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("The agent is not reachable");
-  expect(screen.getByRole("button", { name: "Red" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Blue" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "1. Red" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "2. Blue" })).toBeEnabled();
 });
 
 test("buttonsDisabledWhilePendingAndAfterSend", async () => {
@@ -134,12 +134,12 @@ test("buttonsDisabledWhilePendingAndAfterSend", async () => {
     }),
   );
   renderWithProviders(<ReplySuggestions sessionId="s1" items={turn(5, one)} sessionState="idle" />);
-  await userEvent.click(screen.getByRole("button", { name: "Blue" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Red" })).toBeDisabled());
+  await userEvent.click(screen.getByRole("button", { name: "2. Blue" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "1. Red" })).toBeDisabled());
   release();
   await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(screen.getByRole("button", { name: "Red" })).toBeDisabled();
-  await userEvent.click(screen.getByRole("button", { name: "Red" }));
+  expect(screen.getByRole("button", { name: "1. Red" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "1. Red" }));
   expect(sent).toEqual([{ text: "2. Blue" }]);
 });
 
@@ -148,7 +148,7 @@ test("errorClearsOnNewTurn", async () => {
   const { rerender } = renderWithProviders(
     <ReplySuggestions sessionId="s1" items={turn(5, one)} sessionState="idle" />,
   );
-  await userEvent.click(screen.getByRole("button", { name: "Blue" }));
+  await userEvent.click(screen.getByRole("button", { name: "2. Blue" }));
   expect(await screen.findByRole("alert")).toBeInTheDocument();
   rerender(<ReplySuggestions sessionId="s1" items={turn(9, one)} sessionState="idle" />);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -157,11 +157,11 @@ test("errorClearsOnNewTurn", async () => {
 test("severalTopicPicksSurviveFailure", async () => {
   capture(503, { title: "Service Unavailable", status: 503, detail: "The agent is not reachable" });
   renderWithProviders(<ReplySuggestions sessionId="s1" items={turn(5, two)} sessionState="idle" />);
-  await userEvent.click(screen.getByRole("button", { name: "Red" }));
-  await userEvent.click(screen.getByRole("button", { name: "Large" }));
+  await userEvent.click(screen.getByRole("button", { name: "1. Red" }));
+  await userEvent.click(screen.getByRole("button", { name: "2. Large" }));
   await userEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(await screen.findByRole("alert")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("button", { name: "Large" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "1. Red" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "2. Large" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
 });

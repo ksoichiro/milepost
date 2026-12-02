@@ -326,8 +326,8 @@ test("agent: reply suggestions answer a plain-text question with one tap", async
   await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
 
   const strip = page.getByRole("group", { name: "Reply options" });
-  await expect(strip.getByRole("button")).toHaveText(["Red", "Blue"]);
-  await strip.getByRole("button", { name: "Red", exact: true }).click();
+  await expect(strip.getByRole("button")).toHaveText(["1. Red", "2. Blue"]);
+  await strip.getByRole("button", { name: "1. Red", exact: true }).click();
 
   // The stub echoes the owner's text, so the reply proves what was sent. Its
   // answer has no list, so the strip is gone once the new turn ends.
