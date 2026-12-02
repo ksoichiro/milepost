@@ -43,10 +43,23 @@ test("labelsEachDirectedKind", () => {
   }
 });
 
-test("offersToAddTheOriginalOfADuplicate", () => {
+test("offersRelationKindsWithExplanations", async () => {
   renderWithProviders(<Related task={detail([])} />);
-  expect(screen.getByRole("button", { name: "Add original" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Add" }));
+  for (const name of ["Related", "Prerequisite", "Dependent", "Original"]) {
+    expect(screen.getByRole("option", { name: new RegExp(name) })).toBeInTheDocument();
+  }
 });
+
+test.each(["Related", "Prerequisite", "Dependent", "Original"])(
+  "opens task search for %s",
+  async (kind) => {
+    renderWithProviders(<Related task={detail([])} />);
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await userEvent.click(screen.getByRole("option", { name: new RegExp(kind) }));
+    expect(screen.getByRole("combobox", { name: "Search tasks" })).toBeInTheDocument();
+  },
+);
 
 function candidate(
   overrides: Partial<Schemas["RelationCandidate"]> = {},

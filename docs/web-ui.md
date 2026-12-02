@@ -36,6 +36,10 @@ not in the list.
   values (this project's names, or the fixed values). Pick one by click or
   tap, with ↑ ↓ and Enter, or with Tab for the first value. A name with a space is
   inserted in quotes. `Esc` closes the list first.
+- Related tasks: in the task detail, choose Add in Related, then choose Related,
+  Prerequisite, Dependent or Original. Search for a task and select it to link
+  it. Cancel closes the search. Find duplicates starts a separate scan for
+  possible duplicates and is unavailable while a scan is running.
 - Create: `c`, or "New task" in the palette.
 - Reorder: drag a row. Dropping it into another group changes its priority,
   status or milestone. On a touch screen a grip handle appears for dragging.

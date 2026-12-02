@@ -427,7 +427,8 @@ test("relatedCanBeLinkedAndUnlinked", async () => {
   const { detail } = await openDetail();
   const related = within(within(detail).getByRole("region", { name: "Related" }));
 
-  await user.click(related.getByRole("button", { name: "Add related" }));
+  await user.click(related.getByRole("button", { name: "Add" }));
+  await user.click(screen.getByRole("option", { name: /Related/ }));
   await user.type(screen.getByRole("combobox", { name: "Search tasks" }), "hammer");
   await user.click(await pickerOption(/MOD-2.*hammer/));
 
