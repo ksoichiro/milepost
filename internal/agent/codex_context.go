@@ -1,6 +1,7 @@
 package agent
 
 import (
+	_ "embed"
 	"fmt"
 	"io/fs"
 	"strings"
@@ -44,12 +45,29 @@ func workflowSkill() (string, error) {
 	return strings.TrimSpace(s) + "\n", nil
 }
 
+//go:embed codex_task_prompt.txt
+var codexTaskPrompt string
+
+// codexAskInstruction replaces the AskUserQuestion part of AskInstruction for
+// Codex, which has no such tool (request_user_input fails outside Plan mode),
+// and keeps the diagram part, which applies to both backends. A Codex session
+// once ended its turn mid-task with only a progress report, so the Codex rules
+// also say when a turn may end.
+func codexAskInstruction() string {
+	out := codexTaskPrompt
+	if i := strings.Index(AskInstruction, "Diagrams and charts:"); i >= 0 {
+		out += "\n" + AskInstruction[i:]
+	}
+	return strings.TrimRight(out, "\n")
+}
+
 // CodexTaskInstructions is the developer instructions of a Codex task
-// session: the ask instruction, the project context and the fuda-workflow
-// skill. A Codex session runs without the fuda plugin, so none of the last
-// two would reach it otherwise.
+// session: the Codex ask and work rules, the project context and the
+// fuda-workflow skill. A Codex session runs without the fuda plugin, so none
+// of the last two would reach it otherwise. Developer instructions rank above
+// AGENTS.md for Codex, which is why the work rules live here.
 func CodexTaskInstructions(p *model.Project, defaultLanguage string) string {
-	out := AskInstruction + "\n" + ProjectContext(p, defaultLanguage)
+	out := codexAskInstruction() + "\n" + ProjectContext(p, defaultLanguage)
 	// The skill is embedded and checked by a test, so a read error is a build
 	// defect. Keep the session usable with the rest.
 	if skill, err := workflowSkill(); err == nil {
