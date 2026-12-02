@@ -88,7 +88,9 @@ export function WaitingSessionsIndicator({ variant }: { variant: Variant }) {
               const content = (
                 <>
                   {item.kind === "chat" ? (
-                    <span className={styles.id}>{`${item.project_prefix} Ask`}</span>
+                    <span className={styles.id}>
+                      {item.project_prefix === "" ? "Help" : `${item.project_prefix} Ask`}
+                    </span>
                   ) : (
                     <TaskId id={item.display_id} />
                   )}
@@ -98,7 +100,16 @@ export function WaitingSessionsIndicator({ variant }: { variant: Variant }) {
               );
               return (
                 <li key={item.session_id}>
-                  {item.kind === "chat" ? (
+                  {item.kind === "chat" && item.project_prefix === "" ? (
+                    <Link
+                      to="/help/$sessionId"
+                      params={{ sessionId: item.session_id }}
+                      className={styles.row}
+                      onClick={close}
+                    >
+                      {content}
+                    </Link>
+                  ) : item.kind === "chat" ? (
                     <Link
                       to="/p/$prefix/ask/$sessionId"
                       params={{ prefix: item.project_prefix, sessionId: item.session_id }}

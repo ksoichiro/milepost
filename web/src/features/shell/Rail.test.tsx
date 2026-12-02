@@ -173,6 +173,19 @@ test("showsNeedsYouCountsOnTasksAndAskOfTheCurrentProjectOnly", async () => {
   expect(within(sections).getByRole("link", { name: "Milestones" })).toBeInTheDocument();
 });
 
+test("countsAChatAnswerToReadOnAsk", async () => {
+  attention([
+    { kind: "chat", prefix: "MOD", badge: "your_turn" },
+    { kind: "chat", prefix: "MOD", badge: "needs_you" },
+    { kind: "task", prefix: "MOD", badge: "your_turn" },
+  ]);
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  const sections = await screen.findByRole("navigation", { name: "Project sections" });
+  const ask = within(sections).getByRole("link", { name: /^Ask/ });
+  expect(await within(ask).findByLabelText("Needs you: 2")).toHaveTextContent("2");
+});
+
 test("showsNeedsYouCountsOnEveryProjectRow", async () => {
   attention([
     { kind: "chat", prefix: "MOD", badge: "needs_you" },

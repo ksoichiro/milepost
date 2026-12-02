@@ -142,9 +142,8 @@ func (s *Store) ListAgentChats(ctx context.Context, prefix, task string) ([]mode
 		if err != nil {
 			return err
 		}
-		// A stopped chat ended normally and asks nothing of the owner, so it
-		// has no badge where a stopped task session reads "your turn"
-		// (design 4.6).
+		// A stopped chat that is not done still has its answer to read, so it
+		// reads "your turn" like a stopped task session (design 4.6).
 		where, args := "", []any{p.ID}
 		if task != "" {
 			id, err := model.ParseDisplayID(task)
@@ -181,13 +180,14 @@ func (s *Store) ListHelpChats(ctx context.Context) ([]model.AgentChat, error) {
 // "kind = 'chat'" with AND.
 func listChats(tx *sql.Tx, where string, args ...any) ([]model.AgentChat, error) {
 	out := []model.AgentChat{}
-	// A done chat has no "Your turn" either, but keeps the badges of
-	// something happening now (project chat design 4.1).
+	// A done chat has no "Your turn", but keeps the badges of something
+	// happening now (project chat design 4.1). A stopped chat that is not done
+	// still has its answer to read, so it keeps "Your turn".
 	rows, err := tx.Query(`SELECT id, title, task, state, badge, done, created_at, active_at FROM (
 		SELECT a.id, a.title, a.state,
 			COALESCE((SELECT sp.prefix || '-' || st.number FROM tasks st JOIN projects sp ON sp.id = st.project_id
 			  WHERE st.id = a.subject_task_id), '') AS task,
-			CASE WHEN a.state = 'stopped' OR (a.done_at <> '' AND `+agentBadge+` = 'your_turn') THEN ''
+			CASE WHEN a.done_at <> '' AND `+agentBadge+` = 'your_turn' THEN ''
 				ELSE `+agentBadge+` END AS badge,
 			a.done_at <> '' AS done,
 			a.created_at,

@@ -37,6 +37,7 @@ export function stateLabel(
 // (internal/push), so a row reads like the notification that led here.
 export function waitingLabel(item: components["schemas"]["AgentAttention"]): string {
   if (item.badge === "failed") return "Failed";
+  if (item.badge === "your_turn") return "Your turn";
   if (item.reason !== "") return item.reason;
   return item.question ? "Question" : "Approval needed";
 }

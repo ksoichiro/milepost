@@ -294,7 +294,8 @@ func (s *Store) LiveAgentSessions(ctx context.Context) ([]model.AgentSession, er
 
 // AgentAttention returns the newest session that is not finished of every
 // task, the one the list badge describes, ordered by task, followed by every
-// chat that is neither finished nor stopped. Question is true
+// chat that is not finished, a chat the owner marked done only while it works
+// or waits. Question is true
 // when such a session waits for the owner and its newest permission request
 // is an AskUserQuestion.
 func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, error) {
@@ -303,10 +304,11 @@ func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, err
 		if out, err = queryAttention(tx, ""); err != nil {
 			return err
 		}
-		// A stopped chat has nothing to tell the owner, and chats never end, so
-		// listing them would grow this answer with every chat ever made. Push
-		// reads a single chat through queryChatAttention and is not affected.
-		chats, err := queryChatAttention(tx, `AND a.state <> 'stopped'`)
+		// A stopped chat stays listed (as your_turn) until the owner marks it
+		// done, so an answer that arrived is not forgotten once idle_timeout
+		// stopped the host. Migration 65 marked the chats that were already
+		// stopped done, so they do not all show up at once.
+		chats, err := queryChatAttention(tx, "")
 		if err != nil {
 			return err
 		}
@@ -341,12 +343,15 @@ func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttenti
 
 // queryChatAttention is queryAttention for chats. A chat has no task to be
 // the newest session of, so every chat that is not finished is its own item.
+// A help chat has no project, so its prefix is empty. A done chat that only
+// waits (idle or stopped) has been read and is left out.
 func queryChatAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttention, error) {
-	return scanAttention(tx, model.AgentKindChat, `SELECT a.id, p.prefix, 0, a.title, `+attentionCols+`
+	return scanAttention(tx, model.AgentKindChat, `SELECT a.id, COALESCE(p.prefix, ''), 0, a.title, `+attentionCols+`
 		FROM agent_sessions a
-		JOIN projects p ON p.id = a.project_id
-		WHERE a.kind = 'chat' AND a.state <> 'finished' `+where+`
-		ORDER BY p.prefix, a.created_at, a.id`, args...)
+		LEFT JOIN projects p ON p.id = a.project_id
+		WHERE a.kind = 'chat' AND a.state <> 'finished'
+		  AND NOT (a.done_at <> '' AND a.state IN ('idle', 'stopped')) `+where+`
+		ORDER BY COALESCE(p.prefix, ''), a.created_at, a.id`, args...)
 }
 
 // attentionCols is what both attention queries select after the session id,
@@ -449,9 +454,9 @@ func pushDue(before, after *model.AgentAttention) bool {
 	default:
 		return false
 	}
-	// Only a wait for the owner or a failure is news for a chat. A reply to
-	// read is not, and neither is a limit result.
-	if after.Kind == "chat" && after.Badge == "your_turn" {
+	// A reply to read is news for a chat, but a limit result is not: a chat
+	// has no auto resume to announce.
+	if after.Kind == "chat" && after.Badge == "your_turn" && after.ResumeAt != nil {
 		return false
 	}
 	if before == nil || before.SessionID != after.SessionID || before.Badge != after.Badge {
