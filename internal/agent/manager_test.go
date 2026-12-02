@@ -1219,8 +1219,14 @@ func TestSendWhileHostStartsAndAfterFirstPoll(t *testing.T) {
 			t.Fatalf("Send: %v", err)
 		}
 	}
-	if err := e.m.Send(ctx, a.ID, "after poll", nil); !errors.Is(err, agent.ErrNotReachable) {
-		t.Fatalf("Send after poll = %v, want ErrNotReachable", err)
+	// The host polled a moment ago, so it still counts as there and a command
+	// it does not ack is held past the 100ms ack timeout, up to the queue's
+	// 5 minute cap. Bound the wait with the context: waiting for the cap to
+	// return ErrNotReachable made this one test take 300s.
+	waitCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	if err := e.m.Send(waitCtx, a.ID, "after poll", nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Send after poll = %v, want DeadlineExceeded", err)
 	}
 }
 
