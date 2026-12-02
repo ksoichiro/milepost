@@ -187,6 +187,9 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	}
 	go watcher.Run(prwatch.Interval)
 	go agentMgr.RunFileCleaner(sigCtx, time.Hour)
+	// Ignored files of stopped sessions' worktrees go after an hour, long
+	// before the task is closed.
+	go agentMgr.RunWorktreeCleaner(sigCtx, agent.AutoMergeSweepInterval)
 	go cleanRefineLogs(sigCtx, filepath.Join(cfg.DataDir, "refine-logs"), time.Duration(cfg.Agent.LogRetention), time.Hour)
 	hasToken := cfg.Token != ""
 	agentUnavailable := func() string {

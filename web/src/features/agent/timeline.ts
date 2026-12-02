@@ -149,6 +149,7 @@ function hostText(event: AgentEvent): string | undefined {
         : "Conversation rewound to before your last message";
     case "host/rewind_failed":
       return "Rewind failed, the conversation is shown in full again";
+    case "host/worktree_cleaned":
     case "host/warning":
       return typeof payload.message === "string" && payload.message !== ""
         ? payload.message

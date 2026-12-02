@@ -849,3 +849,74 @@ func TestEnsureInitialCommitKeepsExistingFiles(t *testing.T) {
 		t.Errorf("status = %q, notes.txt should stay untracked", got)
 	}
 }
+
+func TestCleanIgnoredKeepsTrackedAndLeavesMainCheckout(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	wt, err := w.Create(context.Background(), repo, "MOD-9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(p, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(wt.Path, ".gitignore"), "*.log\ncache/\n")
+	gitIn(t, wt.Path, "add", "-f", ".gitignore")
+	// Tracked although ignored: git clean -X must not take it.
+	write(filepath.Join(wt.Path, "kept.log"), "tracked")
+	gitIn(t, wt.Path, "add", "-f", "kept.log")
+	write(filepath.Join(wt.Path, "cache", "a b.bin"), strings.Repeat("x", 1000))
+	write(filepath.Join(wt.Path, "other.log"), "gone")
+	write(filepath.Join(wt.Path, "untracked.txt"), "stay")
+
+	freed, _, err := w.CleanIgnored(context.Background(), wt.Path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if freed < 1000 {
+		t.Errorf("freed = %d, want at least 1000", freed)
+	}
+	for _, p := range []string{"cache", "other.log"} {
+		if exists(filepath.Join(wt.Path, p)) {
+			t.Errorf("%s is still there", p)
+		}
+	}
+	for _, p := range []string{"kept.log", "untracked.txt", ".gitignore", "a.txt"} {
+		if !exists(filepath.Join(wt.Path, p)) {
+			t.Errorf("%s was removed", p)
+		}
+	}
+
+	// The main checkout (a .git directory) is never cleaned.
+	write(filepath.Join(repo, ".gitignore"), "*.log\n")
+	write(filepath.Join(repo, "main.log"), "stay")
+	if freed, _, err := w.CleanIgnored(context.Background(), repo, nil); err != nil || freed != 0 || !exists(filepath.Join(repo, "main.log")) {
+		t.Errorf("main checkout: freed = %d, err = %v", freed, err)
+	}
+}
+
+func TestCleanIgnoredDoesNotCountLocalFiles(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	wt, err := w.Create(context.Background(), repo, "MOD-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt.Path, ".gitignore"), []byte("local.cfg\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt.Path, "local.cfg"), []byte("secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Only the local file is ignored: nothing to report, or the cleanup would
+	// repeat after every restart.
+	if freed, found, err := w.CleanIgnored(context.Background(), wt.Path, []string{"local.cfg"}); err != nil || found || freed != 0 {
+		t.Errorf("freed = %d, found = %v, err = %v", freed, found, err)
+	}
+}

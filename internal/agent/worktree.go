@@ -538,3 +538,79 @@ func RestoredWorktreeNote(path, branch string) string {
 		" on your earlier branch " + branch + ", with your committed work. Uncommitted changes are lost." +
 		" Do not create another worktree or branch for this work.\n\n---\n"
 }
+
+// CleanIgnored deletes the files and directories of the worktree at path that
+// git ignores (caches, build output) and returns how many bytes that freed.
+// Tracked files and files that are not ignored stay. A single -f leaves
+// submodules and nested repositories alone: their ignored files are not ours
+// to judge. Nothing is removed when path is not a worktree.
+func (w Worktrees) CleanIgnored(ctx context.Context, path string, localFiles []string) (freed int64, found bool, err error) {
+	// A linked worktree has a .git file; a directory is a main checkout, whose
+	// ignored files are not a session's to remove.
+	if fi, err := os.Lstat(filepath.Join(path, ".git")); err != nil || !fi.Mode().IsRegular() {
+		return 0, false, nil
+	}
+	// List first: git clean reports no sizes, and the owner is told how much
+	// space the cleanup freed. ls-files with -z is not translated or quoted,
+	// unlike the "Would remove" lines of git clean -n.
+	out, err := w.git(ctx, path, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
+	if err != nil {
+		return 0, false, err
+	}
+	// The local files setting copies ignored files back after a cleanup, so
+	// they do not count: with them a project would be cleaned on every restart.
+	local := map[string]bool{}
+	for _, pat := range localFiles {
+		matches, _ := filepath.Glob(filepath.Join(path, pat))
+		for _, m := range matches {
+			if rel, err := filepath.Rel(path, m); err == nil {
+				local[rel] = true
+			}
+		}
+	}
+	for _, rel := range strings.Split(out, "\x00") {
+		if rel != "" && !local[rel] && !holdsLocal(rel, local) {
+			found = true
+			freed += diskSize(filepath.Join(path, rel))
+		}
+	}
+	if !found {
+		return 0, false, nil
+	}
+	if _, err := w.git(ctx, path, "clean", "-dfX"); err != nil {
+		return 0, true, err
+	}
+	return freed, true, nil
+}
+
+// holdsLocal reports whether rel, an ignored directory as ls-files lists it
+// (with a trailing slash), contains one of the local files.
+func holdsLocal(rel string, local map[string]bool) bool {
+	if !strings.HasSuffix(rel, "/") {
+		return false
+	}
+	for l := range local {
+		if strings.HasPrefix(l, rel) {
+			return true
+		}
+	}
+	return false
+}
+
+// diskSize is the total size of the regular files under p, without following
+// symlinks. Entries it cannot read count as zero.
+func diskSize(p string) int64 {
+	var n int64
+	_ = filepath.WalkDir(p, func(_ string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.Type().IsRegular() {
+			if fi, err := d.Info(); err == nil {
+				n += fi.Size()
+			}
+		}
+		return nil
+	})
+	return n
+}
