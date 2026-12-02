@@ -10,6 +10,12 @@
   justify-content: space-between;
 }
 
+.actions {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
 .heading {
   margin: 0;
   color: var(--fg-muted);
