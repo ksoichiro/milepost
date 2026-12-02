@@ -292,6 +292,20 @@ func (s *Store) LiveAgentSessions(ctx context.Context) ([]model.AgentSession, er
 	return out, err
 }
 
+// StoppedWorktreeSessions returns the task sessions in stopped or failed that
+// still have a worktree path, oldest first. A finished session is left out:
+// its worktree is already removed or kept on purpose.
+func (s *Store) StoppedWorktreeSessions(ctx context.Context) ([]model.AgentSession, error) {
+	var out []model.AgentSession
+	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
+		if out, err = queryAgentSessions(tx, `WHERE kind = 'task' AND state IN ('stopped', 'failed') AND worktree_path <> '' ORDER BY updated_at, id`); err != nil {
+			return err
+		}
+		return s.hideResumeIfOff(tx, sessionPtrs(out)...)
+	})
+	return out, err
+}
+
 // AgentAttention returns the newest session that is not finished of every
 // task, the one the list badge describes, ordered by task, followed by every
 // chat that is not finished, a chat the owner marked done only while it works

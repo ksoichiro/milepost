@@ -142,6 +142,10 @@ type ManagerConfig struct {
 	// Repos clones a project's repository again when its checkout is missing;
 	// nil leaves a missing checkout to the directory checks.
 	Repos Repos
+	// WorktreeCleanAfter is how long a stopped or failed session's worktree is
+	// left alone before its ignored files are removed; zero means
+	// DefaultWorktreeCleanAfter.
+	WorktreeCleanAfter time.Duration
 }
 
 // Repos is what the manager needs from the repos manager.
@@ -159,7 +163,12 @@ type Manager struct {
 
 	mu       sync.Mutex
 	starting map[string]struct{}
-	subs     map[string]map[chan struct{}]struct{}
+	// cleaned holds, per session, the updated_at its worktree was last cleaned
+	// at, so the sweep does not walk the same tree every five minutes. Not
+	// stored: after a restart one more pass finds nothing left to remove
+	// (local files copied back are not counted, see CleanIgnored).
+	cleaned map[string]time.Time
+	subs    map[string]map[chan struct{}]struct{}
 	// procs are the hosts this server started, by session. A host started
 	// before a restart is not here; the sweep then relies on host_seen_at.
 	procs        map[string]HostProcess
@@ -215,7 +224,7 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 	m := &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
 		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, awaitingPoll: map[string]struct{}{}, provisioning: map[string]struct{}{}, answering: map[string]int64{},
 		restartAfter: map[string]struct{}{}, rewinds: map[string]model.AgentRewind{},
-		resumeNotes: map[string]string{}}
+		resumeNotes: map[string]string{}, cleaned: map[string]time.Time{}}
 	q.SetAlive(m.hostStillThere)
 	return m
 }

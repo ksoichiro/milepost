@@ -431,6 +431,20 @@ claude -p
   "Worktree kept: it has uncommitted changes" with the path to copy. The
   local branch is then deleted with `git branch -D`, but only after a
   successful merge or when its PR is already merged.
+- Cleanup of a stopped session: a worktree is removed only when the task is
+  closed, so a session that stopped long ago would keep its caches and build
+  output (gigabytes for some projects) on disk. The sweep that runs every five
+  minutes therefore runs `git clean -dfX` in the worktree of every task
+  session that has been `stopped` or `failed` for an hour. Only git-ignored
+  files go: tracked files, other untracked files, the branch and the
+  worktree itself stay, so the Changes list, the file viewer and Continue
+  work as before (a single `-f` leaves submodules and nested repositories
+  alone). It runs under the task and resume claims, skips a task that auto
+  merge is evaluating, and never touches `idle` sessions (their host is
+  alive). When something was removed, a `host/worktree_cleaned` event with the
+  freed size appears in the timeline. Ignored files that the local files
+  setting copied in go too, as they do when the task is finished. The first
+  build after Continue recreates the caches.
 - Recreate (continue after finish, 4.7): same path, new branch
   `<branch>-2` (then `-3`, ...) from a fresh base as above. A `host/worktree`
   event records it. Continuing the conversation in the recreated
