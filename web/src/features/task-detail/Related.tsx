@@ -35,55 +35,57 @@ export function Related({ task }: { task: TaskDetail }) {
     <section className={styles.section} aria-label="Related">
       <div className={styles.bar}>
         <h3 className={styles.heading}>Related</h3>
-        <PickerPopup
-          open={menuOpen}
-          onOpenChange={setMenuOpen}
-          trigger={
-            <button type="button" className={styles.link}>
-              Add
-            </button>
-          }
-          title="Add relation"
-          focusSelector="[role=listbox]"
-        >
-          <Listbox
-            items={[
-              { value: "related", label: "Related", description: "A related task" },
-              {
-                value: "blocked_by",
-                label: "Prerequisite",
-                description: "A task that must finish before this one",
-              },
-              {
-                value: "blocks",
-                label: "Dependent",
-                description: "A task that waits for this one",
-              },
-              {
-                value: "duplicates",
-                label: "Original",
-                description: "The original task that this duplicates",
-              },
-            ]}
-            current={null}
-            idPrefix="relation-kind"
-            label="Relation kind"
-            onPick={(value) => {
-              if (value !== null) {
-                setMenuOpen(false);
-                setAdding(value as LinkKind);
-              }
-            }}
-          />
-        </PickerPopup>
-        <button
-          type="button"
-          className={styles.link}
-          disabled={startScan.isPending || scan?.state === "running"}
-          onClick={() => startScan.mutate()}
-        >
-          Find duplicates
-        </button>
+        <div className={styles.actions}>
+          <PickerPopup
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            trigger={
+              <button type="button" className={styles.link}>
+                Add
+              </button>
+            }
+            title="Add relation"
+            focusSelector="[role=listbox]"
+          >
+            <Listbox
+              items={[
+                { value: "related", label: "Related", description: "A related task" },
+                {
+                  value: "blocked_by",
+                  label: "Prerequisite",
+                  description: "A task that must finish before this one",
+                },
+                {
+                  value: "blocks",
+                  label: "Dependent",
+                  description: "A task that waits for this one",
+                },
+                {
+                  value: "duplicates",
+                  label: "Original",
+                  description: "The original task that this duplicates",
+                },
+              ]}
+              current={null}
+              idPrefix="relation-kind"
+              label="Relation kind"
+              onPick={(value) => {
+                if (value !== null) {
+                  setMenuOpen(false);
+                  setAdding(value as LinkKind);
+                }
+              }}
+            />
+          </PickerPopup>
+          <button
+            type="button"
+            className={styles.link}
+            disabled={startScan.isPending || scan?.state === "running"}
+            onClick={() => startScan.mutate()}
+          >
+            Find duplicates
+          </button>
+        </div>
       </div>
       <RelationSuggestions taskId={task.display_id} prefix={task.prefix} scan={scan} />
       {related.length > 0 && (
