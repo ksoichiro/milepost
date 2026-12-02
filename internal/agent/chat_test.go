@@ -902,10 +902,23 @@ func TestHostInfoCodexTaskSessionGetsFudaContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{agent.AskInstruction, "project MOD", "related_to", "category todo", "## Starting work on a task", "link_pull_request", "so refine is not needed", "answerable by itself"} {
+	for _, want := range []string{"project MOD", "related_to", "category todo", "## Starting work on a task", "link_pull_request", "so refine is not needed", "answerable by itself"} {
 		if !strings.Contains(info.AppendSystemPrompt, want) {
 			t.Errorf("codex prompt lacks %q: %q", want, info.AppendSystemPrompt)
 		}
+	}
+	// Codex has no AskUserQuestion and request_user_input fails outside Plan
+	// mode, so the Claude ask rule would leave it with no way to ask. It gets
+	// its own rules: ask in the final reply, and keep working until the first
+	// message's work is done (a session once ended its turn mid-task with
+	// only a progress report).
+	for _, want := range []string{"no tool that asks the owner", "end of your final reply", "Keep working until", "explicit instruction", "Diagrams and charts:", "```mermaid"} {
+		if !strings.Contains(info.AppendSystemPrompt, want) {
+			t.Errorf("codex prompt lacks %q: %q", want, info.AppendSystemPrompt)
+		}
+	}
+	if strings.Contains(info.AppendSystemPrompt, "call AskUserQuestion") {
+		t.Errorf("codex prompt tells it to call AskUserQuestion: %q", info.AppendSystemPrompt)
 	}
 	if strings.Contains(info.AppendSystemPrompt, "name: fuda-workflow") {
 		t.Errorf("frontmatter leaked into the prompt")

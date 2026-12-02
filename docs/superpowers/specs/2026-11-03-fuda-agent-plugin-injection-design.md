@@ -128,9 +128,23 @@ server and the Bash guard through `-c` (`CodexMCPArgs`, `CodexGuardArgs`),
 and the rest through `DeveloperInstructions`.
 
 - For a Codex task session, `hostInfo` sets `AppendSystemPrompt` to
-  `CodexTaskInstructions`: the ask instruction, the SessionStart context and
-  the `fuda-workflow` skill body. Claude Code task sessions, chats and Ask
-  stay as they were.
+  `CodexTaskInstructions`: the Codex ask and work rules, the SessionStart
+  context and the `fuda-workflow` skill body. Claude Code task sessions, chats
+  and Ask stay as they were.
+- The Codex ask and work rules (`internal/agent/codex_task_prompt.txt`)
+  replace the AskUserQuestion part of the ask instruction and keep its
+  diagram part. Codex has no AskUserQuestion, and `request_user_input` fails
+  outside Plan mode ("request_user_input is unavailable in Default mode" in
+  the host log), so Codex asks at the end of its final reply with numbered
+  options and ends the turn there. The rules also say to keep working until
+  the owner's message is done, and that a message delegating commits, pushes,
+  pull requests or merges is the explicit instruction that "do not commit or
+  push without being asked" rules in `AGENTS.md` wait for. Codex reads
+  `AGENTS.md` (the owner's global one and the repository's) as user
+  instructions, which developer instructions outrank. Without these rules a
+  Codex session ended its turn after the first passing test with only a
+  progress report, uncommitted, although the Launch Template had delegated
+  commit, push and the pull request.
 - One source for the wording. The context comes from `agent.ProjectContext`,
   which `fuda agent context` prints too. The skill body is read from the
   embedded `plugins/fuda/skills/fuda-workflow/SKILL.md` at run time with its
