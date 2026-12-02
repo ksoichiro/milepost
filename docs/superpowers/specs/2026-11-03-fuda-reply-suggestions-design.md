@@ -158,7 +158,8 @@ nothing). Any later owner message, or a new turn, hides it. A session with an
 tail, so an earlier `AskUserQuestion` of the same turn may be missing from the
 loaded events and the strip may then show next to an answered question.
 
-**One topic.** Each option is a button. Tapping it sends at once through the
+**One topic.** Each option is a button labelled `N. label`, the same text it
+sends, so the number the agent wrote stays visible. Tapping it sends at once through the
 existing message mutation (`useSendAgentMessage`) with the text `N. label`. The
 buttons are disabled while that request is pending and, after a successful send,
 until the next turn. A failure shows in the strip's own alert, not in the
