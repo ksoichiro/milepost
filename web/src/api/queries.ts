@@ -46,6 +46,8 @@ export const queryKeys = {
   workKinds: ["work-kinds"] as const,
   savedFilters: ["saved-filters"] as const,
   aiSearch: (id: string) => ["ai-search", id] as const,
+  aiSearchStats: (prefix: string, days: number, limit: number) =>
+    ["projects", prefix, "ai-search-stats", days, limit] as const,
   serverVersion: ["server-version"] as const,
   updater: ["updater"] as const,
   updaterLog: (name: string) => ["updater", "log", name] as const,
@@ -494,6 +496,23 @@ export function useAISearch(id: string | undefined) {
       ),
     enabled: id !== undefined && id !== "",
     refetchInterval: (query) => (query.state.data?.state === "running" ? refinePollMs : false),
+  });
+}
+
+// The summary of a project's recorded AI searches. Searches finish on the
+// server and are not watched here: reopening the screen counts again.
+export function useAISearchStats(prefix: string, days: number, limit: number) {
+  return useQuery({
+    queryKey: queryKeys.aiSearchStats(prefix, days, limit),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/projects/{prefix}/ai-search-stats", {
+          params: { path: { prefix }, query: { days, limit } },
+          signal,
+        }),
+      ),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
   });
 }
 

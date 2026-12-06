@@ -57,4 +57,14 @@ test("AI search: picks with reasons, save as a chip, run it again from the chip 
   await page.getByRole("button", { name: "Edit" }).click();
   await page.getByRole("button", { name: `Delete ${name}` }).click();
   await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
+
+  // The Refine screen sums up the recorded runs.
+  await page.goto("/p/MOD/refine");
+  const conditions = page.getByRole("list", { name: "Conditions" });
+  await expect(conditions.getByText("P0 tasks about the boss").first()).toBeVisible();
+  await expect(conditions.getByText("priority:P0").first()).toBeVisible();
+  const picked = page.getByRole("list", { name: "AI picked searches" });
+  await expect(picked.getByText("Judged: about the boss").first()).toBeVisible();
+  await picked.getByText("Picked tasks").first().click();
+  await expect(picked.getByText("It reworks the boss arena.").first()).toBeVisible();
 });

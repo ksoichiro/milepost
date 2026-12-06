@@ -43,11 +43,18 @@ func aiSearchByID(tx *sql.Tx, id string) (*model.AISearch, error) {
 	if err != nil {
 		return nil, notFoundIfNoRows(err, "ai search "+id)
 	}
+	if err := addAISearchMatches(tx, x); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+func addAISearchMatches(tx *sql.Tx, x *model.AISearch) error {
 	rows, err := tx.Query(`SELECT t.id, p.prefix, t.number, t.title, m.reason
 		FROM ai_search_matches m JOIN tasks t ON t.id = m.task_id JOIN projects p ON p.id = t.project_id
-		WHERE m.search_id = ? ORDER BY m.position`, id)
+		WHERE m.search_id = ? ORDER BY m.position`, x.ID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
@@ -55,12 +62,12 @@ func aiSearchByID(tx *sql.Tx, id string) (*model.AISearch, error) {
 		var prefix string
 		var number int64
 		if err := rows.Scan(&m.TaskID, &prefix, &number, &m.Title, &m.Reason); err != nil {
-			return nil, err
+			return err
 		}
 		m.DisplayID = model.DisplayID{Prefix: prefix, Number: number}.String()
 		x.Matches = append(x.Matches, m)
 	}
-	return x, rows.Err()
+	return rows.Err()
 }
 
 // CreateAISearch records a running AI search of the project and deletes the

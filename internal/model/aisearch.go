@@ -84,3 +84,58 @@ type AISearchVocabulary struct {
 	// Statuses are "name (category)".
 	Statuses, Types, Labels, Milestones []string
 }
+
+// MaxAISearchStatsDays bounds the period of the AI search stats.
+const MaxAISearchStatsDays = 365
+
+// AISearchStats sums up the recorded AI searches of a project, so the owner
+// can see which conditions could become filters and why searches fail.
+type AISearchStats struct {
+	Searches int `json:"searches"`
+	// Oldest and Newest are the created times of the searches counted.
+	Oldest    *time.Time `json:"oldest"`
+	Newest    *time.Time `json:"newest"`
+	Succeeded int        `json:"succeeded"`
+	Failed    int        `json:"failed"`
+	Running   int        `json:"running"`
+	// FilterOnly and Judged split the succeeded searches by whether the AI
+	// read the tasks.
+	FilterOnly      int `json:"filter_only"`
+	Judged          int `json:"judged"`
+	Saved           int `json:"saved"`
+	FromSavedFilter int `json:"from_saved_filter"`
+	// AverageSeconds and LongestSeconds are over the finished searches.
+	AverageSeconds float64             `json:"average_seconds"`
+	LongestSeconds float64             `json:"longest_seconds"`
+	Backends       []AISearchCount     `json:"backends"`
+	Conditions     []AISearchCondition `json:"conditions"`
+	// JudgedSearches are the succeeded searches the AI read the tasks for,
+	// newest first, with their matches.
+	JudgedSearches []AISearch        `json:"judged_searches"`
+	Failures       []AISearchFailure `json:"failures"`
+}
+
+// AISearchCount is a value and how many searches had it.
+type AISearchCount struct {
+	Key   string `json:"key"`
+	Count int    `json:"count"`
+}
+
+// AISearchCondition is one distinct condition and how its runs went.
+type AISearchCondition struct {
+	Text  string `json:"text"`
+	Count int    `json:"count"`
+	// Queries are the distinct filters it was translated to, most used first.
+	Queries         []string  `json:"queries"`
+	Judged          int       `json:"judged"`
+	Saved           bool      `json:"saved"`
+	FromSavedFilter int       `json:"from_saved_filter"`
+	LastAt          time.Time `json:"last_at"`
+}
+
+// AISearchFailure is one distinct error and how many searches failed with it.
+type AISearchFailure struct {
+	Error  string    `json:"error"`
+	Count  int       `json:"count"`
+	LastAt time.Time `json:"last_at"`
+}

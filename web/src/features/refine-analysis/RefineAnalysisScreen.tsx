@@ -5,6 +5,7 @@ import { useRefineAnalyses } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { Skeleton } from "../../components/Skeleton";
 import { relativeTime } from "../../lib/relativeTime";
+import { AISearchStats } from "./AISearchStats";
 import styles from "./RefineAnalysisScreen.module.css";
 import { SuggestionItem } from "./SuggestionItem";
 
@@ -207,6 +208,8 @@ export function RefineAnalysisScreen({ prefix }: { prefix: string }) {
           </ul>
         )}
       </section>
+
+      <AISearchStats prefix={prefix} />
     </section>
   );
 }

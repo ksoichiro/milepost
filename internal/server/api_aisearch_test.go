@@ -146,3 +146,40 @@ func TestAISearchWithoutManager(t *testing.T) {
 		t.Errorf("start without refine = %d, want 503", code)
 	}
 }
+
+func TestAISearchStatsEndpoint(t *testing.T) {
+	t.Parallel()
+	ts, r := newAISearchServer(t)
+	close(r.release)
+	code, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/projects/AS/ai-searches", `{"text":"small tasks"}`)
+	if code != http.StatusCreated {
+		t.Fatalf("start = %d %s", code, b)
+	}
+	var st model.AISearchStats
+	deadline := time.Now().Add(5 * time.Second)
+	for st.Succeeded == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("search did not finish")
+		}
+		time.Sleep(10 * time.Millisecond)
+		code, b = doJSON(t, http.MethodGet, ts.URL+"/api/v1/projects/AS/ai-search-stats?days=7&limit=10", "")
+		if code != http.StatusOK {
+			t.Fatalf("stats = %d %s", code, b)
+		}
+		if err := json.Unmarshal(b, &st); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if st.Searches != 1 || st.Judged != 1 || len(st.Conditions) != 1 || st.Conditions[0].Text != "small tasks" ||
+		len(st.JudgedSearches) != 1 || len(st.JudgedSearches[0].Matches) != 1 || st.JudgedSearches[0].Matches[0].Reason != "small enough" {
+		t.Errorf("stats = %s", b)
+	}
+	for _, q := range []string{"?days=366", "?limit=1001", "?days=-1"} {
+		if code, b := doJSON(t, http.MethodGet, ts.URL+"/api/v1/projects/AS/ai-search-stats"+q, ""); code != http.StatusUnprocessableEntity {
+			t.Errorf("%s = %d %s", q, code, b)
+		}
+	}
+	if code, _ := doJSON(t, http.MethodGet, ts.URL+"/api/v1/projects/ZZ/ai-search-stats", ""); code != http.StatusNotFound {
+		t.Errorf("unknown project = %d", code)
+	}
+}

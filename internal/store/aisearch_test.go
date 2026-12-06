@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -299,5 +300,141 @@ func TestAISearchCandidates(t *testing.T) {
 	p1, err := s.AISearchCandidates(ctx, "MOD", "priority:P1")
 	if err != nil || len(p1) != 1 || p1[0].DisplayID != "MOD-2" || p1[0].Priority != "P1" {
 		t.Fatalf("P1 candidates = %+v, %v", p1, err)
+	}
+}
+
+func TestAISearchStats(t *testing.T) {
+	t.Parallel()
+	s := aiSearchFixture(t)
+	ctx := t.Context()
+	f, err := s.CreateSavedFilter(ctx, model.CreateSavedFilterInput{Name: "Small", Query: "open:true", Text: "small", Judge: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(text, backend, filter string) *model.AISearch {
+		t.Helper()
+		x, err := s.CreateAISearch(ctx, "owner", "MOD", text, backend, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	finish := func(x *model.AISearch, res AISearchResult) {
+		t.Helper()
+		if _, err := s.FinishAISearch(ctx, x.ID, res); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setTimes := func(x *model.AISearch, created, finished string) {
+		t.Helper()
+		var fin any
+		if finished != "" {
+			fin = finished
+		}
+		if _, err := s.DB().ExecContext(ctx, `UPDATE ai_searches SET created_at = ?, finished_at = ? WHERE id = ?`, created, fin, x.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UTC()
+	at := func(d time.Duration) string { return formatTime(now.Add(-d)) }
+
+	a := create("small", "claude", "")
+	finish(a, AISearchResult{Query: "priority:P1", Judged: true, Remainder: "is small", Compared: 2,
+		Candidates: []string{"MOD-1", "MOD-2"}, Matches: []AISearchMatchDraft{{ID: "MOD-2", Reason: "tiny"}}})
+	setTimes(a, at(3*time.Hour), at(3*time.Hour-10*time.Second))
+	b := create("small", "claude", f.ID)
+	finish(b, AISearchResult{Query: "priority:P2", Judged: true, Remainder: "is small", Compared: 3,
+		Candidates: []string{"MOD-1"}, Matches: []AISearchMatchDraft{{ID: "MOD-1", Reason: "short"}}})
+	setTimes(b, at(2*time.Hour), at(2*time.Hour-30*time.Second))
+	c := create("p1 tasks", "codex", "")
+	finish(c, AISearchResult{Query: "priority:P1"})
+	setTimes(c, at(time.Hour), at(time.Hour-20*time.Second))
+	if _, err := s.CreateSavedFilter(ctx, model.CreateSavedFilterInput{Name: "P1", Query: "priority:P1", SearchID: c.ID}); err != nil {
+		t.Fatal(err)
+	}
+	d := create("broken", "claude", "")
+	if err := s.FailAISearch(ctx, d.ID, "timeout"); err != nil {
+		t.Fatal(err)
+	}
+	setTimes(d, at(50*time.Minute), at(50*time.Minute-40*time.Second))
+	e := create("broken again", "claude", "")
+	if err := s.FailAISearch(ctx, e.ID, "timeout"); err != nil {
+		t.Fatal(err)
+	}
+	setTimes(e, at(40*time.Minute), at(40*time.Minute-40*time.Second))
+	old := create("old", "claude", "")
+	finish(old, AISearchResult{Query: "type:Bug"})
+	setTimes(old, at(10*24*time.Hour), at(10*24*time.Hour-time.Second))
+	running := create("still", "claude", "")
+	setTimes(running, at(time.Minute), "")
+	if _, err := s.CreateAISearch(ctx, "owner", "OTH", "foreign", "claude", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := s.AISearchStats(ctx, "MOD", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Searches != 7 || st.Succeeded != 4 || st.Failed != 2 || st.Running != 1 ||
+		st.FilterOnly != 2 || st.Judged != 2 || st.Saved != 1 || st.FromSavedFilter != 1 {
+		t.Fatalf("totals = %+v", st)
+	}
+	if st.Oldest == nil || st.Newest == nil || !st.Oldest.Before(*st.Newest) {
+		t.Errorf("range = %v..%v", st.Oldest, st.Newest)
+	}
+	// Finished: 10, 30, 20, 40, 40, 1 seconds.
+	if st.LongestSeconds != 40 || st.AverageSeconds < 23.4 || st.AverageSeconds > 23.6 {
+		t.Errorf("durations = avg %v, longest %v", st.AverageSeconds, st.LongestSeconds)
+	}
+	if len(st.Backends) != 2 || st.Backends[0] != (model.AISearchCount{Key: "claude", Count: 6}) ||
+		st.Backends[1] != (model.AISearchCount{Key: "codex", Count: 1}) {
+		t.Errorf("backends = %+v", st.Backends)
+	}
+	if len(st.Conditions) != 6 {
+		t.Fatalf("conditions = %+v", st.Conditions)
+	}
+	small := st.Conditions[0]
+	if small.Text != "small" || small.Count != 2 || small.Judged != 2 || small.FromSavedFilter != 1 || small.Saved ||
+		len(small.Queries) != 2 || small.LastAt.IsZero() {
+		t.Errorf("first condition = %+v", small)
+	}
+	// Same count: the newest first.
+	if st.Conditions[1].Text != "still" || st.Conditions[1].Queries == nil {
+		t.Errorf("second condition = %+v", st.Conditions[1])
+	}
+	var p1 *model.AISearchCondition
+	for i := range st.Conditions {
+		if st.Conditions[i].Text == "p1 tasks" {
+			p1 = &st.Conditions[i]
+		}
+	}
+	if p1 == nil || !p1.Saved || len(p1.Queries) != 1 || p1.Queries[0] != "priority:P1" {
+		t.Errorf("saved condition = %+v", p1)
+	}
+	if len(st.JudgedSearches) != 2 || st.JudgedSearches[0].ID != b.ID || st.JudgedSearches[0].Remainder != "is small" ||
+		st.JudgedSearches[0].Compared != 3 || len(st.JudgedSearches[0].Matches) != 1 ||
+		st.JudgedSearches[0].Matches[0].DisplayID != "MOD-1" || st.JudgedSearches[0].Matches[0].Reason != "short" ||
+		st.JudgedSearches[1].Matches[0].Title != "second" {
+		t.Errorf("judged = %+v", st.JudgedSearches)
+	}
+	if len(st.Failures) != 1 || st.Failures[0].Error != "timeout" || st.Failures[0].Count != 2 || st.Failures[0].LastAt.IsZero() {
+		t.Errorf("failures = %+v", st.Failures)
+	}
+
+	week, err := s.AISearchStats(ctx, "MOD", 7, 0)
+	if err != nil || week.Searches != 6 {
+		t.Fatalf("7 days = %+v, %v", week, err)
+	}
+	newest, err := s.AISearchStats(ctx, "MOD", 0, 2)
+	if err != nil || newest.Searches != 2 || newest.Running != 1 || newest.Failed != 1 {
+		t.Fatalf("newest 2 = %+v, %v", newest, err)
+	}
+	empty, err := s.AISearchStats(ctx, "OTH", 0, 0)
+	if err != nil || empty.Searches != 1 || empty.Conditions == nil || empty.JudgedSearches == nil ||
+		empty.Failures == nil || empty.Backends == nil {
+		t.Fatalf("other project = %+v, %v", empty, err)
+	}
+	if _, err := s.AISearchStats(ctx, "NOPE", 0, 0); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown project = %v, want ErrNotFound", err)
 	}
 }
