@@ -174,13 +174,15 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     );
   }
 
-  // An empty list is explained by its cause. Finished tasks the list leaves
-  // out are counted by the same filter with the toggle on, asked only then.
+  // Finished tasks the list leaves out are counted by the same filter with the
+  // toggle on. The empty-list message and the toolbar count both use it.
   const doneDisabled = queryTouchesFinished(q);
   const showDone = done || doneDisabled;
-  const emptyList = tasks !== undefined && tasks.length === 0;
-  const hiddenQuery = useTasks(prefix, q, true, emptyList && !showDone && picks === undefined);
-  const hiddenFinished = emptyList && !showDone ? (hiddenQuery.data?.length ?? 0) : 0;
+  const hiddenQuery = useTasks(prefix, q, true, !showDone && picks === undefined);
+  const hiddenFinished =
+    tasks !== undefined && !showDone && picks === undefined && hiddenQuery.data !== undefined
+      ? Math.max(0, hiddenQuery.data.length - tasks.length)
+      : 0;
 
   const opened = openId?.toUpperCase();
   const openedTask = tasks?.find((task) => task.display_id.toUpperCase() === opened);
@@ -723,6 +725,9 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
             group={group}
             done={done}
             doneDisabled={doneDisabled}
+            count={tasks?.length}
+            hiddenFinished={hiddenFinished}
+            aiPicked={picks !== undefined}
             error={tasksQuery.error}
             lookups={filterLookups}
             onChange={onSearchChange}

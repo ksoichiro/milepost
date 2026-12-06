@@ -26,6 +26,13 @@ type Props = {
   group: TaskListGroup;
   done: boolean;
   doneDisabled: boolean;
+  // Tasks on screen; the count is left out until the list has loaded.
+  count?: number;
+  // Finished tasks the toggle keeps out of the list; never set when the
+  // filter decides about finished tasks.
+  hiddenFinished?: number;
+  // The list is limited to an AI search's picks.
+  aiPicked?: boolean;
   // The task list query's error; only a rejected filter is shown here.
   error: unknown;
   // Names offered after label:, status:, type: and milestone:.
@@ -49,6 +56,9 @@ export function TaskListToolbar({
   group,
   done,
   doneDisabled,
+  count,
+  hiddenFinished = 0,
+  aiPicked = false,
   error,
   lookups = noFilterLookups,
   onChange,
@@ -279,6 +289,25 @@ export function TaskListToolbar({
         />
         Show finished
       </label>
+      {count !== undefined && (
+        <span className={styles.count} data-testid="task-count">
+          {count}{" "}
+          {aiPicked ? (count === 1 ? "AI pick" : "AI picks") : count === 1 ? "task" : "tasks"}
+          {!doneDisabled && hiddenFinished > 0 && (
+            <>
+              {" · "}
+              <button
+                type="button"
+                className={styles.hidden}
+                title="Show finished tasks"
+                onClick={() => onChange({ done: true })}
+              >
+                {hiddenFinished} finished hidden
+              </button>
+            </>
+          )}
+        </span>
+      )}
     </div>
   );
 }
