@@ -70,6 +70,8 @@ not in the list.
   it. Cancel closes the search. Find duplicates starts a separate scan for
   possible duplicates and is unavailable while a scan is running.
 - Create: `c`, or "New task" in the palette.
+- Keyboard shortcuts: `?`, or "Keyboard shortcuts" in the palette, opens the
+  list of every key. `Esc` closes it.
 - Reorder: drag a row. Dropping it into another group changes its priority,
   status or milestone. On a touch screen a grip handle appears for dragging.
 - Undo: changing the priority, status, type or milestone of a task (the `p`,

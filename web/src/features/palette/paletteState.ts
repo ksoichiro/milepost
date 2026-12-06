@@ -26,3 +26,24 @@ export function usePaletteOpen(): boolean {
     () => open,
   );
 }
+
+// The shortcut overlay lives beside the palette state so a palette command can
+// open it without the two components knowing each other.
+let overlayOpen = false;
+const overlayListeners = new Set<() => void>();
+
+export function setShortcutOverlayOpen(next: boolean): void {
+  if (overlayOpen === next) return;
+  overlayOpen = next;
+  for (const listener of overlayListeners) listener();
+}
+
+export function useShortcutOverlayOpen(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      overlayListeners.add(listener);
+      return () => overlayListeners.delete(listener);
+    },
+    () => overlayOpen,
+  );
+}

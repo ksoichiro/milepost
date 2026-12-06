@@ -207,6 +207,17 @@ test("toggleThemeCyclesThePreference", async () => {
   expect(JSON.parse(localStorage.getItem("fuda.preferences.v1") ?? "{}").theme).toBe("light");
 });
 
+test("keyboardShortcutsCommandOpensTheOverlay", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+
+  await user.click(within(dialog).getByRole("option", { name: "Keyboard shortcuts" }));
+
+  expect(await screen.findByRole("dialog", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+});
+
 test("listShortcutsDoNotFireWhileTheInputHasFocus", async () => {
   const user = userEvent.setup();
   renderApp("/p/MOD");

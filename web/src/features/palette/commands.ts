@@ -18,6 +18,7 @@ export type CommandId =
   | "settings"
   | "preferences"
   | "toggle-theme"
+  | "shortcuts"
   | "auto-start-on"
   | "auto-start-off"
   | "auto-start-clear";
@@ -63,6 +64,7 @@ const all: readonly Command[] = [
   { id: "settings", label: "Settings", scoped: true },
   { id: "preferences", label: "Preferences", scoped: false },
   { id: "toggle-theme", label: "Toggle theme", scoped: false },
+  { id: "shortcuts", label: "Keyboard shortcuts", scoped: false },
   { id: "auto-start-on", label: "Agent auto start: turn on manually…", scoped: false },
   { id: "auto-start-off", label: "Agent auto start: turn off manually…", scoped: false },
   {

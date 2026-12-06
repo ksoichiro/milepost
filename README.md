@@ -334,6 +334,14 @@ the browser or "Add to Home Screen" on a phone.
 | `h` | Show or hide finished tasks |
 | `/` | Focus the filter |
 | `y` | Copy the task ID |
+| `r` | Focus the comment box of the open task |
+| `l` | Open the label picker of the open task |
+| `f` | Toggle full screen for the open task (wide screens) |
+| `Alt+↑` / `Alt+↓` | Move the task before / after its neighbor (`Alt+Shift` moves to top / bottom) |
+| `Shift+Q` | Ask about the current project (a new chat) |
+| `Cmd/Ctrl+K` | Command palette |
+| `Cmd/Ctrl+B` | Hide or show the left rail (wide screens) |
+| `?` | Show the keyboard shortcuts (also "Keyboard shortcuts" in the palette) |
 | `Shift+A` | Start an agent on the task |
 | `a` | Switch between the Detail and Agent tabs of the open task |
 | `q` | Switch between the Detail and Ask tabs of the open task |
