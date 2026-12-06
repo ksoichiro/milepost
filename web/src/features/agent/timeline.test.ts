@@ -149,7 +149,7 @@ describe("buildTimeline", () => {
         key: "system-1",
         seq: 1,
         at: "2026-10-31T00:00:00Z",
-        text: "Model claude-haiku-5-5 · effort default · mode auto",
+        text: "Model claude-haiku-5-5 · effort default · mode auto · session ab6e534f-2d22-4866-8525-502578574edc",
       },
     ]);
   });
@@ -159,7 +159,28 @@ describe("buildTimeline", () => {
       effort: "high",
       permissionMode: "plan",
     });
-    expect(items[0]).toMatchObject({ text: "Model claude-haiku-5-5 · effort high · mode plan" });
+    expect(items[0]).toMatchObject({
+      text: "Model claude-haiku-5-5 · effort high · mode plan · session ab6e534f-2d22-4866-8525-502578574edc",
+    });
+  });
+
+  it("initWithoutSessionIdLeavesItOut", () => {
+    const init = { ...(lines.init as Record<string, unknown>), session_id: "" };
+    const items = buildTimeline([ev(1, "claude", "system/init", init)], "running", wt, {
+      effort: "",
+      permissionMode: "auto",
+    });
+    expect(items[0]).toMatchObject({ text: "Model claude-haiku-5-5 · effort default · mode auto" });
+  });
+
+  it("initKeepsSessionIdWhenFinished", () => {
+    const items = buildTimeline([ev(1, "claude", "system/init", lines.init)], "finished", wt, {
+      effort: "",
+      permissionMode: "auto",
+    });
+    expect(items[0]).toMatchObject({
+      text: "Model claude-haiku-5-5 · effort default · mode auto · session ab6e534f-2d22-4866-8525-502578574edc",
+    });
   });
 
   it("pendingCard", () => {

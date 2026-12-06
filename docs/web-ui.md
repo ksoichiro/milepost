@@ -210,6 +210,13 @@ waiting for you (the Ask badge in the Rail, the bell list, the app icon badge)
 until you mark it done or send the next message, so a question you walked away
 from is not forgotten. See the README ("Ask") for the details.
 
+To continue a chat, or a task's Agent tab, in another tool, look at the small
+grey line where the conversation starts (`Model … · effort … · mode … ·
+session <id>`). Select the ID after `session` and copy it, then run
+`claude --resume <id>` in the repository (for a Codex agent it is the thread
+ID). The line stays after the session finishes. It has no ID until the agent
+has started.
+
 ## Refine
 
 The Refine screen is not where task proposals are reviewed (those cards appear

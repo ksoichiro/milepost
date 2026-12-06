@@ -356,12 +356,18 @@ export function buildTimeline(
       if (settings === undefined) continue;
       const model =
         typeof payload.model === "string" && payload.model !== "" ? payload.model : "default";
+      // The backend's own conversation ID (claude's session, codex's thread),
+      // so the owner can copy it to resume the conversation in another tool.
+      const session =
+        typeof payload.session_id === "string" && payload.session_id !== ""
+          ? ` · session ${payload.session_id}`
+          : "";
       items.push({
         kind: "system",
         key: `system-${event.seq}`,
         seq: event.seq,
         at: event.created_at,
-        text: `Model ${model} · effort ${settings.effort || "default"} · mode ${settings.permissionMode}`,
+        text: `Model ${model} · effort ${settings.effort || "default"} · mode ${settings.permissionMode}${session}`,
       });
     } else if (event.type === "system/informational") {
       // claude reports a refused prompt here, for example one a
