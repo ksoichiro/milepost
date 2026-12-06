@@ -70,12 +70,31 @@ permission plans).
 
 The instruction appended to every session (`internal/agent/ask_prompt.txt`,
 sent to task sessions, chats and Ask about fuda on both backends) says that
-fuda draws ```mermaid fences and does not render HTML.
+fuda draws ```mermaid fences and ```html fences (3.4), and how to choose
+between them by what is being explained:
+
+- Relations, call order, state transitions, schedules, data models and
+  numbers compared by a measure: Mermaid.
+- Subjects whose shape, position, count or proportion carries the meaning
+  (a physics or maths concept, a memory or data layout, a screen layout, a
+  timeline to scale): a purpose-drawn inline SVG in an ```html fence.
+  Boxes joined by arrows cannot show "two electrons on the inner shell,
+  eight on the next", a picture can.
+
+For such an illustration it adds short drawing rules: an `<svg viewBox=...>`
+at 100% width so it stays readable at phone width, colours from the theme
+variables (`var(--fg)`, `var(--accent)`, ...) so it reads in light and dark,
+a legend or a short caption with little text inside the picture, and inline
+script is fine for generating repeated marks such as dots or ticks.
+
+Choosing by subject replaced "prefer Mermaid for anything it can draw".
+That rule made agents force shaped concepts into flowcharts, because
+Mermaid can draw boxes for anything.
 
 ### 3.4 HTML
 
 A fenced code block with the language `html` is drawn in a sandboxed
-iframe, for the cases Mermaid cannot express. Sanitizing agent HTML into the
+iframe, for illustrations and the cases Mermaid cannot express. Sanitizing agent HTML into the
 page was rejected: the iframe keeps whatever the agent writes away from the
 page instead of trusting a filter.
 
@@ -108,5 +127,7 @@ page instead of trusting a filter.
   (Chart.js, say) is a separate task if Mermaid plus plain HTML proves not
   enough, because every frame would carry the whole library.
 - The agent instruction (3.3) says that `html` fences are drawn in an
-  isolated frame without network access, and that Mermaid is preferred for
-  anything it can draw.
+  isolated frame without network access, and that they are the choice for
+  illustrations of shaped subjects and for what Mermaid cannot express
+  (custom layouts, mock-ups, interactive widgets), while relations and
+  flows stay in Mermaid.

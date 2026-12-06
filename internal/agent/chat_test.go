@@ -248,6 +248,17 @@ func TestHostInfoTaskSessionAsksWithAskUserQuestion(t *testing.T) {
 			t.Errorf("prompt lacks %q", want)
 		}
 	}
+	// "Prefer Mermaid for anything it can draw" turned shaped concepts into
+	// flowcharts, so the instruction picks the fence by subject and tells
+	// how to draw an illustration that follows the theme at phone width.
+	for _, want := range []string{"```html", "inline SVG", "shape, position, count or proportion", "viewBox", "var(--accent)", "legend"} {
+		if !strings.Contains(info.AppendSystemPrompt, want) {
+			t.Errorf("prompt lacks %q", want)
+		}
+	}
+	if strings.Contains(info.AppendSystemPrompt, "Prefer Mermaid for anything it can draw") {
+		t.Errorf("prompt still prefers Mermaid for everything")
+	}
 	if strings.Contains(info.AppendSystemPrompt, "Do not implement anything") {
 		t.Errorf("prompt = %q, must not carry the chat rules", info.AppendSystemPrompt)
 	}
