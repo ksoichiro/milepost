@@ -24,7 +24,14 @@ type aiSearchInput struct {
 	ID string `path:"id" doc:"AI search ID"`
 }
 
+type aiSearchStatsInput struct {
+	Prefix string `path:"prefix" doc:"Project prefix"`
+	Days   int    `query:"days" minimum:"0" maximum:"365" doc:"Count searches created in the last days days; all when 0 or unset"`
+	Limit  int    `query:"limit" minimum:"0" maximum:"1000" doc:"Count at most the newest limit searches; 1000 when 0 or unset"`
+}
+
 type aiSearchOutput struct{ Body *model.AISearch }
+type aiSearchStatsOutput struct{ Body *model.AISearchStats }
 type aiSearchesOutput struct{ Body []model.AISearch }
 
 func (s *server) registerAISearch(api huma.API) {
@@ -50,6 +57,15 @@ func (s *server) registerAISearch(api huma.API) {
 				return nil, mapErr(err)
 			}
 			return &aiSearchesOutput{Body: list}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "get-ai-search-stats", Method: http.MethodGet,
+		Path: "/api/v1/projects/{prefix}/ai-search-stats", Summary: "Sum up the recorded AI searches of a project", Tags: tags},
+		func(ctx context.Context, in *aiSearchStatsInput) (*aiSearchStatsOutput, error) {
+			st, err := s.st.AISearchStats(ctx, in.Prefix, in.Days, in.Limit)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &aiSearchStatsOutput{Body: st}, nil
 		})
 	huma.Register(api, huma.Operation{OperationID: "get-ai-search", Method: http.MethodGet,
 		Path: "/api/v1/ai-searches/{id}", Summary: "Get an AI search with its matches", Tags: tags},

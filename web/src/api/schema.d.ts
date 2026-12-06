@@ -723,6 +723,23 @@ export interface paths {
         patch: operations["update-project"];
         trace?: never;
     };
+    "/api/v1/projects/{prefix}/ai-search-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sum up the recorded AI searches of a project */
+        get: operations["get-ai-search-stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{prefix}/ai-searches": {
         parameters: {
             query?: never;
@@ -1922,6 +1939,31 @@ export interface components {
             state: "running" | "succeeded" | "failed";
             text: string;
         };
+        AISearchCondition: {
+            /** Format: int64 */
+            count: number;
+            /** Format: int64 */
+            from_saved_filter: number;
+            /** Format: int64 */
+            judged: number;
+            /** Format: date-time */
+            last_at: string;
+            queries: string[] | null;
+            saved: boolean;
+            text: string;
+        };
+        AISearchCount: {
+            /** Format: int64 */
+            count: number;
+            key: string;
+        };
+        AISearchFailure: {
+            /** Format: int64 */
+            count: number;
+            error: string;
+            /** Format: date-time */
+            last_at: string;
+        };
         AISearchMatch: {
             display_id: string;
             reason: string;
@@ -1929,6 +1971,42 @@ export interface components {
             task_id: string;
             /** @description Current title of the task */
             title: string;
+        };
+        AISearchStats: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AISearchStats.json
+             */
+            readonly $schema?: string;
+            /** Format: double */
+            average_seconds: number;
+            backends: components["schemas"]["AISearchCount"][] | null;
+            conditions: components["schemas"]["AISearchCondition"][] | null;
+            /** Format: int64 */
+            failed: number;
+            failures: components["schemas"]["AISearchFailure"][] | null;
+            /** Format: int64 */
+            filter_only: number;
+            /** Format: int64 */
+            from_saved_filter: number;
+            /** Format: int64 */
+            judged: number;
+            judged_searches: components["schemas"]["AISearch"][] | null;
+            /** Format: double */
+            longest_seconds: number;
+            /** Format: date-time */
+            newest: string | null;
+            /** Format: date-time */
+            oldest: string | null;
+            /** Format: int64 */
+            running: number;
+            /** Format: int64 */
+            saved: number;
+            /** Format: int64 */
+            searches: number;
+            /** Format: int64 */
+            succeeded: number;
         };
         Activity: {
             actor: string;
@@ -6397,6 +6475,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-ai-search-stats": {
+        parameters: {
+            query?: {
+                /** @description Count searches created in the last days days; all when 0 or unset */
+                days?: number;
+                /** @description Count at most the newest limit searches; 1000 when 0 or unset */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project prefix */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISearchStats"];
                 };
             };
             /** @description Error */
