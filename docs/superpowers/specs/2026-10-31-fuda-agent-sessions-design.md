@@ -656,7 +656,14 @@ only). In words:
     reports in the event, so a session started with the default model shows
     the real one. Effort and mode are the values stored on the session,
     `default` when effort is empty. The toolbars do not show them, because
-    they cannot change after the start.
+    they cannot change after the start. When the event carries the
+    backend's conversation ID (`session_id`: claude's session ID, codex's
+    thread ID), the line ends with `· session <id>` as plain text the owner
+    can select and copy, to continue the conversation in another tool
+    (`claude --resume <id>`). It stays after the session finishes, and is
+    left out when the ID is empty. There is no copy button: this is rarely
+    needed. The Agent tab, the Ask tab, the project Ask screen and the help
+    chat all draw this line.
   - A thin divider after each `result`, with duration, and the error for
     `result/error_*`.
   - `host/*` events as small system lines (started, resumed, worktree
