@@ -29,8 +29,9 @@ Steps:
    the tasks to find") and a Search button. It says that the search uses the
    Refine AI and can take a minute.
 2. Write the condition and press Search (or Enter). The row shows "Searching"
-   with the condition. The list stays as it was meanwhile. Close hides the row
-   and leaves the run to finish on its own. It does not stop it.
+   with the condition and a turning mark, so the owner can see it is still at
+   work. The list stays as it was meanwhile. Close hides the row and leaves the
+   run to finish on its own. It does not stop it.
 3. When the AI is done:
    - The filter it wrote is put in the filter box and applied, so the list is
      narrowed by it. The owner can edit it there like any typed filter.
@@ -46,6 +47,10 @@ Steps:
 5. Done: press Close (×). The row closes and the list goes back to the filter
    in the filter box alone (the AI's picks are no longer applied). Clear the
    filter box to see everything again.
+   Until then the search stays: opening another screen (Labels, Ask, another
+   project) and coming back to the project's Tasks shows it again with its
+   filter. A row that was opened but not searched yet belongs to its project:
+   moving to another project closes it.
 
 Using a saved AI search: tap its chip, or pick "Filter: name" in the palette.
 
@@ -131,7 +136,11 @@ ID as `saved_filter_id`.
 
 The search on screen is `ai=<search ID>` in the Tasks URL, so a reload or the
 palette can show it. When a search succeeds the page puts its query in `q`
-once. Close removes `ai`. With an `ai` search that is judged and succeeded, the
+once. Close removes `ai`. While `ai` is set, the page remembers it per project
+with `q`, next to the remembered group and done, and fills both in when the
+list is entered with neither `ai` nor `q` in the URL (the rail link). Close
+forgets them. The open row without a search is page state tied to the project
+it was opened in. With an `ai` search that is judged and succeeded, the
 list shows only the matched tasks among those of the filter, and each row shows
 the reason. A chip of an AI search is pressed when its run is on screen (judge)
 or its query is in the box (filter).

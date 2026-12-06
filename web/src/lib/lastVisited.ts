@@ -4,7 +4,9 @@ import { isTaskListGroup, type TaskListGroup, type TaskListSearch } from "../fea
 const projectKey = storageKey("fuda.lastVisited.project");
 const listStatePrefix = "fuda.listState.";
 
-export type ListState = { group: TaskListGroup; done: boolean };
+// ai and q are kept only while an AI search is on screen, so that leaving the
+// list and coming back shows the search with the filter it wrote.
+export type ListState = { group: TaskListGroup; done: boolean; ai?: string; q?: string };
 
 // Storage can be disabled (private mode) or full. Remembering is a
 // convenience, so failures are swallowed and callers see "nothing stored".
@@ -61,12 +63,17 @@ export function listState(prefix: string): Partial<ListState> {
   const state: Partial<ListState> = {};
   if (isTaskListGroup(fields.group)) state.group = fields.group;
   if (typeof fields.done === "boolean") state.done = fields.done;
+  if (typeof fields.ai === "string" && fields.ai !== "") {
+    state.ai = fields.ai;
+    state.q = typeof fields.q === "string" ? fields.q : "";
+  }
   return state;
 }
 
 // Fills group and done from the remembered state where the raw URL search
-// (searchStr, before validation fills defaults) leaves them out. Returns null
-// when that changes nothing, so the caller knows not to redirect.
+// (searchStr, before validation fills defaults) leaves them out, and the AI
+// search with its filter when the URL names neither. Returns null when that
+// changes nothing, so the caller knows not to redirect.
 export function withRememberedListState(
   prefix: string,
   search: TaskListSearch,
@@ -77,5 +84,14 @@ export function withRememberedListState(
   const filled = { ...search };
   if (!present.has("group") && remembered.group !== undefined) filled.group = remembered.group;
   if (!present.has("done") && remembered.done !== undefined) filled.done = remembered.done;
-  return filled.group === search.group && filled.done === search.done ? null : filled;
+  if (!present.has("ai") && !present.has("q") && remembered.ai !== undefined) {
+    filled.ai = remembered.ai;
+    filled.q = remembered.q ?? "";
+  }
+  return filled.group === search.group &&
+    filled.done === search.done &&
+    filled.ai === search.ai &&
+    filled.q === search.q
+    ? null
+    : filled;
 }

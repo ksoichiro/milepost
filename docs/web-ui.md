@@ -43,7 +43,8 @@ not in the list.
 - AI search: for a condition the filter keys cannot express (for example "what
   can I hand to an agent without a manual step"), press "AI search" (the sparkle
   button after the filter box). Write the condition in plain words and press
-  Search. It uses the Refine AI and can take a minute. Meanwhile the list stays
+  Search. It uses the Refine AI and can take a minute. While it runs the row
+  shows "Searching…" with a turning mark. Meanwhile the list stays
   as it was, and closing the row does not stop the run. When it is done:
   - The AI's filter goes into the filter box, where you can edit it.
   - "Filter" means the whole condition became that filter, so the same list
@@ -53,6 +54,10 @@ not in the list.
     and each one has the AI's reason under its title. Running it again can give
     a different result.
   - On failure the row shows the reason and "Search again".
+  - The search stays until you close the row (×): leave for another screen
+    and come back to the project's Tasks, and it is still there with its
+    filter. A row you opened but did not search with closes when you move to
+    another project.
 
   Save in the row, with a name, makes the search a chip marked with the sparkle.
   A "Filter" chip applies its filter at once. An "AI picked" chip, and its

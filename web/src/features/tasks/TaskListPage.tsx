@@ -108,8 +108,11 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const inboxSorts = useInboxSorts(prefix, isInbox).data;
   useSettleFinishedSorts(prefix, inboxSorts);
   // The AI search row is open while a condition is typed (aiOpen) or while a
-  // search is on screen (ai in the URL).
-  const [aiOpen, setAiOpen] = useState(false);
+  // search is on screen (ai in the URL). The page stays mounted when the
+  // project changes, so moving to another project closes an open row.
+  const [aiOpenIn, setAiOpenIn] = useState<string | null>(null);
+  if (aiOpenIn !== null && aiOpenIn !== prefix) setAiOpenIn(null);
+  const aiOpen = aiOpenIn === prefix;
   const aiShown = aiOpen || ai !== undefined;
   const aiSearch = useAISearch(ai).data;
   const startAISearch = useStartAISearch(prefix);
@@ -159,7 +162,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   );
 
   function closeAISearch() {
-    setAiOpen(false);
+    setAiOpenIn(null);
     onSearchChange({ ai: undefined });
   }
 
@@ -174,8 +177,8 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const openedTask = tasks?.find((task) => task.display_id.toUpperCase() === opened);
 
   useEffect(() => {
-    rememberListState(prefix, { group, done });
-  }, [prefix, group, done]);
+    rememberListState(prefix, { group, done, ...(ai !== undefined && { ai, q }) });
+  }, [prefix, group, done, ai, q]);
 
   // A filter that names categories already shows finished tasks, so their
   // groups and rows are shown as if the toggle were on.
@@ -705,7 +708,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
             lookups={filterLookups}
             onChange={onSearchChange}
             aiOpen={aiShown}
-            onAiSearch={() => (aiShown ? closeAISearch() : setAiOpen(true))}
+            onAiSearch={() => (aiShown ? closeAISearch() : setAiOpenIn(prefix))}
           />
           {aiShown && (
             <AISearchRow
