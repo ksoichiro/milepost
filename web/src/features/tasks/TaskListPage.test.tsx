@@ -394,3 +394,64 @@ test("labelChipsOnRowsOpenTheFilteredList", async () => {
   // The click only follows the link, it does not open the task.
   expect(router.state.location.pathname).toBe("/p/MOD");
 });
+
+// A project whose only tasks are finished: the list is empty until the
+// "open:all" term of Show finished is sent.
+function onlyFinished(count: number) {
+  server.use(
+    http.get("*/api/v1/tasks", ({ request }) => {
+      const q = new URL(request.url).searchParams.get("q") ?? "";
+      const all = tasks.filter((task) => task.status_category === "done").slice(0, count);
+      return HttpResponse.json({ items: q.includes("open:all") ? all : [], next_cursor: "" });
+    }),
+  );
+}
+
+test("emptyListWithOnlyFinishedTasksOffersToShowThem", async () => {
+  const user = userEvent.setup();
+  onlyFinished(1);
+  const { router } = renderApp("/p/MOD");
+
+  expect(await screen.findByText("No open tasks.")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Show finished (1)" }));
+
+  expect(router.state.location.search).toMatchObject({ done: true });
+  expect(await screen.findByText(taskIdText("MOD-4"))).toBeInTheDocument();
+});
+
+test("emptyListWithAFilterOffersToClearIt", async () => {
+  const user = userEvent.setup();
+  server.use(http.get("*/api/v1/tasks", () => HttpResponse.json({ items: [], next_cursor: "" })));
+  const { router } = renderApp("/p/MOD?q=nosuchword");
+
+  expect(await screen.findByText("No tasks match this filter.")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Clear filter" }));
+
+  // The default query is left out of the URL.
+  expect(router.state.location.search).not.toHaveProperty("q", "nosuchword");
+  expect(await screen.findByText("No tasks yet.")).toBeInTheDocument();
+});
+
+test("emptyProjectHintsAtTheCreateKey", async () => {
+  server.use(http.get("*/api/v1/tasks", () => HttpResponse.json({ items: [], next_cursor: "" })));
+  renderApp("/p/MOD");
+
+  expect(await screen.findByText("No tasks yet.")).toBeInTheDocument();
+  expect(screen.getByText(/to create one/)).toBeInTheDocument();
+  const pane = screen.getByText("No tasks yet.").parentElement as HTMLElement;
+  expect(within(pane).queryByRole("button", { name: "New task" })).not.toBeInTheDocument();
+});
+
+test("emptyProjectOnAPhoneOffersANewTaskButton", async () => {
+  mockViewport(390);
+  const user = userEvent.setup();
+  server.use(http.get("*/api/v1/tasks", () => HttpResponse.json({ items: [], next_cursor: "" })));
+  renderApp("/p/MOD");
+
+  await screen.findByText("No tasks yet.");
+  expect(screen.queryByText(/to create one/)).not.toBeInTheDocument();
+  const pane = screen.getByText("No tasks yet.").parentElement as HTMLElement;
+  await user.click(within(pane).getByRole("button", { name: "New task" }));
+
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+});
