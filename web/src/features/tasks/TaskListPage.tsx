@@ -53,6 +53,7 @@ import {
   storedDetailWidth,
 } from "./detailWidth";
 import { NewTaskSheet } from "./NewTaskSheet";
+import { EmptyTasks } from "./EmptyTasks";
 import { TaskList } from "./TaskList";
 import type { RowEdit } from "./TaskRow";
 import styles from "./TaskListPage.module.css";
@@ -173,6 +174,14 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     );
   }
 
+  // An empty list is explained by its cause. Finished tasks the list leaves
+  // out are counted by the same filter with the toggle on, asked only then.
+  const doneDisabled = queryTouchesFinished(q);
+  const showDone = done || doneDisabled;
+  const emptyList = tasks !== undefined && tasks.length === 0;
+  const hiddenQuery = useTasks(prefix, q, true, emptyList && !showDone && picks === undefined);
+  const hiddenFinished = emptyList && !showDone ? (hiddenQuery.data?.length ?? 0) : 0;
+
   const opened = openId?.toUpperCase();
   const openedTask = tasks?.find((task) => task.display_id.toUpperCase() === opened);
 
@@ -182,8 +191,6 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
 
   // A filter that names categories already shows finished tasks, so their
   // groups and rows are shown as if the toggle were on.
-  const doneDisabled = queryTouchesFinished(q);
-  const showDone = done || doneDisabled;
   const groupLookups = useMemo(
     () => ({ statuses: lookups.statuses ?? [], milestones: lookups.milestones ?? [] }),
     [lookups.statuses, lookups.milestones],
@@ -656,6 +663,18 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
       <TaskList
         prefix={prefix}
         tasks={tasks}
+        empty={
+          <EmptyTasks
+            filtered={q.trim() !== ""}
+            hiddenFinished={hiddenFinished}
+            aiPicks={picks !== undefined}
+            phone={viewport === "phone"}
+            onClearFilter={() => onSearchChange({ q: "" })}
+            onShowFinished={() => onSearchChange({ done: true })}
+            onCloseAI={closeAISearch}
+            onNewTask={() => startCreate()}
+          />
+        }
         groups={groups}
         selectedId={selectedId}
         refining={refining}

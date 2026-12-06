@@ -27,6 +27,11 @@ not in the list.
   priority text stays next to the title. The status mark is a 12px disc: a
   play triangle for Todo, amber for In Progress, a ring with pause bars for
   Waiting, a strike for Canceled and a check for Done.
+- Empty list: the list says why it is empty. With a filter it reads "No tasks
+  match this filter." and offers "Clear filter". When finished tasks are only
+  hidden it offers "Show finished (N)", and with no tasks at all it reads "No
+  tasks yet." with a hint to press `c` (a "New task" button on a phone). With
+  an AI search on, "Close AI search" is offered.
 - Filter: type in the filter box (`/` focuses it). Clicking a label chip filters
   by that label. The keys are `project`, `status`, `category`, `type`,
   `priority`, `milestone`, `parent`, `label`, `pr`, `branch`, `open` and
