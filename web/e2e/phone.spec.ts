@@ -201,6 +201,16 @@ test("phone: the Ask tab has no page scroll, only the timeline scrolls", async (
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
+test("phone: label picker rows in the bottom sheet are at least 40px tall", async ({ page }) => {
+  await openProject(page);
+  await page.goto("/p/MOD/tasks/MOD-1?tab=detail");
+  await page.getByRole("button", { name: /^Labels:/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Labels" });
+  await sheet.getByRole("combobox", { name: "Filter or create a label" }).fill(`row-${Date.now()}`);
+  const box = await sheet.getByRole("option", { name: /^Create / }).boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(40);
+});
+
 test.describe("phone: the bar at the bottom", () => {
   test.beforeEach(async ({ page }) => {
     // Set before the app loads, as the Preferences screen would keep it.

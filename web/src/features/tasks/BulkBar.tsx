@@ -3,6 +3,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Label, Task } from "../../api/types";
 import { useViewport } from "../../lib/useViewport";
+import listStyles from "../../components/Listbox.module.css";
 import { LabelSwatch } from "../labels/LabelChip";
 import labelStyles from "../task-detail/LabelPicker.module.css";
 import { FieldPopover, type PopoverField, type PopoverLookups } from "./FieldPopover";
@@ -247,7 +248,7 @@ function LabelBody({
         }}
         onKeyDown={onKeyDown}
       />
-      <div id="bulk-labels" role="listbox" aria-label="Labels" className={fieldStyles.list}>
+      <div id="bulk-labels" role="listbox" aria-label="Labels" className={listStyles.list}>
         {shown.length === 0 && <div className={labelStyles.empty}>No labels</div>}
         {shown.map((label, index) => (
           <div
@@ -256,7 +257,7 @@ function LabelBody({
             role="option"
             aria-selected={false}
             data-active={index === activeRow || undefined}
-            className={fieldStyles.item}
+            className={listStyles.item}
             onMouseMove={() => setActive(index)}
             onClick={() => onPick(mode, label.name)}
           >

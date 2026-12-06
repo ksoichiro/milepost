@@ -37,3 +37,23 @@ test("labels: create from the picker, filter by the chip, delete on the Labels p
   await page.goto("/p/MOD/tasks/MOD-1");
   await expect(detail.getByRole("link", { name })).toHaveCount(0);
 });
+
+test("labels: picker rows are styled options with an arrow cursor and a hover background", async ({
+  page,
+}) => {
+  await openProject(page);
+  await page.goto("/p/MOD/tasks/MOD-1");
+  const detail = page.getByRole("region", { name: "Task MOD-1" });
+  await expect(detail.getByRole("textbox", { name: "Task title" })).toBeVisible();
+
+  await detail.getByRole("button", { name: /^Labels:/ }).click();
+  // A filter no label matches leaves the single "Create" row.
+  await page.getByRole("combobox", { name: "Filter or create a label" }).fill(`row-${Date.now()}`);
+  const option = page.getByRole("option", { name: /^Create / });
+  await option.hover();
+  // Same as the status and priority popovers: an arrow, not a text cursor.
+  await expect(option).toHaveCSS("cursor", "default");
+  await expect(option).not.toHaveCSS("padding-left", "0px");
+  await expect(option).toHaveAttribute("data-active", "true");
+  await expect(option).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+});

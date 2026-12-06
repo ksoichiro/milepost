@@ -5,6 +5,7 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import { useCreateLabel } from "../../api/mutations";
 import type { Label, TaskDetail, UpdateTaskInput } from "../../api/types";
 import { useViewport } from "../../lib/useViewport";
+import listStyles from "../../components/Listbox.module.css";
 import fieldStyles from "../tasks/FieldPopover.module.css";
 import { LabelSwatch } from "../labels/LabelChip";
 import styles from "./LabelPicker.module.css";
@@ -173,7 +174,7 @@ function Body({ task, labels, onPatch }: Pick<Props, "task" | "labels" | "onPatc
         role="listbox"
         aria-label="Labels"
         aria-multiselectable="true"
-        className={fieldStyles.list}
+        className={listStyles.list}
       >
         {rows.length === 0 && <div className={styles.empty}>No labels yet</div>}
         {rows.map((row, index) => {
@@ -186,7 +187,7 @@ function Body({ task, labels, onPatch }: Pick<Props, "task" | "labels" | "onPatc
               role="option"
               aria-selected={selected}
               data-active={index === activeRow || undefined}
-              className={fieldStyles.item}
+              className={listStyles.item}
               onMouseMove={() => setActive(index)}
               onClick={() => pick(row)}
             >
