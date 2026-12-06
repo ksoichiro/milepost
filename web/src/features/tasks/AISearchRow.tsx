@@ -1,4 +1,4 @@
-import { Sparkles, X } from "lucide-react";
+import { LoaderCircle, Sparkles, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useCreateSavedFilter, useStartAISearch } from "../../api/mutations";
 import { useAISearch } from "../../api/queries";
@@ -101,7 +101,8 @@ export function AISearchRow({ prefix, searchId, onStarted, onApplyQuery, onClose
 function Status({ search, onRetry }: { search: AISearch; onRetry(): void }) {
   if (search.state === "running") {
     return (
-      <p className={styles.note} role="status">
+      <p className={`${styles.note} ${styles.running}`} role="status">
+        <LoaderCircle size={16} role="img" aria-label="Searching" className={styles.spinner} />
         Searching…
       </p>
     );

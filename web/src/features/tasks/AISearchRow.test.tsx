@@ -164,3 +164,72 @@ test("aSavedFilterOnlySearchAppliesItsQueryLikeAnyChip", async () => {
   await waitFor(() => expect(router.state.location.search).toMatchObject({ q: "priority:P0" }));
   expect(writes.some((write) => write.id === "MOD/ai-searches")).toBe(false);
 });
+
+test("aRunningSearchShowsAMovingMark", async () => {
+  aiSearchOutcome.value = { state: "running", finished_at: null };
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+
+  await search(user, "anything");
+
+  const row = screen.getByRole("region", { name: "AI search" });
+  const status = await within(row).findByRole("status");
+  expect(status).toHaveTextContent("Searching…");
+  expect(within(status).getByRole("img", { name: "Searching" })).toBeInTheDocument();
+});
+
+test("leavingTheListAndComingBackShowsTheSearchAgain", async () => {
+  aiSearchOutcome.value = {
+    query: "priority:P2",
+    judged: true,
+    compared: 3,
+    matches: [{ task_id: "01TASKMOD2", display_id: "MOD-2", title: hammer, reason: "Tool." }],
+  };
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await search(user, "tools");
+  await screen.findByText("Tool.");
+  const id = aiSearches[0]?.id;
+
+  await router.navigate({ to: "/p/$prefix/labels", params: { prefix: "MOD" } });
+  await waitFor(() => expect(screen.queryByText("Tool.")).not.toBeInTheDocument());
+  await router.navigate({ to: "/p/$prefix", params: { prefix: "MOD" } });
+
+  expect(await screen.findByText("Tool.")).toBeInTheDocument();
+  expect(router.state.location.search).toMatchObject({ ai: id, q: "priority:P2" });
+});
+
+test("closingForgetsTheSearchForTheNextVisit", async () => {
+  aiSearchOutcome.value = { query: "priority:P0" };
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await search(user, "urgent tasks");
+  await waitFor(() => expect(router.state.location.search).toHaveProperty("ai"));
+
+  await user.click(screen.getByRole("button", { name: "Close AI search" }));
+  await waitFor(() => expect(router.state.location.search).not.toHaveProperty("ai"));
+  await router.navigate({ to: "/p/$prefix/labels", params: { prefix: "MOD" } });
+  await router.navigate({ to: "/p/$prefix", params: { prefix: "MOD" } });
+
+  await screen.findByText(ore);
+  expect(router.state.location.search).not.toHaveProperty("ai");
+  expect(screen.queryByRole("region", { name: "AI search" })).not.toBeInTheDocument();
+});
+
+test("movingToAnotherProjectClosesAnOpenRow", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await user.click(await screen.findByRole("button", { name: "AI search" }));
+  expect(screen.getByRole("region", { name: "AI search" })).toBeInTheDocument();
+
+  await router.navigate({ to: "/p/$prefix", params: { prefix: "FUDA" } });
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/FUDA"));
+  await screen.findByRole("button", { name: "AI search" });
+  expect(screen.queryByRole("region", { name: "AI search" })).not.toBeInTheDocument();
+
+  await router.navigate({ to: "/p/$prefix", params: { prefix: "MOD" } });
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
+  await screen.findByRole("button", { name: "AI search" });
+  expect(screen.queryByRole("region", { name: "AI search" })).not.toBeInTheDocument();
+});
