@@ -230,6 +230,17 @@ approved one from the "In effect" list. Nothing reaches the prompt without
 approval. A weekly run happens on its own unless it is turned off for the
 project. The Rail shows a badge with the number of pending suggestions.
 
+The "AI searches" section at the bottom sums up the recorded runs of the Tasks
+view AI search in the project, without calling the AI. It shows the totals
+(succeeded and failed, "Filter" against "AI picked" with their share, saved
+searches, backends and the time a search took), each condition with how often
+it ran and the filters it became, each "AI picked" search with what the filter
+could not say and the tasks the AI picked with their reasons ("Picked tasks"),
+and the errors of failed searches. "Search period (days)" (empty for all) and
+"Max searches" narrow what is counted. Use it to spot conditions worth a filter
+key or a prompt change, then create a task for that. The records hold the newest
+1000 searches of all projects together.
+
 ## Settings
 
 Per-project settings: the project's name, repository path and language, and the

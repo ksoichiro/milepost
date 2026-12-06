@@ -26,7 +26,7 @@ Steps:
 1. Open the Refine screen and scroll to "AI searches". The section shows the
    summary of all the project's recorded searches at once. There is nothing to
    run: it is counted from the records each time the screen opens.
-2. To look at a narrower range, set "Period (days)" (empty means all recorded
+2. To look at a narrower range, set "Search period (days)" (empty means all recorded
    searches) and "Max searches" (the newest ones to count, 1000 by default).
    The summary follows the fields as they change. A value out of range is
    marked invalid and the summary keeps the last valid range.

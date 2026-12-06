@@ -10,7 +10,7 @@ Spec: `docs/superpowers/specs/2026-12-06-fuda-ai-search-stats-design.md`.
   `limit`. Test in `internal/server/api_aisearch_test.go`. Regenerate
   `web/openapi.json` and the web schema.
 - [x] Web: `useAISearchStats` and an "AI searches" section at the bottom of the
-  Refine screen with "Period (days)" and "Max searches". Vitest for the
+  Refine screen with "Search period (days)" and "Max searches". Vitest for the
   summary, empty state and the range fields, a default msw handler, and an
-  e2e check in `web/e2e/refine.spec.ts`.
+  e2e check at the end of `web/e2e/ai-search.spec.ts`.
 - [x] Docs: the "Refine" section of `docs/web-ui.md`.

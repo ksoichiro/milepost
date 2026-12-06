@@ -1391,6 +1391,26 @@ export const handlers = [
     if (!search) return notFound("AI search not found");
     return HttpResponse.json(search);
   }),
+  http.get("*/api/v1/projects/:prefix/ai-search-stats", () =>
+    HttpResponse.json({
+      searches: 0,
+      oldest: null,
+      newest: null,
+      succeeded: 0,
+      failed: 0,
+      running: 0,
+      filter_only: 0,
+      judged: 0,
+      saved: 0,
+      from_saved_filter: 0,
+      average_seconds: 0,
+      longest_seconds: 0,
+      backends: [],
+      conditions: [],
+      judged_searches: [],
+      failures: [],
+    } satisfies Schemas["AISearchStats"]),
+  ),
   http.get("*/api/v1/tasks/:id/relation-scans", () => HttpResponse.json(relationScans.slice(-1))),
   http.post("*/api/v1/tasks/:id/relation-scans", ({ params }) => {
     writes.push({ method: "POST", id: `${String(params.id)}/relation-scans`, body: null });
