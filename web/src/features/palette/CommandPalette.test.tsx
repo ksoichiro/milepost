@@ -4,6 +4,7 @@ import { delay, http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
 import type { components } from "../../api/schema";
 import {
+  aiSearches,
   autoStartFixture,
   noAgentDefaults,
   projects,
@@ -535,6 +536,8 @@ test("savedFilterCommandAppliesTheQueryToTheList", async () => {
     id: "01FILTER0",
     name: "Bugs",
     query: "label:bug",
+    text: "",
+    judge: false,
     created_at: "2026-11-28T00:00:00Z",
     updated_at: "2026-11-28T00:00:00Z",
   });
@@ -547,4 +550,30 @@ test("savedFilterCommandAppliesTheQueryToTheList", async () => {
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
   expect(router.state.location.search).toMatchObject({ q: "label:bug" });
+});
+
+test("savedAISearchCommandRunsTheAIAgain", async () => {
+  savedFilters.push({
+    id: "01FILTER0",
+    name: "Tools",
+    query: "open:true",
+    text: "open tasks about tools",
+    judge: true,
+    created_at: "2026-11-28T00:00:00Z",
+    updated_at: "2026-11-28T00:00:00Z",
+  });
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD/labels");
+  await screen.findByRole("heading", { name: /Labels/ });
+  const dialog = await openPalette(user);
+
+  await user.click(await within(dialog).findByRole("option", { name: "Filter: Tools" }));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
+  expect(writes).toContainEqual({
+    method: "POST",
+    id: "MOD/ai-searches",
+    body: { text: "open tasks about tools", saved_filter_id: "01FILTER0" },
+  });
+  expect(router.state.location.search).toMatchObject({ ai: aiSearches[0]?.id });
 });

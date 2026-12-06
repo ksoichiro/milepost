@@ -458,6 +458,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai-searches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get an AI search with its matches */
+        get: operations["get-ai-search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/binaries": {
         parameters: {
             query?: never;
@@ -704,6 +721,24 @@ export interface paths {
         head?: never;
         /** Update a project */
         patch: operations["update-project"];
+        trace?: never;
+    };
+    "/api/v1/projects/{prefix}/ai-searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the newest AI searches of a project, without their matches */
+        get: operations["list-ai-searches"];
+        put?: never;
+        /** Ask an AI for the tasks of a project that match a condition in plain words */
+        post: operations["start-ai-search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/projects/{prefix}/branches": {
@@ -1859,6 +1894,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AISearch: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AISearch.json
+             */
+            readonly $schema?: string;
+            actor: string;
+            backend: string;
+            /** Format: int64 */
+            compared: number;
+            /** Format: date-time */
+            created_at: string;
+            error: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            id: string;
+            judged: boolean;
+            matches: components["schemas"]["AISearchMatch"][] | null;
+            project: string;
+            query: string;
+            remainder: string;
+            saved: boolean;
+            saved_filter_id: string;
+            /** @enum {string} */
+            state: "running" | "succeeded" | "failed";
+            text: string;
+        };
+        AISearchMatch: {
+            display_id: string;
+            reason: string;
+            /** @description Task ULID */
+            task_id: string;
+            /** @description Current title of the task */
+            title: string;
+        };
         Activity: {
             actor: string;
             /** Format: date-time */
@@ -2597,8 +2668,14 @@ export interface components {
              * @example https://example.com/schemas/CreateSavedFilterInput.json
              */
             readonly $schema?: string;
+            /** @description The AI search needs the AI to read the tasks */
+            judge?: boolean;
             name: string;
-            query: string;
+            query?: string;
+            /** @description AI search the filter is saved from */
+            search_id?: string;
+            /** @description Condition of an AI search */
+            text?: string;
         };
         CreateScheduleInput: {
             /**
@@ -3678,8 +3755,10 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             id: string;
+            judge: boolean;
             name: string;
             query: string;
+            text: string;
             /** Format: date-time */
             updated_at: string;
         };
@@ -3838,6 +3917,17 @@ export interface components {
             /** @description Project prefix */
             project: string;
             reason: string;
+        };
+        StartAISearchInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/StartAISearchInput.json
+             */
+            readonly $schema?: string;
+            /** @description Saved filter the search runs from */
+            saved_filter_id?: string;
+            text: string;
         };
         StartAccepted: {
             /**
@@ -5557,6 +5647,38 @@ export interface operations {
             };
         };
     };
+    "get-ai-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description AI search ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISearch"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "get-binaries": {
         parameters: {
             query?: never;
@@ -6275,6 +6397,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-ai-searches": {
+        parameters: {
+            query?: {
+                /** @description Most searches to return, newest first; 50 when unset */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project prefix */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISearch"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "start-ai-search": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Project prefix */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartAISearchInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISearch"];
                 };
             };
             /** @description Error */

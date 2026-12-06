@@ -19,6 +19,8 @@ export type TaskListSearch = {
   session?: string;
   // The worktree file the File tab shows, relative to the session's worktree.
   file?: string;
+  // The AI search shown above the list (its ID).
+  ai?: string;
 };
 
 export const taskListSearchDefaults: TaskListSearch = {
@@ -61,6 +63,7 @@ export function validateTaskListSearch(
     tab?: unknown;
     session?: unknown;
     file?: unknown;
+    ai?: unknown;
   } & SearchSchemaInput,
 ): TaskListSearch {
   return {
@@ -70,5 +73,6 @@ export function validateTaskListSearch(
     ...(isDetailTab(search.tab) && { tab: search.tab }),
     ...(typeof search.session === "string" && search.session !== "" && { session: search.session }),
     ...(typeof search.file === "string" && search.file !== "" && { file: search.file }),
+    ...(typeof search.ai === "string" && search.ai !== "" && { ai: search.ai }),
   };
 }

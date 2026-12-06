@@ -31,3 +31,9 @@ test("keepsAnExplicitTabAndDropsUnknownOnes", () => {
   expect(validate({ tab: "agent" }).tab).toBe("agent");
   expect(validate({ tab: "bogus" })).not.toHaveProperty("tab");
 });
+
+test("keepsAnAISearchIDAndDropsAnEmptyOne", () => {
+  expect(validate({ ai: "01SEARCH1" }).ai).toBe("01SEARCH1");
+  expect(validate({ ai: "" })).not.toHaveProperty("ai");
+  expect(validate({ ai: 7 })).not.toHaveProperty("ai");
+});

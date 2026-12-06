@@ -21,8 +21,8 @@ export default mergeConfig(
         // coverage goes up so it cannot slip back (see "Coverage" in AGENTS.md).
         thresholds: {
           statements: 92,
-          branches: 85,
-          functions: 90,
+          branches: 86,
+          functions: 91,
           lines: 94,
         },
       },

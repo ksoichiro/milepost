@@ -1,3 +1,4 @@
+import { Sparkles } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import {
   useCreateSavedFilter,
@@ -12,17 +13,24 @@ type Props = {
   // The query now in the filter field (the URL's).
   q: string;
   onApply(q: string): void;
+  // Starts a new AI search from a saved one that needs the AI's judgment.
+  onAiSearch?(filter: SavedFilter): void;
+  // The saved filter the AI search on screen was started from, if any.
+  aiFilterId?: string;
+  // An AI search result is on screen; it has its own Save.
+  aiShown?: boolean;
 };
 
 // Chips that apply a saved filter in one tap, a form that saves the current
 // query under a name, and an edit mode to rename or delete. The filters are
 // kept on the server and shared by every project.
-export function SavedFilters({ q, onApply }: Props) {
+export function SavedFilters({ q, onApply, onAiSearch, aiFilterId, aiShown = false }: Props) {
   const filters = useSavedFilters().data ?? [];
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const query = q.trim();
-  const canSave = query !== "" && !filters.some((filter) => filter.query === query);
+  const canSave =
+    !aiShown && query !== "" && !filters.some((filter) => !filter.judge && filter.query === query);
 
   if (filters.length === 0 && !canSave && !saving) return null;
 
@@ -37,10 +45,21 @@ export function SavedFilters({ q, onApply }: Props) {
               <button
                 type="button"
                 className={styles.chip}
-                aria-pressed={filter.query === query}
-                title={filter.query}
-                onClick={() => onApply(filter.query)}
+                aria-pressed={
+                  filter.judge
+                    ? aiFilterId === filter.id
+                    : filter.query !== "" && filter.query === query
+                }
+                title={
+                  filter.judge
+                    ? `Runs the AI search again, which takes a while: ${filter.text}`
+                    : filter.query
+                }
+                onClick={() =>
+                  filter.judge && onAiSearch ? onAiSearch(filter) : onApply(filter.query)
+                }
               >
+                {filter.text !== "" && <Sparkles size={12} aria-hidden className={styles.mark} />}
                 {filter.name}
               </button>
             )}

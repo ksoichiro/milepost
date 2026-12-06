@@ -339,6 +339,11 @@ the browser or "Add to Home Screen" on a phone.
 | `q` | Switch between the Detail and Ask tabs of the open task |
 | Drag a row | Reorder, or drop into another group to change its priority, status, or milestone |
 
+In Tasks, "AI search" finds tasks by a condition in plain words: the Refine AI
+turns it into a filter and, when the filter cannot say everything, picks the
+tasks itself with a reason for each. A search can be saved as a chip next to
+the saved filters.
+
 What each screen is for (Tasks, Milestones, Labels, Schedules, Branches with
 its Merged view, Ask, Refine, Settings, Preferences) is in the
 [Web UI guide](docs/web-ui.md).

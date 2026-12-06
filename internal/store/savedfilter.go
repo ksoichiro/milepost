@@ -10,12 +10,12 @@ import (
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
-const savedFilterCols = `id, name, query, created_at, updated_at`
+const savedFilterCols = `id, name, query, text, judge, created_at, updated_at`
 
 func scanSavedFilter(r rowScanner) (*model.SavedFilter, error) {
 	var f model.SavedFilter
 	var created, updated string
-	if err := r.Scan(&f.ID, &f.Name, &f.Query, &created, &updated); err != nil {
+	if err := r.Scan(&f.ID, &f.Name, &f.Query, &f.Text, &f.Judge, &created, &updated); err != nil {
 		return nil, err
 	}
 	var err error
@@ -77,9 +77,18 @@ func (s *Store) CreateSavedFilter(ctx context.Context, in model.CreateSavedFilte
 			return err
 		}
 		id, now := ulid.Make().String(), nowString()
-		if _, err := tx.Exec(`INSERT INTO saved_filters (`+savedFilterCols+`) VALUES (?, ?, ?, ?, ?)`,
-			id, in.Name, in.Query, now, now); err != nil {
+		if _, err := tx.Exec(`INSERT INTO saved_filters (`+savedFilterCols+`) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			id, in.Name, in.Query, in.Text, in.Judge, now, now); err != nil {
 			return fmt.Errorf("insert saved filter: %w", err)
+		}
+		if in.SearchID != "" {
+			res, err := tx.Exec(`UPDATE ai_searches SET saved = 1 WHERE id = ?`, in.SearchID)
+			if err != nil {
+				return fmt.Errorf("mark ai search saved: %w", err)
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return fmt.Errorf("%w: ai search %s", ErrNotFound, in.SearchID)
+			}
 		}
 		out, err = savedFilterByID(tx, id)
 		return err
@@ -98,7 +107,7 @@ func (s *Store) UpdateSavedFilter(ctx context.Context, id string, in model.Updat
 		if err != nil {
 			return err
 		}
-		next := model.CreateSavedFilterInput{Name: f.Name, Query: f.Query}
+		next := model.CreateSavedFilterInput{Name: f.Name, Query: f.Query, Text: f.Text, Judge: f.Judge}
 		if in.Name != nil {
 			next.Name = *in.Name
 		}

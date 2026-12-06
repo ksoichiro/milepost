@@ -18,6 +18,9 @@
 
 .chip,
 .action {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
   min-height: var(--control-md);
   padding: 0 var(--space-5);
   border: 1px solid var(--border);
@@ -55,4 +58,9 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
+}
+
+.mark {
+  flex: none;
+  color: var(--accent);
 }

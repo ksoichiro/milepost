@@ -2,7 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useClearAutoStartOverride } from "../../api/mutations";
+import { useClearAutoStartOverride, useStartAISearch } from "../../api/mutations";
 import {
   taskQueryOptions,
   useAgentStatus,
@@ -72,6 +72,7 @@ function PaletteBody({
   // Sorted as the Ask page's list sorts them, so "most recent" means the same there.
   const chats = byRecentActivity(useProjectChats(prefix ?? "", prefix !== undefined).data ?? []);
   const savedFilters = useSavedFilters().data ?? [];
+  const startAISearch = useStartAISearch(prefix ?? "");
   const [text, setText] = useState("");
   const [debounced, setDebounced] = useState("");
   const [active, setActive] = useState(0);
@@ -198,6 +199,21 @@ function PaletteBody({
     } else if (command.id === "open-chat" && command.sessionId !== undefined) {
       const sessionId = command.sessionId;
       go(() => navigate({ to: "/p/$prefix/ask/$sessionId", params: { prefix, sessionId } }));
+    } else if (command.id === "saved-filter" && command.savedFilterId !== undefined) {
+      // A saved AI search runs the AI again. mutateAsync, because the palette
+      // unmounts on close and mutate's own onSuccess would be skipped. A
+      // failure is toasted by the hook.
+      closePalette();
+      startAISearch
+        .mutateAsync({ text: command.aiText ?? "", saved_filter_id: command.savedFilterId })
+        .then((started) =>
+          navigate({
+            to: "/p/$prefix",
+            params: { prefix },
+            search: (prev) => ({ ...prev, ai: started.id }),
+          }),
+        )
+        .catch(() => {});
     } else if (command.id === "saved-filter" && command.query !== undefined) {
       const q = command.query;
       go(() =>

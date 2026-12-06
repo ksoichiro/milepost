@@ -298,7 +298,32 @@ export function useCreateSavedFilter() {
   return useReportedMutation(
     async (input: Schemas["CreateSavedFilterInput"]) =>
       expectData(await api.POST("/api/v1/saved-filters", { body: input })),
-    settleSavedFilters,
+    (qc, input) => {
+      settleSavedFilters(qc);
+      // Saving an AI search marks it saved.
+      if (input.search_id)
+        void qc.invalidateQueries({ queryKey: queryKeys.aiSearch(input.search_id) });
+    },
+  );
+}
+
+// Starts an AI search of the project. A refusal (refine unavailable) is
+// toasted like any write.
+export function useStartAISearch(prefix: string) {
+  const qc = useQueryClient();
+  return useReportedMutation(
+    async (input: Schemas["StartAISearchInput"]) => {
+      const search = expectData(
+        await api.POST("/api/v1/projects/{prefix}/ai-searches", {
+          params: { path: { prefix } },
+          body: input,
+        }),
+      );
+      // The page shows it at once instead of waiting for the first poll.
+      qc.setQueryData(queryKeys.aiSearch(search.id), search);
+      return search;
+    },
+    () => {},
   );
 }
 

@@ -116,3 +116,24 @@
   background: var(--bg);
   font-weight: var(--weight-strong);
 }
+
+.ai {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  height: var(--control-md);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--fg-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ai[aria-pressed="true"] {
+  background: var(--bg-raised);
+  color: var(--fg);
+}

@@ -1327,6 +1327,13 @@ func (m *Manager) Recover(ctx context.Context) error {
 	if n > 0 {
 		slog.Info("interrupted relation scans from a previous run", "count", n)
 	}
+	n, err = m.st.InterruptAISearches(ctx)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		slog.Info("interrupted AI searches from a previous run", "count", n)
+	}
 	n, err = m.st.InterruptInboxSorts(ctx)
 	if err != nil {
 		return err

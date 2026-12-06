@@ -8,6 +8,8 @@ const bugs = {
   id: "01FILTER0",
   name: "Bugs",
   query: "label:bug",
+  text: "",
+  judge: false,
   created_at: "2026-11-28T00:00:00Z",
   updated_at: "2026-11-28T00:00:00Z",
 };

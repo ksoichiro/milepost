@@ -38,6 +38,9 @@ export type Command = {
   sessionId?: string;
   // The query a "saved-filter" command puts in the task list filter.
   query?: string;
+  // A saved AI search that runs the AI again: its condition and filter ID.
+  aiText?: string;
+  savedFilterId?: string;
 };
 
 // Enough to get back to the chats in hand while nothing is typed; once the
@@ -79,7 +82,13 @@ export function commandsFor(
   chats: readonly { id: string; title: string }[] = [],
   hasInbox = false,
   canReview = false,
-  savedFilters: readonly { id: string; name: string; query: string }[] = [],
+  savedFilters: readonly {
+    id: string;
+    name: string;
+    query: string;
+    text?: string;
+    judge?: boolean;
+  }[] = [],
   mergedReview = true,
 ): Command[] {
   const needle = text.trim().toLowerCase();
@@ -96,6 +105,7 @@ export function commandsFor(
     label: `Filter: ${filter.name}`,
     scoped: true,
     query: filter.query,
+    ...(filter.judge === true && { aiText: filter.text ?? "", savedFilterId: filter.id }),
   }));
   const withChats = all.flatMap((command) =>
     command.id === "ask" ? [command, ...chatCommands] : [command],
