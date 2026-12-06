@@ -14,9 +14,9 @@ const (
 
 // SavedFilter is a named task-list filter query shared by all projects.
 type SavedFilter struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Query     string    `json:"query"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Query string `json:"query"`
 	// Text is the condition of a saved AI search, empty for a plain filter.
 	Text string `json:"text"`
 	// Judge is true when the AI search needs the AI to read the tasks, so
