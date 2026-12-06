@@ -184,3 +184,24 @@
 .attach {
   margin-right: auto;
 }
+
+.taskList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 30vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.taskList li {
+  overflow-wrap: anywhere;
+}
+
+.taskList .left {
+  color: var(--fg-muted);
+  text-decoration: line-through;
+}

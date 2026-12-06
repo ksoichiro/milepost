@@ -28,6 +28,7 @@ import { toast } from "../../components/Toast";
 import { copyText } from "../../lib/clipboard";
 import { rememberListState } from "../../lib/lastVisited";
 import { useAgentStart } from "../agent/useAgentStart";
+import { useBulkAgentStart } from "../agent/useBulkAgentStart";
 import { AskFab } from "../chat/AskFab";
 import { SortedRecently } from "../inbox/SortedRecently";
 import { SortRowControls } from "../inbox/SortRowControls";
@@ -462,6 +463,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
 
   const selectedTask = flat.find((task) => task.id === selectedId);
   const agent = useAgentStart(prefix, selectedTask);
+  const bulkAgent = useBulkAgentStart(prefix, checked.tasks, checked.remove);
 
   function startEdit(field: RowEdit) {
     if (selectedTask) setEditing({ id: selectedTask.id, field });
@@ -640,7 +642,12 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
               if (selectedTask) void copyText(selectedTask.display_id);
             },
           },
-          { keys: "shift+a", when: "global" as const, handler: agent.request },
+          {
+            keys: "shift+a",
+            when: "global" as const,
+            // Like p s t m l, the key acts on the set once there is one.
+            handler: bulk ? bulkAgent.request : agent.request,
+          },
         ]),
   ]);
 
@@ -736,6 +743,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
               onOpenChange={setBulkOpen}
               onPick={onBulkPick}
               onLabel={onBulkLabel}
+              onStartAgents={bulkAgent.request}
               onClear={checked.clear}
             />
           )}
@@ -816,6 +824,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         </div>
       )}
       {agent.dialog}
+      {bulkAgent.dialog}
     </div>
   );
 }

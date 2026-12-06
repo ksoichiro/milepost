@@ -115,3 +115,12 @@ test("checkedClearEmptiesTheSet", () => {
   act(() => result.current.clear());
   expect(result.current.tasks).toEqual([]);
 });
+
+test("checkedRemoveUnticksOnlyTheGivenRows", () => {
+  const { result } = renderHook(() => useChecked([a, b, c]));
+  act(() => result.current.toggle("a"));
+  act(() => result.current.toggle("b"));
+  act(() => result.current.toggle("c"));
+  act(() => result.current.remove(["a", "c"]));
+  expect(result.current.tasks.map((t) => t.id)).toEqual(["b"]);
+});

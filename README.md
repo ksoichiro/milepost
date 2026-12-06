@@ -334,7 +334,7 @@ the browser or "Add to Home Screen" on a phone.
 | `h` | Show or hide finished tasks |
 | `/` | Focus the filter |
 | `y` | Copy the task ID |
-| `Shift+A` | Start an agent on the task |
+| `Shift+A` | Start an agent on the task (on every ticked task when two or more rows are ticked) |
 | `a` | Switch between the Detail and Agent tabs of the open task |
 | `q` | Switch between the Detail and Ask tabs of the open task |
 | Drag a row | Reorder, or drop into another group to change its priority, status, or milestone |

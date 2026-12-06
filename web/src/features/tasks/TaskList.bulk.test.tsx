@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { toast } from "../../components/Toast";
 import { server } from "../../test/server";
-import { failWith500, seedLabels, tasks, writes } from "../../test/handlers";
+import { failWith500, projects, seedLabels, tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { taskIdText } from "../../test/taskId";
 
@@ -269,5 +269,35 @@ test("undoNamesTheTaskThatCouldNotBeWrittenBack", async () => {
 
   expect(
     await screen.findByText(/Could not undo 1 of 2 tasks: MOD-2 \(database is locked\)/),
+  ).toBeInTheDocument();
+});
+
+test("startAgentsInTheBarOpensTheDialogForTheTickedTasks", async () => {
+  const user = userEvent.setup();
+  projects[0]!.repo_path = "/src/mod";
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  await user.keyboard("jx");
+  await user.keyboard("jx");
+  await user.click(await screen.findByRole("button", { name: "Start agents" }));
+
+  expect(
+    await screen.findByRole("dialog", { name: "Start agents on 2 tasks" }),
+  ).toBeInTheDocument();
+});
+
+test("shiftAWithTwoTickedRowsStartsAgentsOnTheSet", async () => {
+  const user = userEvent.setup();
+  projects[0]!.repo_path = "/src/mod";
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  await user.keyboard("jx");
+  await user.keyboard("jx");
+  await user.keyboard("{Shift>}A{/Shift}");
+
+  expect(
+    await screen.findByRole("dialog", { name: "Start agents on 2 tasks" }),
   ).toBeInTheDocument();
 });

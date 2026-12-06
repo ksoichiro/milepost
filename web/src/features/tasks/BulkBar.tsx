@@ -22,6 +22,7 @@ type Props = {
   onOpenChange(field: BulkField | null): void;
   onPick(field: PopoverField, value: string | null): void;
   onLabel(mode: LabelMode, name: string): void;
+  onStartAgents(): void;
   onClear(): void;
 };
 
@@ -43,6 +44,7 @@ export function BulkBar({
   onOpenChange,
   onPick,
   onLabel,
+  onStartAgents,
   onClear,
 }: Props) {
   // The option list starts on the first task's value; picking it again changes
@@ -89,6 +91,9 @@ export function BulkBar({
           Labels
         </button>
       </LabelMenu>
+      <button type="button" className={styles.button} onClick={onStartAgents}>
+        Start agents
+      </button>
       <button type="button" className={`${styles.button} ${styles.clear}`} onClick={onClear}>
         Clear selection
       </button>
