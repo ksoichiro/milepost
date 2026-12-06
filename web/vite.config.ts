@@ -16,7 +16,12 @@ export default defineConfig({
   plugins: [
     tanstackRouter({
       target: "react",
-      autoCodeSplitting: true,
+      // Off under Vitest: a split route component is a dynamic import that Vite
+      // transforms on first use, inside the test's findBy wait. On a busy
+      // machine that transform outlasts asyncUtilTimeout and the first render
+      // never shows. Without splitting, the same modules load while the test
+      // file is imported, before any wait starts.
+      autoCodeSplitting: !process.env.VITEST,
       // Route tests sit next to the routes they cover.
       routeFileIgnorePattern: "\\.test\\.tsx?$",
     }),

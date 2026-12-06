@@ -121,7 +121,7 @@ func TestRewindRejectsBlankText(t *testing.T) {
 }
 
 func TestRewindRefusedByClaudeIsCalledOff(t *testing.T) {
-	e := newStartEnv(t, 10*time.Second, nil, hostSpawner(t))
+	e := newSerialStartEnv(t, 10*time.Second, nil, hostSpawner(t))
 	a := startIdle(t, e)
 	if err := e.m.Send(t.Context(), a.ID, "second", nil); err != nil {
 		t.Fatal(err)

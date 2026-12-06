@@ -248,12 +248,6 @@ func newGitRepo(t *testing.T) string {
 }
 
 func TestGitMergerMerges(t *testing.T) {
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
-	t.Setenv("GIT_AUTHOR_NAME", "t")
-	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
-	t.Setenv("GIT_COMMITTER_NAME", "t")
-	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
 	repo := newGitRepo(t)
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
 	commitFile(t, repo, "feat.txt")
@@ -272,8 +266,6 @@ func TestGitMergerMerges(t *testing.T) {
 }
 
 func TestGitMergerReasons(t *testing.T) {
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
 	repo := newGitRepo(t)
 	gitIn(t, repo, "branch", "feat")
 	var g agent.GitMerger
@@ -303,12 +295,6 @@ func TestGitMergerReasons(t *testing.T) {
 }
 
 func TestGitMergerAbortsOnConflict(t *testing.T) {
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
-	t.Setenv("GIT_AUTHOR_NAME", "t")
-	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
-	t.Setenv("GIT_COMMITTER_NAME", "t")
-	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
 	repo := newGitRepo(t)
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
 	if err := os.WriteFile(filepath.Join(repo, "base.txt"), []byte("feat\n"), 0o644); err != nil {
@@ -335,12 +321,6 @@ func TestGitMergerAbortsOnConflict(t *testing.T) {
 
 func gitEnv(t *testing.T) {
 	t.Helper()
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
-	t.Setenv("GIT_AUTHOR_NAME", "t")
-	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
-	t.Setenv("GIT_COMMITTER_NAME", "t")
-	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
 }
 
 func TestGitMergerSerializesConcurrentMerges(t *testing.T) {
@@ -468,12 +448,6 @@ func TestLocalMergeUsesProjectInstructionPaths(t *testing.T) {
 }
 
 func TestGitMergerChangedFiles(t *testing.T) {
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
-	t.Setenv("GIT_AUTHOR_NAME", "t")
-	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
-	t.Setenv("GIT_COMMITTER_NAME", "t")
-	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
 	repo := newGitRepo(t)
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
 	commitFile(t, repo, "feat.txt")
@@ -496,12 +470,6 @@ func TestGitMergerChangedFiles(t *testing.T) {
 }
 
 func TestGitMergerMasterBranch(t *testing.T) {
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
-	t.Setenv("GIT_AUTHOR_NAME", "t")
-	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
-	t.Setenv("GIT_COMMITTER_NAME", "t")
-	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
 	repo := newGitRepo(t)
 	gitIn(t, repo, "branch", "-m", "master")
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
@@ -529,12 +497,6 @@ func TestGitMergerMasterBranch(t *testing.T) {
 }
 
 func TestGitMergerDiffSize(t *testing.T) {
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
-	t.Setenv("GIT_AUTHOR_NAME", "t")
-	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
-	t.Setenv("GIT_COMMITTER_NAME", "t")
-	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
 	repo := newGitRepo(t)
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
 	commitFile(t, repo, "a.txt")
