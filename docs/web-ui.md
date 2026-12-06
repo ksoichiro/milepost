@@ -36,6 +36,30 @@ not in the list.
   values (this project's names, or the fixed values). Pick one by click or
   tap, with ↑ ↓ and Enter, or with Tab for the first value. A name with a space is
   inserted in quotes. `Esc` closes the list first.
+- Saved filters: with a query in the filter box, press "Save filter", type a
+  name and press Save. The filter becomes a chip in the row under the toolbar.
+  A chip applies its query, and the palette offers it as "Filter: name". Edit in
+  that row renames or deletes chips. Saved filters are shared by every project.
+- AI search: for a condition the filter keys cannot express (for example "what
+  can I hand to an agent without a manual step"), press "AI search" (the sparkle
+  button after the filter box). Write the condition in plain words and press
+  Search. It uses the Refine AI and can take a minute. Meanwhile the list stays
+  as it was, and closing the row does not stop the run. When it is done:
+  - The AI's filter goes into the filter box, where you can edit it.
+  - "Filter" means the whole condition became that filter, so the same list
+    comes back every time.
+  - "AI picked" means the filter could not say everything. The row shows what
+    the AI judged by reading the tasks, the list shows only the tasks it picked,
+    and each one has the AI's reason under its title. Running it again can give
+    a different result.
+  - On failure the row shows the reason and "Search again".
+
+  Save in the row, with a name, makes the search a chip marked with the sparkle.
+  A "Filter" chip applies its filter at once. An "AI picked" chip, and its
+  "Filter: name" in the palette, run the AI again (the tooltip says so).
+  Close (×) hides the row and drops the picks, leaving the filter box as it is.
+  The search only reads the open project's tasks: it does not change tasks or
+  start agents. Every run is recorded on the server.
 - Related tasks: in the task detail, choose Add in Related, then choose Related,
   Prerequisite, Dependent or Original. Search for a task and select it to link
   it. Cancel closes the search. Find duplicates starts a separate scan for
