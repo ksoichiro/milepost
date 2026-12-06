@@ -462,7 +462,7 @@ button.chip:focus-visible {
 }
 
 /* A row note (the AI search's reason) takes its own line under the row. */
-.row:has(> [data-row-note]) {
+.row:not([data-layout="stacked"]):has(> [data-row-note]) {
   flex-wrap: wrap;
   height: auto;
   min-height: 32px;
@@ -474,4 +474,10 @@ button.chip:focus-visible {
   order: 1;
   margin-top: calc(-1 * var(--space-2));
   white-space: normal;
+}
+
+/* On a phone the note goes under the second line (ID, type, milestone). */
+.row[data-layout="stacked"] > [data-row-note] {
+  order: 5;
+  margin-top: 0;
 }
