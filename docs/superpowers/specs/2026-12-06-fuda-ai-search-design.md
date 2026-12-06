@@ -138,7 +138,8 @@ The search on screen is `ai=<search ID>` in the Tasks URL, so a reload or the
 palette can show it. When a search succeeds the page puts its query in `q`
 once. Close removes `ai`. While `ai` is set, the page remembers it per project
 with `q`, next to the remembered group and done, and fills both in when the
-list is entered with neither `ai` nor `q` in the URL (the rail link). Close
+list is entered with neither `ai` nor `q` in the URL (the rail link, or coming
+back from another project, also while the search is still running). Close
 forgets them. The open row without a search is page state tied to the project
 it was opened in. With an `ai` search that is judged and succeeded, the
 list shows only the matched tasks among those of the filter, and each row shows
