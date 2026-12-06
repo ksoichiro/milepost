@@ -57,6 +57,10 @@ type UpdateRelationCandidateInput struct {
 type ScanTask struct {
 	DisplayID, Title, Body, Status string
 	Comments                       []string
+	// Category, Priority and Labels are filled for the AI search, which
+	// judges by them; the relation scan leaves them empty.
+	Category, Priority string
+	Labels             []string
 }
 
 // ScanInput is what a relation scan reads.

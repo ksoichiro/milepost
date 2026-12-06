@@ -762,8 +762,8 @@ func validateSnapshot(snap *model.Snapshot) error {
 
 func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 	for _, f := range snap.SavedFilters {
-		if _, err := tx.Exec(`INSERT INTO saved_filters (`+savedFilterCols+`) VALUES (?, ?, ?, ?, ?)`,
-			f.ID, f.Name, f.Query, formatTime(f.CreatedAt), formatTime(f.UpdatedAt)); err != nil {
+		if _, err := tx.Exec(`INSERT INTO saved_filters (`+savedFilterCols+`) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			f.ID, f.Name, f.Query, f.Text, f.Judge, formatTime(f.CreatedAt), formatTime(f.UpdatedAt)); err != nil {
 			return fmt.Errorf("insert saved filter %s: %w", f.Name, err)
 		}
 	}
