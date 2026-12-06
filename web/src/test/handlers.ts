@@ -1197,10 +1197,8 @@ export const handlers = [
     };
     savedFilters.push(created);
     const search = aiSearches.find((candidate) => candidate.id === body.search_id);
-    if (search) {
-      search.saved = true;
-      search.saved_filter_id = created.id;
-    }
+    // As on the server: saved_filter_id stays the filter the run started from.
+    if (search) search.saved = true;
     return HttpResponse.json(created, { status: 201 });
   }),
   http.patch("*/api/v1/saved-filters/:id", async ({ params, request }) => {

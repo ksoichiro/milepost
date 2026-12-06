@@ -15,6 +15,20 @@ case "$input" in
 JSON
   exit 0
   ;;
+*"You turn a condition that a person wrote"*)
+  # The AI search's translate step: part of the condition becomes the filter.
+  cat <<'JSON'
+{"type":"result","subtype":"success","is_error":false,"result":"{}","structured_output":{"query":"priority:P0","complete":false,"remainder":"about the boss"}}
+JSON
+  exit 0
+  ;;
+*"You help a person find the tasks"*)
+  # The AI search's judge step: MOD-1 is the seeded boss arena task.
+  cat <<'JSON'
+{"type":"result","subtype":"success","is_error":false,"result":"{}","structured_output":{"matches":[{"id":"MOD-1","reason":"It reworks the boss arena."}]}}
+JSON
+  exit 0
+  ;;
 esac
 cat <<'JSON'
 {"type":"result","subtype":"success","is_error":false,"result":"{}","structured_output":{"title":"Crash when entering the time dimension","body":"The game crashes when the player enters the time dimension.\n\n**[TBD: Minecraft version]**\n\n**[TBD: Store data in SQLite (recommended) or JSON]**"}}

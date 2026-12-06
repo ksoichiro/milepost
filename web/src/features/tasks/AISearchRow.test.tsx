@@ -122,8 +122,11 @@ test("savingAJudgedSearchMakesAChipThatRunsItAgain", async () => {
     }),
   );
   expect(await within(row).findByText("Saved.")).toBeInTheDocument();
-  const chip = await screen.findByRole("button", { name: "Tools" });
-  expect(chip).toHaveAttribute("aria-pressed", "true");
+  // Pressed only for a run started from the chip.
+  expect(await screen.findByRole("button", { name: "Tools" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
 
   await user.click(screen.getByRole("button", { name: "Close AI search" }));
   await waitFor(() => expect(router.state.location.search).not.toHaveProperty("ai"));
