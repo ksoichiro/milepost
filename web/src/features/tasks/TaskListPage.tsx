@@ -11,17 +11,18 @@ import {
   type ReactNode,
 } from "react";
 import { ApiError } from "../../api/client";
-import { useCreateTask, useMoveTask, useUpdateTask } from "../../api/mutations";
+import { useCreateTask, useMoveTask, useStartAISearch, useUpdateTask } from "../../api/mutations";
 import { errorMessage, queuedMessage } from "../../api/mutations.tasks";
 import {
   queryTouchesFinished,
   useInbox,
   useInboxSorts,
   useLookups,
+  useAISearch,
   useRefineStatus,
   useTasks,
 } from "../../api/queries";
-import type { CreateTaskInput, Task, UpdateTaskInput } from "../../api/types";
+import type { CreateTaskInput, SavedFilter, Task, UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { toast } from "../../components/Toast";
 import { copyText } from "../../lib/clipboard";
@@ -55,6 +56,7 @@ import { NewTaskSheet } from "./NewTaskSheet";
 import { TaskList } from "./TaskList";
 import type { RowEdit } from "./TaskRow";
 import styles from "./TaskListPage.module.css";
+import { AISearchRow } from "./AISearchRow";
 import { SavedFilters } from "./SavedFilters";
 import { TaskListToolbar } from "./TaskListToolbar";
 import { focusEndEvent } from "../markdown-editor/focusEnd";
@@ -93,7 +95,7 @@ const noPriorityGroup: Group = {
 };
 
 export function TaskListPage({ prefix, search, onSearchChange, openId, detail }: Props) {
-  const { group, q, done } = search;
+  const { group, q, done, ai } = search;
   const navigate = useNavigate();
   const viewport = useViewport();
   // Below 1024px the page scrolls and the list is unmounted under the detail,
@@ -105,13 +107,35 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const isInbox = useInbox()?.prefix === prefix;
   const inboxSorts = useInboxSorts(prefix, isInbox).data;
   useSettleFinishedSorts(prefix, inboxSorts);
+  // The AI search row is open while a condition is typed (aiOpen) or while a
+  // search is on screen (ai in the URL).
+  const [aiOpen, setAiOpen] = useState(false);
+  const aiShown = aiOpen || ai !== undefined;
+  const aiSearch = useAISearch(ai).data;
+  const startAISearch = useStartAISearch(prefix);
+  // A search that read the tasks limits the list to its picks, each with the
+  // AI's reason.
+  const picks = useMemo(
+    () =>
+      aiSearch !== undefined && aiSearch.state === "succeeded" && aiSearch.judged
+        ? new Map((aiSearch.matches ?? []).map((match) => [match.task_id, match.reason]))
+        : undefined,
+    [aiSearch],
+  );
   const rowExtra = useMemo(() => {
-    if (!isInbox) return undefined;
+    if (!isInbox && picks === undefined) return undefined;
     const byTask = new Map((inboxSorts ?? []).map((sort) => [sort.task_id, sort]));
     return (task: Task) => (
-      <SortRowControls inbox={prefix} task={task} sort={byTask.get(task.id)} />
+      <>
+        {isInbox && <SortRowControls inbox={prefix} task={task} sort={byTask.get(task.id)} />}
+        {picks?.has(task.id) && (
+          <span data-row-note="" className={styles.reason}>
+            {picks.get(task.id)}
+          </span>
+        )}
+      </>
     );
-  }, [isInbox, inboxSorts, prefix]);
+  }, [isInbox, inboxSorts, prefix, picks]);
   const lookups = useLookups(prefix);
   // The status query already polls while a run is in flight, so rows follow a
   // run without the task list itself being refetched.
@@ -128,7 +152,23 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   if (tasksQuery.data !== undefined && shown?.tasks !== tasksQuery.data) {
     setShown({ prefix, tasks: tasksQuery.data });
   }
-  const tasks = tasksQuery.data ?? (shown?.prefix === prefix ? shown.tasks : undefined);
+  const listed = tasksQuery.data ?? (shown?.prefix === prefix ? shown.tasks : undefined);
+  const tasks = useMemo(
+    () => (picks === undefined ? listed : listed?.filter((task) => picks.has(task.id))),
+    [listed, picks],
+  );
+
+  function closeAISearch() {
+    setAiOpen(false);
+    onSearchChange({ ai: undefined });
+  }
+
+  function runSavedAISearch(filter: SavedFilter) {
+    startAISearch.mutate(
+      { text: filter.text, saved_filter_id: filter.id },
+      { onSuccess: (started) => onSearchChange({ ai: started.id }) },
+    );
+  }
 
   const opened = openId?.toUpperCase();
   const openedTask = tasks?.find((task) => task.display_id.toUpperCase() === opened);
@@ -664,8 +704,26 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
             error={tasksQuery.error}
             lookups={filterLookups}
             onChange={onSearchChange}
+            aiOpen={aiShown}
+            onAiSearch={() => (aiShown ? closeAISearch() : setAiOpen(true))}
           />
-          <SavedFilters q={q} onApply={(next) => onSearchChange({ q: next })} />
+          {aiShown && (
+            <AISearchRow
+              key={ai ?? "new"}
+              prefix={prefix}
+              searchId={ai}
+              onStarted={(id) => onSearchChange({ ai: id })}
+              onApplyQuery={(next) => onSearchChange({ q: next })}
+              onClose={closeAISearch}
+            />
+          )}
+          <SavedFilters
+            q={q}
+            onApply={(next) => onSearchChange({ q: next })}
+            onAiSearch={runSavedAISearch}
+            aiFilterId={aiSearch?.saved_filter_id || undefined}
+            aiShown={ai !== undefined}
+          />
           {bulk && (
             <BulkBar
               tasks={checked.tasks}

@@ -1,3 +1,4 @@
+import { Sparkles } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -30,6 +31,9 @@ type Props = {
   // Names offered after label:, status:, type: and milestone:.
   lookups?: FilterLookups;
   onChange(patch: Partial<TaskListSearch>): void;
+  // The AI search button, shown when given; pressed while its row is open.
+  aiOpen?: boolean;
+  onAiSearch?(): void;
 };
 
 // The server answers 400 for filter syntax and 422 for a well-formed filter
@@ -48,6 +52,8 @@ export function TaskListToolbar({
   error,
   lookups = noFilterLookups,
   onChange,
+  aiOpen = false,
+  onAiSearch,
 }: Props) {
   const [draft, setDraft] = useState(q);
   const [syncedQ, setSyncedQ] = useState(q);
@@ -234,6 +240,18 @@ export function TaskListToolbar({
           </p>
         )}
       </div>
+      {onAiSearch && (
+        <button
+          type="button"
+          className={styles.ai}
+          aria-pressed={aiOpen}
+          title="Describe the tasks to find in your own words"
+          onClick={onAiSearch}
+        >
+          <Sparkles size={16} aria-hidden />
+          AI search
+        </button>
+      )}
       <div role="group" aria-label="Group by" className={styles.segmented}>
         {taskListGroups.map((mode) => (
           <button

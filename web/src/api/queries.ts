@@ -45,6 +45,7 @@ export const queryKeys = {
   settings: ["settings"] as const,
   workKinds: ["work-kinds"] as const,
   savedFilters: ["saved-filters"] as const,
+  aiSearch: (id: string) => ["ai-search", id] as const,
   serverVersion: ["server-version"] as const,
   updater: ["updater"] as const,
   updaterLog: (name: string) => ["updater", "log", name] as const,
@@ -477,6 +478,21 @@ export function useRelationScan(id: string) {
       (expectData(
         await api.GET("/api/v1/tasks/{id}/relation-scans", { params: { path: { id } }, signal }),
       ) ?? [])[0] ?? null,
+    refetchInterval: (query) => (query.state.data?.state === "running" ? refinePollMs : false),
+  });
+}
+
+// An AI search of the Tasks view. It finishes on the server by itself, so it
+// is polled only while it runs. A finished search never changes, except for
+// its saved flag.
+export function useAISearch(id: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.aiSearch(id ?? ""),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/ai-searches/{id}", { params: { path: { id: id ?? "" } }, signal }),
+      ),
+    enabled: id !== undefined && id !== "",
     refetchInterval: (query) => (query.state.data?.state === "running" ? refinePollMs : false),
   });
 }

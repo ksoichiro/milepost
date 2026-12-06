@@ -460,3 +460,18 @@ button.chip:focus-visible {
   flex: none;
   gap: var(--space-2);
 }
+
+/* A row note (the AI search's reason) takes its own line under the row. */
+.row:has(> [data-row-note]) {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 32px;
+  padding-bottom: var(--space-2);
+}
+
+.row > [data-row-note] {
+  flex-basis: 100%;
+  order: 1;
+  margin-top: calc(-1 * var(--space-2));
+  white-space: normal;
+}

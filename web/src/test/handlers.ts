@@ -351,6 +351,10 @@ export const activity: Schemas["Activity"][] = [
 export const relations: { a: string; b: string; kind: string }[] = [];
 // The scan GET /tasks/:id/relation-scans returns; tests push one to set it up.
 export const relationScans: Schemas["RelationScan"][] = [];
+// AI searches by ID. POST finishes a search at once with aiSearchOutcome
+// applied, so a test sets the outcome before it starts the search.
+export const aiSearches: Schemas["AISearch"][] = [];
+export const aiSearchOutcome: { value: Partial<Schemas["AISearch"]> } = { value: {} };
 // Inbox sorts by task ULID; tests push one to set up a row's sort state.
 export const inboxSorts: Schemas["InboxSort"][] = [];
 
@@ -408,6 +412,8 @@ export function resetFixtures(): void {
   savedFilters.length = 0;
   relations.length = 0;
   relationScans.length = 0;
+  aiSearches.length = 0;
+  aiSearchOutcome.value = {};
   inboxSorts.length = 0;
   taskAliases.clear();
   writes.length = 0;
@@ -1183,11 +1189,18 @@ export const handlers = [
     const created: Schemas["SavedFilter"] = {
       id: `01FILTER${createSeq}`,
       name: body.name,
-      query: body.query,
+      query: body.query ?? "",
+      text: body.text ?? "",
+      judge: body.judge ?? false,
       created_at: "2026-11-28T00:00:00Z",
       updated_at: "2026-11-28T00:00:00Z",
     };
     savedFilters.push(created);
+    const search = aiSearches.find((candidate) => candidate.id === body.search_id);
+    if (search) {
+      search.saved = true;
+      search.saved_filter_id = created.id;
+    }
     return HttpResponse.json(created, { status: 201 });
   }),
   http.patch("*/api/v1/saved-filters/:id", async ({ params, request }) => {
@@ -1348,6 +1361,37 @@ export const handlers = [
     const sort = inboxSortOf(target.id, { state: "running", decision: "", outcome: "" });
     inboxSorts.push(sort);
     return HttpResponse.json(sort, { status: 201 });
+  }),
+  http.post("*/api/v1/projects/:prefix/ai-searches", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["StartAISearchInput"];
+    writes.push({ method: "POST", id: `${String(params.prefix)}/ai-searches`, body });
+    createSeq += 1;
+    const search: Schemas["AISearch"] = {
+      id: `01SEARCH${createSeq}`,
+      project: String(params.prefix),
+      text: body.text,
+      state: "succeeded",
+      actor: "owner",
+      backend: "claude",
+      query: "",
+      remainder: "",
+      judged: false,
+      compared: 0,
+      matches: [],
+      error: "",
+      saved: body.saved_filter_id !== undefined,
+      saved_filter_id: body.saved_filter_id ?? "",
+      created_at: "2026-12-06T00:00:00Z",
+      finished_at: "2026-12-06T00:00:10Z",
+      ...aiSearchOutcome.value,
+    };
+    aiSearches.push(search);
+    return HttpResponse.json(search, { status: 201 });
+  }),
+  http.get("*/api/v1/ai-searches/:id", ({ params }) => {
+    const search = aiSearches.find((candidate) => candidate.id === params.id);
+    if (!search) return notFound("AI search not found");
+    return HttpResponse.json(search);
   }),
   http.get("*/api/v1/tasks/:id/relation-scans", () => HttpResponse.json(relationScans.slice(-1))),
   http.post("*/api/v1/tasks/:id/relation-scans", ({ params }) => {
