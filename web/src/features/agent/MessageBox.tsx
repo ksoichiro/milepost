@@ -6,6 +6,8 @@ import styles from "./MessageBox.module.css";
 import { ButtonIcon } from "../../components/ButtonIcon";
 import { Play, Send } from "lucide-react";
 import { AttachButton, AttachmentErrors, AttachmentList } from "./Attachments";
+import { MicButton, SpeechError } from "./MicButton";
+import { useSpeechInput } from "./useSpeechInput";
 import { useNotifySent } from "./sentSignal";
 import { useImageAttachments } from "./useImageAttachments";
 import { matchSlash } from "./slashCommands";
@@ -38,6 +40,7 @@ export function MessageBox({
   const runShell = useRunAgentShell(sessionId);
   const upload = useUploadAgentImage(sessionId);
   const attached = useImageAttachments((file) => upload.mutateAsync(file));
+  const speech = useSpeechInput(text, setText);
   const online = useOnline();
   const notifySent = useNotifySent();
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -183,6 +186,7 @@ export function MessageBox({
         onPaste={attached.onPaste}
       />
       <AttachmentErrors attached={attached} />
+      <SpeechError speech={speech} />
       {shellMode && attached.attachments.length > 0 && (
         <p className={styles.error} role="alert">
           Remove the images to run a shell command.
@@ -211,7 +215,10 @@ export function MessageBox({
         </p>
       )}
       <div className={styles.actions}>
-        <AttachButton attached={attached} className={styles.button} />
+        <div className={styles.leading}>
+          <AttachButton attached={attached} className={styles.button} />
+          <MicButton speech={speech} className={styles.button} />
+        </div>
         <button
           type="button"
           className={styles.button}

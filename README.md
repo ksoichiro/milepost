@@ -237,6 +237,12 @@ the list: you can rename or delete them, and a message to a stopped chat
 resumes it. The conversation, approvals, usage meters and notifications work as
 in the Agent tab. It needs the same setup as agent sessions.
 
+Where the browser has speech recognition (Chrome on a Mac or Android), the question
+form and the message box of a chat or an agent session have a "Dictate" button
+that types what you say into the field, in the browser's language. It never
+sends: stop it and press Send yourself. Chrome sends the audio to Google's
+recognition service.
+
 A project without a repository path, such as the inbox, can use Ask too. Its
 chats run in an empty directory of their own (`ask-chat/<project ID>` in the
 data directory) and work with the project's tasks only. This is how an idea

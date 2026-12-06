@@ -53,6 +53,16 @@
   cursor: pointer;
 }
 
+.leading {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.button[data-listening="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .button:disabled {
   opacity: 0.5;
   cursor: default;

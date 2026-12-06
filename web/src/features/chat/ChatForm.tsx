@@ -19,6 +19,8 @@ import { Select } from "../../components/Select";
 import { ButtonIcon } from "../../components/ButtonIcon";
 import { AttachButton, AttachmentErrors, AttachmentList } from "../agent/Attachments";
 import { useImageAttachments } from "../agent/useImageAttachments";
+import { MicButton, SpeechError } from "../agent/MicButton";
+import { useSpeechInput } from "../agent/useSpeechInput";
 
 // The new-chat form: one question, and the Backend, Model and Effort tucked under
 // Options since most questions take the defaults.
@@ -78,6 +80,7 @@ export function ChatForm({
   const disabled = pending || blocked !== null;
   const upload = useUploadPendingImage(prefix ?? "");
   const attached = useImageAttachments((file) => upload.mutateAsync(file));
+  const speech = useSpeechInput(prompt, setPrompt, disabled);
   // A failed or unfinished image blocks sending, so the question never starts
   // without an image the owner meant to include.
   const canSend = prompt.trim() !== "" && !attached.uploading && !attached.failed;
@@ -166,6 +169,7 @@ export function ChatForm({
         />
         <AttachmentList attached={attached} />
         <AttachmentErrors attached={attached} />
+        <SpeechError speech={speech} />
         <details className={styles.options}>
           <summary>Options</summary>
           <div className={styles.selects}>
@@ -228,9 +232,12 @@ export function ChatForm({
           </div>
         )}
         <div className={styles.actions}>
-          {!help && (
-            <AttachButton attached={attached} className={styles.attach} disabled={disabled} />
-          )}
+          <div className={styles.leading}>
+            {!help && (
+              <AttachButton attached={attached} className={styles.attach} disabled={disabled} />
+            )}
+            <MicButton speech={speech} className={styles.attach} disabled={disabled} />
+          </div>
           {pending && (
             // claude takes up to 30 seconds to come up; the request waits for it.
             <span className={styles.starting} role="status">

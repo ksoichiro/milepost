@@ -421,6 +421,22 @@
   cursor: pointer;
 }
 
+/* Attach and Dictate sit together on the left; the buttons inside keep no auto margin. */
+.leading {
+  display: flex;
+  gap: var(--space-3);
+  margin-right: auto;
+}
+
+.leading > .attach {
+  margin-right: 0;
+}
+
+.attach[data-listening="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .attach:disabled {
   opacity: 0.6;
   cursor: default;
