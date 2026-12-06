@@ -1,6 +1,130 @@
 {
   "components": {
     "schemas": {
+      "AISearch": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AISearch.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "compared": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "judged": {
+            "type": "boolean"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/AISearchMatch"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "project": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "remainder": {
+            "type": "string"
+          },
+          "saved": {
+            "type": "boolean"
+          },
+          "saved_filter_id": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project",
+          "actor",
+          "backend",
+          "text",
+          "query",
+          "judged",
+          "remainder",
+          "compared",
+          "state",
+          "error",
+          "saved_filter_id",
+          "saved",
+          "created_at",
+          "finished_at",
+          "matches"
+        ],
+        "type": "object"
+      },
+      "AISearchMatch": {
+        "additionalProperties": false,
+        "properties": {
+          "display_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "task_id": {
+            "description": "Task ULID",
+            "type": "string"
+          },
+          "title": {
+            "description": "Current title of the task",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "display_id",
+          "title",
+          "reason"
+        ],
+        "type": "object"
+      },
       "Activity": {
         "additionalProperties": false,
         "properties": {
@@ -2149,16 +2273,27 @@
             "readOnly": true,
             "type": "string"
           },
+          "judge": {
+            "description": "The AI search needs the AI to read the tasks",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
           "query": {
             "type": "string"
+          },
+          "search_id": {
+            "description": "AI search the filter is saved from",
+            "type": "string"
+          },
+          "text": {
+            "description": "Condition of an AI search",
+            "type": "string"
           }
         },
         "required": [
-          "name",
-          "query"
+          "name"
         ],
         "type": "object"
       },
@@ -5622,10 +5757,16 @@
           "id": {
             "type": "string"
           },
+          "judge": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
           "query": {
+            "type": "string"
+          },
+          "text": {
             "type": "string"
           },
           "updated_at": {
@@ -5637,6 +5778,8 @@
           "id",
           "name",
           "query",
+          "text",
+          "judge",
           "created_at",
           "updated_at"
         ],
@@ -6272,6 +6415,33 @@
         "required": [
           "project",
           "reason"
+        ],
+        "type": "object"
+      },
+      "StartAISearchInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/StartAISearchInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "saved_filter_id": {
+            "description": "Saved filter the search runs from",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
         ],
         "type": "object"
       },
@@ -9768,6 +9938,49 @@
         ]
       }
     },
+    "/api/v1/ai-searches/{id}": {
+      "get": {
+        "operationId": "get-ai-search",
+        "parameters": [
+          {
+            "description": "AI search ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "AI search ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AISearch"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get an AI search with its matches",
+        "tags": [
+          "ai-search"
+        ]
+      }
+    },
     "/api/v1/binaries": {
       "get": {
         "operationId": "get-binaries",
@@ -10734,6 +10947,128 @@
         "summary": "Update a project",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{prefix}/ai-searches": {
+      "get": {
+        "operationId": "list-ai-searches",
+        "parameters": [
+          {
+            "description": "Project prefix",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Most searches to return, newest first; 50 when unset",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "Most searches to return, newest first; 50 when unset",
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AISearch"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the newest AI searches of a project, without their matches",
+        "tags": [
+          "ai-search"
+        ]
+      },
+      "post": {
+        "operationId": "start-ai-search",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project prefix",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartAISearchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AISearch"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ask an AI for the tasks of a project that match a condition in plain words",
+        "tags": [
+          "ai-search"
         ]
       }
     },
