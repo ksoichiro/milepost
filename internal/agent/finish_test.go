@@ -441,7 +441,6 @@ func TestPreviewURLFromRegistry(t *testing.T) {
 	if err := reg.Save(preview.Entry{Name: "dead", Worktree: "/w/dead", Port: port, PID: 999999}); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("FUDA_PREVIEW_ORIGIN", "")
 	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) { c.Previews = reg }, nil)
 
 	got := e.m.PreviewURL("/w/wt")
