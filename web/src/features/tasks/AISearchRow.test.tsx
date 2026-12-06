@@ -216,6 +216,26 @@ test("closingForgetsTheSearchForTheNextVisit", async () => {
   expect(screen.queryByRole("region", { name: "AI search" })).not.toBeInTheDocument();
 });
 
+// The list stays mounted across projects, so the router sees this as staying
+// on the route rather than entering it.
+test("aRunningSearchComesBackAfterVisitingAnotherProject", async () => {
+  aiSearchOutcome.value = { state: "running", finished_at: null };
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await search(user, "anything");
+  await waitFor(() => expect(router.state.location.search).toHaveProperty("ai"));
+  const id = aiSearches[0]?.id;
+
+  await router.navigate({ to: "/p/$prefix", params: { prefix: "FUDA" } });
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/FUDA"));
+  expect(screen.queryByRole("region", { name: "AI search" })).not.toBeInTheDocument();
+  await router.navigate({ to: "/p/$prefix", params: { prefix: "MOD" } });
+
+  const row = await screen.findByRole("region", { name: "AI search" });
+  expect(await within(row).findByRole("status")).toHaveTextContent("Searching…");
+  expect(router.state.location.search).toMatchObject({ ai: id });
+});
+
 test("movingToAnotherProjectClosesAnOpenRow", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/p/MOD");

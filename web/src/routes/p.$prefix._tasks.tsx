@@ -14,6 +14,10 @@ import {
 } from "../features/tasks/search";
 import { withRememberedListState } from "../lib/lastVisited";
 
+// The project the list last loaded, to tell a project switch from a change
+// of search on the same list.
+let listPrefix: string | undefined;
+
 // A pathless layout, so the list is mounted once and stays mounted while the
 // detail opens and closes beside it. That keeps selection, open popovers and
 // inline edits alive across navigation. The children inherit its search.
@@ -24,9 +28,13 @@ export const Route = createFileRoute("/p/$prefix/_tasks")({
   // The remembered group and done apply when the list is entered without
   // them (the rail link, a bookmark). Only on entry: once on the list, an
   // omitted value is the default the user just picked, which the page has
-  // already remembered.
+  // already remembered. Switching projects keeps this route matched, so the
+  // router reports "stay": a prefix other than the last one counts as entry.
   beforeLoad: ({ cause, params, search, location }) => {
-    if (cause !== "enter") return;
+    if (cause === "preload") return;
+    const entered = cause === "enter" || params.prefix !== listPrefix;
+    listPrefix = params.prefix;
+    if (!entered) return;
     const filled = withRememberedListState(params.prefix, search, location.searchStr);
     if (filled !== null) {
       throw redirect({ to: location.pathname, search: filled, replace: true });
