@@ -129,3 +129,34 @@ test("tasks: the filter box offers keys and values that the keyboard picks", asy
   await expect(page.getByRole("option").filter({ hasText: open })).toBeVisible();
   await expect(page.getByRole("option").filter({ hasText: other })).toHaveCount(0);
 });
+
+test("tasks: bulk label rows are styled options with an arrow cursor", async ({
+  page,
+  request,
+}, testInfo) => {
+  const stamp = `e2e bulk label row ${Date.now()}-${testInfo.retry}`;
+  const ids = [await createTask(request, `${stamp} a`), await createTask(request, `${stamp} b`)];
+  const label = `e2e-row-${Date.now()}-${testInfo.retry}`;
+  const created = await request.post(`${serverUrl()}/api/v1/projects/MOD/labels`, {
+    headers,
+    data: { name: label },
+  });
+  expect(created.ok()).toBeTruthy();
+
+  await page.goto("/p/MOD");
+  await page.getByRole("searchbox", { name: "Filter" }).fill(stamp);
+  await page.getByRole("searchbox", { name: "Filter" }).press("Enter");
+  // The bar shows from two selected tasks on.
+  for (const id of ids) {
+    await page.getByRole("checkbox", { name: `Select ${id}` }).click({ force: true });
+  }
+
+  const bar = page.getByRole("toolbar", { name: "Bulk edit" });
+  await bar.getByRole("button", { name: "Labels" }).click();
+  await page.getByRole("combobox", { name: "Filter labels" }).fill(label);
+  const option = page.getByRole("listbox", { name: "Labels" }).getByRole("option", { name: label });
+  await option.hover();
+  await expect(option).toHaveCSS("cursor", "default");
+  await expect(option).not.toHaveCSS("padding-left", "0px");
+  await expect(option).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+});
