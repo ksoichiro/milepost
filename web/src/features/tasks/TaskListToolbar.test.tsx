@@ -194,3 +194,52 @@ test("enterWithoutAChosenCandidateStillAppliesTheFilter", async () => {
   await user.type(filter, "label:{Enter}");
   expect(onChange).toHaveBeenCalledWith({ q: "label:" });
 });
+
+test("showsTaskCountAndHiddenFinished", async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  const base = { group: "priority" as const, error: null, onChange };
+  const { rerender } = render(
+    <TaskListToolbar
+      {...base}
+      q=""
+      done={false}
+      doneDisabled={false}
+      count={12}
+      hiddenFinished={40}
+    />,
+  );
+  expect(screen.getByTestId("task-count")).toHaveTextContent("12 tasks · 40 finished hidden");
+  await user.click(screen.getByRole("button", { name: "40 finished hidden" }));
+  expect(onChange).toHaveBeenLastCalledWith({ done: true });
+
+  rerender(
+    <TaskListToolbar
+      {...base}
+      q=""
+      done={true}
+      doneDisabled={false}
+      count={1}
+      hiddenFinished={0}
+    />,
+  );
+  expect(screen.getByTestId("task-count")).toHaveTextContent(/^1 task$/);
+
+  rerender(
+    <TaskListToolbar
+      {...base}
+      q="category:done"
+      done={false}
+      doneDisabled={true}
+      count={3}
+      hiddenFinished={5}
+    />,
+  );
+  expect(screen.getByTestId("task-count")).toHaveTextContent(/^3 tasks$/);
+
+  rerender(<TaskListToolbar {...base} q="" done={false} doneDisabled={false} count={2} aiPicked />);
+  expect(screen.getByTestId("task-count")).toHaveTextContent(/^2 AI picks$/);
+
+  rerender(<TaskListToolbar {...base} q="" done={false} doneDisabled={false} />);
+  expect(screen.queryByTestId("task-count")).toBeNull();
+});
