@@ -26,7 +26,7 @@ import { requestCreate } from "../tasks/createRequest";
 import styles from "./CommandPalette.module.css";
 import { commandsFor, nextTheme, type Command } from "./commands";
 import { splitHighlights } from "./highlight";
-import { closePalette, usePaletteOpen } from "./paletteState";
+import { closePalette, setShortcutOverlayOpen, usePaletteOpen } from "./paletteState";
 import { TaskId } from "../../components/TaskId";
 
 const typingPauseMs = 150;
@@ -151,6 +151,9 @@ function PaletteBody({
     } else if (command.id === "toggle-theme") {
       setPreferences({ theme: nextTheme(getPreferences().theme) });
       closePalette();
+    } else if (command.id === "shortcuts") {
+      closePalette();
+      setShortcutOverlayOpen(true);
     } else if (command.id === "auto-start-on" || command.id === "auto-start-off") {
       closePalette();
       onAutoStartOverride(command.id === "auto-start-on" ? "on" : "off");
