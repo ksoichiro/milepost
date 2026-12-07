@@ -54,6 +54,7 @@ import {
   storedDetailWidth,
 } from "./detailWidth";
 import { NewTaskSheet } from "./NewTaskSheet";
+import { EmptyTasks } from "./EmptyTasks";
 import { TaskList } from "./TaskList";
 import type { RowEdit } from "./TaskRow";
 import styles from "./TaskListPage.module.css";
@@ -174,6 +175,16 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     );
   }
 
+  // Finished tasks the list leaves out are counted by the same filter with the
+  // toggle on. The empty-list message and the toolbar count both use it.
+  const doneDisabled = queryTouchesFinished(q);
+  const showDone = done || doneDisabled;
+  const hiddenQuery = useTasks(prefix, q, true, !showDone && picks === undefined);
+  const hiddenFinished =
+    tasks !== undefined && !showDone && picks === undefined && hiddenQuery.data !== undefined
+      ? Math.max(0, hiddenQuery.data.length - tasks.length)
+      : 0;
+
   const opened = openId?.toUpperCase();
   const openedTask = tasks?.find((task) => task.display_id.toUpperCase() === opened);
 
@@ -183,8 +194,6 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
 
   // A filter that names categories already shows finished tasks, so their
   // groups and rows are shown as if the toggle were on.
-  const doneDisabled = queryTouchesFinished(q);
-  const showDone = done || doneDisabled;
   const groupLookups = useMemo(
     () => ({ statuses: lookups.statuses ?? [], milestones: lookups.milestones ?? [] }),
     [lookups.statuses, lookups.milestones],
@@ -663,6 +672,18 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
       <TaskList
         prefix={prefix}
         tasks={tasks}
+        empty={
+          <EmptyTasks
+            filtered={q.trim() !== ""}
+            hiddenFinished={hiddenFinished}
+            aiPicks={picks !== undefined}
+            phone={viewport === "phone"}
+            onClearFilter={() => onSearchChange({ q: "" })}
+            onShowFinished={() => onSearchChange({ done: true })}
+            onCloseAI={closeAISearch}
+            onNewTask={() => startCreate()}
+          />
+        }
         groups={groups}
         selectedId={selectedId}
         refining={refining}
@@ -711,6 +732,9 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
             group={group}
             done={done}
             doneDisabled={doneDisabled}
+            count={tasks?.length}
+            hiddenFinished={hiddenFinished}
+            aiPicked={picks !== undefined}
             error={tasksQuery.error}
             lookups={filterLookups}
             onChange={onSearchChange}

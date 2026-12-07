@@ -39,6 +39,8 @@ import { TaskRow, type RowEdit } from "./TaskRow";
 type Props = {
   prefix: string;
   tasks: Task[];
+  // Shown instead of the default line when there is no row.
+  empty?: ReactNode;
   groups: Group[];
   selectedId: string | null;
   // Runs in flight by upper-case display ID; the value tells whether the run
@@ -137,6 +139,7 @@ const noneChecked: ReadonlySet<string> = new Set();
 export function TaskList({
   prefix,
   tasks,
+  empty,
   groups,
   selectedId,
   refining,
@@ -281,7 +284,9 @@ export function TaskList({
           })}
         </div>
       ))}
-      {tasks.length === 0 && creatingIn === null && <p className={styles.empty}>No tasks match.</p>}
+      {tasks.length === 0 &&
+        creatingIn === null &&
+        (empty ?? <p className={styles.empty}>No tasks match.</p>)}
     </div>
   );
 

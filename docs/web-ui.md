@@ -27,6 +27,16 @@ not in the list.
   priority text stays next to the title. The status mark is a 12px disc: a
   play triangle for Todo, amber for In Progress, a ring with pause bars for
   Waiting, a strike for Canceled and a check for Done.
+- Count: the toolbar shows how many tasks are listed ("12 tasks"). While
+  "Show finished" is off and finished tasks are hidden it adds "40 finished
+  hidden", and clicking that turns "Show finished" on. A filter that decides
+  about finished tasks (`category:`, `status:`) shows no hidden count. With an
+  AI search on it reads "N AI picks".
+- Empty list: the list says why it is empty. With a filter it reads "No tasks
+  match this filter." and offers "Clear filter". When finished tasks are only
+  hidden it offers "Show finished (N)", and with no tasks at all it reads "No
+  tasks yet." with a hint to press `c` (a "New task" button on a phone). With
+  an AI search on, "Close AI search" is offered.
 - Filter: type in the filter box (`/` focuses it). Clicking a label chip filters
   by that label. The keys are `project`, `status`, `category`, `type`,
   `priority`, `milestone`, `parent`, `label`, `pr`, `branch`, `open` and
@@ -72,6 +82,8 @@ not in the list.
   it. Cancel closes the search. Find duplicates starts a separate scan for
   possible duplicates and is unavailable while a scan is running.
 - Create: `c`, or "New task" in the palette.
+- Keyboard shortcuts: `?`, or "Keyboard shortcuts" in the palette, opens the
+  list of every key. `Esc` closes it.
 - Reorder: drag a row. Dropping it into another group changes its priority,
   status or milestone. On a touch screen a grip handle appears for dragging.
 - Undo: changing the priority, status, type or milestone of a task (the `p`,

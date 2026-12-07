@@ -1,6 +1,6 @@
 import { Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useServerVersion } from "../../api/queries";
 import { UpdatedNotice } from "./UpdatedNotice";
 import { InstanceBadge } from "../../components/InstanceBadge";
@@ -26,7 +26,13 @@ import { RefineIndicator } from "../refine/RefineIndicator";
 import { WaitingSessionsIndicator } from "../agent/WaitingSessionsIndicator";
 import { WorkingAgentsIndicator } from "../agent/WorkingAgentsIndicator";
 import { useRefineCompletionAlerts } from "../refine/refineTracking";
-import { closePalette, openPalette, usePaletteOpen } from "../palette/paletteState";
+import {
+  closePalette,
+  openPalette,
+  setShortcutOverlayOpen,
+  usePaletteOpen,
+  useShortcutOverlayOpen,
+} from "../palette/paletteState";
 import styles from "./AppLayout.module.css";
 import { HistoryNav } from "./HistoryNav";
 import { ProjectMenu } from "./ProjectMenu";
@@ -45,14 +51,14 @@ function GlobalShortcuts({
   railToggles: boolean;
   prefix: string | undefined;
 }) {
-  const [overlayOpen, setOverlayOpen] = useState(false);
+  const overlayOpen = useShortcutOverlayOpen();
   const paletteOpen = usePaletteOpen();
   const navigate = useNavigate();
   useShortcuts([
     // Narrower screens ignore the preference, so flipping it there would
     // only surprise the owner the next time the window is wide.
     ...(railToggles ? [{ keys: "mod+b", when: "global" as const, handler: toggleRail }] : []),
-    { keys: "?", when: "global", handler: () => setOverlayOpen(true) },
+    { keys: "?", when: "global", handler: () => setShortcutOverlayOpen(true) },
     {
       keys: "mod+k",
       when: "global",
@@ -71,7 +77,7 @@ function GlobalShortcuts({
           },
         ]),
   ]);
-  return <ShortcutOverlay open={overlayOpen} onOpenChange={setOverlayOpen} />;
+  return <ShortcutOverlay open={overlayOpen} onOpenChange={setShortcutOverlayOpen} />;
 }
 
 export function AppLayout() {

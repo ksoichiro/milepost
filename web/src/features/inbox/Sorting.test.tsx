@@ -111,8 +111,9 @@ test("detailOffersTheCandidatesAboveTheComments", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/p/MOD/tasks/MOD-1");
 
+  // The panel renders before the sort result arrives, so wait on its content.
   const panel = await screen.findByRole("region", { name: "Sort" });
-  expect(panel).toHaveTextContent("about toys");
+  await waitFor(() => expect(panel).toHaveTextContent("about toys"));
   expect(within(panel).getByRole("button", { name: /Sort again/ })).toBeEnabled();
   await user.click(within(panel).getByRole("button", { name: "Move to TOYS" }));
 

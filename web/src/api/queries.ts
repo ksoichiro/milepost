@@ -282,8 +282,9 @@ export function taskRefetchInterval(tasks: Schemas["Task"][] | undefined): numbe
   return taskListRefreshMs;
 }
 
-export function useTasks(prefix: string, q: string, done: boolean) {
+export function useTasks(prefix: string, q: string, done: boolean, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.tasks(prefix, q, done),
     queryFn: async ({ signal }) => {
       const query = taskListQuery(prefix, q, done);

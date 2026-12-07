@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import "fake-indexeddb/auto";
 import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
+import { setShortcutOverlayOpen } from "../features/palette/paletteState";
 import { resetQueueForTests } from "../offline/queue";
 import { resetFixtures } from "./handlers";
 import { server } from "./server";
@@ -41,6 +42,8 @@ afterEach(() => {
   resetFixtures();
   localStorage.clear();
   resetQueueForTests();
+  // Module state: an overlay left open would block the next test.
+  setShortcutOverlayOpen(false);
 });
 
 afterAll(() => {

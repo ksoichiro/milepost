@@ -56,6 +56,16 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	// Git identity and config isolation for every test. Set once here because
+	// t.Setenv would keep a test from running in parallel.
+	for k, v := range map[string]string{
+		"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_SYSTEM": os.DevNull,
+		"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+		"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
+		"FUDA_PREVIEW_ORIGIN": "",
+	} {
+		_ = os.Setenv(k, v)
+	}
 	code := storetest.Main(m.Run)
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
@@ -76,6 +86,24 @@ type startEnv struct {
 // with task MOD-1. The spawner runs host.Run in a goroutine against a server
 // built from server.New, with the stub claude.
 func newStartEnv(t *testing.T, startWait time.Duration, tune func(*agent.ManagerConfig), spawn func(serverURL func() string) agent.Spawner) *startEnv {
+	t.Helper()
+	// Each env owns its database, repository and server, and building one spawns
+	// real processes, so tests overlap instead of queueing: the package's run
+	// time then scales with the cores, not with the number of tests.
+	t.Parallel()
+	// Not every core: past a few overlapping envs the spawning and git work turns
+	// into system time and the package gets no faster (measured, 3 vs 10).
+	envSlots <- struct{}{}
+	t.Cleanup(func() { <-envSlots })
+	return newSerialStartEnv(t, startWait, tune, spawn)
+}
+
+// envSlots caps how many parallel envs exist at once.
+var envSlots = make(chan struct{}, 3)
+
+// newSerialStartEnv is newStartEnv for a test that cannot run in parallel
+// (one that calls t.Setenv).
+func newSerialStartEnv(t *testing.T, startWait time.Duration, tune func(*agent.ManagerConfig), spawn func(serverURL func() string) agent.Spawner) *startEnv {
 	t.Helper()
 	ctx := t.Context()
 	st, err := storetest.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
@@ -1255,11 +1283,6 @@ func TestStartInEmptyRepositoryMakesInitialCommit(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(e.repo, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-	t.Setenv("GIT_AUTHOR_NAME", "t")
-	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
-	t.Setenv("GIT_COMMITTER_NAME", "t")
-	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
 	if out, err := exec.Command("git", "-C", e.repo, "init", "-q", "-b", "main").CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, out)
 	}
