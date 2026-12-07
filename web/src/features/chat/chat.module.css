@@ -403,11 +403,14 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  /* Four buttons do not fit a phone's width in one row. */
+  flex-wrap: wrap;
   gap: var(--space-4);
 }
 
 .attach {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   margin-right: auto;
   height: var(--control-md);
@@ -419,6 +422,22 @@
   font: inherit;
   font-size: var(--text-md);
   cursor: pointer;
+}
+
+/* Attach and Dictate sit together on the left; the buttons inside keep no auto margin. */
+.leading {
+  display: flex;
+  gap: var(--space-3);
+  margin-right: auto;
+}
+
+.leading > .attach {
+  margin-right: 0;
+}
+
+.attach[data-listening="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .attach:disabled {

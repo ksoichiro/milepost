@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
+import { installSpeech } from "../../test/speech";
 import { MessageBox } from "./MessageBox";
 import { SentProvider } from "./sentSignal";
 
@@ -554,4 +555,61 @@ test("an unreadable video shows its message and attaches nothing", async () => {
   expect(screen.queryByRole("img")).not.toBeInTheDocument();
   await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "x");
   expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+});
+
+test("dictation is absent without speech recognition", () => {
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  expect(screen.queryByRole("button", { name: "Dictate" })).toBeNull();
+});
+
+test("dictation starts, fills the box and stops", async () => {
+  const Fake = installSpeech();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  await userEvent.type(box, "hello");
+  const mic = screen.getByRole("button", { name: "Dictate" });
+  expect(mic).toHaveAttribute("aria-pressed", "false");
+  await userEvent.click(mic);
+  const recognition = Fake.instances[0]!;
+  expect(recognition.started).toBe(true);
+  expect(recognition.interimResults).toBe(true);
+  expect(mic).toHaveAttribute("aria-pressed", "true");
+  // The interim words show, then the final ones replace them, after what was typed.
+  recognition.say("wor");
+  expect(box).toHaveValue("hello wor");
+  recognition.say("world", " again");
+  expect(box).toHaveValue("hello world again");
+  await userEvent.click(mic);
+  expect(mic).toHaveAttribute("aria-pressed", "false");
+  expect(box).toHaveValue("hello world again");
+});
+
+test("dictation into an empty box does not send", async () => {
+  const Fake = installSpeech();
+  const sent = capture();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.click(screen.getByRole("button", { name: "Dictate" }));
+  Fake.instances[0]!.say("do it");
+  expect(screen.getByRole("textbox", { name: "Message to the agent" })).toHaveValue("do it");
+  expect(sent).toEqual([]);
+});
+
+test("typing while dictating ends the dictation", async () => {
+  const Fake = installSpeech();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  await userEvent.click(screen.getByRole("button", { name: "Dictate" }));
+  Fake.instances[0]!.say("one");
+  await userEvent.type(box, "!");
+  expect(screen.getByRole("button", { name: "Dictate" })).toHaveAttribute("aria-pressed", "false");
+  Fake.instances[0]!.say("late");
+  expect(box).toHaveValue("one!");
+});
+
+test("a denied microphone shows an error", async () => {
+  const Fake = installSpeech();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.click(screen.getByRole("button", { name: "Dictate" }));
+  Fake.instances[0]!.fail("not-allowed");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Microphone access was denied.");
 });

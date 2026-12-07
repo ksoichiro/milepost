@@ -3,6 +3,7 @@ import { devices } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, openProject, test } from "./fixtures";
+import { fakeSpeech } from "./speech";
 
 function serverUrl(): string {
   return (
@@ -245,4 +246,15 @@ test.describe("phone pinned", () => {
       expect(add!.x + add!.width).toBeLessThanOrEqual(viewport.width);
     });
   }
+});
+
+test("chat: dictation fills the question and does not start the chat", async ({ page }) => {
+  await fakeSpeech(page, "spoken question");
+  await page.goto("/p/MOD/ask");
+  const box = page.getByRole("textbox", { name: "Question" });
+  await page.getByRole("button", { name: "Dictate" }).click();
+  await expect(box).toHaveValue("spoken question");
+  await page.getByRole("button", { name: "Dictate" }).click();
+  await expect(box).toHaveValue("spoken question");
+  await expect(page).toHaveURL(/\/p\/MOD\/ask$/);
 });

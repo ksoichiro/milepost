@@ -10,6 +10,7 @@ import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { ChatForm } from "./ChatForm";
 import { selectOption } from "../../test/select";
+import { installSpeech } from "../../test/speech";
 
 const created = { id: "c9", kind: "chat", state: "idle", title: "Why" } as AgentSession;
 
@@ -431,4 +432,44 @@ test("suggestIdeasIsNotOfferedForATaskQuestion", async () => {
   );
   await screen.findByPlaceholderText("Ask about this project");
   expect(screen.queryByRole("button", { name: "Suggest ideas" })).not.toBeInTheDocument();
+});
+
+test("dictation is absent without speech recognition", async () => {
+  renderForm();
+  await screen.findByRole("textbox", { name: "Question" });
+  expect(screen.queryByRole("button", { name: "Dictate" })).toBeNull();
+});
+
+test("dictation fills the question after what was typed", async () => {
+  const Fake = installSpeech();
+  const bodies = capture();
+  renderForm();
+  const box = await screen.findByRole("textbox", { name: "Question" });
+  await userEvent.type(box, "Why");
+  const mic = screen.getByRole("button", { name: "Dictate" });
+  await userEvent.click(mic);
+  expect(mic).toHaveAttribute("aria-pressed", "true");
+  Fake.instances[0]!.say("is", " it");
+  expect(box).toHaveValue("Why is it");
+  await userEvent.click(mic);
+  expect(mic).toHaveAttribute("aria-pressed", "false");
+  expect(bodies).toEqual([]);
+});
+
+test("a denied microphone shows an error", async () => {
+  const Fake = installSpeech();
+  renderForm();
+  await userEvent.click(await screen.findByRole("button", { name: "Dictate" }));
+  Fake.instances[0]!.fail("not-allowed");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Microphone access was denied.");
+});
+
+test("the dictation button is disabled while the question is being sent", async () => {
+  installSpeech();
+  capture(() => new Promise<Response>(() => {}));
+  renderForm();
+  const box = await screen.findByRole("textbox", { name: "Question" });
+  await userEvent.type(box, "Why");
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Dictate" })).toBeDisabled());
 });

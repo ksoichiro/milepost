@@ -237,7 +237,12 @@ for approval in a card. The Ask tab of a task detail (`q`) is a chat about that
 one task. When an answer arrives you are notified and the chat counts as
 waiting for you (the Ask badge in the Rail, the bell list, the app icon badge)
 until you mark it done or send the next message, so a question you walked away
-from is not forgotten. See the README ("Ask") for the details.
+from is not forgotten. The question form and the message box (here and in a
+task's Agent tab) have a "Dictate" button next to "Attach" in browsers with
+speech recognition, such as Chrome. Press it, speak, and press it again to stop:
+the words are added to the end of the text and nothing is sent. Typing while it
+listens ends it. The language is the browser's. See the README ("Ask") for the
+details.
 
 To continue a chat, or a task's Agent tab, in another tool, look at the small
 grey line where the conversation starts (`Model … · effort … · mode … ·

@@ -3,6 +3,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "./fixtures";
 import { agentTasksFile } from "./global-setup";
+import { fakeSpeech } from "./speech";
 
 function serverUrl(): string {
   return (
@@ -399,4 +400,26 @@ test("agent: start an independent review while the implementation session is liv
   await request.delete(`${serverUrl()}/api/v1/agent-sessions/${items[0].id}`, {
     headers: { "X-Fuda-Actor": "e2e" },
   });
+});
+
+test("agent: dictation fills the message box and sends nothing", async ({
+  page,
+  request,
+}, testInfo) => {
+  await fakeSpeech(page, "spoken words");
+  const id = await createTask(request, `agent dictation ${Date.now()}-${testInfo.retry}`);
+  await startAgent(page, id, "hello");
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  const box = page.getByRole("textbox", { name: "Message to the agent" });
+  await page.getByRole("button", { name: "Dictate" }).click();
+  await expect(box).toHaveValue("spoken words");
+  await page.getByRole("button", { name: "Dictate" }).click();
+  await expect(page.getByRole("button", { name: "Dictate" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(box).toHaveValue("spoken words");
+
+  await finishAgent(page);
 });
