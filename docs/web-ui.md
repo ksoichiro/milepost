@@ -63,6 +63,8 @@ not in the list.
     the AI judged by reading the tasks, the list shows only the tasks it picked,
     and each one has the AI's reason under its title. Running it again can give
     a different result.
+  - To hand the picked tasks to agents, tick them and use "Start agents" in the
+    bulk edit bar (see "Bulk edit" below).
   - On failure the row shows the reason and "Search again".
   - The search stays until you close the row (×): leave for another screen
     and come back to the project's Tasks, and it is still there with its
@@ -100,6 +102,21 @@ not in the list.
   Labels are added to all or removed from all, never replaced, because each task
   has its own. Titles (`e`) are edited one task at a time. `Esc` or "Clear
   selection" unticks everything.
+- Start agents on the ticked tasks: "Start agents" in the bar, or `Shift+A` with
+  two or more rows ticked (with fewer, `Shift+A` still starts one agent on the
+  current row). It works on any ticked rows, for example the tasks an AI search
+  picked. One dialog lists the tasks and asks for Backend, Model, Effort and
+  Mode once. Each task's prompt is built from the project's Launch template and
+  its work kinds, and every agent starts from the default branch. The limit is
+  "At most N agents working at once" in Preferences (Agent auto start): the
+  dialog starts as many tasks as there are free slots (N minus the sessions
+  starting or running), in list order, and strikes out the others. There is no
+  queue: a message names the tasks that did not start, and auto start picks them
+  up later only when they are in a todo status in a project with auto start on,
+  inside a window. A task that fails (for example one that already has a live
+  session) is named while the others start. Started tasks are unticked and the
+  others stay ticked. Waiting tasks are counted in the dialog and move to in
+  progress when started.
 - Finished tasks are hidden. `h` shows or hides them.
 - The full key list is in the README ("Web UI").
 

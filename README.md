@@ -342,7 +342,7 @@ the browser or "Add to Home Screen" on a phone.
 | `Cmd/Ctrl+K` | Command palette |
 | `Cmd/Ctrl+B` | Hide or show the left rail (wide screens) |
 | `?` | Show the keyboard shortcuts (also "Keyboard shortcuts" in the palette) |
-| `Shift+A` | Start an agent on the task |
+| `Shift+A` | Start an agent on the task (on every ticked task when two or more rows are ticked) |
 | `a` | Switch between the Detail and Agent tabs of the open task |
 | `q` | Switch between the Detail and Ask tabs of the open task |
 | Drag a row | Reorder, or drop into another group to change its priority, status, or milestone |

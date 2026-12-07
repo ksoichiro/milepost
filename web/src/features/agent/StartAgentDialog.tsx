@@ -2,7 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { errorMessage, useStartAgent, useUploadPendingImage } from "../../api/mutations";
-import { taskQueryOptions, useAgentRateLimit, useSettings, useWorkKinds } from "../../api/queries";
+import { taskQueryOptions, useAgentRateLimit, useWorkKinds } from "../../api/queries";
 import type { AgentSession, AgentStartInput } from "../../api/types";
 import {
   appendWorkKindInstructions,
@@ -12,27 +12,14 @@ import {
 } from "../../lib/launchText";
 import { Select } from "../../components/Select";
 import { useLaunchDefaults } from "../../lib/useLaunchDefaults";
-import { getPreferences, setPreferences } from "../../lib/preferences";
 import { useViewport } from "../../lib/useViewport";
 import { findBlanks } from "../refine/blanks";
 import styles from "./StartDialog.module.css";
 import { AttachButton, AttachmentErrors, AttachmentList } from "./Attachments";
 import { useImageAttachments } from "./useImageAttachments";
 import { limitResetsAt, resetLabel } from "./usage";
-import {
-  BACKENDS,
-  BACKEND_CHOICES,
-  backendLabel,
-  choiceLabel,
-  effectiveAgentBackend,
-  effectiveAgentDefaults,
-  effectiveCodexDefaults,
-  pickAgentChoices,
-  resolveAgentChoices,
-  resolveBackend,
-  type AgentChoices,
-  type Backend,
-} from "./choices";
+import { BACKENDS, backendLabel, choiceLabel, type Backend } from "./choices";
+import { useAgentChoices } from "./useAgentChoices";
 import { ButtonIcon } from "../../components/ButtonIcon";
 import { Play } from "lucide-react";
 
@@ -109,51 +96,7 @@ export function StartAgentDialog({
           kindText,
         )
       : "");
-  const [saved] = useState(() => getPreferences());
-  const settings = useSettings();
-  const backendDefault = settings.data ? effectiveAgentBackend(settings.data) : null;
-  // Each backend has its own defaults, since its choices differ.
-  const claudeDefaults = settings.data ? effectiveAgentDefaults(settings.data) : null;
-  const codexDefaults = settings.data ? effectiveCodexDefaults(settings.data) : null;
-  // null until the owner changes a select, so the fields follow the settings
-  // when they arrive after the dialog opened (design: agent defaults 4.5).
-  const [editedBackend, setEditedBackend] = useState<Backend | null>(null);
-  const backend =
-    editedBackend ?? resolveBackend(saved.agentBackend, saved.agentBackendDefault, backendDefault);
-  const [edited, setEdited] = useState<Record<Backend, AgentChoices | null>>({
-    claude: null,
-    codex: null,
-  });
-  const defaults = backend === "codex" ? codexDefaults : claudeDefaults;
-  const options = BACKEND_CHOICES[backend];
-  const choices =
-    edited[backend] ??
-    (backend === "codex"
-      ? resolveAgentChoices(
-          pickAgentChoices(
-            {
-              model: saved.agentCodexModel,
-              effort: saved.agentCodexEffort,
-              mode: saved.agentCodexMode,
-            },
-            "codex",
-          ),
-          saved.agentCodexChoiceDefaults,
-          codexDefaults,
-          "codex",
-        )
-      : resolveAgentChoices(
-          pickAgentChoices({
-            model: saved.agentModel,
-            effort: saved.agentEffort,
-            mode: saved.agentMode,
-          }),
-          saved.agentChoiceDefaults,
-          claudeDefaults,
-        ));
-  function edit(next: AgentChoices) {
-    setEdited({ ...edited, [backend]: next });
-  }
+  const { backend, setBackend, choices, edit, options, remember } = useAgentChoices();
   // Branches of the tasks that block this one: a new session may start from
   // one of them instead of the default branch. The newest branch of an open
   // prerequisite is preselected, which is what auto start does. Only
@@ -200,26 +143,7 @@ export function StartAgentDialog({
       permission_mode: choices.mode,
       ...(baseBranch !== "" && { base_branch: baseBranch }),
     };
-    // Only the chosen backend's fields are written; the other one keeps what
-    // this device remembered for it.
-    setPreferences({
-      agentBackend: backend,
-      // Without settings the defaults are unknown; keep the recorded ones.
-      ...(backendDefault !== null && { agentBackendDefault: backendDefault }),
-      ...(backend === "codex"
-        ? {
-            agentCodexModel: choices.model || null,
-            agentCodexEffort: choices.effort || null,
-            agentCodexMode: choices.mode,
-            ...(defaults !== null && { agentCodexChoiceDefaults: defaults }),
-          }
-        : {
-            agentModel: choices.model || null,
-            agentEffort: choices.effort || null,
-            agentMode: choices.mode,
-            ...(defaults !== null && { agentChoiceDefaults: defaults }),
-          }),
-    });
+    remember();
     setError(null);
     start.mutate(
       { taskId: task.display_id, input },
@@ -303,7 +227,7 @@ export function StartAgentDialog({
                   className={styles.fill}
                   value={backend}
                   disabled={pending}
-                  onChange={(value) => setEditedBackend(value as Backend)}
+                  onChange={(value) => setBackend(value as Backend)}
                   options={BACKENDS.map((value) => ({ value, label: backendLabel(value) }))}
                 />
               </label>

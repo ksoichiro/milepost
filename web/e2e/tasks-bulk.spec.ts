@@ -160,3 +160,34 @@ test("tasks: bulk label rows are styled options with an arrow cursor", async ({
   await expect(option).not.toHaveCSS("padding-left", "0px");
   await expect(option).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 });
+
+// The slots are shared with the other flows' sessions, so this stops at the
+// dialog instead of starting: the start itself is covered by the unit tests.
+test("tasks: Start agents opens one dialog for the ticked tasks", async ({
+  page,
+  request,
+}, testInfo) => {
+  const stamp = `e2e bulk agents ${Date.now()}-${testInfo.retry}`;
+  const first = await createTask(request, `${stamp} a`);
+  const second = await createTask(request, `${stamp} b`);
+
+  await page.goto("/p/MOD");
+  await page.getByRole("searchbox", { name: "Filter" }).fill(stamp);
+  await page.getByRole("searchbox", { name: "Filter" }).press("Enter");
+  for (const id of [first, second]) {
+    await page.getByRole("checkbox", { name: `Select ${id}` }).click({ force: true });
+  }
+
+  await page
+    .getByRole("toolbar", { name: "Bulk edit" })
+    .getByRole("button", { name: "Start agents" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Start agents on 2 tasks" });
+  await expect(dialog).toBeVisible();
+  const list = dialog.getByRole("list", { name: "Tasks" });
+  await expect(list).toContainText(first);
+  await expect(list).toContainText(second);
+
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+});

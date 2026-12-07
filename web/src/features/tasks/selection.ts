@@ -105,6 +105,8 @@ export type Checked = {
   // keyboard is on) and `id`.
   range(id: string, cursorId: string | null): void;
   clear(): void;
+  // Unticks these rows only.
+  remove(ids: string[]): void;
 };
 
 type CheckedState = { ids: ReadonlySet<string>; anchor: string | null };
@@ -140,8 +142,17 @@ export function useChecked(flat: Task[]): Checked {
   );
 
   const clear = useCallback(() => setState({ ids: new Set(), anchor: null }), []);
+  // Unticks some rows and keeps the rest, for a bulk action that only took part
+  // of the set.
+  const remove = useCallback((ids: string[]) => {
+    setState((current) => {
+      const next = new Set(current.ids);
+      for (const id of ids) next.delete(id);
+      return { ids: next, anchor: current.anchor };
+    });
+  }, []);
   const has = useCallback((id: string) => state.ids.has(id), [state.ids]);
   const tasks = useMemo(() => flat.filter((task) => state.ids.has(task.id)), [flat, state.ids]);
 
-  return { tasks, has, toggle, range, clear };
+  return { tasks, has, toggle, range, clear, remove };
 }
