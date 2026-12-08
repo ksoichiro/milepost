@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useClearAutoStartOverride, useStartAISearch } from "../../api/mutations";
 import {
   taskQueryOptions,
@@ -14,6 +14,8 @@ import {
   useSettings,
 } from "../../api/queries";
 import { useOnline } from "../../lib/online";
+import { ApiError } from "../../api/client";
+import { forgetTask, recentTasks } from "../../lib/recentTasks";
 import { requestReview } from "../agent/reviewRequest";
 import type { Project, SearchHit } from "../../api/types";
 import { toast } from "../../components/Toast";
@@ -34,6 +36,7 @@ const displayIdPattern = /^[A-Za-z][A-Za-z0-9]{1,9}-[1-9][0-9]*$/;
 
 type Item =
   | { kind: "hit"; id: string; hit: SearchHit }
+  | { kind: "recent"; id: string; hit: SearchHit }
   | { kind: "command"; id: string; command: Command }
   | { kind: "project"; id: string; project: Project };
 
@@ -86,6 +89,21 @@ function PaletteBody({
     return () => clearTimeout(timer);
   }, [text]);
 
+  // Read when the palette opens (the body mounts with it). Each entry is
+  // fetched so its title and status are current; one the server no longer has
+  // is dropped from the history.
+  const [recent] = useState(recentTasks);
+  const recentQueries = useQueries({
+    queries: recent.map((entry) => taskQueryOptions(entry.displayId)),
+  });
+  const recentHits: SearchHit[] = [];
+  recentQueries.forEach((query, index) => {
+    if (query.data !== undefined) recentHits.push({ task: query.data, snippet: "" });
+    else if (query.error instanceof ApiError && query.error.status === 404) {
+      forgetTask(recent[index]?.displayId ?? "");
+    }
+  });
+
   const search = useSearch(text.trim() === "" ? "" : debounced);
   // Hits belong to the debounced query and commands to the text, so until the
   // search has caught up with the input the two disagree: stale hits are not
@@ -103,6 +121,11 @@ function PaletteBody({
       }
     }
   } else {
+    if (typed === "") {
+      for (const hit of recentHits) {
+        items.push({ kind: "recent", id: `recent-${hit.task.id}`, hit });
+      }
+    }
     for (const hit of hits) items.push({ kind: "hit", id: `hit-${hit.task.id}`, hit });
     for (const command of commandsFor(
       prefix,
@@ -239,7 +262,7 @@ function PaletteBody({
 
   function activate(item: Item | undefined, listOnly: boolean) {
     if (!item) return;
-    if (item.kind === "hit") {
+    if (item.kind === "hit" || item.kind === "recent") {
       if (listOnly) openList(item.hit.task.prefix);
       else openTask(item.hit.task.display_id, item.hit.task.prefix);
     } else if (item.kind === "project") {
@@ -279,7 +302,7 @@ function PaletteBody({
   }
 
   function renderItem(item: Item) {
-    if (item.kind === "hit") {
+    if (item.kind === "hit" || item.kind === "recent") {
       const { task, snippet } = item.hit;
       return (
         <>
@@ -304,6 +327,7 @@ function PaletteBody({
     return <span className={styles.title}>{item.command.label}</span>;
   }
 
+  const firstRecent = items.findIndex((item) => item.kind === "recent");
   const firstCommand = items.findIndex((item) => item.kind === "command");
   return (
     <>
@@ -333,6 +357,11 @@ function PaletteBody({
       <div id="palette-results" role="listbox" aria-label="Results" className={styles.results}>
         {items.map((item, index) => (
           <div key={item.id}>
+            {index === firstRecent && (
+              <div className={styles.group} aria-hidden>
+                Recent tasks
+              </div>
+            )}
             {index === firstCommand && (
               <div className={styles.group} aria-hidden>
                 Commands
