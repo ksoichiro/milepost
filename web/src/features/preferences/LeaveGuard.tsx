@@ -7,7 +7,9 @@ import { hasUnsavedServerChanges } from "./unsaved";
 // open: the edit may be one the owner no longer wants.
 export function LeaveGuard() {
   const blocker = useBlocker({
-    shouldBlockFn: () => hasUnsavedServerChanges(),
+    // Moving between sections of this screen (a hash change) keeps the form.
+    shouldBlockFn: ({ current, next }) =>
+      current.pathname !== next.pathname && hasUnsavedServerChanges(),
     // Closing or reloading the tab asks through the browser's own prompt.
     enableBeforeUnload: () => hasUnsavedServerChanges(),
     withResolver: true,

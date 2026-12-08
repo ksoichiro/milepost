@@ -305,6 +305,13 @@ the phone bar position, notification quiet hours, the auto start window and the
 server, updater and work kinds sections. Its Help section has the "Ask about
 fuda" button.
 
+A row of links under the title lists the sections (Help, This browser, Server,
+Work kinds, Claude Code and Codex, Server update). Pressing one scrolls to that
+section and puts its name in the URL (`/preferences#server`), so a link to a
+section can be bookmarked. Moving between sections does not trigger the
+unsaved-changes warning. The palette has a "Preferences: <section>" entry for
+each one, which opens Preferences at that section.
+
 ## Page layout
 
 A screen with one column is centered at one of two widths. Settings and

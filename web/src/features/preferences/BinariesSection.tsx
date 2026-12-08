@@ -9,7 +9,7 @@ export function BinariesSection() {
   const detect = useDetectBinaries();
 
   return (
-    <section className={styles.group} aria-labelledby="pref-binaries-heading">
+    <section id="binaries" className={styles.group} aria-labelledby="pref-binaries-heading">
       <h2 id="pref-binaries-heading" className={styles.groupHeading}>
         Claude Code and Codex
       </h2>
