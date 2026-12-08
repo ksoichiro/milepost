@@ -1,5 +1,6 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { useUpdater } from "../../api/queries";
 import { retryFontStylesheet, webFontUrl } from "../../lib/fonts";
 import { useFontStatus, type FontSlot } from "../../lib/fontStatus";
 import { Select } from "../../components/Select";
@@ -19,6 +20,7 @@ import { BinariesSection } from "./BinariesSection";
 import { LeaveGuard } from "./LeaveGuard";
 import { PaletteImport } from "./PaletteImport";
 import styles from "./PreferencesScreen.module.css";
+import { preferenceSections } from "./sections";
 import { ServerSection } from "./ServerSection";
 import { UpdaterSection } from "./UpdaterSection";
 import { WorkKindsSection } from "./WorkKindsSection";
@@ -61,6 +63,12 @@ function FontUrlError({ slot, value }: { slot: FontSlot; value: string }) {
 export function PreferencesScreen() {
   const preferences = usePreferences();
   const navigate = useNavigate();
+  // The update section is hidden when the server has no updater, so its link goes too.
+  const updaterConfigured = useUpdater().data?.configured === true;
+  const sections = preferenceSections.filter(
+    (section) => section.id !== "update" || updaterConfigured,
+  );
+  const hash = useLocation({ select: (location) => location.hash });
   const [pushState, setPushState] = useState<PushState | null>(null);
 
   const [pushBusy, setPushBusy] = useState(false);
@@ -81,6 +89,12 @@ export function PreferencesScreen() {
       current = false;
     };
   }, []);
+
+  // Done here rather than left to the router so it also works when the hash is
+  // already set and the link for the same section is pressed again.
+  useEffect(() => {
+    if (hash !== "") document.getElementById(hash)?.scrollIntoView({ block: "start" });
+  }, [hash]);
 
   const quiet = { start: preferences.pushQuietStart, end: preferences.pushQuietEnd };
 
@@ -132,7 +146,20 @@ export function PreferencesScreen() {
   return (
     <div className={styles.screen}>
       <h1 className={styles.heading}>Preferences</h1>
-      <section className={styles.group} aria-labelledby="pref-help-heading">
+      <nav aria-label="Sections" className={styles.jumpList}>
+        {sections.map((section) => (
+          <Link
+            key={section.id}
+            to="/preferences"
+            hash={section.id}
+            replace
+            className={styles.jumpLink}
+          >
+            {section.label}
+          </Link>
+        ))}
+      </nav>
+      <section id="help" className={styles.group} aria-labelledby="pref-help-heading">
         <h2 id="pref-help-heading" className={styles.groupHeading}>
           Help
         </h2>
@@ -150,7 +177,7 @@ export function PreferencesScreen() {
           </button>
         </div>
       </section>
-      <section className={styles.group} aria-labelledby="pref-browser-heading">
+      <section id="browser" className={styles.group} aria-labelledby="pref-browser-heading">
         <h2 id="pref-browser-heading" className={styles.groupHeading}>
           This browser
         </h2>

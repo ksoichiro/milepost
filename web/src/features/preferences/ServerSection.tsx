@@ -814,7 +814,7 @@ export function ServerSection() {
   }
 
   return (
-    <section className={styles.group} aria-labelledby="pref-server-heading">
+    <section id="server" className={styles.group} aria-labelledby="pref-server-heading">
       <h2 id="pref-server-heading" className={styles.groupHeading}>
         Server
       </h2>

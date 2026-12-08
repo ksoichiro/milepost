@@ -1,4 +1,5 @@
 import type { Theme } from "../../lib/preferences";
+import { preferenceSections } from "../preferences/sections";
 
 export type CommandId =
   | "switch-project"
@@ -17,6 +18,7 @@ export type CommandId =
   | "saved-filter"
   | "settings"
   | "preferences"
+  | "preferences-section"
   | "toggle-theme"
   | "shortcuts"
   | "auto-start-on"
@@ -37,6 +39,8 @@ export type Command = {
   needsMergedReview?: boolean;
   // The chat an "open-chat" command opens.
   sessionId?: string;
+  // The Preferences section a "preferences-section" command scrolls to.
+  section?: string;
   // The query a "saved-filter" command puts in the task list filter.
   query?: string;
   // A saved AI search that runs the AI again: its condition and filter ID.
@@ -92,6 +96,7 @@ export function commandsFor(
     judge?: boolean;
   }[] = [],
   mergedReview = true,
+  updaterConfigured = true,
 ): Command[] {
   const needle = text.trim().toLowerCase();
   const chatCommands: Command[] = chats
@@ -109,9 +114,19 @@ export function commandsFor(
     query: filter.query,
     ...(filter.judge === true && { aiText: filter.text ?? "", savedFilterId: filter.id }),
   }));
-  const withChats = all.flatMap((command) =>
-    command.id === "ask" ? [command, ...chatCommands] : [command],
-  );
+  const sectionCommands: Command[] = preferenceSections
+    .filter((section) => section.id !== "update" || updaterConfigured)
+    .map((section) => ({
+      id: "preferences-section",
+      label: `Preferences: ${section.label}`,
+      scoped: false,
+      section: section.id,
+    }));
+  const withChats = all.flatMap((command) => {
+    if (command.id === "ask") return [command, ...chatCommands];
+    if (command.id === "preferences") return [command, ...sectionCommands];
+    return [command];
+  });
   withChats.push(...filterCommands);
   return withChats.filter(
     (command) =>

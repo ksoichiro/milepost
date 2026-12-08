@@ -314,6 +314,13 @@ the retention period" where text was dropped. The text cannot be brought back
 except from a backup. Running, waiting and recently ended sessions are not
 touched. fuda checks when the server starts and every hour.
 
+A row of links under the title lists the sections (Help, This browser, Server,
+Work kinds, Claude Code and Codex, Server update). Pressing one scrolls to that
+section and puts its name in the URL (`/preferences#server`), so a link to a
+section can be bookmarked. Moving between sections does not trigger the
+unsaved-changes warning. The palette has a "Preferences: <section>" entry for
+each one, which opens Preferences at that section.
+
 ## Page layout
 
 A screen with one column is centered at one of two widths. Settings and

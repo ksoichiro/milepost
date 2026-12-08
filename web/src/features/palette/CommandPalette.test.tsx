@@ -173,6 +173,18 @@ test("projectCommandsNeedAProjectInTheUrl", async () => {
   expect(within(dialog).getByRole("option", { name: "Preferences" })).toBeInTheDocument();
 });
 
+test("preferencesSectionCommandOpensThatSection", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD/milestones");
+  await screen.findByRole("heading", { name: /Milestones/ });
+  const dialog = await openPalette(user);
+
+  await user.click(within(dialog).getByRole("option", { name: "Preferences: Server" }));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/preferences"));
+  expect(router.state.location.hash).toBe("server");
+});
+
 test("askAboutFudaNeedsNoProjectAndOpensTheHelpChats", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/preferences");

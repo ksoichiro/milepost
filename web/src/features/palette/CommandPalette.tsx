@@ -1,9 +1,10 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useClearAutoStartOverride, useStartAISearch } from "../../api/mutations";
 import {
+  queryKeys,
   taskQueryOptions,
   useAgentStatus,
   useInbox,
@@ -53,6 +54,7 @@ function PaletteBody({
   onAddToInbox(): void;
 }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const overrideActive = useSettings().data?.agent_auto_start_status.override != null;
   const clearOverride = useClearAutoStartOverride();
   const { prefix, id: taskId } = useParams({ strict: false });
@@ -113,6 +115,9 @@ function PaletteBody({
       canReview,
       savedFilters,
       projects.find((project) => project.prefix === prefix)?.merged_review_enabled ?? true,
+      // Read from the cache, not queried: the updater query polls, and the
+      // palette must not start that on every screen. Unknown counts as present.
+      queryClient.getQueryData<{ configured: boolean }>(queryKeys.updater)?.configured ?? true,
     )) {
       const id =
         command.sessionId === undefined ? command.id : `${command.id}-${command.sessionId}`;
@@ -166,6 +171,8 @@ function PaletteBody({
       closePalette();
     } else if (command.id === "preferences") {
       go(() => navigate({ to: "/preferences" }));
+    } else if (command.id === "preferences-section") {
+      go(() => navigate({ to: "/preferences", hash: command.section }));
     } else if (command.id === "help") {
       go(() => navigate({ to: "/help", search: { new: true } }));
     } else if (prefix === undefined) {
