@@ -92,7 +92,7 @@ export function UpdaterSection() {
   } else statusText = "No update running.";
 
   return (
-    <section className={styles.group} aria-labelledby="pref-update-heading">
+    <section id="update" className={styles.group} aria-labelledby="pref-update-heading">
       <h2 id="pref-update-heading" className={styles.groupHeading}>
         Server update
       </h2>

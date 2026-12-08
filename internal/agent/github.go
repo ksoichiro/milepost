@@ -238,14 +238,62 @@ type ghView struct {
 	Author           struct {
 		Login string `json:"login"`
 	} `json:"author"`
-	Rollup []struct {
-		// A CheckRun has status and conclusion, a StatusContext has state.
-		Status     string `json:"status"`
-		Conclusion string `json:"conclusion"`
-		State      string `json:"state"`
-		// DetailsURL of a CheckRun points at its Actions job when it is one.
-		DetailsURL string `json:"detailsUrl"`
-	} `json:"statusCheckRollup"`
+	Rollup []ghCheck `json:"statusCheckRollup"`
+}
+
+// ghCheck is one statusCheckRollup entry.
+type ghCheck struct {
+	TypeName string `json:"__typename"`
+	// A CheckRun has status and conclusion, a StatusContext has state.
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+	State      string `json:"state"`
+	// DetailsURL of a CheckRun points at its Actions job when it is one.
+	DetailsURL string `json:"detailsUrl"`
+	// Name and WorkflowName (CheckRun) or Context (StatusContext) identify the
+	// check across reruns; StartedAt tells which attempt is newer.
+	Name         string    `json:"name"`
+	WorkflowName string    `json:"workflowName"`
+	Context      string    `json:"context"`
+	StartedAt    time.Time `json:"startedAt"`
+}
+
+// identity names the check across attempts, or "" when gh gave no name and the
+// entry has to count on its own.
+func (c ghCheck) identity() string {
+	name := c.Name
+	if c.State != "" {
+		name = c.Context
+	}
+	if name == "" {
+		return ""
+	}
+	return c.TypeName + "\x00" + c.WorkflowName + "\x00" + name
+}
+
+// latest keeps only the newest attempt of each named check. After a rerun the
+// rollup lists the old failed attempt next to the new one, and the old one
+// must not count. Entries without a name are kept as they are.
+func (v ghView) latest() []ghCheck {
+	var out []ghCheck
+	at := map[string]int{}
+	for _, c := range v.Rollup {
+		id := c.identity()
+		if id == "" {
+			out = append(out, c)
+			continue
+		}
+		i, seen := at[id]
+		switch {
+		case !seen:
+			at[id] = len(out)
+			out = append(out, c)
+		// Equal times (or none) go to the later entry, which gh lists last.
+		case !c.StartedAt.Before(out[i].StartedAt):
+			out[i] = c
+		}
+	}
+	return out
 }
 
 const ghViewFields = "number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName,additions,deletions,changedFiles,author"
@@ -301,7 +349,7 @@ func (g ghCLI) Check(ctx context.Context, url string) (model.PRCheck, error) {
 
 // rollup folds the check runs and status contexts into failing/pending.
 func (v ghView) rollup() (failing, pending bool) {
-	for _, c := range v.Rollup {
+	for _, c := range v.latest() {
 		switch {
 		case c.State != "":
 			switch c.State {
@@ -329,7 +377,7 @@ var actionsRunRE = regexp.MustCompile(`/actions/runs/(\d+)/`)
 // contexts and check runs from other CI have no run ID and add nothing.
 func (v ghView) failedRuns() []int64 {
 	var ids []int64
-	for _, c := range v.Rollup {
+	for _, c := range v.latest() {
 		if c.State != "" || c.Status != "COMPLETED" {
 			continue
 		}
