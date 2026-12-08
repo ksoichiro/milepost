@@ -600,3 +600,63 @@ test("savedAISearchCommandRunsTheAIAgain", async () => {
   });
   expect(router.state.location.search).toMatchObject({ ai: aiSearches[0]?.id });
 });
+
+function seedRecent(ids: string[]) {
+  localStorage.setItem(
+    "fuda.recentTasks",
+    JSON.stringify(ids.map((displayId) => ({ displayId, prefix: displayId.split("-")[0] }))),
+  );
+}
+
+test("emptyPaletteListsRecentTasksBeforeCommands", async () => {
+  const user = userEvent.setup();
+  seedRecent(["MOD-2", "MOD-1"]);
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+
+  const options = await within(dialog).findAllByRole("option");
+  await waitFor(() => expect(within(dialog).getAllByRole("option")[0]).toHaveTextContent("MOD-2"));
+  const rows = within(dialog).getAllByRole("option");
+  expect(rows[1]).toHaveTextContent("MOD-1");
+  expect(within(dialog).getByText("Recent tasks")).toBeInTheDocument();
+  expect(options.length).toBeGreaterThan(2);
+
+  await user.click(rows[1] as HTMLElement);
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1"));
+});
+
+test("typingHidesRecentTasks", async () => {
+  const user = userEvent.setup();
+  seedRecent(["MOD-2"]);
+  renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+  await within(dialog).findByText("Recent tasks");
+
+  await user.type(within(dialog).getByRole("combobox"), "x");
+  expect(within(dialog).queryByText("Recent tasks")).not.toBeInTheDocument();
+});
+
+test("recentTaskThatNoLongerExistsIsDropped", async () => {
+  const user = userEvent.setup();
+  seedRecent(["MOD-999", "MOD-1"]);
+  renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+
+  await waitFor(() => {
+    const stored = JSON.parse(localStorage.getItem("fuda.recentTasks") ?? "[]");
+    expect(stored).toEqual([{ displayId: "MOD-1", prefix: "MOD" }]);
+  });
+  expect(within(dialog).queryByRole("option", { name: /MOD-999/ })).not.toBeInTheDocument();
+});
+
+test("openingATaskRemembersIt", async () => {
+  renderApp("/p/MOD/tasks/MOD-2");
+  await waitFor(() =>
+    expect(JSON.parse(localStorage.getItem("fuda.recentTasks") ?? "[]")).toEqual([
+      { displayId: "MOD-2", prefix: "MOD" },
+    ]),
+  );
+});

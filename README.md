@@ -345,7 +345,7 @@ the browser or "Add to Home Screen" on a phone.
 | `f` | Toggle full screen for the open task (wide screens) |
 | `Alt+↑` / `Alt+↓` | Move the task before / after its neighbor (`Alt+Shift` moves to top / bottom) |
 | `Shift+Q` | Ask about the current project (a new chat) |
-| `Cmd/Ctrl+K` | Command palette |
+| `Cmd/Ctrl+K` | Command palette (empty, it lists your recently opened tasks) |
 | `Cmd/Ctrl+B` | Hide or show the left rail (wide screens) |
 | `?` | Show the keyboard shortcuts (also "Keyboard shortcuts" in the palette) |
 | `Shift+A` | Start an agent on the task (on every ticked task when two or more rows are ticked) |

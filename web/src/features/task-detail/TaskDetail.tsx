@@ -14,6 +14,7 @@ import { useAgentStart } from "../agent/useAgentStart";
 import { useFinishJobWatch } from "../agent/useFinishJobWatch";
 import { usePreferences, setPreferences } from "../../lib/preferences";
 import { useShortcuts } from "../../lib/useShortcuts";
+import { rememberTask } from "../../lib/recentTasks";
 import { useViewport } from "../../lib/useViewport";
 import { SortPanel } from "../inbox/SortPanel";
 import { Activity } from "./Activity";
@@ -44,6 +45,15 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   // Autosave reports its own failures (see useAutosave).
   const autosaveTask = useUpdateTask(prefix, { quiet: true });
   const task = taskQuery.data;
+  const rememberedId = task?.display_id;
+  const rememberedPrefix = task?.prefix;
+  // Feeds "Recent tasks" in the palette. Keyed on the loaded task, so a task
+  // that does not exist is never remembered.
+  useEffect(() => {
+    if (rememberedId !== undefined && rememberedPrefix !== undefined) {
+      rememberTask(rememberedId, rememberedPrefix);
+    }
+  }, [rememberedId, rememberedPrefix]);
   // The description's autosave flush, for Apply to save a pending edit first.
   const flushBody = useRef<(() => Promise<boolean>) | null>(null);
   const agent = useAgentStart(prefix, task);

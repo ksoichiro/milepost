@@ -7,7 +7,10 @@ README, for install and deployment see the deployment guide.
 Open a screen from the Rail (the sidebar, an icon strip on narrow screens) or
 from the command palette. The palette is the search box that lists commands such
 as "New task", "Go to Labels", "Show branch status", "Merged" and "Ask about
-fuda". Most screens belong to one project: pick the project in the Rail first.
+fuda". Opened with nothing typed, it lists the last five tasks you opened
+(across projects) under "Recent tasks", newest first, so you can go back to one.
+Typing replaces them with search results. Most screens belong to one project:
+pick the project in the Rail first.
 
 ## Tasks
 
