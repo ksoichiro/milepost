@@ -87,7 +87,7 @@ make coverage-html # coverage.html from the profile of the last make test
 make lint    # golangci-lint run
 make seed    # demo data into an empty server (FUDA_URL, default :3832)
 make web-e2e # build, then Playwright flows against a seeded throwaway server
-make web-size # gzipped entry bundle budget (256000 bytes)
+make web-size # gzipped entry bundle budget (200000 bytes)
 make preview # start or refresh this worktree's preview server, print its URL
 make preview-stop # stop this worktree's preview server
 make ci      # Go lint + test, web lint + test, openapi-check; same as GitHub Actions
