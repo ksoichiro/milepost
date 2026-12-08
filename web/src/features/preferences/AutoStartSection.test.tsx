@@ -48,6 +48,7 @@ function stored(
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...noAgentDefaults,
         agent_auto_start: { ...autoStartFixture.agent_auto_start, ...settings },
         agent_auto_start_status: { ...autoStartFixture.agent_auto_start_status, ...status },
@@ -118,6 +119,7 @@ test("saveSendsTheWholeObject", async () => {
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...noAgentDefaults,
         ...autoStartFixture,
       } satisfies Schemas["Settings"]);
@@ -428,6 +430,7 @@ test("switchingToCodexOffersItsChoicesAndResetsTheRest", async () => {
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...noAgentDefaults,
         ...autoStartFixture,
       } satisfies Schemas["Settings"]);

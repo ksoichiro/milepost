@@ -306,6 +306,7 @@ function settingsWith(override: components["schemas"]["AutoStartOverride"] | nul
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...noAgentDefaults,
         ...autoStartFixture,
         agent_auto_start_status: { ...autoStartFixture.agent_auto_start_status, override },

@@ -6361,6 +6361,10 @@
               "null"
             ]
           },
+          "agent_events_retention_days": {
+            "format": "int64",
+            "type": "integer"
+          },
           "agent_mode": {
             "type": [
               "string",
@@ -6514,6 +6518,7 @@
           "refine_codex_check_model",
           "refine_codex_check_model_default",
           "pr_watch_minutes",
+          "agent_events_retention_days",
           "refine_auto_start_delay",
           "refine_auto_start_delay_default",
           "refine_auto_start_limit",
@@ -7959,6 +7964,11 @@
           "agent_effort": {
             "description": "low, medium, high, xhigh or max; empty clears",
             "type": "string"
+          },
+          "agent_events_retention_days": {
+            "description": "days after an agent session ended before its long text is omitted, 0 to 3650; 0 keeps it",
+            "format": "int64",
+            "type": "integer"
           },
           "agent_mode": {
             "description": "auto, acceptEdits, manual or plan; empty clears",

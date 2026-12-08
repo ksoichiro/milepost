@@ -446,3 +446,24 @@ func TestLightModelSettingsRoundTrip(t *testing.T) {
 		t.Fatalf("status = %d (%v)", got, err)
 	}
 }
+
+func TestSettingsAgentEventsRetention(t *testing.T) {
+	t.Parallel()
+	c, st := newAutoResumeServer(t, true)
+	ctx := t.Context()
+	got, err := c.Settings(ctx)
+	if err != nil || got.AgentEventsRetentionDays != model.DefaultAgentEventsRetentionDays {
+		t.Fatalf("default = %+v, %v", got, err)
+	}
+	days := 30
+	if _, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{AgentEventsRetentionDays: &days}); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := st.AgentEventsRetentionDays(ctx); n != 30 {
+		t.Errorf("stored = %d", n)
+	}
+	bad := model.MaxAgentEventsRetentionDays + 1
+	if _, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{AgentEventsRetentionDays: &bad}); err == nil {
+		t.Error("an out of range value was accepted")
+	}
+}

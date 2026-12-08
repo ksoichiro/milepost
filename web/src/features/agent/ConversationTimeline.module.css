@@ -46,6 +46,12 @@
   min-width: 0;
 }
 
+.omitted {
+  margin: 0;
+  color: var(--fg-muted);
+  font-style: italic;
+}
+
 /* Most tool calls need no attention, so they read like the change lines of a
    task's Activity: muted, unboxed, so replies and owner messages stand out.
    Only a failed call keeps a frame. */

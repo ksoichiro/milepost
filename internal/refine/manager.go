@@ -1021,6 +1021,10 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	if err != nil {
 		return nil, err
 	}
+	eventsRetention, err := m.st.AgentEventsRetentionDays(ctx)
+	if err != nil {
+		return nil, err
+	}
 	agent, err := m.st.AgentDefaults(ctx)
 	if err != nil {
 		return nil, err
@@ -1064,7 +1068,7 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 		MergeMethod: nonEmpty(mergeMethod), MergeMethodDefault: model.MergeMethodMerge,
 		AgentAutoResume: autoResume, AgentAutoResumeDefault: m.cfg.AgentAutoResume,
 		RefineLightModel: light, RefineLightModelDefault: lightDefault, RefineCodexLightModel: codexLight, RefineCodexLightModelDefault: codexLightDefault,
-		RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model), PRWatchMinutes: watch,
+		RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model), PRWatchMinutes: watch, AgentEventsRetentionDays: eventsRetention,
 		RefineCheckModel: nonEmpty(storedCheck), RefineCheckModelDefault: cmp.Or(m.cfg.CheckModel, model.DefaultCheckModel),
 		RefineCodexModel: nonEmpty(storedCodex), RefineCodexModelDefault: nonEmpty(m.cfg.CodexModel),
 		RefineCodexCheckModel: nonEmpty(storedCodexCheck), RefineCodexCheckModelDefault: nonEmpty(m.cfg.CodexCheckModel),
@@ -1092,6 +1096,9 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.UpdateSettingsInput) (*model.Settings, error) {
 	if w := in.PRWatchMinutes; w != nil && (*w < 0 || *w > model.MaxPRWatchMinutes) {
 		return nil, fmt.Errorf("%w: pr_watch_minutes must be between 0 and %d", store.ErrInvalid, model.MaxPRWatchMinutes)
+	}
+	if d := in.AgentEventsRetentionDays; d != nil && (*d < 0 || *d > model.MaxAgentEventsRetentionDays) {
+		return nil, fmt.Errorf("%w: agent_events_retention_days must be between 0 and %d", store.ErrInvalid, model.MaxAgentEventsRetentionDays)
 	}
 	var refineModel string
 	if in.RefineModel != nil {
@@ -1238,6 +1245,11 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 	}
 	if in.PRWatchMinutes != nil {
 		if err := m.st.SetPRWatchMinutes(ctx, actor, *in.PRWatchMinutes); err != nil {
+			return nil, err
+		}
+	}
+	if in.AgentEventsRetentionDays != nil {
+		if err := m.st.SetAgentEventsRetentionDays(ctx, actor, *in.AgentEventsRetentionDays); err != nil {
 			return nil, err
 		}
 	}

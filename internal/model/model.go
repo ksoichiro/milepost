@@ -597,6 +597,14 @@ const (
 	MaxPRWatchMinutes     = 240
 )
 
+// DefaultAgentEventsRetentionDays is how many days after a session ended the
+// long text of its events is kept. 0 keeps it for ever; the setting is capped
+// at MaxAgentEventsRetentionDays.
+const (
+	DefaultAgentEventsRetentionDays = 90
+	MaxAgentEventsRetentionDays     = 3650
+)
+
 // LinkPullRequestInput records a pull request on a task. Empty Branch and
 // AgentID keep the values already stored when the same URL is recorded again.
 type LinkPullRequestInput struct {

@@ -19,6 +19,7 @@ const (
 	settingRefineCodexModel      = "refine_codex_model"
 	settingRefineCodexCheckModel = "refine_codex_check_model"
 	settingPRWatchMinute         = "pr_watch_minutes"
+	settingEventsRetention       = "agent_events_retention_days"
 	settingAutoStart             = "agent_auto_start"
 	settingAutoStartOver         = "agent_auto_start_override"
 	settingRefineAutoStart       = "refine_auto_start_delay"
@@ -319,6 +320,44 @@ func (s *Store) SetPRWatchMinutes(ctx context.Context, actor string, minutes int
 		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
 			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
 			settingPRWatchMinute, strconv.Itoa(minutes), actor, nowString())
+		return err
+	})
+}
+
+// AgentEventsRetentionDays returns how many days the long text of a finished
+// agent session is kept. 0 keeps it for ever.
+func (s *Store) AgentEventsRetentionDays(ctx context.Context) (int, error) {
+	n := model.DefaultAgentEventsRetentionDays
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		var value string
+		err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingEventsRetention).Scan(&value)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		n, err = strconv.Atoi(value)
+		if err != nil {
+			return fmt.Errorf("parse %s %q: %w", settingEventsRetention, value, err)
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, fmt.Errorf("read agent events retention: %w", err)
+	}
+	return n, nil
+}
+
+// SetAgentEventsRetentionDays stores the retention (0 to MaxAgentEventsRetentionDays).
+func (s *Store) SetAgentEventsRetentionDays(ctx context.Context, actor string, days int) error {
+	if days < 0 || days > model.MaxAgentEventsRetentionDays {
+		return fmt.Errorf("%w: agent events retention days must be between 0 and %d", ErrInvalid, model.MaxAgentEventsRetentionDays)
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			settingEventsRetention, strconv.Itoa(days), actor, nowString())
 		return err
 	})
 }

@@ -3945,6 +3945,8 @@ export interface components {
             agent_codex_model_default: string | null;
             agent_effort: string | null;
             agent_effort_default: string | null;
+            /** Format: int64 */
+            agent_events_retention_days: number;
             agent_mode: string | null;
             agent_mode_default: string | null;
             agent_model: string | null;
@@ -4386,6 +4388,11 @@ export interface components {
             agent_codex_model?: string;
             /** @description low, medium, high, xhigh or max; empty clears */
             agent_effort?: string;
+            /**
+             * Format: int64
+             * @description days after an agent session ended before its long text is omitted, 0 to 3650; 0 keeps it
+             */
+            agent_events_retention_days?: number;
             /** @description auto, acceptEdits, manual or plan; empty clears */
             agent_mode?: string;
             /** @description fable, opus, sonnet or haiku; empty clears */

@@ -161,6 +161,10 @@ function hostText(event: AgentEvent): string | undefined {
 
 // Turns the stored stream-json events into what the conversation shows. Pure,
 // so the whole conversation is rebuilt on each change; sessions are small.
+// The note the server writes in place of text it omitted after the retention
+// period (store.OmittedNote). Change both together.
+export const omittedNote = "[omitted after the retention period]";
+
 const liveSessionStates = new Set(["starting", "running", "requires_action"]);
 const refusedPromptMarker = "Original prompt:";
 

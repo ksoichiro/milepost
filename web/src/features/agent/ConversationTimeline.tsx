@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AgentMarkdown } from "./AgentMarkdown";
 import { useOpenFile } from "./openFile";
-import type { TimelineItem } from "./timeline";
+import { omittedNote, type TimelineItem } from "./timeline";
 import styles from "./ConversationTimeline.module.css";
 import { AgentImage } from "./AgentImage";
 import { PermissionCard } from "./PermissionCard";
@@ -278,7 +278,11 @@ const Item = memo(
       case "text":
         return (
           <div className={styles.text}>
-            <AgentMarkdown>{item.text}</AgentMarkdown>
+            {item.text === omittedNote ? (
+              <p className={styles.omitted}>Omitted after the retention period</p>
+            ) : (
+              <AgentMarkdown>{item.text}</AgentMarkdown>
+            )}
             <Stamp at={item.at} />
           </div>
         );

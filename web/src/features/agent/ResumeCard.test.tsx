@@ -68,6 +68,7 @@ test("pastTimeWaitsForASlotWithTheCounts", async () => {
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...autoStartFixture,
         agent_auto_start_status: {
           ...autoStartFixture.agent_auto_start_status,

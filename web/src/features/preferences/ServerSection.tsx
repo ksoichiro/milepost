@@ -18,6 +18,9 @@ const checkModelHint =
 const watchHint =
   "After a pull request is recorded, fuda checks its status on GitHub every 30 seconds for this long. 0 turns watching off. Up to 240.";
 
+const retentionHint =
+  "Days after an agent session ended before its long messages, tool results and tool inputs are replaced with a short note. The conversation, tool names and results stay. 0 keeps everything. Up to 3650.";
+
 // The server's refusal, or "You are offline" for a save that never left the
 // browser, instead of the browser's own fetch error.
 function FieldError({ error }: { error: Error | null }) {
@@ -85,6 +88,61 @@ function WatchField() {
         draftKey={draft}
         update={update}
         ariaLabel="Save watch time"
+        disabled={draft.trim() === "" || loading}
+      />
+    </form>
+  );
+}
+
+// Its own mutation and form, like WatchField.
+function RetentionField() {
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  // Typing before the first fetch would be overwritten when it lands.
+  const loading = settings.data === undefined;
+  const stored = String(settings.data?.agent_events_retention_days ?? 90);
+  const [draft, setDraft] = useState(stored);
+  const [synced, setSynced] = useState(stored);
+  if (stored !== synced && !update.isPending) {
+    setSynced(stored);
+    setDraft(stored);
+  }
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    update.mutate({ agent_events_retention_days: Number(draft) });
+  }
+
+  return (
+    // noValidate: the server owns the range and its message is what is shown.
+    <form className={styles.section} onSubmit={submit} noValidate>
+      <div className={styles.field}>
+        <label htmlFor="pref-events-retention">Agent output retention</label>
+        <div>
+          <input
+            id="pref-events-retention"
+            className={styles.input}
+            type="number"
+            min={0}
+            max={3650}
+            step={1}
+            value={draft}
+            disabled={loading}
+            onChange={(changed) => {
+              clearError(update);
+              setDraft(changed.target.value);
+            }}
+          />{" "}
+          days
+        </div>
+        <span className={styles.hint}>{retentionHint}</span>
+        <FieldError error={update.error} />
+      </div>
+      <SaveButton
+        dirty={draft !== stored}
+        draftKey={draft}
+        update={update}
+        ariaLabel="Save retention"
         disabled={draft.trim() === "" || loading}
       />
     </form>
@@ -811,6 +869,8 @@ export function ServerSection() {
       <h3 className={styles.subheading}>Pull requests</h3>
       <WatchField />
       <MergeMethodField />
+      <h3 className={styles.subheading}>Agent history</h3>
+      <RetentionField />
     </section>
   );
 }
