@@ -37,6 +37,17 @@ async function startAgent(page: Page, id: string, prompt: string): Promise<void>
 
 const timeout = { timeout: 20_000 };
 
+// The attention list is polled every 10 seconds and react-query ignores a
+// synthetic focus event, so a reload is what makes a flow see the server's
+// state now instead of sitting through a cycle. Retried because the first
+// reload can land before the server has recorded the change.
+async function eventually(page: Page, check: () => Promise<void>): Promise<void> {
+  await expect(async () => {
+    await page.reload();
+    await check();
+  }).toPass({ timeout: 20_000, intervals: [250, 500, 1000] });
+}
+
 test("agent: approve, answer a question, merge and finish", async ({ page, request }, testInfo) => {
   const id = await createTask(request, `agent flow ${Date.now()}-${testInfo.retry}`);
   await startAgent(page, id, "STUB-APPROVE");
@@ -44,7 +55,9 @@ test("agent: approve, answer a question, merge and finish", async ({ page, reque
   await expect(page.getByLabel("Needs you", { exact: true }).first()).toBeVisible(timeout);
   // Other flows may leave sessions waiting too, so look for this task's row.
   // The attention list is polled, so the indicator can lag the tab.
-  await page.getByRole("button", { name: /waiting for you$/ }).click(timeout);
+  const waiting = page.getByRole("button", { name: /waiting for you$/ });
+  await eventually(page, () => expect(waiting).toBeVisible({ timeout: 1000 }));
+  await waiting.click(timeout);
   await expect(
     page
       .getByRole("list", { name: "Sessions waiting for you" })
@@ -347,7 +360,7 @@ test("agent: the working agents indicator shows while a turn runs and goes when 
 
   // Flows run one at a time and the others leave no running turn behind.
   const indicator = page.getByRole("button", { name: "1 agent working" });
-  await expect(indicator).toBeVisible(timeout);
+  await eventually(page, () => expect(indicator).toBeVisible({ timeout: 1000 }));
   await indicator.click();
   await expect(
     page.getByRole("list", { name: "Agents working" }).getByRole("link", { name: new RegExp(id) }),
@@ -363,8 +376,7 @@ test("agent: the working agents indicator shows while a turn runs and goes when 
   });
   expect(interrupt.ok()).toBeTruthy();
   await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
-  // The list is polled every 10 seconds, so allow a full cycle.
-  await expect(indicator).toHaveCount(0, { timeout: 20_000 });
+  await eventually(page, () => expect(indicator).toHaveCount(0, { timeout: 1000 }));
 });
 
 test("agent: start an independent review while the implementation session is live", async ({
