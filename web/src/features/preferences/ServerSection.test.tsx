@@ -54,6 +54,7 @@ function settingsBody(
     launch_template: null,
     launch_template_default: "Work on {id}. Reply in {language}.",
     pr_watch_minutes: 30,
+    agent_events_retention_days: 90,
     ...autoStartFixture,
     ...noAgentDefaults,
     ...extra,
@@ -237,6 +238,7 @@ test("savingTheWatchTimeSendsOnlyThatFieldAndNeverShowsChecking", async () => {
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 10,
+        agent_events_retention_days: 90,
       });
     }),
   );
@@ -251,6 +253,27 @@ test("savingTheWatchTimeSendsOnlyThatFieldAndNeverShowsChecking", async () => {
   await waitFor(() => expect(bodies).toEqual([{ pr_watch_minutes: 10 }]));
   expect(screen.queryByText("Checking…")).not.toBeInTheDocument();
   release();
+});
+
+test("savingTheRetentionSendsOnlyThatField", async () => {
+  const user = userEvent.setup();
+  settings(null, null);
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({ agent_events_retention_days: 30 });
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const input = await findField("Agent output retention");
+  await waitFor(() => expect(input).toHaveValue(90));
+  await user.clear(input);
+  await user.type(input, "30");
+  await user.click(screen.getByRole("button", { name: "Save retention" }));
+
+  await waitFor(() => expect(bodies).toEqual([{ agent_events_retention_days: 30 }]));
 });
 
 test("anOutOfRangeWatchTimeShowsTheServersMessage", async () => {
@@ -325,6 +348,7 @@ function agentSettings(fields: Partial<Schemas["Settings"]>) {
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...noAgentDefaults,
         ...autoStartFixture,
         ...fields,
@@ -395,6 +419,7 @@ test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...noAgentDefaults,
         ...autoStartFixture,
         agent_model: "opus",
@@ -491,6 +516,7 @@ test("savingTheRefineCheckModelSendsOnlyThatField", async () => {
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...noAgentDefaults,
         ...autoStartFixture,
       } satisfies Schemas["Settings"]);
@@ -637,6 +663,7 @@ test("savingTheAutoStartDelaySendsOnlyThatFieldAndNeverShowsChecking", async () 
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...autoStartFixture,
         ...noAgentDefaults,
       } satisfies Schemas["Settings"]);
@@ -710,6 +737,7 @@ test("savingTheAutoStartLimitSendsOnlyThatFieldAsANumber", async () => {
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...autoStartFixture,
         ...noAgentDefaults,
       } satisfies Schemas["Settings"]);
@@ -752,6 +780,7 @@ test("clearingTheAutoStartLimitSendsZero", async () => {
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...autoStartFixture,
         ...noAgentDefaults,
       } satisfies Schemas["Settings"]),
@@ -821,6 +850,7 @@ test("autoResumeShowsTheEffectiveValueAndSavesTheChange", async () => {
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...autoStartFixture,
         ...noAgentDefaults,
         agent_auto_resume: false,
@@ -862,6 +892,7 @@ function statefulSettings() {
     launch_template: null,
     launch_template_default: "Work on {id}. Reply in {language}.",
     pr_watch_minutes: 30,
+    agent_events_retention_days: 90,
     ...autoStartFixture,
     ...noAgentDefaults,
   };
@@ -1032,6 +1063,7 @@ test("theBackendAndCodexDefaultsAreSavedApartFromClaudes", async () => {
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...noAgentDefaults,
         ...autoStartFixture,
         agent_backend: "codex",
@@ -1111,6 +1143,7 @@ test("savingTheAutoFallbackBackendSendsAOneItemList", async () => {
         launch_template: null,
         launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
+        agent_events_retention_days: 90,
         ...autoStartFixture,
         ...noAgentDefaults,
       } satisfies Schemas["Settings"]);

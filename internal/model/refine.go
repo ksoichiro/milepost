@@ -297,6 +297,9 @@ type Settings struct {
 	RefineCodexCheckModel        *string `json:"refine_codex_check_model"`
 	RefineCodexCheckModelDefault *string `json:"refine_codex_check_model_default"`
 	PRWatchMinutes               int     `json:"pr_watch_minutes"`
+	// AgentEventsRetentionDays is how long the long text of a finished agent
+	// session is kept; 0 keeps it for ever.
+	AgentEventsRetentionDays int `json:"agent_events_retention_days"`
 	// RefineAutoStartDelay is the stored wait before automatic refine as a
 	// duration such as "5m". The default is never null: the config value,
 	// else DefaultRefineAutoStartDelay.
@@ -358,6 +361,8 @@ type UpdateSettingsInput struct {
 	RefineCodexModel      *string `json:"refine_codex_model,omitempty" doc:"codex model; empty clears"`
 	RefineCodexCheckModel *string `json:"refine_codex_check_model,omitempty" doc:"codex model; empty clears"`
 	PRWatchMinutes        *int    `json:"pr_watch_minutes,omitempty"`
+	// AgentEventsRetentionDays is 0 (keep for ever) to 3650.
+	AgentEventsRetentionDays *int `json:"agent_events_retention_days,omitempty" doc:"days after an agent session ended before its long text is omitted, 0 to 3650; 0 keeps it"`
 	// RefineAutoStartDelay is a duration of at least 1m, such as "10m"; empty clears.
 	RefineAutoStartDelay *string `json:"refine_auto_start_delay,omitempty" doc:"duration such as 10m, at least 1m; empty clears"`
 	// RefineAutoStartLimit is 1 to 20; 0 clears.

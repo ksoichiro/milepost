@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { Timeline } from "./ConversationTimeline";
 import type { ComponentProps } from "react";
-import { buildTimeline, type TimelineItem } from "./timeline";
+import { buildTimeline, omittedNote, type TimelineItem } from "./timeline";
 import { ev } from "./timeline.fixtures";
 import { renderWithProviders } from "../../test/render";
 
@@ -60,6 +60,18 @@ test("rendersMarkdown", () => {
     />,
   );
   expect(screen.getByText("bold").tagName).toBe("STRONG");
+});
+
+test("showsAPlainNoteInPlaceOfOmittedText", () => {
+  render(
+    <T
+      items={[{ kind: "text", key: "a", seq: 1, text: omittedNote }]}
+      sessionState="finished"
+      sessionId="s1"
+    />,
+  );
+  expect(screen.getByText("Omitted after the retention period")).toBeInTheDocument();
+  expect(screen.queryByText(omittedNote)).not.toBeInTheDocument();
 });
 
 test("showsTheImagesOfAToolResultWhenOpened", async () => {

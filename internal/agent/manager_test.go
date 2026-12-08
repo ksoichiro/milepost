@@ -1311,3 +1311,36 @@ func TestStartInEmptyRepositoryMakesInitialCommit(t *testing.T) {
 		t.Errorf("no initial commit warning in %d events", len(evs))
 	}
 }
+
+func TestOmitOldEvents(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	if _, err := e.st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+		ConversationID: newUUID("omit"), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("x", 2000)
+	if _, err := e.st.AppendAgentEvents(ctx, a.ID, []model.AgentEvent{{Seq: 1, Source: "claude", Type: "assistant",
+		Payload: []byte(`{"message":{"content":[{"type":"text","text":"` + long + `"}]}}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	state, finished := model.AgentFinished, time.Now().Add(-40*24*time.Hour)
+	if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state, FinishedAt: &finished}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetAgentEventsRetentionDays(ctx, "tester", 30); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.OmitOldEvents(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	evs, err := e.st.AgentEvents(ctx, a.ID, 0, 10)
+	if err != nil || len(evs) != 1 || !strings.Contains(string(evs[0].Payload), store.OmittedNote) {
+		t.Errorf("events = %+v, %v", evs, err)
+	}
+}

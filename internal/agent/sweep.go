@@ -242,3 +242,42 @@ func (m *Manager) RunFileCleaner(ctx context.Context, every time.Duration) {
 		}
 	}
 }
+
+// OmitOldEvents replaces the long text in the events of sessions that ended
+// more than the stored retention ago (see Store.OmitOldAgentEvents). The
+// retention is read on every call so a change in Preferences applies at once.
+func (m *Manager) OmitOldEvents(ctx context.Context, now time.Time) error {
+	days, err := m.st.AgentEventsRetentionDays(ctx)
+	if err != nil || days <= 0 {
+		return err
+	}
+	res, err := m.st.OmitOldAgentEvents(ctx, now, time.Duration(days)*24*time.Hour)
+	if err != nil {
+		return err
+	}
+	if res.Events > 0 {
+		slog.Info("omitted old agent events", "sessions", res.Sessions, "events", res.Events, "freed_bytes", res.FreedBytes)
+	}
+	return nil
+}
+
+// RunEventOmitter runs OmitOldEvents once now and then every interval until
+// ctx ends, the same cadence as RunFileCleaner.
+func (m *Manager) RunEventOmitter(ctx context.Context, every time.Duration) {
+	run := func() {
+		if err := m.OmitOldEvents(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Error("omit old agent events", "err", err)
+		}
+	}
+	run()
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			run()
+		}
+	}
+}
