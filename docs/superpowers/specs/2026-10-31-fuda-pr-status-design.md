@@ -88,6 +88,12 @@ uses the rollup rule of `ghView.status` in `internal/agent/github.go`:
 any failing check makes it `failing`, otherwise any unfinished one makes
 it `pending`, otherwise `passing`, and an empty rollup is `none`.
 
+When a check was rerun, the rollup lists the old attempt and the new one.
+Only the newest attempt of each check (same type, workflow and name or
+context, by `startedAt`) counts, so a failure that a rerun fixed no longer
+makes the pull request `failing` or adds its run to `failed_runs`. Entries
+without a name count on their own.
+
 Status writes do not add activity rows and do not touch the task's
 `updated_at` (so `expected_updated_at` edits are not rejected by a
 background check). They are not part of the JSON export: they are a cache

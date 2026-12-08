@@ -176,7 +176,8 @@ evidence:
 The `github_ci` rules, which read the same `statusCheckRollup` as gate 5 (every
 job counts, `SUCCESS`, `NEUTRAL` and `SKIPPED` are success, no distinction
 between required and optional jobs, so both gates explain themselves the same
-way):
+way). An old attempt that a rerun replaced is not an entry: the newest attempt
+of each named check stands for it, as in the pull request status design:
 
 - Passed: the rollup of the pull request's head commit is not empty and has no
   failing or pending entry. The result is stored on the branch record for that
