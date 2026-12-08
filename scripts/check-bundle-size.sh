@@ -6,7 +6,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 dist="${1:-internal/webui/dist}"
-limit="${2:-256000}"
+# Measured 190991 bytes on 2026-12-09. Keep the limit near the measured size
+# (about 5% headroom) so growth shows up. Lower it when the entry set shrinks,
+# never raise it to make a build pass.
+limit="${2:-200000}"
 
 if [ ! -f "$dist/index.html" ]; then
   echo "check-bundle-size: $dist/index.html not found, run 'make web' first" >&2
