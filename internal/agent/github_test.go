@@ -44,6 +44,9 @@ func TestViewParsesChecks(t *testing.T) {
 		{"pr_merged", "MERGED", agent.ReasonMerged, false},
 		{"pr_empty_rollup", "OPEN", "", true},
 		{"pr_skipped", "OPEN", "", true},
+		// A failed attempt that was rerun to success must not count.
+		{"pr_rerun_success", "OPEN", "", true},
+		{"pr_rerun_failing", "OPEN", agent.ReasonChecksFailing, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.fixture, func(t *testing.T) {
@@ -186,6 +189,26 @@ func TestCheckReadsHeadAndFailedRuns(t *testing.T) {
 	b, _ := os.ReadFile(args)
 	if !strings.Contains(string(b), "headRefOid,baseRefName") {
 		t.Errorf("args = %q", b)
+	}
+}
+
+func TestCheckUsesLatestAttempt(t *testing.T) {
+	gh, _ := stubGH(t, "pr_rerun_success")
+	c, err := gh.Check(t.Context(), prURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Checks != model.PRChecksPassing || c.Running || len(c.FailedRuns) != 0 {
+		t.Errorf("after rerun success: Checks %q Running %v FailedRuns %v", c.Checks, c.Running, c.FailedRuns)
+	}
+	gh, _ = stubGH(t, "pr_rerun_failing")
+	c, err = gh.Check(t.Context(), prURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Run 11 succeeded in the newest attempt of its check, so only 9 and 12 fail.
+	if c.Checks != model.PRChecksFailing || !slices.Equal(c.FailedRuns, []int64{9, 12}) {
+		t.Errorf("after rerun failure: Checks %q FailedRuns %v", c.Checks, c.FailedRuns)
 	}
 }
 
