@@ -42,6 +42,55 @@ test("askAboutFudaIsAButtonThatOpensANewHelpChat", async () => {
   expect(router.state.location.search).toMatchObject({ new: true });
 });
 
+test("jumpListHasEverySectionAndMovesToItsHeading", async () => {
+  const user = userEvent.setup();
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  const { router } = renderApp("/preferences");
+
+  const nav = await screen.findByRole("navigation", { name: "Sections" });
+  const labels = within(nav)
+    .getAllByRole("link")
+    .map((link) => link.textContent);
+  expect(labels).toEqual(["Help", "This browser", "Server", "Work kinds", "Claude Code and Codex"]);
+  for (const label of labels) {
+    const heading = await screen.findByRole("heading", { level: 2, name: label ?? "" });
+    expect(heading.closest("section")?.id).not.toBe("");
+  }
+
+  await user.click(within(nav).getByRole("link", { name: "Server" }));
+  await waitFor(() => expect(router.state.location.hash).toBe("server"));
+  await waitFor(() => expect(scroll).toHaveBeenCalled());
+  expect(scroll.mock.contexts.at(-1)).toBe(document.getElementById("server"));
+});
+
+test("openingWithAHashScrollsToThatSection", async () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  renderApp("/preferences#binaries");
+
+  await screen.findByRole("heading", { level: 2, name: "Claude Code and Codex" });
+  await waitFor(() =>
+    expect(scroll.mock.contexts.at(-1)).toBe(document.getElementById("binaries")),
+  );
+});
+
+test("jumpingBetweenSectionsDoesNotAskAboutUnsavedChanges", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/preferences");
+  const nav = await screen.findByRole("navigation", { name: "Sections" });
+  const field = await screen.findByLabelText("Claude Code refine model");
+  await waitFor(() => expect(field).toBeEnabled());
+  await user.type(field, "opus");
+  expect(hasUnsavedServerChanges()).toBe(true);
+
+  await user.click(within(nav).getByRole("link", { name: "Work kinds" }));
+
+  await waitFor(() => expect(router.state.location.hash).toBe("work-kinds"));
+  expect(screen.getByLabelText("Claude Code refine model")).toHaveValue("opus");
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+});
+
 test("phoneBarPositionPersists", async () => {
   const user = userEvent.setup();
   renderApp("/preferences");

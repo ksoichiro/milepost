@@ -38,7 +38,7 @@ export function WorkKindsSection() {
   }
 
   return (
-    <section className={styles.group} aria-labelledby="pref-work-kinds-heading">
+    <section id="work-kinds" className={styles.group} aria-labelledby="pref-work-kinds-heading">
       <h2 id="pref-work-kinds-heading" className={styles.groupHeading}>
         Work kinds
       </h2>
