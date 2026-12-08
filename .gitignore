@@ -35,3 +35,6 @@
 .idea/
 .vscode/
 *.swp
+
+# Package manager stores
+.pnpm-store/
