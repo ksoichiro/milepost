@@ -305,6 +305,15 @@ the phone bar position, notification quiet hours, the auto start window and the
 server, updater and work kinds sections. Its Help section has the "Ask about
 fuda" button.
 
+"Agent output retention" (Server section, Agent history) is the number of days
+after an agent session ended (stopped, failed or finished) before its long
+agent messages, tool results and tool inputs are replaced with a short note.
+It is 90 by default and 0 keeps everything. The conversation, the tool names
+and whether each call succeeded stay, and the Agent tab shows "Omitted after
+the retention period" where text was dropped. The text cannot be brought back
+except from a backup. Running, waiting and recently ended sessions are not
+touched. fuda checks when the server starts and every hour.
+
 ## Page layout
 
 A screen with one column is centered at one of two widths. Settings and
