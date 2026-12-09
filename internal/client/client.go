@@ -587,6 +587,36 @@ func (c *Client) RemoveBranch(ctx context.Context, id, branchID string) error {
 	return c.do(ctx, http.MethodDelete, "/api/v1/tasks/"+url.PathEscape(id)+"/branches/"+url.PathEscape(branchID), nil, nil, nil)
 }
 
+// --- labels ---
+
+func (c *Client) ListLabels(ctx context.Context, prefix string) ([]model.LabelSummary, error) {
+	var out []model.LabelSummary
+	if err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(prefix)+"/labels", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *Client) CreateLabel(ctx context.Context, prefix string, in model.CreateLabelInput) (*model.Label, error) {
+	var out model.Label
+	if err := c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(prefix)+"/labels", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) UpdateLabel(ctx context.Context, id string, in model.UpdateLabelInput) (*model.Label, error) {
+	var out model.Label
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/labels/"+url.PathEscape(id), nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) DeleteLabel(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/labels/"+url.PathEscape(id), nil, nil, nil)
+}
+
 // --- milestones ---
 
 func (c *Client) ListMilestones(ctx context.Context, prefix string) ([]model.Milestone, error) {

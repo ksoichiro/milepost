@@ -117,6 +117,8 @@ type CreateTaskInput struct {
 	// RelatedTo lists display IDs (any project) to link as related in the same
 	// transaction as the insert, so a derived task never exists unlinked.
 	RelatedTo []string `json:"related_to,omitempty"`
+	// Labels are existing label names of the project to put on the new task.
+	Labels []string `json:"labels,omitempty" doc:"Existing label names of the project; an unknown name is 422"`
 	// AgentID is the fuda agent session of the caller (FUDA_AGENT_ID). When
 	// RelatedTo is empty, the task of that session is linked if it is in the
 	// same project. The caller's process fills it in, like a pull request's.
@@ -141,6 +143,11 @@ type UpdateTaskInput struct {
 	// Labels replaces the task's labels with these existing label names (an
 	// empty array removes them all).
 	Labels *[]string `json:"labels,omitempty" required:"false"`
+	// AddLabels and RemoveLabels change the task's labels without replacing
+	// them, so two writers adding different labels do not undo each other.
+	// They cannot be combined with Labels, nor name the same label twice.
+	AddLabels    []string `json:"add_labels,omitempty" doc:"Existing label names to add; cannot be combined with labels"`
+	RemoveLabels []string `json:"remove_labels,omitempty" doc:"Existing label names to remove; one the task lacks is ignored"`
 	// ImageIDs replaces the images of the description with these ids of
 	// uploaded images (an empty array removes them all).
 	ImageIDs          *[]string  `json:"image_ids,omitempty" required:"false" maxItems:"10"`

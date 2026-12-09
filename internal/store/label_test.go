@@ -186,3 +186,102 @@ func TestDeleteLabelDetachesTasks(t *testing.T) {
 		t.Errorf("second delete err = %v, want ErrNotFound", err)
 	}
 }
+
+func TestUpdateTaskAddAndRemoveLabels(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedTasks(t, s, "LB", 1)
+	mustLabel(t, s, "LB", "a")
+	mustLabel(t, s, "LB", "b")
+	mustLabel(t, s, "LB", "c")
+	setLabels(t, s, "LB-1", "a")
+	did, _ := model.ParseDisplayID("LB-1")
+
+	got, err := s.UpdateTask(t.Context(), "tester", did, model.UpdateTaskInput{AddLabels: []string{"C", "b", "a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := labelNamesOf(got); !slices.Equal(names, []string{"a", "b", "c"}) {
+		t.Fatalf("after add = %v", names)
+	}
+	// Removing a label the task does not carry is not an error.
+	got, err = s.UpdateTask(t.Context(), "tester", did, model.UpdateTaskInput{RemoveLabels: []string{"A"}, AddLabels: []string{"b"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := labelNamesOf(got); !slices.Equal(names, []string{"b", "c"}) {
+		t.Fatalf("after remove = %v", names)
+	}
+	got, err = s.UpdateTask(t.Context(), "tester", did, model.UpdateTaskInput{RemoveLabels: []string{"a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := labelNamesOf(got); !slices.Equal(names, []string{"b", "c"}) {
+		t.Fatalf("after no-op remove = %v", names)
+	}
+	d, err := s.GetTask(t.Context(), did)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vals []string
+	for _, a := range d.Activity {
+		if a.Field == "labels" {
+			vals = append(vals, derefStr(a.NewValue))
+		}
+	}
+	if want := []string{"a", "a, b, c", "b, c"}; !slices.Equal(vals, want) {
+		t.Errorf("labels activity = %v, want %v", vals, want)
+	}
+}
+
+func TestUpdateTaskLabelEditErrors(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedTasks(t, s, "LB", 1)
+	mustLabel(t, s, "LB", "a")
+	did, _ := model.ParseDisplayID("LB-1")
+	all := []string{"a"}
+	for name, in := range map[string]model.UpdateTaskInput{
+		"unknown add":      {AddLabels: []string{"nope"}},
+		"unknown remove":   {RemoveLabels: []string{"nope"}},
+		"replace with add": {Labels: &all, AddLabels: []string{"a"}},
+		"add and remove":   {AddLabels: []string{"a"}, RemoveLabels: []string{"A"}},
+	} {
+		if _, err := s.UpdateTask(t.Context(), "tester", did, in); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
+		}
+	}
+	d, err := s.GetTask(t.Context(), did)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Labels) != 0 {
+		t.Errorf("labels = %v, want none after refused edits", d.Labels)
+	}
+}
+
+func TestCreateTaskWithLabels(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedTasks(t, s, "LB", 0)
+	mustLabel(t, s, "LB", "a")
+	mustLabel(t, s, "LB", "b")
+	got, err := s.CreateTask(t.Context(), "tester", "LB", model.CreateTaskInput{Title: "x", Labels: []string{"B", "a", "b"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := labelNamesOf(got); !slices.Equal(names, []string{"a", "b"}) {
+		t.Fatalf("labels = %v", names)
+	}
+	if _, err := s.CreateTask(t.Context(), "tester", "LB", model.CreateTaskInput{Title: "y", Labels: []string{"nope"}}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown label err = %v, want ErrInvalid", err)
+	}
+	// The refused create did not use up a number.
+	next, err := s.CreateTask(t.Context(), "tester", "LB", model.CreateTaskInput{Title: "z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.DisplayID != "LB-2" {
+		t.Errorf("next = %s, want LB-2", next.DisplayID)
+	}
+}

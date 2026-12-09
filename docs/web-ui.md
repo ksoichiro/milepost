@@ -133,7 +133,10 @@ task list filtered to that milestone.
 
 Lists the project's labels with task counts. Edit a label's name, recolor it or
 delete it. Each row links to the task list filtered by that label. Labels
-are attached to tasks from the Labels field of the task detail.
+are attached to tasks from the Labels field of the task detail. Agents can add
+and remove existing labels through MCP and the CLI too (`list_labels`,
+`update_task`, `fuda task update --add-label`), so a label may appear on a task
+without anyone opening it here. Agents do not create labels.
 
 ## Schedules
 

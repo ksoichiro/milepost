@@ -2789,6 +2789,8 @@ export interface components {
             readonly $schema?: string;
             agent_id?: string;
             body?: string;
+            /** @description Existing label names of the project; an unknown name is 422 */
+            labels?: string[] | null;
             milestone?: string;
             parent?: string;
             position?: string;
@@ -4443,6 +4445,8 @@ export interface components {
              * @example https://example.com/schemas/UpdateTaskInput.json
              */
             readonly $schema?: string;
+            /** @description Existing label names to add; cannot be combined with labels */
+            add_labels?: string[] | null;
             after?: string;
             before?: string;
             body?: string;
@@ -4458,6 +4462,8 @@ export interface components {
             parent?: string;
             position?: string;
             priority?: string;
+            /** @description Existing label names to remove; one the task lacks is ignored */
+            remove_labels?: string[] | null;
             status?: string;
             stop_sessions?: boolean;
             /** @description One line, at most 200 characters, no line break; empty clears it */

@@ -70,6 +70,7 @@ func NewRootCmd() *cobra.Command {
 		newPRCmd(a),
 		newBranchCmd(a),
 		newMilestoneCmd(a),
+		newLabelCmd(a),
 		newWorkKindCmd(a),
 		newSearchCmd(a),
 		newDataCmd(a),

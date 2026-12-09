@@ -299,6 +299,50 @@ func resolveLabels(tx *sql.Tx, projectID string, names []string) ([]model.Label,
 	return out, nil
 }
 
+// checkLabelEdit refuses label edits that do not say one thing: a replacement
+// together with an add or remove, or a name both added and removed.
+func checkLabelEdit(in model.UpdateTaskInput) error {
+	if in.Labels != nil && (len(in.AddLabels) > 0 || len(in.RemoveLabels) > 0) {
+		return fmt.Errorf("%w: labels replaces the labels and cannot be combined with add_labels or remove_labels", ErrInvalid)
+	}
+	for _, a := range in.AddLabels {
+		for _, r := range in.RemoveLabels {
+			if strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(r)) {
+				return fmt.Errorf("%w: label %s is both added and removed", ErrInvalid, strings.TrimSpace(a))
+			}
+		}
+	}
+	return nil
+}
+
+// editedLabelNames returns the label names of cur after adding add and
+// removing remove. Every name must exist in the project, so a typo is an
+// error rather than a silent no-op. Removing a label cur lacks is fine.
+func editedLabelNames(tx *sql.Tx, cur *model.Task, add, remove []string) ([]string, error) {
+	added, err := resolveLabels(tx, cur.ProjectID, add)
+	if err != nil {
+		return nil, err
+	}
+	removed, err := resolveLabels(tx, cur.ProjectID, remove)
+	if err != nil {
+		return nil, err
+	}
+	drop := map[string]bool{}
+	for _, l := range removed {
+		drop[l.ID] = true
+	}
+	names := []string{}
+	for _, l := range cur.Labels {
+		if !drop[l.ID] {
+			names = append(names, l.Name)
+		}
+	}
+	for _, l := range added {
+		names = append(names, l.Name)
+	}
+	return names, nil
+}
+
 // setTaskLabels replaces the labels of cur with names and returns the activity
 // change, or nil when the set is unchanged.
 func setTaskLabels(tx *sql.Tx, cur *model.Task, names []string) (*fieldChange, error) {

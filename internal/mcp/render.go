@@ -23,6 +23,14 @@ func taskLines(ts []model.Task) string {
 	return orNone(b.String())
 }
 
+func labelList(ls []model.TaskLabel) string {
+	names := make([]string, len(ls))
+	for i, l := range ls {
+		names[i] = l.Name
+	}
+	return strings.Join(names, ", ")
+}
+
 func milestoneSuffix(m model.Milestone) string {
 	var parts []string
 	if m.TargetDate != nil {
@@ -49,6 +57,9 @@ func renderTask(d *model.TaskDetail) string {
 	}
 	if d.MilestoneName != nil {
 		fmt.Fprintf(&b, "- Milestone: %s\n", *d.MilestoneName)
+	}
+	if len(d.Labels) > 0 {
+		fmt.Fprintf(&b, "- Labels: %s\n", labelList(d.Labels))
 	}
 	if d.ParentDisplayID != nil {
 		fmt.Fprintf(&b, "- Parent: %s\n", *d.ParentDisplayID)

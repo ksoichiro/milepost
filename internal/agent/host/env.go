@@ -216,7 +216,7 @@ func CodexPnpmStore(env []string, goos string) ([]string, string) {
 // Codex has no per-tool deny list and never asks, so a tool missing here is
 // unusable there.
 var ChatFudaTools = []string{
-	"list_projects", "list_tasks", "search_tasks", "get_task", "list_milestones", "list_statuses", "list_task_types",
+	"list_projects", "list_tasks", "search_tasks", "get_task", "list_milestones", "list_labels", "list_statuses", "list_task_types",
 	"create_task", "update_task", "move_task", "move_task_to_project",
 	"add_comment", "update_comment",
 	"link_tasks", "unlink_tasks", "link_pull_request", "record_branch",
@@ -234,7 +234,7 @@ var HelpFudaTools = []string{"get_usage_docs"}
 // the server gains a tool this list lacks.
 var AllFudaTools = []string{
 	"get_usage_docs",
-	"list_projects", "list_tasks", "search_tasks", "get_task", "list_milestones", "list_statuses", "list_task_types",
+	"list_projects", "list_tasks", "search_tasks", "get_task", "list_milestones", "list_labels", "list_statuses", "list_task_types",
 	"create_task", "update_task", "move_task", "move_task_to_project", "delete_task",
 	"add_comment", "update_comment", "delete_comment",
 	"link_tasks", "unlink_tasks", "link_pull_request", "record_branch",
