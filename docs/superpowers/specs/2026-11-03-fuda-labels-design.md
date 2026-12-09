@@ -21,9 +21,10 @@ a label lists the tasks that carry it, as in JIRA or Linear.
   renamed, recolored, described and deleted on a Labels page.
 - Filter key `label:` (`label:bug`, `label:"needs design"`, `-label:bug`).
   Terms of the key are OR-ed, a negated term excludes, like the other keys.
-- The first release covers the REST API and the web UI. MCP tools and CLI
-  commands are not part of it. Agents can already filter with `label:` in
-  `list_tasks` and `search_tasks`, because the filter language is shared.
+- The first release covered the REST API and the web UI. MCP tools and CLI
+  commands for labels came later, in `2026-12-10-fuda-label-tools-design.md`.
+  Agents could already filter with `label:` in `list_tasks` and
+  `search_tasks`, because the filter language is shared.
 - Clicking a label opens the existing task list with `label:<name>` in the
   search box. There is no dedicated screen for the tasks of a label.
 
@@ -49,7 +50,8 @@ Names are not ranked. Lists order by name, case-insensitively.
 - Tasks carry `labels: [{id, name, color}]` ordered by name on list, detail,
   create, update and export responses.
 - `PATCH /api/v1/tasks/{id}` takes `labels: [names]`, which replaces the
-  task's labels. Names resolve case-insensitively within the task's project and
+  task's labels, or `add_labels` and `remove_labels` (see
+  `2026-12-10-fuda-label-tools-design.md`). Names resolve case-insensitively within the task's project and
   an unknown name is 422. The activity field is `labels`, with the old and new
   names joined by `, `.
 - Events: `label.created`, `label.updated`, `label.deleted` (id and name).

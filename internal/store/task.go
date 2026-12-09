@@ -354,6 +354,10 @@ func createTaskTx(tx *sql.Tx, actor, prefix string, in model.CreateTaskInput) (*
 	if err != nil {
 		return nil, err
 	}
+	labels, err := resolveLabels(tx, p.ID, in.Labels)
+	if err != nil {
+		return nil, err
+	}
 	var milestoneID, parentID any
 	if in.Milestone != nil {
 		m, err := resolveMilestone(tx, p.ID, *in.Milestone)
@@ -389,6 +393,11 @@ func createTaskTx(tx *sql.Tx, actor, prefix string, in model.CreateTaskInput) (*
 	}
 	if _, err := tx.Exec(`UPDATE projects SET next_task_number = next_task_number + 1 WHERE id = ?`, p.ID); err != nil {
 		return nil, fmt.Errorf("advance task number: %w", err)
+	}
+	for _, l := range labels {
+		if _, err := tx.Exec(`INSERT INTO task_labels (task_id, label_id) VALUES (?, ?)`, id, l.ID); err != nil {
+			return nil, fmt.Errorf("insert task label: %w", err)
+		}
 	}
 	if err := appendActivity(tx, id, actor, "created", nil, nil); err != nil {
 		return nil, err
@@ -594,6 +603,9 @@ func (s *Store) UpdateTask(ctx context.Context, actor string, id model.DisplayID
 	if in.Title != nil && strings.TrimSpace(*in.Title) == "" {
 		return nil, fmt.Errorf("%w: title is required", ErrInvalid)
 	}
+	if err := checkLabelEdit(in); err != nil {
+		return nil, err
+	}
 	prio, err := parseOptionalPriority(in.Priority)
 	if err != nil {
 		return nil, err
@@ -724,8 +736,16 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 	if err := fillLabels(tx, cur); err != nil {
 		return nil, err
 	}
-	if in.Labels != nil {
-		c, err := setTaskLabels(tx, cur, *in.Labels)
+	labels := in.Labels
+	if len(in.AddLabels) > 0 || len(in.RemoveLabels) > 0 {
+		names, err := editedLabelNames(tx, cur, in.AddLabels, in.RemoveLabels)
+		if err != nil {
+			return nil, err
+		}
+		labels = &names
+	}
+	if labels != nil {
+		c, err := setTaskLabels(tx, cur, *labels)
 		if err != nil {
 			return nil, err
 		}

@@ -414,6 +414,7 @@ vocabulary so agents use them correctly:
 - `link_tasks`, `unlink_tasks`
 - `link_pull_request` (see `2026-10-30-fuda-pull-requests-design.md`)
 - `list_milestones`, `create_milestone`, `update_milestone`
+- `list_labels` (see `2026-12-10-fuda-label-tools-design.md`)
 - `list_statuses`, `list_task_types` (so agents can resolve names)
 
 Resources: `fuda://tasks/MOD-42` returning the same payload as

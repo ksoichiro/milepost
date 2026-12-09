@@ -95,9 +95,9 @@ func newTaskListCmd(a *app) *cobra.Command {
 			}
 			rows := make([][]string, 0, len(page.Items))
 			for _, t := range page.Items {
-				rows = append(rows, []string{t.DisplayID, t.StatusName, dash(priorityOf(t)), t.TypeName, t.Title})
+				rows = append(rows, []string{t.DisplayID, t.StatusName, dash(priorityOf(t)), t.TypeName, dash(labelNames(t.Labels)), t.Title})
 			}
-			printTable(cmd.OutOrStdout(), []string{"ID", "STATUS", "PRI", "TYPE", "TITLE"}, rows)
+			printTable(cmd.OutOrStdout(), []string{"ID", "STATUS", "PRI", "TYPE", "LABELS", "TITLE"}, rows)
 			if page.NextCursor != "" {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "more results available, raise --limit to see them")
 			}
@@ -146,6 +146,7 @@ func printTaskDetail(w io.Writer, d *model.TaskDetail) {
 	p("  Status:    %s\n", d.StatusName)
 	p("  Priority:  %s\n", dash(priorityOf(d.Task)))
 	p("  Milestone: %s\n", dash(derefOr(d.MilestoneName, "")))
+	p("  Labels:    %s\n", dash(labelNames(d.Labels)))
 	p("  Parent:    %s\n", dash(derefOr(d.ParentDisplayID, "")))
 
 	p("\n")
@@ -224,7 +225,7 @@ func ts(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
 func newTaskCreateCmd(a *app) *cobra.Command {
 	var project, typ, status, priority, parent, milestone, summary, body, bodyFile string
 	var top bool
-	var relatedTo []string
+	var relatedTo, labels []string
 	cmd := &cobra.Command{
 		Use:   "create -p PREFIX <title>",
 		Short: "Create a task",
@@ -256,9 +257,10 @@ func newTaskCreateCmd(a *app) *cobra.Command {
 				in.Position = "top"
 			}
 			in.RelatedTo = relatedTo
+			in.Labels = labels
 			t, err := a.client.CreateTask(ctx(cmd), project, client.DefaultLocalPRContext().FillTask(in))
 			if err != nil {
-				return err
+				return explainUnknownLabel(err, strings.ToUpper(project))
 			}
 			if a.json {
 				return printJSON(cmd.OutOrStdout(), t)
@@ -275,6 +277,7 @@ func newTaskCreateCmd(a *app) *cobra.Command {
 	f.StringVar(&milestone, "milestone", "", "milestone name")
 	f.StringVar(&summary, "summary", "", "one line for the task map: who was asked what, or what was decided and why")
 	f.StringSliceVar(&relatedTo, "related-to", nil, "link as related to this task ID (repeatable)")
+	f.StringArrayVar(&labels, "label", nil, "put this existing label on the task (repeatable)")
 	f.StringVar(&body, "body", "", "task body (Markdown)")
 	f.StringVar(&bodyFile, "body-file", "", "read the body from a file ('-' for stdin)")
 	f.BoolVar(&top, "top", false, "put the task at the top of the rank order")
@@ -284,15 +287,16 @@ func newTaskCreateCmd(a *app) *cobra.Command {
 
 func newTaskUpdateCmd(a *app) *cobra.Command {
 	var title, status, typ, priority, parent, milestone, summary, body, bodyFile string
-	var imagePaths []string
-	var noPriority, noParent, noMilestone, noSummary, stopSessions bool
+	var imagePaths, labels, addLabels, removeLabels []string
+	var noPriority, noParent, noMilestone, noSummary, noLabels, stopSessions bool
 	cmd := &cobra.Command{
 		Use:   "update <ID>",
 		Short: "Update a task",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			f := cmd.Flags()
-			for _, pair := range [][2]string{{"priority", "no-priority"}, {"parent", "no-parent"}, {"milestone", "no-milestone"}, {"summary", "no-summary"}} {
+			for _, pair := range [][2]string{{"priority", "no-priority"}, {"parent", "no-parent"}, {"milestone", "no-milestone"}, {"summary", "no-summary"},
+				{"label", "no-labels"}, {"label", "add-label"}, {"label", "remove-label"}, {"no-labels", "add-label"}, {"no-labels", "remove-label"}} {
 				if f.Changed(pair[0]) && f.Changed(pair[1]) {
 					return fmt.Errorf("--%s and --%s are mutually exclusive", pair[0], pair[1])
 				}
@@ -323,9 +327,20 @@ func newTaskUpdateCmd(a *app) *cobra.Command {
 			if set {
 				in.Body = &text
 			}
+			switch {
+			case noLabels:
+				in.Labels = &[]string{}
+			case f.Changed("label"):
+				in.Labels = &labels
+			}
+			in.AddLabels, in.RemoveLabels = addLabels, removeLabels
 			t, err := a.client.UpdateTaskAppendingImages(ctx(cmd), args[0], in, imagePaths)
 			if err != nil {
-				return err
+				prefix := "<PREFIX>"
+				if id, perr := model.ParseDisplayID(args[0]); perr == nil {
+					prefix = id.Prefix
+				}
+				return explainUnknownLabel(err, prefix)
 			}
 			if a.json {
 				return printJSON(cmd.OutOrStdout(), t)
@@ -345,6 +360,10 @@ func newTaskUpdateCmd(a *app) *cobra.Command {
 	f.BoolVar(&noMilestone, "no-milestone", false, "clear the milestone")
 	f.StringVar(&summary, "summary", "", "one line for the task map: who was asked what, or what was decided and why")
 	f.BoolVar(&noSummary, "no-summary", false, "clear the summary")
+	f.StringArrayVar(&addLabels, "add-label", nil, "add this existing label, keeping the others (repeatable)")
+	f.StringArrayVar(&removeLabels, "remove-label", nil, "remove this label, keeping the others (repeatable)")
+	f.StringArrayVar(&labels, "label", nil, "replace all labels with these existing labels (repeatable)")
+	f.BoolVar(&noLabels, "no-labels", false, "remove all labels")
 	f.BoolVar(&stopSessions, "stop-sessions", false, "confirm that closing the task may stop a running agent turn")
 	f.StringVar(&body, "body", "", "task body (Markdown)")
 	f.StringVar(&bodyFile, "body-file", "", "read the body from a file ('-' for stdin)")

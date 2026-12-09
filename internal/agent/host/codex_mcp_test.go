@@ -29,7 +29,7 @@ func TestCodexMCPArgsReadOnlyListsChatTools(t *testing.T) {
 	if len(got) != 6 || got[4] != "-c" {
 		t.Fatalf("got %q", got)
 	}
-	const want = `mcp_servers.fuda.enabled_tools=["list_projects","list_tasks","search_tasks","get_task","list_milestones","list_statuses","list_task_types","create_task","update_task","move_task","move_task_to_project","add_comment","update_comment","link_tasks","unlink_tasks","link_pull_request","record_branch","create_milestone","update_milestone"]`
+	const want = `mcp_servers.fuda.enabled_tools=["list_projects","list_tasks","search_tasks","get_task","list_milestones","list_labels","list_statuses","list_task_types","create_task","update_task","move_task","move_task_to_project","add_comment","update_comment","link_tasks","unlink_tasks","link_pull_request","record_branch","create_milestone","update_milestone"]`
 	if got[5] != want {
 		t.Fatalf("got %q, want %q", got[5], want)
 	}

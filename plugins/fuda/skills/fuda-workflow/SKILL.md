@@ -77,6 +77,14 @@ answer to a question or feedback from a user.
   owner which you chose and why.
 - Use `update_task` for title, body, priority, or status changes the
   user asked for.
+- Labels: `list_labels` shows a project's labels. Add or remove labels with
+  `add_labels` and `remove_labels` of `update_task`, which keep the task's
+  other labels (`labels` replaces them all), or pass `labels` to
+  `create_task`. Only existing labels can be used: an unknown name is an
+  error, and creating labels is left to the owner. A label that has the
+  name of a work kind changes the instructions agents get for the task, so
+  add one only when the user asks. Filter by label with `label:` in
+  `list_tasks`.
 - MCP servers, `CLAUDE.md`, plugins and hooks are read only when the
   session starts. You cannot restart your own session: after you or the
   owner changed one of them, say so and ask the owner to press Restart in
@@ -150,6 +158,9 @@ fuda comment add ABC-12 --image shot.png        # text may be empty
 fuda comment edit <COMMENT-ID> --task ABC-12 --image shot.png
 fuda task update ABC-12 --image shot.png        # description images
 fuda comment list ABC-12
+fuda label list -p ABC
+fuda task update ABC-12 --add-label bug --remove-label docs
+fuda task create -p ABC "Title" --label bug
 fuda pr add ABC-12 <PR URL>
 fuda project show ABC
 ```

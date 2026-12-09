@@ -18,6 +18,8 @@ import (
 const (
 	idNote    = "Task IDs look like MOD-42 (project prefix, dash, number). "
 	nameNote  = "`status`, `type` and `milestone` are names resolved within the task's project. "
+	labelNote = "Labels are names of labels that already exist in the task's project (list_labels shows them); " +
+		"an unknown name is an error, and labels are not created here. Filter by label with `label:` in list_tasks. "
 	queryNote = "In `query`, `status:` matches a status name while `category:` matches the fixed category " +
 		"(backlog, todo, in_progress, waiting, done, canceled). `open:true` hides done and canceled, `open:false` shows only " +
 		"those, and `open:all` shows both. `open:true` is the default, and any `status:`, `category:` or `open:` " +
@@ -39,6 +41,16 @@ func explainCloseConflict(err error) error {
 			"(done or canceled) would stop that session. An agent cannot close its own task and must not retry. " +
 			"Record the PR or branch and a final comment, then tell the owner the work is finished so they can " +
 			"close it from the Agent tab (Merge and finish) or by changing the status")
+	}
+	return err
+}
+
+// explainUnknownLabel adds to the 422 for an unknown label name where to find
+// the names, since an agent cannot create labels with these tools.
+func explainUnknownLabel(err error) error {
+	var ae *client.APIError
+	if errors.As(err, &ae) && ae.Status == 422 && strings.Contains(ae.Detail, "unknown label") {
+		return fmt.Errorf("%d: %s; call list_labels for the project's label names (agents cannot create labels)", ae.Status, ae.Detail)
 	}
 	return err
 }
@@ -123,6 +135,7 @@ type createTaskIn struct {
 	// RelatedTo links the new task as related to these tasks (any project) in
 	// the same call, so no separate link_tasks is needed.
 	RelatedTo []string `json:"related_to,omitempty" jsonschema:"IDs of tasks to link as related, e.g. the task this one came out of"`
+	Labels    []string `json:"labels,omitempty" jsonschema:"names of existing labels of the project to put on the task"`
 }
 
 type updateTaskIn struct {
@@ -140,6 +153,10 @@ type updateTaskIn struct {
 	ClearPriority     bool     `json:"clear_priority,omitempty"`
 	ClearParent       bool     `json:"clear_parent,omitempty"`
 	ClearMilestone    bool     `json:"clear_milestone,omitempty"`
+	AddLabels         []string `json:"add_labels,omitempty" jsonschema:"names of existing labels to add; the task keeps its other labels"`
+	RemoveLabels      []string `json:"remove_labels,omitempty" jsonschema:"names of labels to remove; one the task does not carry is ignored"`
+	Labels            []string `json:"labels,omitempty" jsonschema:"replace all of the task's labels with these names; cannot be combined with add_labels or remove_labels"`
+	ClearLabels       bool     `json:"clear_labels,omitempty" jsonschema:"remove all of the task's labels"`
 	ExpectedUpdatedAt string   `json:"expected_updated_at,omitempty" jsonschema:"RFC 3339 updated_at the caller last saw, to reject stale edits"`
 	Images            []string `json:"images,omitempty" jsonschema:"paths of local image files (PNG, JPEG, GIF or WebP) to add to the description's images"`
 }
@@ -303,22 +320,23 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 
 	add(s, c, "create_task", "Create a task in a project. When the task came out of another task, pass that task in `related_to` "+
 		"to link them. Inside a fuda agent session the session's task is linked when `related_to` is empty. "+
-		"`status` defaults to Backlog (refine runs and the owner reviews it); pass a status of category todo only for clear work that needs no owner decision. "+idNote+nameNote+finishNote,
+		"`status` defaults to Backlog (refine runs and the owner reviews it); pass a status of category todo only for clear work that needs no owner decision. "+idNote+nameNote+labelNote+finishNote,
 		func(ctx context.Context, c *client.Client, in createTaskIn) (result, error) {
 			t, err := c.CreateTask(ctx, in.Project, local.FillTask(model.CreateTaskInput{
 				Title: in.Title, Body: opt(in.Body), Type: opt(in.Type), Status: opt(in.Status),
 				Priority: opt(in.Priority), Parent: opt(in.Parent), Milestone: opt(in.Milestone), Summary: opt(in.Summary), Position: in.Position,
-				RelatedTo: in.RelatedTo,
+				RelatedTo: in.RelatedTo, Labels: in.Labels,
 			}))
 			if err != nil {
-				return result{}, err
+				return result{}, explainUnknownLabel(err)
 			}
 			return result{t, "Created " + taskLine(*t)}, nil
 		})
 
 	add(s, c, "update_task", "Update fields of a task; omitted fields are unchanged and the clear_* flags unset a field. "+
 		"Local image files named in images are added to the description's images, after the ones it has. "+
-		idNote+nameNote+finishNote,
+		"add_labels and remove_labels change some labels and keep the rest; labels replaces them all. "+
+		idNote+nameNote+labelNote+finishNote,
 		func(ctx context.Context, c *client.Client, in updateTaskIn) (result, error) {
 			u := model.UpdateTaskInput{
 				Title: opt(in.Title), Body: opt(in.Body), Type: opt(in.Type), Status: opt(in.Status),
@@ -331,6 +349,15 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 				// The server reads an empty summary as "clear it".
 				u.Summary = new(string)
 			}
+			switch {
+			case in.ClearLabels && len(in.Labels) > 0:
+				return result{}, errors.New("labels and clear_labels cannot be combined")
+			case in.ClearLabels:
+				u.Labels = &[]string{}
+			case len(in.Labels) > 0:
+				u.Labels = &in.Labels
+			}
+			u.AddLabels, u.RemoveLabels = in.AddLabels, in.RemoveLabels
 			if in.ExpectedUpdatedAt != "" {
 				ts, err := time.Parse(time.RFC3339Nano, in.ExpectedUpdatedAt)
 				if err != nil {
@@ -340,9 +367,13 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			}
 			t, err := c.UpdateTaskAppendingImages(ctx, in.ID, u, in.Images)
 			if err != nil {
-				return result{}, explainCloseConflict(err)
+				return result{}, explainUnknownLabel(explainCloseConflict(err))
 			}
-			return result{t, "Updated " + taskLine(*t)}, nil
+			text := "Updated " + taskLine(*t)
+			if len(t.Labels) > 0 {
+				text += "\nLabels: " + labelList(t.Labels)
+			}
+			return result{t, text}, nil
 		})
 
 	add(s, c, "move_task", "Reorder a task: place it after or before another task, or at the top or bottom. "+idNote,
@@ -524,6 +555,25 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 				return result{}, err
 			}
 			return result{map[string]any{"deleted": in.ID}, "Deleted " + in.ID}, nil
+		})
+
+	add(s, c, "list_labels", "List a project's labels with their descriptions and task counts. "+
+		"Task label fields (labels, add_labels, remove_labels) take these names, and `label:` in list_tasks filters by them. "+
+		"Labels are created and edited by the owner in the web UI, not here.",
+		func(ctx context.Context, c *client.Client, in projectArg) (result, error) {
+			ls, err := c.ListLabels(ctx, in.Project)
+			if err != nil {
+				return result{}, err
+			}
+			var b strings.Builder
+			for _, l := range ls {
+				fmt.Fprintf(&b, "- %s", l.Name)
+				if l.Description != "" {
+					fmt.Fprintf(&b, ": %s", l.Description)
+				}
+				fmt.Fprintf(&b, " (%d open, %d done)\n", l.OpenTaskCount, l.DoneTaskCount)
+			}
+			return result{items(ls), orNone(b.String())}, nil
 		})
 
 	add(s, c, "list_statuses", "List a project's workflow statuses with their fixed categories "+

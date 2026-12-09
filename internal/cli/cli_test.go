@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1013,5 +1014,103 @@ func TestProjectUpdateMergedReview(t *testing.T) {
 	mustRun(t, srv, "project", "update", "MOD", "--merged-review")
 	if !show().MergedReviewEnabled {
 		t.Error("--merged-review did not turn it on")
+	}
+}
+
+func TestLabelCommands(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	if out := mustRun(t, srv, "label", "create", "-p", "MOD", "bug", "--color", "#d73a4a", "--description", "broken"); !strings.HasPrefix(out, "created ") || !strings.HasSuffix(out, "  bug\n") {
+		t.Fatalf("create output = %q", out)
+	}
+	mustRun(t, srv, "label", "create", "-p", "MOD", "docs")
+	var ls []model.LabelSummary
+	if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "label", "list", "-p", "MOD")), &ls); err != nil || len(ls) != 2 {
+		t.Fatalf("labels = %v, %v", ls, err)
+	}
+	bug := ls[0]
+	if bug.Name != "bug" || bug.Color != "#d73a4a" || bug.Description != "broken" {
+		t.Fatalf("bug = %+v", bug)
+	}
+	list := mustRun(t, srv, "label", "list", "-p", "MOD")
+	for _, want := range []string{"NAME", "bug", "broken", "docs"} {
+		if !strings.Contains(list, want) {
+			t.Errorf("list missing %q:\n%s", want, list)
+		}
+	}
+	mustRun(t, srv, "label", "update", bug.ID, "--name", "defect", "--description", "")
+	if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "label", "list", "-p", "MOD")), &ls); err != nil {
+		t.Fatal(err)
+	}
+	if ls[0].Name != "defect" || ls[0].Description != "" || ls[0].Color != "#d73a4a" {
+		t.Errorf("after update = %+v", ls[0])
+	}
+	if _, err := runCLI(t, srv, "label", "delete", bug.ID); err == nil || !strings.Contains(err.Error(), "--yes") {
+		t.Errorf("delete without --yes: %v", err)
+	}
+	if out := mustRun(t, srv, "label", "delete", bug.ID, "--yes"); out != "deleted "+bug.ID+"\n" {
+		t.Errorf("delete output = %q", out)
+	}
+}
+
+func TestTaskLabelFlags(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	for _, n := range []string{"bug", "docs", "ui"} {
+		mustRun(t, srv, "label", "create", "-p", "MOD", n)
+	}
+	labelsOf := func() []string {
+		t.Helper()
+		var d model.TaskDetail
+		if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "task", "show", "MOD-1")), &d); err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, l := range d.Labels {
+			out = append(out, l.Name)
+		}
+		return out
+	}
+	mustRun(t, srv, "task", "create", "-p", "MOD", "x", "--label", "bug")
+	mustRun(t, srv, "task", "update", "MOD-1", "--add-label", "docs", "--add-label", "UI")
+	if got := labelsOf(); !slices.Equal(got, []string{"bug", "docs", "ui"}) {
+		t.Fatalf("after add = %v", got)
+	}
+	mustRun(t, srv, "task", "update", "MOD-1", "--remove-label", "bug")
+	if got := labelsOf(); !slices.Equal(got, []string{"docs", "ui"}) {
+		t.Fatalf("after remove = %v", got)
+	}
+	show := mustRun(t, srv, "task", "show", "MOD-1")
+	if !strings.Contains(show, "  Labels:    docs, ui\n") {
+		t.Errorf("show:\n%s", show)
+	}
+	if list := mustRun(t, srv, "task", "list", "-p", "MOD"); !strings.Contains(list, "LABELS") || !strings.Contains(list, "docs, ui") {
+		t.Errorf("list:\n%s", list)
+	}
+	mustRun(t, srv, "task", "update", "MOD-1", "--label", "bug")
+	if got := labelsOf(); !slices.Equal(got, []string{"bug"}) {
+		t.Fatalf("after replace = %v", got)
+	}
+	mustRun(t, srv, "task", "update", "MOD-1", "--no-labels")
+	if got := labelsOf(); len(got) != 0 {
+		t.Fatalf("after clear = %v", got)
+	}
+
+	for _, args := range [][]string{
+		{"--label", "bug", "--add-label", "docs"},
+		{"--label", "bug", "--no-labels"},
+		{"--no-labels", "--remove-label", "bug"},
+	} {
+		if _, err := runCLI(t, srv, append([]string{"task", "update", "MOD-1"}, args...)...); err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+			t.Errorf("%v: err = %v", args, err)
+		}
+	}
+	_, err := runCLI(t, srv, "task", "update", "MOD-1", "--add-label", "nope")
+	if err == nil || !strings.Contains(formatError(err), "unknown label nope") || !strings.Contains(formatError(err), "fuda label list") {
+		t.Errorf("unknown label: %v", err)
+	}
+	_, err = runCLI(t, srv, "task", "create", "-p", "MOD", "y", "--label", "nope")
+	if err == nil || !strings.Contains(formatError(err), "fuda label list -p MOD") {
+		t.Errorf("create unknown label: %v", err)
 	}
 }

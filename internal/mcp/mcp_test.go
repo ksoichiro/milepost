@@ -95,7 +95,7 @@ func TestToolsListed(t *testing.T) {
 	}
 	want := []string{
 		"list_projects", "list_tasks", "search_tasks", "get_task", "create_task", "update_task",
-		"move_task", "move_task_to_project", "delete_task", "add_comment", "update_comment", "delete_comment", "link_tasks", "unlink_tasks", "link_pull_request", "record_branch", "list_milestones",
+		"move_task", "move_task_to_project", "delete_task", "add_comment", "update_comment", "delete_comment", "link_tasks", "unlink_tasks", "link_pull_request", "record_branch", "list_milestones", "list_labels",
 		"create_milestone", "update_milestone", "delete_milestone", "list_statuses", "list_task_types", "get_usage_docs",
 	}
 	for _, n := range want {
@@ -696,5 +696,78 @@ func TestMoveTaskToProjectTool(t *testing.T) {
 	}
 	if res := call(t, cs, "move_task_to_project", map[string]any{"id": "OTH-1", "project": "OTH"}); !res.IsError {
 		t.Fatal("moving to the same project should be an error")
+	}
+}
+
+func TestLabelTools(t *testing.T) {
+	cs, c := newSession(t, "claude-code")
+	ctx := context.Background()
+	for _, n := range []string{"bug", "needs check"} {
+		if _, err := c.CreateLabel(ctx, "MOD", model.CreateLabelInput{Name: n, Description: n + " desc"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	res := call(t, cs, "list_labels", map[string]any{"project": "MOD"})
+	if res.IsError {
+		t.Fatalf("list_labels: %s", text(t, res))
+	}
+	if got := text(t, res); !strings.Contains(got, "- bug: bug desc") || !strings.Contains(got, "- needs check: needs check desc") {
+		t.Errorf("list_labels text = %q", got)
+	}
+	if ls, _ := structured(t, res)["items"].([]any); len(ls) != 2 {
+		t.Errorf("list_labels items = %v", res.StructuredContent)
+	}
+
+	res = call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "x", "labels": []string{"BUG"}})
+	if res.IsError {
+		t.Fatalf("create_task: %s", text(t, res))
+	}
+	res = call(t, cs, "update_task", map[string]any{"id": "MOD-1", "add_labels": []string{"needs check"}})
+	if res.IsError {
+		t.Fatalf("update_task add: %s", text(t, res))
+	}
+	if got := text(t, res); !strings.Contains(got, "Labels: bug, needs check") {
+		t.Errorf("update_task text = %q", got)
+	}
+	if got := text(t, call(t, cs, "get_task", map[string]any{"id": "MOD-1"})); !strings.Contains(got, "- Labels: bug, needs check\n") {
+		t.Errorf("get_task text = %q", got)
+	}
+
+	res = call(t, cs, "update_task", map[string]any{"id": "MOD-1", "remove_labels": []string{"bug"}})
+	if res.IsError {
+		t.Fatalf("update_task remove: %s", text(t, res))
+	}
+	res = call(t, cs, "update_task", map[string]any{"id": "MOD-1", "labels": []string{"bug"}})
+	if res.IsError {
+		t.Fatalf("update_task replace: %s", text(t, res))
+	}
+	d, err := c.GetTask(ctx, "MOD-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Labels) != 1 || d.Labels[0].Name != "bug" {
+		t.Fatalf("labels after replace = %v", d.Labels)
+	}
+	res = call(t, cs, "update_task", map[string]any{"id": "MOD-1", "clear_labels": true})
+	if res.IsError {
+		t.Fatalf("update_task clear: %s", text(t, res))
+	}
+	if got := text(t, call(t, cs, "get_task", map[string]any{"id": "MOD-1"})); strings.Contains(got, "- Labels:") {
+		t.Errorf("get_task after clear = %q", got)
+	}
+
+	// An unknown name is refused, and the error says where to look.
+	res = call(t, cs, "update_task", map[string]any{"id": "MOD-1", "add_labels": []string{"nope"}})
+	if !res.IsError || !strings.Contains(text(t, res), "unknown label nope") || !strings.Contains(text(t, res), "list_labels") {
+		t.Errorf("unknown label: error=%v %q", res.IsError, text(t, res))
+	}
+	res = call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "y", "labels": []string{"nope"}})
+	if !res.IsError || !strings.Contains(text(t, res), "list_labels") {
+		t.Errorf("create unknown label: error=%v %q", res.IsError, text(t, res))
+	}
+	res = call(t, cs, "update_task", map[string]any{"id": "MOD-1", "labels": []string{"bug"}, "clear_labels": true})
+	if !res.IsError {
+		t.Errorf("labels with clear_labels: %q", text(t, res))
 	}
 }
