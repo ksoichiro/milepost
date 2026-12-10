@@ -23,6 +23,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/backupprune"
 	"github.com/ksoichiro/fuda/internal/binaries"
 	"github.com/ksoichiro/fuda/internal/config"
+	"github.com/ksoichiro/fuda/internal/gitenv"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/push"
@@ -159,8 +160,12 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		return fmt.Errorf("set auto resume default: %w", err)
 	}
 
+	// gh and fuda's own git commands (Create repository, worktrees, local
+	// merges) run in the owner's login shell environment.
+	login := serverLoginEnv(cfg)
+	gitenv.Set(login)
 	// One client for finishing tasks and, from the watcher, checking PRs.
-	gh := newGitHub(cfg)
+	gh := newGitHub(cfg, login)
 	// One manager for Create repository and session starts, so they share the
 	// per-project lock.
 	repoMgr := repos.New(cfg.Repos.Dir)

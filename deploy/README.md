@@ -278,7 +278,12 @@ The server starts each session as a separate `fuda agent host` process in its
 own process group, so sessions survive `make restart`. The host and `gh` run
 with the environment of your login shell (`$SHELL -l`), because launchd's
 `PATH` lacks `go`, `pnpm`, `mise` and the `gh` keychain token. Keep the tools
-agents need available in that shell's startup files. The host removes
+agents need available in that shell's startup files. The git commands fuda runs
+itself (Create repository, worktrees, the README commit of an empty repository,
+local merges and their checks) use the same environment, so the commits fuda
+makes are signed when your git config says so and `gpg` is on that shell's
+`PATH`. When the login shell cannot be read, the server logs a warning and runs
+`gh` and git with its own environment. The host removes
 `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` from that
 environment, so agents always use the claude.ai sign-in and never bill the API
 beyond the subscription.

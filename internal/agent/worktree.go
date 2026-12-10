@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ksoichiro/fuda/internal/gitenv"
 )
 
 // maxNameTries bounds the search for a free worktree directory and branch
@@ -54,7 +56,7 @@ func (w Worktrees) git(ctx context.Context, dir string, args ...string) (string,
 	}
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	// A credential prompt would hang the server; fail instead.
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(gitenv.Environ(), "GIT_TERMINAL_PROMPT=0")
 	// A grandchild (git-remote-https, ssh, a hook) can hold the output pipes
 	// after git itself was killed at the context deadline. Stop waiting for
 	// them shortly after, as ghCLI.run does.

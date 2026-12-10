@@ -296,8 +296,9 @@ prefix>`) and switches the project to local merge. Enter an https://, ssh:// or
 user@host:path URL and it clones that repository instead. Either way the path
 fills in on success. A failure shows git's message under the button and leaves
 nothing behind, and a directory that already exists at that path is never
-adopted: move or delete it first. The commit uses the server's git identity and
-signing settings, which under launchd can differ from your shell. Set the path by
+adopted: move or delete it first. The commit uses your git identity and signing
+settings, and git runs with the environment of your login shell, so a `gpg` that
+your shell finds also signs it under launchd. Set the path by
 hand instead to use a repository you already have.
 
 "Review merges in the Merged view" (on by default) shows or hides the Merged

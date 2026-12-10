@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ksoichiro/fuda/internal/gitenv/gitenvtest"
 )
 
 func gitIn(t *testing.T, dir string, args ...string) string {
@@ -918,5 +920,30 @@ func TestCleanIgnoredDoesNotCountLocalFiles(t *testing.T) {
 	// repeat after every restart.
 	if freed, found, err := w.CleanIgnored(context.Background(), wt.Path, []string{"local.cfg"}); err != nil || found || freed != 0 {
 		t.Errorf("freed = %d, found = %v, err = %v", freed, found, err)
+	}
+}
+
+// The initial commit is signed with a gpg that only the login shell's PATH
+// finds, as under launchd.
+func TestEnsureInitialCommitSignsWithLoginPath(t *testing.T) {
+	signing := func() string {
+		repo := newEmptyRepo(t)
+		for _, kv := range gitenvtest.SigningConfig {
+			gitIn(t, repo, "config", kv[0], kv[1])
+		}
+		return repo
+	}
+	w := Worktrees{Root: t.TempDir()}
+	if _, err := w.EnsureInitialCommit(t.Context(), signing(), "Module", ""); err == nil || !strings.Contains(err.Error(), gitenvtest.GPGProgram) {
+		t.Fatalf("EnsureInitialCommit without the login PATH err = %v, want the missing %s", err, gitenvtest.GPGProgram)
+	}
+
+	gitenvtest.UseLoginPath(t)
+	repo := signing()
+	if made, err := w.EnsureInitialCommit(t.Context(), repo, "Module", ""); err != nil || !made {
+		t.Fatalf("EnsureInitialCommit = %v, %v", made, err)
+	}
+	if c := gitIn(t, repo, "cat-file", "commit", "HEAD"); !strings.Contains(c, "gpgsig ") {
+		t.Errorf("initial commit is not signed:\n%s", c)
 	}
 }
