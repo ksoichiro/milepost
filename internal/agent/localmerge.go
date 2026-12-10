@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ksoichiro/fuda/internal/gitenv"
 	"github.com/ksoichiro/fuda/internal/gitstate"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
@@ -91,7 +92,7 @@ func (GitMerger) run(ctx context.Context, repo string, args ...string) (string, 
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", repo}, args...)...)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
-	cmd.Env = append(cmd.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(gitenv.Environ(), "GIT_TERMINAL_PROMPT=0")
 	err := cmd.Run()
 	if err == nil {
 		return out.String(), 0, nil

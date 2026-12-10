@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/ksoichiro/fuda/internal/agent"
+	"github.com/ksoichiro/fuda/internal/gitenv/gitenvtest"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
 )
@@ -543,5 +544,37 @@ func TestGitMergerMergeTipRefusesMovedBranch(t *testing.T) {
 	}
 	if n := strings.TrimSpace(gitIn(t, repo, "rev-list", "--merges", "--count", "main")); n != "1" {
 		t.Errorf("merge commits = %s, want 1", n)
+	}
+}
+
+// signingRepo is newGitRepo with a feat branch to merge, and its config set to
+// sign every commit with the fake gpg of gitenvtest.
+func signingRepo(t *testing.T) string {
+	t.Helper()
+	repo := newGitRepo(t)
+	gitIn(t, repo, "checkout", "-q", "-b", "feat")
+	commitFile(t, repo, "feat.txt")
+	gitIn(t, repo, "checkout", "-q", "main")
+	for _, kv := range gitenvtest.SigningConfig {
+		gitIn(t, repo, "config", kv[0], kv[1])
+	}
+	return repo
+}
+
+// The merge commit is signed with a gpg that only the login shell's PATH
+// finds, as under launchd.
+func TestGitMergerSignsWithLoginPath(t *testing.T) {
+	var g agent.GitMerger
+	if err := g.Merge(t.Context(), signingRepo(t), "feat"); err == nil {
+		t.Fatal("merge without the login PATH succeeded; the fake gpg should be missing")
+	}
+
+	gitenvtest.UseLoginPath(t)
+	repo := signingRepo(t)
+	if err := g.Merge(t.Context(), repo, "feat"); err != nil {
+		t.Fatal(err)
+	}
+	if c := gitIn(t, repo, "cat-file", "commit", "main"); !strings.Contains(c, "gpgsig ") {
+		t.Errorf("merge commit is not signed:\n%s", c)
 	}
 }

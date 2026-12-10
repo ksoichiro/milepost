@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/ksoichiro/fuda/internal/gitenv/gitenvtest"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
 )
@@ -138,6 +139,34 @@ func TestCreateInit(t *testing.T) {
 	// The project has a repository now.
 	if _, err := m.Create(t.Context(), st, "tester", "REC", ""); !errors.Is(err, store.ErrConflict) {
 		t.Errorf("second Create err = %v, want ErrConflict", err)
+	}
+}
+
+// The server sets the login shell environment as the base of git commands,
+// so a commit is signed with a gpg that only the login PATH finds (launchd's
+// PATH lacks Homebrew).
+func TestCreateInitSignsWithLoginPath(t *testing.T) {
+	isolateGit(t)
+	t.Setenv("GIT_CONFIG_GLOBAL", gitenvtest.WriteGlobalConfig(t))
+	st := newStore(t)
+	project(t, st, "SIG", "")
+	m := New(filepath.Join(t.TempDir(), "repos"))
+
+	// Without it, the signing program is not found and nothing is left.
+	if _, err := m.Create(t.Context(), st, "tester", "SIG", ""); err == nil || !strings.Contains(err.Error(), gitenvtest.GPGProgram) {
+		t.Fatalf("Create without the login PATH err = %v, want the missing %s", err, gitenvtest.GPGProgram)
+	}
+	dir := filepath.Join(m.Root(), "sig")
+	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed Create left %s: %v", dir, err)
+	}
+
+	gitenvtest.UseLoginPath(t)
+	if _, err := m.Create(t.Context(), st, "tester", "SIG", ""); err != nil {
+		t.Fatal(err)
+	}
+	if c := git(t, dir, "cat-file", "commit", "HEAD"); !strings.Contains(c, "gpgsig ") {
+		t.Errorf("initial commit is not signed:\n%s", c)
 	}
 }
 

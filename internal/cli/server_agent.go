@@ -161,7 +161,9 @@ func hostServerURL(cfg config.Config) string {
 // newGitHub returns the gh client for finishing tasks and watching pull
 // request status. A missing gh is not fatal: finishing and status checks then
 // fail with the reason, and starting sessions works.
-func newGitHub(cfg config.Config) agent.GitHubClient {
+// login is the owner's login shell environment (serverLoginEnv), nil for the
+// server's own.
+func newGitHub(cfg config.Config, login []string) agent.GitHubClient {
 	if cfg.Agent.Stub {
 		return agent.StubGitHub{}
 	}
@@ -170,16 +172,27 @@ func newGitHub(cfg config.Config) agent.GitHubClient {
 		slog.Warn("GitHub (merging and pull request status) is unavailable", "reason", err)
 		return agent.UnavailableGitHub{Err: err}
 	}
-	// The login shell finds the owner's gh token (keychain) and PATH, which
-	// launchd's environment lacks; fall back to the server's own.
+	return agent.NewGH(path, login)
+}
+
+// serverLoginEnv reads the owner's login shell environment for gh and for
+// fuda's own git commands. It holds the gh token (keychain) and the PATH that
+// finds gpg for signed commits, which launchd's environment lacks. Nil, with
+// a warning, means the server's own environment: the shell could not be read,
+// or the agents are stubs, whose throwaway servers must not depend on the
+// owner's shell.
+func serverLoginEnv(cfg config.Config) []string {
+	if cfg.Agent.Stub {
+		return nil
+	}
 	shell := os.Getenv("SHELL")
 	if shell == "" {
 		shell = "/bin/zsh"
 	}
 	login, err := host.LoginEnv(shell)
 	if err != nil {
-		slog.Warn("run gh with the server environment", "err", err)
-		login = nil
+		slog.Warn("run gh and git with the server environment", "err", err)
+		return nil
 	}
-	return agent.NewGH(path, login)
+	return login
 }

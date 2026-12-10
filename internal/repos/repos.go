@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ksoichiro/fuda/internal/gitenv"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
 )
@@ -213,7 +214,7 @@ func (m *Manager) run(ctx context.Context, dir string, args ...string) ([]byte, 
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	// A credential prompt would hang the server: fail instead.
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="+m.allowProtocol)
+	cmd.Env = append(gitenv.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="+m.allowProtocol)
 	// ssh or git-remote-https can hold the pipes after git was killed at the
 	// deadline, so stop waiting for them shortly after.
 	cmd.WaitDelay = 2 * time.Second
