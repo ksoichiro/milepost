@@ -144,6 +144,31 @@ vitest reports that each of the 173 files spawns a worker that takes about
 600 ms to start, and that `isolate: false` would be at least 10.9 seconds
 faster.
 
+### `isolate: false` was tried and does not work
+
+`pnpm exec vitest run --coverage --no-isolate` (vitest 5.1.0) was run twice
+against the same tree as `make web-test`, which passes all 1898 tests in about
+46 seconds.
+
+| Run | Duration | Result |
+|---|---|---|
+| default (isolated) | 45.8 s | all pass, coverage above every floor |
+| `--no-isolate` #1 | about 33 s | 87 tests failed |
+| `--no-isolate` #2 | about 33 s | 15 tests failed in 7 files, a different set from run #1 |
+
+The saving is about 13 seconds, but the failures are spread over many files
+(`Toast`, `overlay`, `AskScreen`, `ChatForm`, `AgentTab`, `AgentMarkdown`,
+`ConversationTimeline`, `MilestonesScreen`, `PreferencesScreen`,
+`useViewport`, `TaskListPage`) and change from run to run. That points to
+global state (jsdom `window`, `matchMedia`, timers, module state) leaking
+between files that now share a worker, with the leak depending on which files
+a worker happens to pick up.
+
+Do not set `isolate: false` in `web/vitest.config.ts` and do not "fix" the
+failing tests one by one. It only becomes worth trying again after every test
+file restores what it changes (cleanup in `afterEach`, restored stubs and
+mocks, `matchMedia` and timers put back), and that is a project of its own.
+
 ## Where the time goes
 
 1. Go tests dominate `make ci`, and `internal/agent` dominates the Go tests.
@@ -153,8 +178,9 @@ faster.
    wait.
 2. `make web-e2e` is almost all Playwright, run with one worker. `agent.spec.ts`
    is a third of it.
-3. Web checks are small (57 and 19 seconds). `isolate: false` could save
-   about 11 seconds of the 57.
+3. Web checks are small (57 and 19 seconds). `isolate: false` would save
+   about 13 seconds of the 57, but it makes the tests fail unpredictably (see
+   above).
 4. The three `internal/store` tests listed above are slow compared with the
    rest of that package.
 
