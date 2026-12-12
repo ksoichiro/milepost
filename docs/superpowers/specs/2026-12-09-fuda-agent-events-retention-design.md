@@ -92,3 +92,26 @@ not depend on the clock.
 - store: the setting round trip and its range check.
 - server: PATCH and GET of `agent_events_retention_days`.
 - web: the field saves, and the timeline shows the note for omitted text.
+
+## Baseline before the rule ran
+
+Measured on the newest production backup of 2026-12-09, taken at 23:26 UTC
+(776,892,416 bytes, 189,671 pages), before any event was omitted. Compare a later backup against
+these numbers to see the effect.
+
+- `agent_events`: 209,287 rows, 552,028,772 bytes of `payload`, 172,750 pages
+  (91.1% of the database). The two indexes add about 2%.
+- By `source` and `type`, the largest are `claude`/`user` (53.1% of the payload
+  bytes, 47,288 of 50,691 rows over 512 bytes) and `claude`/`assistant` (28.1%,
+  72,115 of 81,993 rows over 512 bytes). Together they are about 81%, so the
+  types and the 512 byte limit above cover most of the weight.
+- Not covered: `system/init` (5.9%), `system/hook_response` (3.3%),
+  `result/success` (2.1%) and smaller types, about 19% in total. Add them only
+  if the database is still large after the first runs. `host/shell` is
+  negligible.
+- The 64 KiB rule of the sessions design keeps only a small part: `user` events
+  over 64 KiB are about 7% of all payload bytes.
+
+To measure again, open the newest `backups/fuda-*.db` with `sqlite3 -readonly`
+and group `LENGTH(payload)` by `source, type`. Count pages per table with
+`dbstat`.
