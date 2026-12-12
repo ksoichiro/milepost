@@ -20,10 +20,12 @@ test("askPromptKeepsAnUnknownKindAsIs", () => {
   expect(askPrompt(task, { label: "odd", reason: "why" })).toContain("Refine objection (odd): why");
 });
 
-test("askPromptWithQuestionAsksOnlyForAnExplanation", () => {
+test("askPromptWithQuestionAsksForOptionsAndFillsTheBlankOnlyOnDecision", () => {
   const prompt = askPrompt(task, undefined, "Which version?");
   expect(prompt).toContain("Please check MOD-1 (Add the ore generation config)");
   expect(prompt).toContain("Open question: Which version?");
   expect(prompt).toMatch(/explain/i);
-  expect(prompt).toMatch(/do not (answer|fill)/i);
+  expect(prompt).toMatch(/recommend/i);
+  expect(prompt).toMatch(/do not fill in the blank until I decide/i);
+  expect(prompt).toContain("**label:** answer");
 });

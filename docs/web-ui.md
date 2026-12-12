@@ -243,7 +243,11 @@ this project" in the palette, or `Shift+Q`. The list shows your chats, which
 you can rename or delete. A message to a stopped chat resumes it. The agent
 cannot edit files. Deleting tasks or comments and running shell commands ask
 for approval in a card. The Ask tab of a task detail (`q`) is a chat about that
-one task. When an answer arrives you are notified and the chat counts as
+one task. Each row of Open questions has an "Ask" button that opens it with
+that question: the agent explains, compares options and recommends, and writes
+your answer into the blank once you decide. A task with the `decision` work kind
+(Preferences, Work kinds) gets the same behavior from Start agent: no code or pull
+request, the decision goes into a comment and the summary. When an answer arrives you are notified and the chat counts as
 waiting for you (the Ask badge in the Rail, the bell list, the app icon badge)
 until you mark it done or send the next message, so a question you walked away
 from is not forgotten. The question form and the message box (here and in a

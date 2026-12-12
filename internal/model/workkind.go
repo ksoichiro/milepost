@@ -72,6 +72,23 @@ var WorkKindPresets = []WorkKindPreset{
 			"Find the target pull request in the task, check out its branch, read the unresolved review comments, " +
 			"then fix the code or reply to each comment. Push to the pull request's branch instead of opening a new pull request.",
 	},
+	{
+		Name:        "decision",
+		Color:       "#8250df",
+		Description: "Decides something and records it; no code is written",
+		RefineInstructions: "This task exists to decide something and record the decision; it does not build anything. " +
+			"Do not turn the body into an implementation plan. Write it as Purpose, What is known, Options with a recommendation, and What to decide. " +
+			"Leave each point the owner must settle as a blank.",
+		// Ask chats cannot write files, so the record lives in fuda and the
+		// implementation task carries it into the design document.
+		AgentInstructions: "This task is to decide something, not to implement it. Do not change files, commit, push or open a pull request. " +
+			"Compare the options, give a recommendation with the reason, and settle it with the owner in this conversation. " +
+			"When something is decided, comment the decision with its reason, set the summary to the decision in one line, and move the task to a done status. " +
+			"When the owner's answer settles an open question blank in the body, replace that blank with update_task as **label:** answer. " +
+			"Then run search_tasks for an existing task that must act on the decision (children, related and blocking tasks first). " +
+			"If one exists, comment on it and update its body. Only when none exists, create an implementation task in the project of the repository it changes and relate it to this task. " +
+			"Write the decision into that body as Decision (source: this task's title), and when it changes the design document, say the pull request of that task updates it.",
+	},
 }
 
 // WorkKindPresetNamed returns the preset with the given name, ignoring case.
