@@ -175,7 +175,13 @@ mocks, `matchMedia` and timers put back), and that is a project of its own.
    An earlier look at this set it aside because the package was under the
    10 minute timeout. That reasoning is about failing, not about waiting: the
    package is still the longest single item in both `make ci` and the total
-   wait.
+   wait. Its serial tests were made parallel on 2026-12-12 once the fork crash
+   they avoided no longer showed up with Go 1.26.10 (see the comment above
+   `TestMain` in `internal/agent/manager_test.go`). That did not shorten the
+   package: about 180 seconds before and after, two runs each at a load of 5
+   to 8. The time goes to the start envs, which were already parallel and
+   capped at three. Raising the cap to 6, 10 or 32 only added system time
+   (400 seconds at 3, over 1300 at 10) and was not faster.
 2. `make web-e2e` is almost all Playwright, run with one worker. `agent.spec.ts`
    is a third of it.
 3. Web checks are small (57 and 19 seconds). `isolate: false` would save

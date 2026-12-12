@@ -49,6 +49,7 @@ func readFile(t *testing.T, path string) string {
 }
 
 func TestCopyLocalFilesCopiesDefaults(t *testing.T) {
+	t.Parallel()
 	repo, wt := localFilesRepo(t)
 	write(t, filepath.Join(repo, "CLAUDE.local.md"), "rules\n", 0o600)
 	write(t, filepath.Join(repo, ".claude/settings.local.json"), "{}\n", 0o755)
@@ -69,6 +70,7 @@ func TestCopyLocalFilesCopiesDefaults(t *testing.T) {
 }
 
 func TestCopyLocalFilesMissingIsSilent(t *testing.T) {
+	t.Parallel()
 	repo, wt := localFilesRepo(t)
 	if warns := (Worktrees{}).CopyLocalFiles(context.Background(), repo, wt, defaultLocalFiles); len(warns) != 0 {
 		t.Fatalf("warnings: %v", warns)
@@ -76,6 +78,7 @@ func TestCopyLocalFilesMissingIsSilent(t *testing.T) {
 }
 
 func TestCopyLocalFilesEmptyListCopiesNothing(t *testing.T) {
+	t.Parallel()
 	repo, wt := localFilesRepo(t)
 	write(t, filepath.Join(repo, "CLAUDE.local.md"), "rules\n", 0o644)
 	if warns := (Worktrees{}).CopyLocalFiles(context.Background(), repo, wt, nil); len(warns) != 0 {
@@ -87,6 +90,7 @@ func TestCopyLocalFilesEmptyListCopiesNothing(t *testing.T) {
 }
 
 func TestCopyLocalFilesGlobInSubdir(t *testing.T) {
+	t.Parallel()
 	repo, wt := localFilesRepo(t)
 	write(t, filepath.Join(repo, ".claude/a.local.json"), "a", 0o644)
 	write(t, filepath.Join(repo, ".claude/b.local.json"), "b", 0o644)
@@ -100,6 +104,7 @@ func TestCopyLocalFilesGlobInSubdir(t *testing.T) {
 }
 
 func TestCopyLocalFilesSkipsTracked(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	write(t, filepath.Join(repo, "CLAUDE.local.md"), "committed\n", 0o644)
 	gitIn(t, repo, "add", "-f", "CLAUDE.local.md")
@@ -118,6 +123,7 @@ func TestCopyLocalFilesSkipsTracked(t *testing.T) {
 }
 
 func TestCopyLocalFilesSkipsUnignored(t *testing.T) {
+	t.Parallel()
 	repo, wt := localFilesRepo(t)
 	write(t, filepath.Join(repo, "notes.txt"), "n", 0o644)
 	warns := Worktrees{}.CopyLocalFiles(context.Background(), repo, wt, []string{"notes.txt"})
@@ -130,6 +136,7 @@ func TestCopyLocalFilesSkipsUnignored(t *testing.T) {
 }
 
 func TestCopyLocalFilesSkipsSymlink(t *testing.T) {
+	t.Parallel()
 	repo, wt := localFilesRepo(t)
 	outside := filepath.Join(t.TempDir(), "outside.md")
 	write(t, outside, "secret", 0o644)
@@ -152,6 +159,7 @@ func TestCopyLocalFilesSkipsSymlink(t *testing.T) {
 }
 
 func TestCopyLocalFilesSkipsEscapingDirectory(t *testing.T) {
+	t.Parallel()
 	repo, wt := localFilesRepo(t)
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "secret.md"), "secret", 0o644)
@@ -168,6 +176,7 @@ func TestCopyLocalFilesSkipsEscapingDirectory(t *testing.T) {
 }
 
 func TestCopyLocalFilesIgnoresDirectoryMatch(t *testing.T) {
+	t.Parallel()
 	repo, wt := localFilesRepo(t)
 	write(t, filepath.Join(repo, "dir.local/x"), "x", 0o644)
 	warns := Worktrees{}.CopyLocalFiles(context.Background(), repo, wt, []string{"dir.local"})

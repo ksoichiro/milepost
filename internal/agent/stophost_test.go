@@ -11,6 +11,7 @@ import (
 // stopHost signals through the process handle, not the pid, and never through
 // the pid-based Kill when a handle exists.
 func TestStopHostUsesProcessSignal(t *testing.T) {
+	t.Parallel()
 	done := make(chan struct{})
 	var got atomic.Int32
 	m := &Manager{cfg: ManagerConfig{
@@ -30,6 +31,7 @@ func TestStopHostUsesProcessSignal(t *testing.T) {
 // The handle refuses a signal once the process was reaped, which is the window
 // between Wait returning and Done closing in which the pid may be reused.
 func TestProcessSignalRefusedAfterWait(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command("true")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

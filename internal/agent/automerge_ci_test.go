@@ -55,6 +55,7 @@ func TestAutoMergeGitHubCIMergesWithoutRunningCommand(t *testing.T) {
 }
 
 func TestAutoMergeGitHubCIWaitsForCI(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, checks, reason string }{
 		{"not run", model.PRChecksNone, "Checks: " + agent.ReasonCINotRun},
 		{"running", model.PRChecksPending, "Checks: " + agent.ReasonCIPending},

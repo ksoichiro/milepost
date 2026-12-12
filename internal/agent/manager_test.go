@@ -37,15 +37,17 @@ func stubClaudeEnv() []string {
 	return os.Environ()
 }
 
-// Most tests in this package stay serial on purpose: they start git or a stub
-// claude, and under `go test -race` on macOS a fork from a busy,
-// race-instrumented process sometimes crashes the child
-// with SIGSEGV before it execs (an agent.test crash report each time). The
-// symptoms are "git: signal: segmentation fault", "claude exited with code -1"
-// and a repository that "has no commits". Only tests that start no process
-// (none of newStartEnv, stubGH, hostSpawner or exec.Command, directly or
-// through a helper) call t.Parallel. Capping the parallel tests to 3 or 4
-// slots made the crashes rarer but did not remove them.
+// Tests in this package run in parallel, also those that start git or a stub
+// claude. They used to stay serial: under `go test -race` on macOS with Go 1.26
+// releases before 1.26.10, a fork from a busy, race-instrumented process
+// sometimes crashed the child with SIGSEGV before it exec'd ("git: signal:
+// segmentation fault", "claude exited with code -1", a repository that "has
+// no commits"). With Go 1.26.10 on darwin/arm64 it did not happen once in ten
+// package runs (four with -count=1, two with -count=3) with every test
+// parallel, envSlots raised from 3 up to 32 for the check, and load averages
+// of 6 to 35 from other sessions. If those symptoms come back, check the Go version first.
+// The few tests without t.Parallel change process-wide state (t.Setenv or
+// pickName).
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "fuda-agent-stub-")
 	if err != nil {

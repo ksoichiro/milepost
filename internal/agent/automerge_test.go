@@ -37,6 +37,7 @@ func TestAutoMergeOffAddsNothing(t *testing.T) {
 }
 
 func TestLocalMergeAutoMergeGates(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		// setup prepares the fake for branch a.
@@ -236,6 +237,7 @@ func TestPullRequestAutoMergeUncheckedAndPrerequisite(t *testing.T) {
 // Gate 9: only a pull request the owner created can be auto-merged. The
 // other gates all hold for these candidates.
 func TestPullRequestAutoMergeAuthorGate(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, author, owner string
 		gate                int

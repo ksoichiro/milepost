@@ -40,6 +40,7 @@ func newRepo(t *testing.T) string {
 }
 
 func TestCreateNamesDirectoryAfterTask(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	root := t.TempDir()
 	w := Worktrees{Root: root}
@@ -63,6 +64,7 @@ func TestCreateNamesDirectoryAfterTask(t *testing.T) {
 }
 
 func TestCreateSuffixesTakenDirectory(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	first, err := w.Create(context.Background(), repo, "MOD-7")
@@ -88,6 +90,7 @@ func TestCreateSuffixesTakenDirectory(t *testing.T) {
 // A directory removed with rm -rf leaves its registration in git, which would
 // refuse a new worktree at the same path.
 func TestCreateAfterDirectoryRemovedByHand(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	first, err := w.Create(context.Background(), repo, "MOD-7")
@@ -107,6 +110,7 @@ func TestCreateAfterDirectoryRemovedByHand(t *testing.T) {
 }
 
 func TestCreateRejectsInvalidTask(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	if _, err := (Worktrees{Root: t.TempDir()}).Create(context.Background(), repo, "MOD"); err == nil {
 		t.Fatal("expected an error")
@@ -135,6 +139,7 @@ func TestCreateRetriesTakenBranch(t *testing.T) {
 }
 
 func TestCreateWithoutOrigin(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	wt, err := Worktrees{Root: t.TempDir()}.Create(context.Background(), repo, "mod-1")
 	if err != nil {
@@ -146,6 +151,7 @@ func TestCreateWithoutOrigin(t *testing.T) {
 }
 
 func TestCreateBasesOnOriginHead(t *testing.T) {
+	t.Parallel()
 	origin := newRepo(t)
 	clone := filepath.Join(t.TempDir(), "clone")
 	gitIn(t, origin, "clone", "-q", origin, clone)
@@ -165,6 +171,7 @@ func TestCreateBasesOnOriginHead(t *testing.T) {
 }
 
 func TestRecreateAddsSuffix(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
@@ -195,6 +202,7 @@ func TestRecreateAddsSuffix(t *testing.T) {
 }
 
 func TestRemoveDirtyKeeps(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
@@ -215,6 +223,7 @@ func TestRemoveDirtyKeeps(t *testing.T) {
 }
 
 func TestRemoveCleanDeletesBranch(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
@@ -234,6 +243,7 @@ func TestRemoveCleanDeletesBranch(t *testing.T) {
 }
 
 func TestChangesIncludesUntracked(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
@@ -267,6 +277,7 @@ func TestChangesIncludesUntracked(t *testing.T) {
 }
 
 func TestRemoveMergedKeepsBranchWithCommitsAfterMerge(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
@@ -299,6 +310,7 @@ func TestRemoveMergedKeepsBranchWithCommitsAfterMerge(t *testing.T) {
 }
 
 func TestRemoveMergedDeletesContainedBranch(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
@@ -322,6 +334,7 @@ func TestRemoveMergedDeletesContainedBranch(t *testing.T) {
 }
 
 func TestCreateFromBranchTipOrSHA(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	gitIn(t, repo, "switch", "-q", "-c", "prereq")
 	if err := os.WriteFile(filepath.Join(repo, "b.txt"), []byte("b\n"), 0o644); err != nil {
@@ -356,6 +369,7 @@ func TestCreateFromBranchTipOrSHA(t *testing.T) {
 }
 
 func TestRemovePRMergedKeepsBranchWithUnpushedCommits(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
@@ -388,6 +402,7 @@ func TestRemovePRMergedKeepsBranchWithUnpushedCommits(t *testing.T) {
 }
 
 func TestRemovePRMergedDeletesBranchAtPRHead(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
@@ -411,6 +426,7 @@ func TestRemovePRMergedDeletesBranchAtPRHead(t *testing.T) {
 }
 
 func TestRemovePRMergedKeepsBranchWithoutHead(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
@@ -434,6 +450,7 @@ func TestRemovePRMergedKeepsBranchWithoutHead(t *testing.T) {
 // A branch or path that starts with "-" must reach git as an operand, never
 // as an option: "--output=<file>" in a diff base would write a file.
 func TestRemoveTreatsDashNamesAsOperands(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	dash := filepath.Join(t.TempDir(), "-wt")
@@ -455,6 +472,7 @@ func TestRemoveTreatsDashNamesAsOperands(t *testing.T) {
 }
 
 func TestChangesTreatsDashBaseAsOperand(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	out := filepath.Join(t.TempDir(), "out.txt")
 	_, err := Worktrees{}.Changes(context.Background(), repo, "--output="+out)
@@ -518,6 +536,7 @@ func TestCreateRetriesWhenWorktreeAddCollides(t *testing.T) {
 // When worktree add fails because the directory was made in the meantime,
 // the next suffix is tried with the same branch name.
 func TestCreateRetriesWhenWorktreeDirectoryAppears(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	root := t.TempDir()
 	adds := 0
@@ -544,6 +563,7 @@ func TestCreateRetriesWhenWorktreeDirectoryAppears(t *testing.T) {
 }
 
 func TestCreateReturnsOtherWorktreeAddFailure(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	adds := 0
 	w := Worktrees{Root: t.TempDir()}
@@ -581,6 +601,7 @@ func newWorktreeWithSubmodule(t *testing.T) (repo string, w Worktrees, wt Worktr
 }
 
 func TestRemoveCleanWorktreeWithSubmodule(t *testing.T) {
+	t.Parallel()
 	repo, w, wt := newWorktreeWithSubmodule(t)
 	if err := w.Remove(context.Background(), repo, wt.Path, wt.Branch, true); err != nil {
 		t.Fatalf("Remove = %v", err)
@@ -591,6 +612,7 @@ func TestRemoveCleanWorktreeWithSubmodule(t *testing.T) {
 }
 
 func TestRemoveKeepsWorktreeWithDirtySubmodule(t *testing.T) {
+	t.Parallel()
 	for _, ignoreAll := range []bool{false, true} {
 		name := "default"
 		if ignoreAll {
@@ -617,6 +639,7 @@ func TestRemoveKeepsWorktreeWithDirtySubmodule(t *testing.T) {
 // The submodule's git directory lives inside the worktree's admin directory
 // and goes with it, so what only that directory holds must keep the worktree.
 func TestRemoveKeepsWorktreeWithSubmoduleOnlyWork(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, subDir string){
 		"stash": func(t *testing.T, subDir string) {
 			if err := os.WriteFile(filepath.Join(subDir, "a.txt"), []byte("wip\n"), 0o644); err != nil {
@@ -645,6 +668,7 @@ func TestRemoveKeepsWorktreeWithSubmoduleOnlyWork(t *testing.T) {
 }
 
 func TestFileDiff(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
@@ -686,6 +710,7 @@ func TestFileDiff(t *testing.T) {
 // right after git removed it. Such a directory is no worktree and must not
 // stop the recreate; what it holds goes into the new worktree.
 func TestRecreateOverStrayDirectory(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
@@ -726,6 +751,7 @@ func TestRecreateOverStrayDirectory(t *testing.T) {
 // An entry of the stray directory whose name a checked out file has stays in
 // the moved-aside directory, and a warning names it.
 func TestRecreateOverStrayDirectoryKeepsClashes(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
@@ -762,6 +788,7 @@ func TestRecreateOverStrayDirectoryKeepsClashes(t *testing.T) {
 }
 
 func TestRecreateRefusesExistingWorktree(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
@@ -777,6 +804,7 @@ func TestRecreateRefusesExistingWorktree(t *testing.T) {
 // A path that cannot be made any more (the worktree root moved with an
 // install) falls back to the same name under the current root.
 func TestRecreateFallsBackToRoot(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	old := t.TempDir()
 	// A file where a parent directory should be: nothing can be made below it.
@@ -807,6 +835,7 @@ func newEmptyRepo(t *testing.T) string {
 }
 
 func TestEnsureInitialCommitMakesReadmeCommit(t *testing.T) {
+	t.Parallel()
 	repo := newEmptyRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	made, err := w.EnsureInitialCommit(t.Context(), repo, "Module", "A module.")
@@ -830,6 +859,7 @@ func TestEnsureInitialCommitMakesReadmeCommit(t *testing.T) {
 }
 
 func TestEnsureInitialCommitKeepsExistingFiles(t *testing.T) {
+	t.Parallel()
 	repo := newEmptyRepo(t)
 	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("mine\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -853,6 +883,7 @@ func TestEnsureInitialCommitKeepsExistingFiles(t *testing.T) {
 }
 
 func TestCleanIgnoredKeepsTrackedAndLeavesMainCheckout(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	wt, err := w.Create(context.Background(), repo, "MOD-9")
@@ -904,6 +935,7 @@ func TestCleanIgnoredKeepsTrackedAndLeavesMainCheckout(t *testing.T) {
 }
 
 func TestCleanIgnoredDoesNotCountLocalFiles(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	wt, err := w.Create(context.Background(), repo, "MOD-10")
@@ -926,6 +958,7 @@ func TestCleanIgnoredDoesNotCountLocalFiles(t *testing.T) {
 // The initial commit is signed with a gpg that only the login shell's PATH
 // finds, as under launchd.
 func TestEnsureInitialCommitSignsWithLoginPath(t *testing.T) {
+	t.Parallel()
 	signing := func() string {
 		repo := newEmptyRepo(t)
 		for _, kv := range gitenvtest.SigningConfig {
