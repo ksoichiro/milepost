@@ -48,10 +48,14 @@ side.
   HTML labels.
 - The diagram follows the light or dark color scheme and is drawn again
   when it changes.
-- While the library loads, and when the source does not render (a syntax
-  error, or offline before the chunks were cached), the fence stays an
-  ordinary code block. The rest of the reply renders as before. A drawn
-  diagram keeps its source in a collapsed "Source" block under it.
+- While the library loads, the fence stays an ordinary code block. When the
+  source does not render (a syntax error, or the library cannot load:
+  offline before the chunks were cached, or a page left open across a
+  deploy), the code block stays and a short note above it says "Could not
+  draw this diagram", so a failure is not mistaken for a plain code block.
+  The reason (the exception) goes to the browser console as a warning. The
+  rest of the reply renders as before. A drawn diagram keeps its source in a
+  collapsed "Source" block under it.
 
 ### 3.2 Where diagrams are drawn
 
