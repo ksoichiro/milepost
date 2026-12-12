@@ -142,8 +142,11 @@ function PaletteBody({
       // palette must not start that on every screen. Unknown counts as present.
       queryClient.getQueryData<{ configured: boolean }>(queryKeys.updater)?.configured ?? true,
     )) {
-      const id =
-        command.sessionId === undefined ? command.id : `${command.id}-${command.sessionId}`;
+      // Commands of one kind (chats, sections) share an id, so the key needs the
+      // varying part too: equal keys make React show the same row twice.
+      const id = `${command.id}${command.sessionId === undefined ? "" : `-${command.sessionId}`}${
+        command.section === undefined ? "" : `-${command.section}`
+      }`;
       const key = command.query === undefined ? id : `${id}-${command.label}`;
       items.push({ kind: "command", id: `command-${key}`, command });
     }

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import {
   aiSearches,
@@ -183,6 +183,24 @@ test("preferencesSectionCommandOpensThatSection", async () => {
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/preferences"));
   expect(router.state.location.hash).toBe("server");
+});
+
+test("preferencesSectionEntriesAppearOnceEach", async () => {
+  const user = userEvent.setup();
+  // Equal React keys are what showed the entries twice, and React only warns.
+  const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  renderApp("/p/MOD/milestones");
+  await screen.findByRole("heading", { name: /Milestones/ });
+  const dialog = await openPalette(user);
+  await user.keyboard("Preferences: ");
+
+  const labels = within(dialog)
+    .getAllByRole("option")
+    .map((option) => option.textContent);
+  expect(labels.length).toBeGreaterThan(1);
+  expect(new Set(labels).size).toBe(labels.length);
+  expect(logged).not.toHaveBeenCalled();
+  logged.mockRestore();
 });
 
 test("askAboutFudaNeedsNoProjectAndOpensTheHelpChats", async () => {
