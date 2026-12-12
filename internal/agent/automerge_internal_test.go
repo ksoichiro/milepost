@@ -7,6 +7,7 @@ import (
 )
 
 func TestEvaluateAutoMergeWithoutListingOrSize(t *testing.T) {
+	t.Parallel()
 	if got := evaluateAutoMerge(autoMergeInput{mode: model.AutoMergeDocsTests, filesErr: errFilesUnknown}); got == nil ||
 		got.Gate != GateScope || got.Reason != "Scope: Could not check: changed files unknown" {
 		t.Errorf("no lister: %+v", got)

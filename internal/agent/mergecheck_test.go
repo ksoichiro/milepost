@@ -42,6 +42,7 @@ func assertNoCheckWorktree(t *testing.T, repo, dir string) {
 }
 
 func TestMergeCheckRunsCommandOnMergeResult(t *testing.T) {
+	t.Parallel()
 	repo, tip := checkRepo(t)
 	// main moves on after the branch was cut: the check must see both sides.
 	commitFile(t, repo, "main.txt")
@@ -73,6 +74,7 @@ func TestMergeCheckRunsCommandOnMergeResult(t *testing.T) {
 }
 
 func TestMergeCheckCommandFails(t *testing.T) {
+	t.Parallel()
 	repo, tip := checkRepo(t)
 	dir := t.TempDir()
 	res, err := agent.MergeCheck{Dir: dir}.Run(t.Context(), agent.CheckInput{Repo: repo, Branch: "feat", Command: "echo broken; exit 3"})
@@ -89,6 +91,7 @@ func TestMergeCheckCommandFails(t *testing.T) {
 }
 
 func TestMergeCheckMergeConflictFails(t *testing.T) {
+	t.Parallel()
 	gitEnv(t)
 	repo := newGitRepo(t)
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
@@ -121,6 +124,7 @@ func TestMergeCheckMergeConflictFails(t *testing.T) {
 }
 
 func TestMergeCheckTimesOut(t *testing.T) {
+	t.Parallel()
 	repo, _ := checkRepo(t)
 	dir := t.TempDir()
 	start := time.Now()
@@ -140,6 +144,7 @@ func TestMergeCheckTimesOut(t *testing.T) {
 }
 
 func TestMergeCheckSkipsDocumentationOnly(t *testing.T) {
+	t.Parallel()
 	gitEnv(t)
 	repo := newGitRepo(t)
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
@@ -169,6 +174,7 @@ func TestMergeCheckSkipsDocumentationOnly(t *testing.T) {
 }
 
 func TestMergeCheckWithoutCommandFails(t *testing.T) {
+	t.Parallel()
 	repo, tip := checkRepo(t)
 	res, err := agent.MergeCheck{Dir: t.TempDir()}.Run(t.Context(), agent.CheckInput{Repo: repo, Branch: "feat", Command: "  "})
 	if err != nil {
@@ -180,6 +186,7 @@ func TestMergeCheckWithoutCommandFails(t *testing.T) {
 }
 
 func TestMergeCheckKeepsLogTail(t *testing.T) {
+	t.Parallel()
 	repo, _ := checkRepo(t)
 	res, err := agent.MergeCheck{Dir: t.TempDir()}.Run(t.Context(), agent.CheckInput{Repo: repo, Branch: "feat",
 		Command: "i=0; while [ $i -lt 2000 ]; do echo line-$i; i=$((i+1)); done"})
@@ -192,6 +199,7 @@ func TestMergeCheckKeepsLogTail(t *testing.T) {
 }
 
 func TestMergeCheckUnknownBranch(t *testing.T) {
+	t.Parallel()
 	repo, _ := checkRepo(t)
 	if _, err := (agent.MergeCheck{Dir: t.TempDir()}).Run(t.Context(), agent.CheckInput{Repo: repo, Branch: "nope", Command: "true"}); err == nil {
 		t.Error("checked a branch that does not exist")
@@ -199,6 +207,7 @@ func TestMergeCheckUnknownBranch(t *testing.T) {
 }
 
 func TestMergeCheckRemoteBranch(t *testing.T) {
+	t.Parallel()
 	gitEnv(t)
 	origin := newGitRepo(t)
 	gitIn(t, origin, "checkout", "-q", "-b", "pr")

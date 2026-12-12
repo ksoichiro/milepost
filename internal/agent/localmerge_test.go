@@ -249,6 +249,7 @@ func newGitRepo(t *testing.T) string {
 }
 
 func TestGitMergerMerges(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
 	commitFile(t, repo, "feat.txt")
@@ -267,6 +268,7 @@ func TestGitMergerMerges(t *testing.T) {
 }
 
 func TestGitMergerReasons(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	gitIn(t, repo, "branch", "feat")
 	var g agent.GitMerger
@@ -296,6 +298,7 @@ func TestGitMergerReasons(t *testing.T) {
 }
 
 func TestGitMergerAbortsOnConflict(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
 	if err := os.WriteFile(filepath.Join(repo, "base.txt"), []byte("feat\n"), 0o644); err != nil {
@@ -325,6 +328,7 @@ func gitEnv(t *testing.T) {
 }
 
 func TestGitMergerSerializesConcurrentMerges(t *testing.T) {
+	t.Parallel()
 	gitEnv(t)
 	repo := newGitRepo(t)
 	names := []string{"f1", "f2", "f3", "f4"}
@@ -359,6 +363,7 @@ func TestGitMergerSerializesConcurrentMerges(t *testing.T) {
 }
 
 func TestGitMergerRefusesWhileMergeInProgress(t *testing.T) {
+	t.Parallel()
 	gitEnv(t)
 	repo := newGitRepo(t)
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
@@ -449,6 +454,7 @@ func TestLocalMergeUsesProjectInstructionPaths(t *testing.T) {
 }
 
 func TestGitMergerChangedFiles(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
 	commitFile(t, repo, "feat.txt")
@@ -471,6 +477,7 @@ func TestGitMergerChangedFiles(t *testing.T) {
 }
 
 func TestGitMergerMasterBranch(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	gitIn(t, repo, "branch", "-m", "master")
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
@@ -498,6 +505,7 @@ func TestGitMergerMasterBranch(t *testing.T) {
 }
 
 func TestGitMergerDiffSize(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
 	commitFile(t, repo, "a.txt")
@@ -520,6 +528,7 @@ func TestGitMergerDiffSize(t *testing.T) {
 }
 
 func TestGitMergerMergeTipRefusesMovedBranch(t *testing.T) {
+	t.Parallel()
 	gitEnv(t)
 	repo := newGitRepo(t)
 	gitIn(t, repo, "checkout", "-q", "-b", "feat")
@@ -564,6 +573,7 @@ func signingRepo(t *testing.T) string {
 // The merge commit is signed with a gpg that only the login shell's PATH
 // finds, as under launchd.
 func TestGitMergerSignsWithLoginPath(t *testing.T) {
+	t.Parallel()
 	var g agent.GitMerger
 	if err := g.Merge(t.Context(), signingRepo(t), "feat"); err == nil {
 		t.Fatal("merge without the login PATH succeeded; the fake gpg should be missing")

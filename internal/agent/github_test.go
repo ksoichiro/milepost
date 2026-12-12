@@ -33,6 +33,7 @@ func stubGH(t *testing.T, fixture string) (agent.GitHubClient, string) {
 }
 
 func TestViewParsesChecks(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		fixture, state, reason string
 		mergeable              bool
@@ -68,6 +69,7 @@ func TestViewParsesChecks(t *testing.T) {
 }
 
 func TestMergeArgs(t *testing.T) {
+	t.Parallel()
 	gh, args := stubGH(t, "pr_success")
 	for _, method := range []string{"merge", "squash", "rebase"} {
 		if err := gh.Merge(t.Context(), prURL, method); err != nil {
@@ -83,6 +85,7 @@ func TestMergeArgs(t *testing.T) {
 }
 
 func TestMergeRejectsUnknownMethod(t *testing.T) {
+	t.Parallel()
 	gh, args := stubGH(t, "pr_success")
 	for _, method := range []string{"", "ff-only", "--admin"} {
 		if err := gh.Merge(t.Context(), prURL, method); !errors.Is(err, store.ErrInvalid) {
@@ -107,6 +110,7 @@ func TestResolveGH(t *testing.T) {
 }
 
 func TestCheckParses(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		fixture string
 		want    model.PRCheck
@@ -175,6 +179,7 @@ func TestStubCheck(t *testing.T) {
 }
 
 func TestCheckReadsHeadAndFailedRuns(t *testing.T) {
+	t.Parallel()
 	gh, args := stubGH(t, "pr_failing_actions")
 	c, err := gh.Check(t.Context(), prURL)
 	if err != nil {
@@ -193,6 +198,7 @@ func TestCheckReadsHeadAndFailedRuns(t *testing.T) {
 }
 
 func TestCheckUsesLatestAttempt(t *testing.T) {
+	t.Parallel()
 	gh, _ := stubGH(t, "pr_rerun_success")
 	c, err := gh.Check(t.Context(), prURL)
 	if err != nil {
@@ -213,6 +219,7 @@ func TestCheckUsesLatestAttempt(t *testing.T) {
 }
 
 func TestRerunCallsGhPerRun(t *testing.T) {
+	t.Parallel()
 	gh, args := stubGH(t, "pr_failing_actions")
 	if err := gh.Rerun(t.Context(), prURL, []int64{11, 12}); err != nil {
 		t.Fatal(err)
@@ -225,6 +232,7 @@ func TestRerunCallsGhPerRun(t *testing.T) {
 }
 
 func TestViewReadsDiffSize(t *testing.T) {
+	t.Parallel()
 	gh, _ := stubGH(t, "pr_success")
 	got, err := gh.View(t.Context(), prURL)
 	if err != nil {
@@ -236,6 +244,7 @@ func TestViewReadsDiffSize(t *testing.T) {
 }
 
 func TestMergeHeadMatchesHeadCommit(t *testing.T) {
+	t.Parallel()
 	gh, args := stubGH(t, "pr_success")
 	hm, ok := gh.(agent.HeadMerger)
 	if !ok {
@@ -254,6 +263,7 @@ func TestMergeHeadMatchesHeadCommit(t *testing.T) {
 }
 
 func TestMergeCommitReadsOID(t *testing.T) {
+	t.Parallel()
 	gh, args := stubGH(t, "pr_merge_commit")
 	got, err := gh.(agent.PRMergeCommit).MergeCommit(t.Context(), prURL)
 	if err != nil || got != "0123456789abcdef0123456789abcdef01234567" {
@@ -270,6 +280,7 @@ func TestMergeCommitReadsOID(t *testing.T) {
 }
 
 func TestViewReadsAuthorAndOwner(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, fixture string
 		env           []string
@@ -300,6 +311,7 @@ func TestViewReadsAuthorAndOwner(t *testing.T) {
 }
 
 func TestOwnerLookedUpOnce(t *testing.T) {
+	t.Parallel()
 	ghPath, _ := filepath.Abs("testdata/gh")
 	fx, _ := filepath.Abs("testdata/pr_authored.json")
 	args := filepath.Join(t.TempDir(), "args")

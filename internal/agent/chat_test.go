@@ -425,6 +425,7 @@ func TestDeleteChatRejectsTaskSession(t *testing.T) {
 // A chat without a host the manager can see is deleted at once, whatever its
 // row says: the owner can always remove their own chat.
 func TestDeleteChatWithoutHost(t *testing.T) {
+	t.Parallel()
 	stale := time.Now().Add(-5 * time.Minute)
 	for _, tc := range []struct {
 		name  string
@@ -564,6 +565,7 @@ func TestStartChatWithoutRepository(t *testing.T) {
 // A starting chat that no StartChat is spawning a host for has no host, however
 // young: it is deleted at once instead of failing with a retryable conflict.
 func TestDeleteChatStartingWithoutHostSeen(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		created time.Duration

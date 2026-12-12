@@ -18,6 +18,7 @@ func taskWithComments(backend string, cs ...model.Comment) *model.TaskDetail {
 }
 
 func TestVerdictFor(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC)
 	line := func(res, sha string) string { return "Verification: " + res + " " + sha }
 	cases := []struct {
@@ -59,6 +60,7 @@ func codeInput(v verdict, check *model.BranchCheck) autoMergeInput {
 }
 
 func TestEvaluateAutoMergeCode(t *testing.T) {
+	t.Parallel()
 	passed := &model.BranchCheck{Outcome: model.CheckPassed}
 	pass := verdict{result: verifyPass, line: "Verification: pass " + tipSHA}
 

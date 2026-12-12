@@ -125,6 +125,7 @@ func TestAutoMergeMergesAndRecords(t *testing.T) {
 }
 
 func TestAutoMergeLeavesOutOfScopeWork(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		setup func(t *testing.T, e *finishEnv, lg *fakeLocalGit)
@@ -419,6 +420,7 @@ func TestAutoMergeCodeMergesOnPassingVerification(t *testing.T) {
 }
 
 func TestAutoMergeCodeLeavesWorkWithoutAcceptedVerification(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, actor, body string }{
 		{"no line", "claude-code", "done"},
 		{"skip", "claude-code", "Verification: skip TIP"},
@@ -484,6 +486,7 @@ func TestAutoMergeDocsTestsIgnoresVerificationAndStaysOutOfCode(t *testing.T) {
 // A pull request that the owner did not create is never merged by the
 // auto-merge, even when every other gate holds, and nobody is alarmed.
 func TestAutoMergePullRequestOfAnotherAuthorStaysForOwner(t *testing.T) {
+	t.Parallel()
 	for _, author := range []string{"alice", "app/dependabot", ""} {
 		t.Run("author "+author, func(t *testing.T) {
 			e, _ := newAutoMergeEnv(t, "true")

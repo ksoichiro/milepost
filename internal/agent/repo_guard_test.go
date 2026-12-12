@@ -10,6 +10,7 @@ import (
 )
 
 func TestRestrictedRepoPath(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	inside := filepath.Join(root, "repo")
 	outside := t.TempDir()
