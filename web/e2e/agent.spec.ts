@@ -395,7 +395,7 @@ test("agent: start an independent review while the implementation session is liv
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Command palette" });
-  await palette.getByRole("combobox").fill("Review this task's changes");
+  await palette.getByRole("combobox").fill(">Review this task's changes");
   await palette.getByRole("option", { name: "Review this task's changes" }).click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("textbox", { name: "Prompt" }).fill("review flow stub");

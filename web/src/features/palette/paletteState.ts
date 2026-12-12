@@ -1,7 +1,13 @@
 import { useSyncExternalStore } from "react";
 
 let open = false;
+// What the input starts with when the palette opens: "" searches tasks, the
+// command prefix lists commands only.
+let initialText = "";
 const listeners = new Set<() => void>();
+
+// Typed first, it turns the input from task search into command search.
+export const commandPrefix = ">";
 
 function set(next: boolean) {
   if (open === next) return;
@@ -9,8 +15,19 @@ function set(next: boolean) {
   for (const listener of listeners) listener();
 }
 
+// Takes no argument on purpose: it is passed straight to onClick handlers.
 export function openPalette(): void {
+  initialText = "";
   set(true);
+}
+
+export function openCommandPalette(): void {
+  initialText = commandPrefix;
+  set(true);
+}
+
+export function paletteInitialText(): string {
+  return initialText;
 }
 
 export function closePalette(): void {

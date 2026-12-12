@@ -388,6 +388,7 @@ or popover has focus, except Escape.
 | `Alt+↑` / `Alt+↓` | Move the selected task before / after its neighbor in the current group (rank move). `Alt+Shift+↑` / `Alt+Shift+↓` move to top / bottom. |
 | `/` | Focus the filter field. |
 | `Cmd+K` (`Ctrl+K`) | Command palette (4.8). |
+| `Cmd+Shift+K` (`Ctrl+Shift+K`) | Command palette in command mode: `>` already typed, commands only (4.8). |
 | `Cmd+B` (`Ctrl+B`) | Hide or show the left rail (wide screens, 4.1). |
 | `g` then `p` / `s` / `m` | Group by priority / status / milestone. |
 | `h` | Toggle "show finished". |
@@ -402,9 +403,27 @@ Phones have no shortcuts; every action is reachable by tap.
 `GET /api/v1/search?q=<text>` (debounced 150ms) across all projects and
 lists hits with display ID, highlighted title or snippet, project, and
 status. Highlighting relies on the snippet markers from 4.16. Typing a display ID jumps straight to that task on Enter.
-Commands appear below hits: switch project, new task, new project, go to
-milestones/settings, toggle theme. Enter opens a hit in its project's
-task list with the detail pane; Escape closes.
+Enter opens a hit in its project's task list with the detail pane; Escape
+closes.
+
+Task search and commands are separate modes of the same input, so a command
+name never drowns in hits of the many tasks that mention it:
+
+- Nothing typed: "Recent tasks", then every command (switch project, new
+  task, new project, go to milestones/settings, toggle theme, chats, saved
+  filters, Preferences sections), to browse with the arrows or the mouse.
+- Text typed: task hits only. No command is listed. When nothing matches, a
+  line says so and points at the `>` prefix.
+- Text that starts with `>`: commands only, filtered by the text after the
+  `>`. No search request is sent, so Enter runs the first command at once.
+
+How the owner uses it: to find a task, press `Cmd+K` (or Search in the Rail)
+and type words or a display ID. To run a command by name, press
+`Cmd+Shift+K`, which opens the palette with `>` already typed, and type part
+of the command name ("new pro"), then Enter. On a phone, tap Search and type
+`>` first. If words were typed before the owner remembers they wanted a
+command, `Cmd+Shift+K` inside the palette puts `>` in front of the text;
+pressed again in command mode it closes the palette, like `Cmd+K`.
 
 The filter field on the task list is a different thing: it filters the
 current project's list in place and does not open the palette.

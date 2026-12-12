@@ -9,8 +9,11 @@ from the command palette. The palette is the search box that lists commands such
 as "New task", "Go to Labels", "Show branch status", "Merged" and "Ask about
 fuda". Opened with nothing typed, it lists the last five tasks you opened
 (across projects) under "Recent tasks", newest first, so you can go back to one.
-Typing replaces them with search results. Most screens belong to one project:
-pick the project in the Rail first.
+Typing replaces them with task search results only. To run a command by name,
+type `>` first ("> new pro") so the palette lists only the matching commands,
+then press Enter. `Cmd+Shift+K` (`Ctrl+Shift+K`) opens the palette with `>`
+already typed. Most screens belong to one project: pick the project in the Rail
+first.
 
 ## Tasks
 

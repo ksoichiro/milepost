@@ -192,7 +192,7 @@ test("preferencesSectionEntriesAppearOnceEach", async () => {
   renderApp("/p/MOD/milestones");
   await screen.findByRole("heading", { name: /Milestones/ });
   const dialog = await openPalette(user);
-  await user.keyboard("Preferences: ");
+  await user.keyboard(">Preferences: ");
 
   const labels = within(dialog)
     .getAllByRole("option")
@@ -361,7 +361,7 @@ test("autoStartCommandAsksForHoursAndSetsTheOverride", async () => {
   renderApp("/p/MOD");
   await waitForRows();
   const palette = await openPalette(user);
-  await user.type(within(palette).getByRole("combobox"), "turn off manually");
+  await user.type(within(palette).getByRole("combobox"), ">turn off manually");
   await user.click(await within(palette).findByRole("option", { name: /turn off manually/ }));
 
   const dialog = await screen.findByRole("dialog", { name: "Turn off agent auto start" });
@@ -375,7 +375,7 @@ test("autoStartCommandAsksForHoursAndSetsTheOverride", async () => {
   // 10:00 to 13:00 in the fixture's UTC server zone.
   expect(await screen.findByText("Agent auto start is off until 13:00")).toBeInTheDocument();
   const nextPalette = await openPalette(user);
-  await user.type(within(nextPalette).getByRole("combobox"), "turn on manually");
+  await user.type(within(nextPalette).getByRole("combobox"), ">turn on manually");
   await user.click(await within(nextPalette).findByRole("option", { name: /turn on manually/ }));
   const nextDialog = await screen.findByRole("dialog", { name: "Turn on agent auto start" });
   expect(within(nextDialog).getByLabelText(/Hours/)).toHaveValue(3);
@@ -386,7 +386,7 @@ test("clearManualSettingIsOfferedOnlyDuringAnOverride", async () => {
   renderApp("/p/MOD");
   await waitForRows();
   let palette = await openPalette(user);
-  await user.type(within(palette).getByRole("combobox"), "auto start");
+  await user.type(within(palette).getByRole("combobox"), ">auto start");
   await within(palette).findByRole("option", { name: /turn on manually/ });
   expect(within(palette).queryByRole("option", { name: /clear manual setting/ })).toBeNull();
   await user.keyboard("{Escape}");
@@ -403,7 +403,7 @@ test("clearManualSettingIsOfferedOnlyDuringAnOverride", async () => {
   // The settings query is cached for the open palette; a fresh render sees the override.
   renderApp("/p/MOD");
   palette = await openPalette(user);
-  await user.type(within(palette).getByRole("combobox"), "clear manual");
+  await user.type(within(palette).getByRole("combobox"), ">clear manual");
   await user.click(await within(palette).findByRole("option", { name: /clear manual setting/ }));
   await waitFor(() => expect(cleared).toBe(1));
   // Two apps are rendered in this test, so each has its own toast host.
@@ -420,7 +420,7 @@ test("clearManualSettingReportsARefusalWithAToast", async () => {
   );
   renderApp("/p/MOD");
   const palette = await openPalette(user);
-  await user.type(within(palette).getByRole("combobox"), "clear manual");
+  await user.type(within(palette).getByRole("combobox"), ">clear manual");
   await user.click(await within(palette).findByRole("option", { name: /clear manual setting/ }));
   expect(await screen.findByRole("alert")).toBeInTheDocument();
 });
@@ -446,7 +446,7 @@ test("askCommandOpensTheNewChatForm", async () => {
   await waitForRows();
   const dialog = await openPalette(user);
 
-  await user.type(within(dialog).getByRole("combobox"), "ask");
+  await user.type(within(dialog).getByRole("combobox"), ">ask");
   await user.click(await within(dialog).findByRole("option", { name: "Ask about this project" }));
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask"));
@@ -460,7 +460,7 @@ test("suggestIdeasCommandOpensTheNewChatFormWithThePicker", async () => {
   await waitForRows();
   const dialog = await openPalette(user);
 
-  await user.type(within(dialog).getByRole("combobox"), "suggest");
+  await user.type(within(dialog).getByRole("combobox"), ">suggest");
   await user.click(
     await within(dialog).findByRole("option", { name: "Suggest ideas for this project" }),
   );
@@ -477,7 +477,7 @@ test("suggestIdeasCommandOpensThePickerOfAFormThatIsAlreadyOpen", async () => {
   expect(screen.queryByRole("group", { name: "Direction" })).not.toBeInTheDocument();
   const dialog = await openPalette(user);
 
-  await user.type(within(dialog).getByRole("combobox"), "suggest");
+  await user.type(within(dialog).getByRole("combobox"), ">suggest");
   await user.click(
     await within(dialog).findByRole("option", { name: "Suggest ideas for this project" }),
   );
@@ -515,7 +515,7 @@ test("openChatCommandsListTheThreeMostRecentChats", async () => {
     .filter((text) => text?.startsWith("Open chat: "));
   expect(labels).toEqual(["Open chat: Fourth", "Open chat: Third", "Open chat: Second"]);
 
-  await user.type(within(dialog).getByRole("combobox"), "third");
+  await user.type(within(dialog).getByRole("combobox"), ">third");
   await user.click(await within(dialog).findByRole("option", { name: "Open chat: Third" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask/c2"));
 });
@@ -535,7 +535,7 @@ test("typingATitleFindsChatsBeyondTheThreeMostRecent", async () => {
     within(dialog).queryByRole("option", { name: "Open chat: First" }),
   ).not.toBeInTheDocument();
 
-  await user.type(within(dialog).getByRole("combobox"), "first");
+  await user.type(within(dialog).getByRole("combobox"), ">first");
   await user.click(await within(dialog).findByRole("option", { name: "Open chat: First" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask/c4"));
 });
@@ -678,4 +678,101 @@ test("openingATaskRemembersIt", async () => {
       { displayId: "MOD-2", prefix: "MOD" },
     ]),
   );
+});
+
+test("typedTextListsOnlyTaskHitsNotCommands", async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.get("*/api/v1/search", () =>
+      HttpResponse.json({ hits: [{ task: tasks[0], snippet: "New project" }] }),
+    ),
+  );
+  renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+
+  await user.type(within(dialog).getByRole("combobox"), "New project");
+
+  await within(dialog).findByRole("option", { name: /MOD-1/ });
+  expect(within(dialog).queryByRole("option", { name: "New project" })).not.toBeInTheDocument();
+  expect(within(dialog).queryByText("Commands")).not.toBeInTheDocument();
+});
+
+test("commandPrefixListsOnlyCommandsAndEnterRunsTheFirst", async () => {
+  const user = userEvent.setup();
+  const queries: string[] = [];
+  server.use(
+    http.get("*/api/v1/search", ({ request }) => {
+      queries.push(new URL(request.url).searchParams.get("q") ?? "");
+      return HttpResponse.json({ hits: [{ task: tasks[0], snippet: "New project" }] });
+    }),
+  );
+  seedRecent(["MOD-2"]);
+  renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+
+  // No pause before Enter: commands do not wait for a search.
+  await user.type(within(dialog).getByRole("combobox"), "> new project{Enter}");
+
+  expect(await screen.findByRole("dialog", { name: "Create a project" })).toBeInTheDocument();
+  expect(queries).toEqual([]);
+});
+
+test("commandPrefixHidesRecentTasksAndHits", async () => {
+  const user = userEvent.setup();
+  seedRecent(["MOD-2"]);
+  renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+  await within(dialog).findByText("Recent tasks");
+
+  await user.type(within(dialog).getByRole("combobox"), ">");
+
+  expect(within(dialog).queryByText("Recent tasks")).not.toBeInTheDocument();
+  const options = within(dialog).getAllByRole("option");
+  expect(options[0]).toHaveTextContent("Switch project…");
+  expect(options.some((option) => option.textContent?.includes("MOD-2"))).toBe(false);
+});
+
+test("modShiftKOpensThePaletteInCommandMode", async () => {
+  const user = userEvent.setup();
+  seedRecent(["MOD-2"]);
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  await user.keyboard("{Control>}{Shift>}K{/Shift}{/Control}");
+  const dialog = await screen.findByRole("dialog", { name: "Command palette" });
+  const input = within(dialog).getByRole("combobox");
+
+  expect(input).toHaveValue(">");
+  expect(within(dialog).queryByText("Recent tasks")).not.toBeInTheDocument();
+  await user.type(input, "toggle theme{Enter}");
+  expect(JSON.parse(localStorage.getItem("fuda.preferences.v1") ?? "{}").theme).toBe("light");
+});
+
+test("modShiftKInThePaletteSwitchesTheTextToCommands", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+  const input = within(dialog).getByRole("combobox");
+
+  await user.type(input, "theme");
+  await user.keyboard("{Control>}{Shift>}K{/Shift}{/Control}");
+
+  expect(input).toHaveValue(">theme");
+  expect(within(dialog).getByRole("option", { name: "Toggle theme" })).toBeInTheDocument();
+});
+
+test("noHitsHintsAtTheCommandPrefix", async () => {
+  const user = userEvent.setup();
+  server.use(http.get("*/api/v1/search", () => HttpResponse.json({ hits: [] })));
+  renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+
+  await user.type(within(dialog).getByRole("combobox"), "zzz");
+
+  expect(await within(dialog).findByText(/No matching tasks/)).toBeInTheDocument();
 });
