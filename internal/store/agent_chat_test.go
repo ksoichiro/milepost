@@ -679,3 +679,56 @@ func TestSetAgentChatDone(t *testing.T) {
 		t.Errorf("done of an unknown session: %v", err)
 	}
 }
+
+func TestSearchChatsMatchesConversationText(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustRepoProject(t, s, "AAA")
+	first := newChat(t, s, "AAA", "alpha topic")
+	second := newChat(t, s, "AAA", "beta topic")
+	help, err := s.CreateHelpChat(t.Context(), "owner", model.NewAgentChat{
+		ConversationID: "44444444-4444-4444-4444-444444444444", Prompt: "help topic"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := func(sid string, seq int64, source, typ, payload string) {
+		t.Helper()
+		if _, err := s.AppendAgentEvents(t.Context(), sid, []model.AgentEvent{{
+			SessionID: sid, Seq: seq, Source: source, Type: typ, Payload: []byte(payload), CreatedAt: time.Now()}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ev(first.ID, 1, "owner", "user", `{"type":"user","message":{"role":"user","content":"Where is the Needle?"}}`)
+	ev(second.ID, 1, "claude", "assistant", `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"found a NEEDLE here"},{"type":"tool_use","name":"Read","input":{"path":"haystack"}}]}}`)
+	ev(help.ID, 1, "claude", "assistant", `{"type":"assistant","message":{"content":[{"type":"text","text":"needle in help"}]}}`)
+
+	ids := func(list []model.AgentChat) []string {
+		var out []string
+		for _, c := range list {
+			out = append(out, c.ID)
+		}
+		return out
+	}
+	list, err := s.SearchAgentChats(t.Context(), "AAA", "needle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(list); len(got) != 2 || got[0] != second.ID || got[1] != first.ID {
+		t.Errorf("needle = %v", got)
+	}
+	// Title matches too, even with no event, and tool input is not searched.
+	for q, want := range map[string]int{"ALPHA": 1, "haystack": 0, "nothing": 0, "": 2, "  ": 2} {
+		list, err := s.SearchAgentChats(t.Context(), "AAA", q)
+		if err != nil || len(list) != want {
+			t.Errorf("q=%q: %d chats, %v, want %d", q, len(list), err, want)
+		}
+	}
+	// A LIKE wildcard is a plain character.
+	if list, _ := s.SearchAgentChats(t.Context(), "AAA", "%"); len(list) != 0 {
+		t.Errorf("%% matched %d", len(list))
+	}
+	hl, err := s.SearchHelpChats(t.Context(), "needle")
+	if err != nil || len(hl) != 1 || hl[0].ID != help.ID {
+		t.Errorf("help = %+v, %v", hl, err)
+	}
+}

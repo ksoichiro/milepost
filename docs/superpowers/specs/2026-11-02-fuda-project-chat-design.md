@@ -65,7 +65,8 @@ The owner's decisions (task description, 2026-11-01 and 2026-11-02):
 ### Non-goals (stage 1)
 
 - Chats across several projects.
-- Editing or branching past messages, searching across chats. (Image
+- Editing or branching past messages, searching across chats (a search box on the chat list was added later: it
+  matches the title, the task ID and the conversation text of one list). (Image
   attachments were a non-goal here and were added later: see "Images on the
   first prompt" in the agent images design.)
 - A title written by an AI. The title is the start of the first question

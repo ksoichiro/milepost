@@ -136,6 +136,16 @@ func (s *Store) CreateHelpChat(ctx context.Context, actor string, in model.NewAg
 // keeps its host. A non-empty task (a display ID) keeps only the chats about
 // that task, and an unknown task has none.
 func (s *Store) ListAgentChats(ctx context.Context, prefix, task string) ([]model.AgentChat, error) {
+	return s.listAgentChats(ctx, prefix, task, "")
+}
+
+// SearchAgentChats is ListAgentChats for the chats whose title, task ID or
+// conversation text contains q (see chatMatch). A blank q lists every chat.
+func (s *Store) SearchAgentChats(ctx context.Context, prefix, q string) ([]model.AgentChat, error) {
+	return s.listAgentChats(ctx, prefix, "", q)
+}
+
+func (s *Store) listAgentChats(ctx context.Context, prefix, task, q string) ([]model.AgentChat, error) {
 	out := []model.AgentChat{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		p, err := projectByPrefix(tx, prefix)
@@ -159,7 +169,7 @@ func (s *Store) ListAgentChats(ctx context.Context, prefix, task string) ([]mode
 			}
 			where, args = " AND a.subject_task_id = ?", append(args, t.ID)
 		}
-		out, err = listChats(tx, "a.project_id = ?"+where, args...)
+		out, err = listChats(tx, q, "a.project_id = ?"+where, args...)
 		return err
 	})
 	return out, err
@@ -168,18 +178,42 @@ func (s *Store) ListAgentChats(ctx context.Context, prefix, task string) ([]mode
 // ListHelpChats returns the help chats (questions about fuda itself, which
 // belong to no project), the most recently active first.
 func (s *Store) ListHelpChats(ctx context.Context) ([]model.AgentChat, error) {
+	return s.SearchHelpChats(ctx, "")
+}
+
+// SearchHelpChats is ListHelpChats for the chats that match q like
+// SearchAgentChats.
+func (s *Store) SearchHelpChats(ctx context.Context, q string) ([]model.AgentChat, error) {
 	out := []model.AgentChat{}
 	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
-		out, err = listChats(tx, "a.project_id IS NULL")
+		out, err = listChats(tx, q, "a.project_id IS NULL")
 		return err
 	})
 	return out, err
 }
 
+// chatMatch keeps the rows of the chat list query whose title, task ID or
+// conversation text contains the lowercased term (bound three times). Only the
+// text blocks of user and assistant messages count, not tool input or output.
+// instr, not LIKE, so "%" and "_" are plain characters. json_each on a string
+// content yields the string itself, hence the type check before json_extract.
+const chatMatch = ` WHERE instr(lower(chats.title), ?) > 0 OR instr(lower(chats.task), ?) > 0 OR EXISTS (
+	SELECT 1 FROM agent_events e WHERE e.session_id = chats.id AND e.type IN ('user', 'assistant')
+	AND (CASE WHEN json_type(e.payload, '$.message.content') = 'text'
+		THEN instr(lower(json_extract(e.payload, '$.message.content')), ?) > 0
+		ELSE EXISTS (SELECT 1 FROM json_each(e.payload, '$.message.content') c
+			WHERE c.type = 'object' AND json_extract(c.value, '$.type') = 'text'
+			AND instr(lower(json_extract(c.value, '$.text')), ?) > 0) END))`
+
 // listChats runs the chat list query; where selects the chats and is joined to
-// "kind = 'chat'" with AND.
-func listChats(tx *sql.Tx, where string, args ...any) ([]model.AgentChat, error) {
+// "kind = 'chat'" with AND. A non-blank q keeps only the chats that match it.
+func listChats(tx *sql.Tx, q, where string, args ...any) ([]model.AgentChat, error) {
 	out := []model.AgentChat{}
+	match := ""
+	if q = strings.ToLower(strings.TrimSpace(q)); q != "" {
+		match = chatMatch
+		args = append(args, q, q, q, q)
+	}
 	// A done chat has no "Your turn", but keeps the badges of something
 	// happening now (project chat design 4.1). A stopped chat that is not done
 	// still has its answer to read, so it keeps "Your turn".
@@ -192,7 +226,7 @@ func listChats(tx *sql.Tx, where string, args ...any) ([]model.AgentChat, error)
 			a.done_at <> '' AS done,
 			a.created_at,
 			COALESCE((SELECT MAX(e.created_at) FROM agent_events e WHERE e.session_id = a.id), a.created_at) AS active_at
-		FROM agent_sessions a WHERE a.kind = 'chat' AND `+where+`)
+		FROM agent_sessions a WHERE a.kind = 'chat' AND `+where+`) AS chats`+match+`
 		ORDER BY active_at DESC, id DESC`, args...)
 	if err != nil {
 		return nil, err

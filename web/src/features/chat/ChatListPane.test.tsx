@@ -228,3 +228,82 @@ test("helpListShowsTheHelpChatsAndLinksUnderHelp", async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe("/help"));
   expect(router.state.location.search).toEqual({ new: true });
 });
+
+const searchChats: AgentChat[] = [
+  { ...chats[0]!, task: "MOD-7" },
+  { ...chats[1]!, done: true },
+  { ...chats[1]!, id: "c3", title: "Third thing", updated_at: ago(1) },
+];
+
+function useSearchHandlers(bodyMatches: string[] = []) {
+  const queries: string[] = [];
+  server.use(
+    http.get("*/api/v1/projects/MOD/chats", ({ request }) => {
+      const q = new URL(request.url).searchParams.get("q");
+      if (q === null) return HttpResponse.json({ items: searchChats });
+      queries.push(q);
+      return HttpResponse.json({ items: searchChats.filter((c) => bodyMatches.includes(c.id)) });
+    }),
+  );
+  return queries;
+}
+
+async function visibleTitles() {
+  const list = await screen.findByRole("list", { name: "Chats" });
+  return within(list)
+    .getAllByRole("listitem")
+    .map((row) => within(row).getAllByRole("link")[0]!.textContent);
+}
+
+test("searchFiltersByTitleAndTaskIdIncludingDoneChats", async () => {
+  useSearchHandlers();
+  const user = userEvent.setup();
+  renderPane();
+  await screen.findByText("Third thing");
+  const box = screen.getByRole("searchbox", { name: "Search chats" });
+  await user.type(box, "NEWER");
+  await waitFor(async () => expect(await visibleTitles()).toHaveLength(1));
+  expect((await visibleTitles())[0]).toContain("Newer question");
+  await user.clear(box);
+  await user.type(box, "mod-7");
+  await waitFor(async () => expect(await visibleTitles()).toHaveLength(1));
+  expect((await visibleTitles())[0]).toContain("Older question");
+  await user.clear(box);
+  await waitFor(async () => expect(await visibleTitles()).toHaveLength(3));
+});
+
+test("searchShowsAMessageWhenNothingMatches", async () => {
+  useSearchHandlers();
+  const user = userEvent.setup();
+  renderPane();
+  await user.type(await screen.findByRole("searchbox", { name: "Search chats" }), "zzz");
+  expect(await screen.findByText("No chats match.")).toBeInTheDocument();
+  expect(screen.queryByRole("list", { name: "Chats" })).toBeNull();
+});
+
+test("searchAddsChatsWhoseConversationMatches", async () => {
+  const queries = useSearchHandlers(["c3"]);
+  const user = userEvent.setup();
+  renderPane();
+  await screen.findByText("Third thing");
+  await user.type(screen.getByRole("searchbox", { name: "Search chats" }), "needle");
+  await waitFor(async () => expect(await visibleTitles()).toHaveLength(1));
+  expect((await visibleTitles())[0]).toContain("Third thing");
+  // Typing is debounced: one request for the whole word.
+  expect(queries).toEqual(["needle"]);
+});
+
+test("searchWorksOnTheHelpList", async () => {
+  server.use(
+    http.get("*/api/v1/help-chats", ({ request }) => {
+      const q = new URL(request.url).searchParams.get("q");
+      return HttpResponse.json({ items: q === "body" ? [chats[0]] : chats });
+    }),
+  );
+  const user = userEvent.setup();
+  renderWithProviders(<ChatListPane />, { route: "/help" });
+  await screen.findByText("Newer question");
+  await user.type(screen.getByRole("searchbox", { name: "Search chats" }), "body");
+  await waitFor(async () => expect(await visibleTitles()).toHaveLength(1));
+  expect((await visibleTitles())[0]).toContain("Older question");
+});

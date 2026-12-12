@@ -822,6 +822,29 @@ export function useChatList(prefix: string | undefined) {
   return prefix === undefined ? help : project;
 }
 
+// The chats whose title, task or conversation text contains q, for the list's
+// search box. Its key sits under the list's so settleChat refreshes it too.
+export function useChatSearch(prefix: string | undefined, q: string) {
+  return useQuery({
+    enabled: q !== "",
+    queryKey: [
+      ...(prefix === undefined ? queryKeys.helpChats : queryKeys.projectChats(prefix)),
+      "search",
+      q,
+    ] as const,
+    queryFn: async ({ signal }) =>
+      prefix === undefined
+        ? (expectData(await api.GET("/api/v1/help-chats", { params: { query: { q } }, signal }))
+            .items ?? [])
+        : (expectData(
+            await api.GET("/api/v1/projects/{prefix}/chats", {
+              params: { path: { prefix }, query: { q } },
+              signal,
+            }),
+          ).items ?? []),
+  });
+}
+
 // The chats about one task (a filter on the project's chat list). Its key
 // sits under projectChats so settleChat refreshes it with the list.
 export function useTaskChats(prefix: string, task: string, enabled = true) {

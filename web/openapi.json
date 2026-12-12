@@ -10589,6 +10589,18 @@
     "/api/v1/help-chats": {
       "get": {
         "operationId": "list-help-chats",
+        "parameters": [
+          {
+            "description": "Only the chats whose title or conversation text contains this text (case-insensitive)",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Only the chats whose title or conversation text contains this text (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -11593,6 +11605,16 @@
             "name": "task",
             "schema": {
               "description": "Only the chats about this task (display ID); an unknown one gives an empty list",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the chats whose title, task ID or conversation text contains this text (case-insensitive)",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Only the chats whose title, task ID or conversation text contains this text (case-insensitive)",
               "type": "string"
             }
           }

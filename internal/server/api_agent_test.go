@@ -997,6 +997,32 @@ func TestListProjectChats(t *testing.T) {
 	}
 }
 
+func TestListChatsSearch(t *testing.T) {
+	t.Parallel()
+	e := newAgentAPI(t, nil)
+	first := e.chatSession(t, "first question")
+	e.chatSession(t, "second question")
+	if _, err := e.st.AppendAgentEvents(t.Context(), first.ID, []model.AgentEvent{
+		{Seq: 1, Source: "claude", Type: "assistant",
+			Payload: json.RawMessage(`{"message":{"content":[{"type":"text","text":"The Needle is here"}]}}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/v1/projects/MOD/chats", "/api/v1/help-chats"} {
+		status, out := e.do(t, http.MethodGet, path+"?q=needle", agentToken, nil)
+		items, _ := out["items"].([]any)
+		if status != http.StatusOK {
+			t.Fatalf("%s = %d", path, status)
+		}
+		if strings.HasPrefix(path, "/api/v1/projects") {
+			if len(items) != 1 || items[0].(map[string]any)["id"] != first.ID {
+				t.Errorf("%s items = %v", path, items)
+			}
+		} else if len(items) != 0 {
+			t.Errorf("%s items = %v", path, items)
+		}
+	}
+}
+
 func TestRenameAgentChat(t *testing.T) {
 	t.Parallel()
 	e := newAgentAPI(t, nil)
