@@ -1,4 +1,4 @@
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "./fixtures";
@@ -33,6 +33,16 @@ async function getTask(request: APIRequestContext, id: string) {
   return (await response.json()) as { status_name: string; priority: string };
 }
 
+// The checks are kept only for rows still in the list, so ticking before the
+// filtered list has replaced the unfiltered one loses them and the bulk bar
+// never shows. Wait until just the filtered rows are listed.
+async function filterTo(page: Page, stamp: string, rows: number): Promise<void> {
+  const filter = page.getByRole("searchbox", { name: "Filter" });
+  await filter.fill(stamp);
+  await filter.press("Enter");
+  await expect(page.locator('[role="option"][data-task-id]')).toHaveCount(rows);
+}
+
 test("tasks: bulk status change is undone from the toast", async ({ page, request }, testInfo) => {
   const stamp = `e2e bulk ${Date.now()}-${testInfo.retry}`;
   const first = await createTask(request, `${stamp} a`);
@@ -42,8 +52,7 @@ test("tasks: bulk status change is undone from the toast", async ({ page, reques
 
   await page.goto("/p/MOD");
   // The list is virtualized, so the filter brings the two tasks on screen.
-  await page.getByRole("searchbox", { name: "Filter" }).fill(stamp);
-  await page.getByRole("searchbox", { name: "Filter" }).press("Enter");
+  await filterTo(page, stamp, 2);
   for (const id of [first, second]) {
     // The box is shown on hover only, but it is a real input.
     await page.getByRole("checkbox", { name: `Select ${id}` }).click({ force: true });
@@ -144,8 +153,7 @@ test("tasks: bulk label rows are styled options with an arrow cursor", async ({
   expect(created.ok()).toBeTruthy();
 
   await page.goto("/p/MOD");
-  await page.getByRole("searchbox", { name: "Filter" }).fill(stamp);
-  await page.getByRole("searchbox", { name: "Filter" }).press("Enter");
+  await filterTo(page, stamp, 2);
   // The bar shows from two selected tasks on.
   for (const id of ids) {
     await page.getByRole("checkbox", { name: `Select ${id}` }).click({ force: true });
@@ -172,8 +180,7 @@ test("tasks: Start agents opens one dialog for the ticked tasks", async ({
   const second = await createTask(request, `${stamp} b`);
 
   await page.goto("/p/MOD");
-  await page.getByRole("searchbox", { name: "Filter" }).fill(stamp);
-  await page.getByRole("searchbox", { name: "Filter" }).press("Enter");
+  await filterTo(page, stamp, 2);
   for (const id of [first, second]) {
     await page.getByRole("checkbox", { name: `Select ${id}` }).click({ force: true });
   }
