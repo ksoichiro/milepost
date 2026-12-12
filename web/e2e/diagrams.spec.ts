@@ -72,6 +72,7 @@ async function expectDiagrams(page: Page, id: string) {
 
   // The broken fence stays a code block and the text after it still renders.
   await expect(page.locator("pre code.language-mermaid", { hasText: "A -->" })).toBeVisible();
+  await expect(page.getByText("Could not draw this diagram")).toHaveCount(1);
   await expect(page.getByText("After the broken one")).toBeVisible();
 
   // Clicking the diagram cannot reach the page either.
@@ -157,4 +158,39 @@ test("html: the frame follows the theme", async ({ page, request }) => {
 
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
   await expect.poll(background).not.toBe(light);
+});
+
+// An Ask chat draws the diagrams of the agent's reply. The stub echoes the
+// question, so the reply carries the fence. The source is a reply a real
+// agent wrote: Japanese labels, <br/> and a labelled dotted link.
+const askChart = [
+  "diagrams ask",
+  "",
+  "```mermaid",
+  "flowchart LR",
+  "  D[①スケジュール定義<br/>各テーマのリポジトリ内] --> T[②いつ動くか<br/>誰が tick するか]",
+  "  T --> R[③実行<br/>無人の Claude Code]",
+  "  O -.実行済みの判断.-> T",
+  "```",
+].join("\n");
+
+test("diagrams: a mermaid fence in an Ask reply is drawn", async ({ page, request }) => {
+  await page.goto("/p/MOD/ask");
+  await page.getByRole("textbox", { name: "Question" }).fill(askChart);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page).toHaveURL(/\/p\/MOD\/ask\/[^/?]+$/, { timeout: 20_000 });
+  const chat = page.url().split("/").pop()!;
+  try {
+    const diagram = page.getByRole("img", { name: "Diagram" });
+    await expect(diagram.first()).toBeVisible({ timeout: 20_000 });
+    await expect
+      .poll(() =>
+        diagram.first().evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+  } finally {
+    await request.delete(`${serverUrl()}/api/v1/agent-sessions/${chat}`, {
+      headers: { "X-Fuda-Actor": "e2e" },
+    });
+  }
 });

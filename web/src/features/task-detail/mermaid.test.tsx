@@ -71,15 +71,64 @@ test("aDiagramOpensInTheZoomDialog", async () => {
   expect(within(dialog).getByRole("button", { name: "Zoom in" })).toBeInTheDocument();
 });
 
-test("aDiagramThatDoesNotRenderStaysACodeBlock", async () => {
-  mermaid.render.mockRejectedValue(new Error("Parse error on line 1"));
+test("aDiagramThatDoesNotRenderStaysACodeBlockWithANote", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const error = new Error("Parse error on line 1");
+  mermaid.render.mockRejectedValue(error);
   const { container } = render(<Markdown diagrams>{fence("graph TD; A--")}</Markdown>);
 
-  await waitFor(() => expect(mermaid.render).toHaveBeenCalled());
-  await Promise.resolve();
+  expect(await screen.findByText("Could not draw this diagram")).toBeInTheDocument();
   expect(screen.queryByRole("img")).not.toBeInTheDocument();
   expect(container.querySelector("pre code.language-mermaid")).toHaveTextContent("graph TD; A--");
   expect(screen.getByText("After")).toBeInTheDocument();
+  // The reason reaches the console; the UI only says that it failed.
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("mermaid"), error);
+  warn.mockRestore();
+});
+
+test("noNoteWhileTheDiagramLoads", async () => {
+  let release: () => void = () => undefined;
+  mermaid.render.mockReturnValue(new Promise((resolve) => (release = () => resolve({ svg }))));
+  const { container } = render(<Markdown diagrams>{fence("graph TD; A-->B")}</Markdown>);
+
+  await waitFor(() => expect(mermaid.render).toHaveBeenCalled());
+  expect(container.querySelector("pre code.language-mermaid")).toBeInTheDocument();
+  expect(screen.queryByText("Could not draw this diagram")).not.toBeInTheDocument();
+  // Renders run one at a time, so a pending one would hold up the next test.
+  release();
+  expect(await screen.findByRole("img", { name: "Diagram" })).toBeInTheDocument();
+});
+
+test("anSvgThatDoesNotParseGetsTheNote", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  mermaid.render.mockResolvedValue({ svg: "<div>not svg</div>" });
+  render(<Markdown diagrams>{fence("graph TD; A-->B")}</Markdown>);
+
+  expect(await screen.findByText("Could not draw this diagram")).toBeInTheDocument();
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
+});
+
+// A reply an agent wrote in an Ask chat that the owner saw as a code block:
+// Japanese labels, <br/> and a labelled dotted link. The real library parses
+// it (checked by hand); here it must reach the renderer unchanged.
+test("anAskReplyWithJapaneseLabelsReachesTheRenderer", async () => {
+  mermaid.render.mockResolvedValue({ svg });
+  const source = [
+    "flowchart LR",
+    "  D[①スケジュール定義<br/>各テーマのリポジトリ内] --> T[②いつ動くか<br/>誰が tick するか]",
+    "  O -.実行済みの判断.-> T",
+  ].join("\n");
+  render(
+    <Markdown diagrams taskPrefix="HTDR" onTaskClick={() => undefined}>
+      {"HTDR-1 には書かれていません。\n\n```mermaid\n" +
+        source +
+        "\n```\n\n| a | b |\n|---|---|\n| ① | ② |"}
+    </Markdown>,
+  );
+
+  expect(await screen.findByRole("img", { name: "Diagram" })).toBeInTheDocument();
+  expect(mermaid.render).toHaveBeenCalledWith(expect.any(String), source + "\n");
 });
 
 test("withoutDiagramsAMermaidFenceIsCode", async () => {

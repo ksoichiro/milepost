@@ -77,6 +77,18 @@
   margin: var(--space-2) 0 0;
 }
 
+/* Above the code block of a diagram that failed, so it does not read as a
+   plain code block. */
+.markdown .diagramFailed {
+  margin: var(--space-4) 0 var(--space-1);
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+
+.markdown .diagramFailed + pre {
+  margin-top: 0;
+}
+
 /* The frame is as tall as its content, up to 80% of the screen, then scrolls. */
 .markdown .htmlFrame {
   margin: var(--space-4) 0;
