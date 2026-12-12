@@ -160,3 +160,38 @@ test("otherSendsTypedText", async () => {
     expect(sent).toMatchObject([{ updated_input: { answers: { "Which colors?": "Green" } } }]),
   );
 });
+
+// Without the descriptions the owner saw bare labels and could not choose.
+test.each([
+  ["single", false, "button"],
+  ["multi", true, "checkbox"],
+] as const)("%sSelectShowsOptionDescriptions", async (_, multi, role) => {
+  const sent = capture();
+  const item = card(multi);
+  item.input = {
+    questions: [
+      {
+        question: "Which colors?",
+        header: "Color",
+        options: [
+          { label: "Red", description: "Warm and loud." },
+          { label: "Blue", description: "" },
+          { label: "Green", description: 5 },
+        ],
+        multiSelect: multi,
+      },
+    ],
+  };
+  renderWithProviders(<QuestionCard sessionId="s1" item={item} />);
+  // The name stays the label so the answer is the label alone.
+  const red = screen.getByRole(role, { name: "Red" });
+  expect(red).toHaveAccessibleDescription("Warm and loud.");
+  expect(screen.getByText("Warm and loud.")).toBeVisible();
+  expect(screen.getByRole(role, { name: "Blue" })).not.toHaveAccessibleDescription();
+  expect(screen.getByRole(role, { name: "Green" })).not.toHaveAccessibleDescription();
+  await userEvent.click(red);
+  await userEvent.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() =>
+    expect(sent).toMatchObject([{ updated_input: { answers: { "Which colors?": "Red" } } }]),
+  );
+});

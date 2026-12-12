@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ApiError } from "../../api/client";
 import { useAnswerAgent } from "../../api/mutations";
 import styles from "./PromptCard.module.css";
@@ -7,10 +7,12 @@ import type { TimelineItem } from "./timeline";
 
 type Card = Extract<TimelineItem, { kind: "card" }>;
 
+type Option = { label: string; description: string };
+
 type Question = {
   question: string;
   header: string;
-  options: string[];
+  options: Option[];
   multiSelect: boolean;
 };
 
@@ -22,7 +24,16 @@ function parseQuestions(input: unknown): Question[] {
     question: typeof q.question === "string" ? q.question : "",
     header: typeof q.header === "string" ? q.header : "",
     options: Array.isArray(q.options)
-      ? q.options.filter(isRecord).flatMap((o) => (typeof o.label === "string" ? [o.label] : []))
+      ? q.options.filter(isRecord).flatMap((o) =>
+          typeof o.label === "string"
+            ? [
+                {
+                  label: o.label,
+                  description: typeof o.description === "string" ? o.description : "",
+                },
+              ]
+            : [],
+        )
       : [],
     multiSelect: q.multiSelect === true,
   }));
@@ -36,6 +47,7 @@ export function QuestionCard({ sessionId, item }: { sessionId: string; item: Car
   const answer = useAnswerAgent(sessionId);
   const notifySent = useNotifySent();
   const questions = parseQuestions(item.input);
+  const idPrefix = useId();
   // Chosen labels and the typed text, by question index.
   const [chosen, setChosen] = useState<Record<number, string[]>>({});
   const [other, setOther] = useState<Record<number, string>>({});
@@ -88,29 +100,51 @@ export function QuestionCard({ sessionId, item }: { sessionId: string; item: Car
         <fieldset key={i} className={styles.question}>
           <legend className={styles.header}>{q.header}</legend>
           <div>{q.question}</div>
-          <div className={styles.options}>
-            {q.options.map((label) =>
-              q.multiSelect ? (
+          <div
+            className={
+              q.options.some((o) => o.description !== "") ? styles.optionsStacked : styles.options
+            }
+          >
+            {q.options.map(({ label, description }, j) => {
+              // The label alone names the control, so the answer and the tests see just the
+              // label; the description is read out as its description.
+              const labelId = `${idPrefix}-${i}-${j}`;
+              const descId = description !== "" ? `${labelId}-d` : undefined;
+              const text = (
+                <span className={styles.optionText}>
+                  <span id={labelId}>{label}</span>
+                  {descId && (
+                    <span id={descId} className={styles.description}>
+                      {description}
+                    </span>
+                  )}
+                </span>
+              );
+              return q.multiSelect ? (
                 <label key={label} className={styles.check}>
                   <input
                     type="checkbox"
+                    aria-labelledby={labelId}
+                    aria-describedby={descId}
                     checked={(chosen[i] ?? []).includes(label)}
                     onChange={() => toggle(i, label, true)}
                   />
-                  {label}
+                  {text}
                 </label>
               ) : (
                 <button
                   key={label}
                   type="button"
                   className={styles.option}
+                  aria-labelledby={labelId}
+                  aria-describedby={descId}
                   aria-pressed={(chosen[i] ?? []).includes(label)}
                   onClick={() => toggle(i, label, false)}
                 >
-                  {label}
+                  {text}
                 </button>
-              ),
-            )}
+              );
+            })}
           </div>
           <input
             className={styles.input}

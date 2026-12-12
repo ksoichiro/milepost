@@ -241,6 +241,14 @@ func TestHostInfoTaskSessionAsksWithAskUserQuestion(t *testing.T) {
 	if !strings.Contains(info.AppendSystemPrompt, "```mermaid") {
 		t.Errorf("prompt = %q, want the diagram guidance", info.AppendSystemPrompt)
 	}
+	// Cards came with no explanation before them and the owner could not
+	// choose, so the instruction asks for the explanation first and a
+	// description on each option.
+	for _, want := range []string{"Before you call AskUserQuestion", "what each option means", "description"} {
+		if !strings.Contains(info.AppendSystemPrompt, want) {
+			t.Errorf("prompt lacks %q", want)
+		}
+	}
 	// Plain "use Mermaid when it reads better" left diagrams almost unused, so
 	// the instruction must push for a diagram by default and name the types.
 	for _, want := range []string{"lead with a diagram", "sequenceDiagram", "gantt", "at least one diagram"} {
@@ -923,7 +931,7 @@ func TestHostInfoCodexTaskSessionGetsFudaContext(t *testing.T) {
 	// its own rules: ask in the final reply, and keep working until the first
 	// message's work is done (a session once ended its turn mid-task with
 	// only a progress report).
-	for _, want := range []string{"no tool that asks the owner", "end of your final reply", "Keep working until", "explicit instruction", "Diagrams and charts:", "```mermaid"} {
+	for _, want := range []string{"no tool that asks the owner", "end of your final reply", "Keep working until", "explicit instruction", "Diagrams and charts:", "```mermaid", "Before the list", "what each option means"} {
 		if !strings.Contains(info.AppendSystemPrompt, want) {
 			t.Errorf("codex prompt lacks %q: %q", want, info.AppendSystemPrompt)
 		}
