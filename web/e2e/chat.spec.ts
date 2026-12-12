@@ -83,7 +83,7 @@ test("chat: the palette command opens the form with the directions", async ({ pa
   await openProject(page);
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Command palette" });
-  await palette.getByRole("combobox").fill("Suggest ideas");
+  await palette.getByRole("combobox").fill(">Suggest ideas");
   await palette.getByRole("option", { name: "Suggest ideas for this project" }).click();
   await expect(page).toHaveURL(/\/p\/MOD\/ask\?new=true&suggest=true$/);
   await expect(page.getByRole("group", { name: "Direction" })).toBeVisible();

@@ -28,6 +28,7 @@ import { WorkingAgentsIndicator } from "../agent/WorkingAgentsIndicator";
 import { useRefineCompletionAlerts } from "../refine/refineTracking";
 import {
   closePalette,
+  openCommandPalette,
   openPalette,
   setShortcutOverlayOpen,
   usePaletteOpen,
@@ -63,6 +64,11 @@ function GlobalShortcuts({
       keys: "mod+k",
       when: "global",
       handler: () => (paletteOpen ? closePalette() : openPalette()),
+    },
+    {
+      keys: "mod+shift+k",
+      when: "global",
+      handler: () => (paletteOpen ? closePalette() : openCommandPalette()),
     },
     // The new-chat form of the project on screen; outside a project there is
     // nothing to ask about.

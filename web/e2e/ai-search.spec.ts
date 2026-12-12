@@ -49,7 +49,7 @@ test("AI search: picks with reasons, save as a chip, run it again from the chip 
   await expect(page.getByRole("heading", { name: /Labels/ })).toBeVisible();
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Command palette" });
-  await palette.getByRole("combobox").fill(name);
+  await palette.getByRole("combobox").fill(`>${name}`);
   await palette.getByRole("option", { name: `Filter: ${name}` }).click();
   await expect(page).toHaveURL(/\/p\/MOD\?.*ai=/);
   await expect(reason).toBeVisible(searchTimeout);

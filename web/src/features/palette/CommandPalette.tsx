@@ -29,7 +29,13 @@ import { requestCreate } from "../tasks/createRequest";
 import styles from "./CommandPalette.module.css";
 import { commandsFor, nextTheme, type Command } from "./commands";
 import { splitHighlights } from "./highlight";
-import { closePalette, setShortcutOverlayOpen, usePaletteOpen } from "./paletteState";
+import {
+  closePalette,
+  commandPrefix,
+  paletteInitialText,
+  setShortcutOverlayOpen,
+  usePaletteOpen,
+} from "./paletteState";
 import { TaskId } from "../../components/TaskId";
 
 const typingPauseMs = 150;
@@ -78,7 +84,8 @@ function PaletteBody({
   const chats = byRecentActivity(useProjectChats(prefix ?? "", prefix !== undefined).data ?? []);
   const savedFilters = useSavedFilters().data ?? [];
   const startAISearch = useStartAISearch(prefix ?? "");
-  const [text, setText] = useState("");
+  // Read once: the body mounts each time the palette opens.
+  const [text, setText] = useState(paletteInitialText);
   const [debounced, setDebounced] = useState("");
   const [active, setActive] = useState(0);
   // Arrow keys count as a choice; until one is pressed, Enter on a display ID
@@ -106,13 +113,19 @@ function PaletteBody({
     }
   });
 
-  const search = useSearch(text.trim() === "" ? "" : debounced);
-  // Hits belong to the debounced query and commands to the text, so until the
-  // search has caught up with the input the two disagree: stale hits are not
-  // shown and Enter waits, instead of opening the hit of an earlier query.
   const typed = text.trim();
-  const settling = typed !== "" && !pickingProject && (typed !== debounced || search.isFetching);
-  const hits = typed === "" || pickingProject || settling ? [] : (search.data ?? []);
+  // Typed text searches tasks only, so a command name does not drown in hits
+  // of tasks that mention it. The prefix lists commands only, filtered by the
+  // text after it. An empty input browses both.
+  const commandMode = !pickingProject && typed.startsWith(commandPrefix);
+  const commandText = commandMode ? typed.slice(commandPrefix.length).trim() : "";
+  const searching = typed !== "" && !pickingProject && !commandMode;
+  const search = useSearch(searching ? debounced : "");
+  // Hits belong to the debounced query, so until the search has caught up
+  // with the input stale hits are not shown and Enter waits, instead of
+  // opening the hit of an earlier query.
+  const settling = searching && (typed !== debounced || search.isFetching);
+  const hits = !searching || settling ? [] : (search.data ?? []);
 
   const items: Item[] = [];
   if (pickingProject) {
@@ -129,19 +142,22 @@ function PaletteBody({
       }
     }
     for (const hit of hits) items.push({ kind: "hit", id: `hit-${hit.task.id}`, hit });
-    for (const command of commandsFor(
-      prefix,
-      text,
-      overrideActive,
-      chats,
-      hasInbox,
-      canReview,
-      savedFilters,
-      projects.find((project) => project.prefix === prefix)?.merged_review_enabled ?? true,
-      // Read from the cache, not queried: the updater query polls, and the
-      // palette must not start that on every screen. Unknown counts as present.
-      queryClient.getQueryData<{ configured: boolean }>(queryKeys.updater)?.configured ?? true,
-    )) {
+    const listedCommands = searching
+      ? []
+      : commandsFor(
+          prefix,
+          commandText,
+          overrideActive,
+          chats,
+          hasInbox,
+          canReview,
+          savedFilters,
+          projects.find((project) => project.prefix === prefix)?.merged_review_enabled ?? true,
+          // Read from the cache, not queried: the updater query polls, and the
+          // palette must not start that on every screen. Unknown counts as present.
+          queryClient.getQueryData<{ configured: boolean }>(queryKeys.updater)?.configured ?? true,
+        );
+    for (const command of listedCommands) {
       // Commands of one kind (chats, sections) share an id, so the key needs the
       // varying part too: equal keys make React show the same row twice.
       const id = `${command.id}${command.sessionId === undefined ? "" : `-${command.sessionId}`}${
@@ -303,6 +319,15 @@ function PaletteBody({
       // Handled here so the list's own Escape (close the detail) does not
       // also run for the same press.
       closePalette();
+    } else if (mod && event.shiftKey && pressed.toLowerCase() === "k") {
+      // The command palette shortcut from inside the palette: the typed text
+      // becomes a command search, or the palette closes if it already is one.
+      if (commandMode) closePalette();
+      else {
+        setText(`${commandPrefix}${text.trimStart()}`);
+        setActive(0);
+        setMoved(false);
+      }
     } else if (mod && pressed.toLowerCase() === "k") {
       closePalette();
     } else {
@@ -348,7 +373,11 @@ function PaletteBody({
         aria-expanded
         aria-controls="palette-results"
         aria-activedescendant={items[current] ? `palette-${items[current].id}` : undefined}
-        placeholder={pickingProject ? "Switch to project" : "Search tasks or type a command"}
+        placeholder={
+          pickingProject
+            ? "Switch to project"
+            : `Search tasks, or type ${commandPrefix} for commands`
+        }
         autoFocus
         autoComplete="off"
         value={text}
@@ -362,6 +391,11 @@ function PaletteBody({
       {settling && (
         <div className={styles.group} role="status">
           Searching…
+        </div>
+      )}
+      {searching && !settling && search.isSuccess && hits.length === 0 && (
+        <div className={styles.group} role="status">
+          No matching tasks. Type {commandPrefix} first to search commands.
         </div>
       )}
       <div id="palette-results" role="listbox" aria-label="Results" className={styles.results}>

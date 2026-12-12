@@ -72,7 +72,14 @@ const rows: { keys: string[][]; action: string }[] = [
       ["Cmd", "K"],
       ["Ctrl", "K"],
     ],
-    action: "Command palette.",
+    action: "Command palette. Typed text searches tasks; start with > to list commands only.",
+  },
+  {
+    keys: [
+      ["Cmd", "Shift", "K"],
+      ["Ctrl", "Shift", "K"],
+    ],
+    action: "Command palette with > already typed: commands only.",
   },
   {
     keys: [
