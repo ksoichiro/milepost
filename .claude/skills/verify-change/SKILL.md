@@ -124,6 +124,17 @@ The rest of the comment:
 - the screenshots (absolute paths under `web/test-results/verify/shots/`),
 - the items from step 3 that the change touches, as a request to the owner.
 
+When the line is `skip`, also add the `needs-device-check` label to the task
+with `update_task` (`add_labels: ["needs-device-check"]`, or
+`fuda task update <ID> --add-label needs-device-check`), whatever the reason
+for the skip. The owner lists the tasks still waiting for their check with
+`label:needs-device-check open:true` in the task list. Add the label only,
+never create it: the owner made it in the fuda project. If the server answers
+that the label does not exist, say so in the comment and go on. Do not remove
+the label later, and do not remove it when the task is closed: the `open:true` filter
+already leaves out the checked ones, and the label keeps a record of which
+tasks needed a device check.
+
 If the change is something the owner should look at, also run `make preview`
 as `AGENTS.md` says. This skill replaces the owner's routine "does it work at
 all" check, not their review. The owner's look comes after the merge: a
