@@ -1208,3 +1208,23 @@ test("changingPriorityInTheDetailOffersUndo", async () => {
     body: { priority: "P0", expected_updated_at: expect.any(String) },
   });
 });
+
+test("changingLabelsInTheDetailOffersUndo", async () => {
+  const user = userEvent.setup();
+  seedLabels();
+  const { detail } = await openDetail();
+
+  await user.click(within(detail).getByRole("button", { name: "Labels: none" }));
+  const picker = await screen.findByRole("listbox", { name: "Labels" });
+  await user.click(within(picker).getByRole("option", { name: /bug/ }));
+
+  expect(await screen.findByText("MOD-1: labels none → bug")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Undo" }));
+
+  await waitFor(() => expect(writes.filter((w) => w.method === "PATCH")).toHaveLength(2));
+  expect(writes.filter((w) => w.method === "PATCH")[1]).toMatchObject({
+    method: "PATCH",
+    id: "MOD-1",
+    body: { labels: [], expected_updated_at: expect.any(String) },
+  });
+});
