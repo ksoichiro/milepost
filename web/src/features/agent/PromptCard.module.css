@@ -61,6 +61,26 @@
   gap: var(--space-3);
 }
 
+/* With descriptions the options stack so each description sits under its label. */
+.optionsStacked {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.optionText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  text-align: start;
+}
+
+.description {
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+
 .option {
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--border);

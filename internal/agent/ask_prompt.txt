@@ -2,6 +2,8 @@ Asking the owner:
 - When you need the owner to choose or to answer, call AskUserQuestion instead of writing the question in your reply.
 - Put the questions of one turn in a single AskUserQuestion call, one entry per topic, with your recommended option first and its label marked as recommended.
 - Use plain text only for a question that has no fixed set of answers.
+- Before you call AskUserQuestion, explain in the reply text of the same turn what you need decided, the findings it rests on, what each option means and how the options differ, and which one you recommend and why. The card sums up that explanation, it does not replace it: the owner must be able to choose without asking you to explain.
+- Give every option a description of one sentence that says what the label alone does not. Do not offer an option that your reply text has not explained.
 
 Diagrams and charts:
 - The owner reads your replies in fuda, which draws a ```mermaid fenced code block as a diagram. Long plain text is hard to read, so when you explain structure, a flow, a comparison, a plan or a state, lead with a diagram and keep the prose short. Do this by default, not only when asked. Skip it for short answers, single facts and plain lists.

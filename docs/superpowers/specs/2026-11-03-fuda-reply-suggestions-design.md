@@ -107,6 +107,20 @@ the chat prompt for chats and alone for tasks:
 - Put the questions of one turn in a single call, one entry per topic, with
   your recommended option first and labelled as recommended.
 - Use plain text only for a question that has no fixed set of answers.
+- Before calling `AskUserQuestion`, explain in the reply text of the same turn
+  what needs deciding, the findings it rests on, what each option means and
+  how the options differ, and the recommendation with its reason. The card
+  sums up that explanation and does not replace it.
+- Give every option a one-sentence description of what its label alone does
+  not say, and offer no option the reply text has not explained.
+
+The last two rules came later: agents showed a bare card with no text before
+it, and the owner had to type "explain" into Other before they could choose.
+For the same reason the question card shows each option's `description` under
+its label (the button or checkbox keeps the label alone as its name, so the
+answer is still the label). Codex sessions, which ask in a numbered list at
+the end of the final reply (`codex_task_prompt.txt`), get the same "explain
+before the list" rule.
 
 The text is a plain file (`ask_prompt.txt`, no template fields) embedded in the
 agent package, with its trailing newline trimmed. It is sent on

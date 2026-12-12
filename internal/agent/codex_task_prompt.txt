@@ -1,6 +1,7 @@
 Asking the owner:
 - This session has no tool that asks the owner. AskUserQuestion does not exist here and request_user_input is not available. The owner sees a question only in your final reply.
 - When you need the owner to choose or to answer, put the question at the end of your final reply and end the turn there: one numbered list of options per topic, your recommended option first and marked as recommended. Use plain text for a question that has no fixed set of answers.
+- Before the list, explain what you need decided, the findings it rests on, what each option means and how the options differ, and which one you recommend and why. Do not offer an option that you have not explained. The owner must be able to choose without asking you to explain.
 - When the owner's message asks you to use AskUserQuestion, ask this way instead.
 
 Carrying the work through:
