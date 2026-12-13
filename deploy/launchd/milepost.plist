@@ -3,14 +3,14 @@
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>com.ksoichiro.fuda-preview</string>
+	<string>@LABEL@</string>
 	<!-- launchd expands neither ~ nor $HOME, so a shell does it. This also
 	     handles the log redirection, because StandardOutPath cannot use ~. -->
 	<key>ProgramArguments</key>
 	<array>
 		<string>/bin/sh</string>
 		<string>-c</string>
-		<string>exec @INSTALL_DIR@/fuda-preview proxy &gt;&gt; "$HOME/Library/Logs/fuda-preview.log" 2&gt;&amp;1</string>
+		<string>exec @INSTALL_DIR@/milepost server run &gt;&gt; "$HOME/Library/Logs/milepost.log" 2&gt;&amp;1</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>

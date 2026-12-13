@@ -150,7 +150,7 @@ export function UpdaterSection() {
           ) : !stateRunning && requested !== undefined && waitedLong(requested.requested_at) ? (
             <span className={styles.hint}>
               The updater has not picked it up yet. Check that its launchd agent is running
-              (launchctl print gui/$(id -u)/com.ksoichiro.fuda-updater).
+              (launchctl list | grep updater).
             </span>
           ) : check.isSuccess && !running ? (
             <span data-testid="update-check-result">

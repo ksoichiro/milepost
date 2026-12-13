@@ -18,15 +18,35 @@ class InstallPathsTest(unittest.TestCase):
             env = {**os.environ, "HOME": str(home)}
             subprocess.run(["make", "install-plists", f"INSTALL_DIR={install_dir}"], cwd=ROOT, env=env, check=True)
             for source in (ROOT / "deploy/launchd").glob("*.plist"):
-                target = home / "Library/LaunchAgents" / source.name
+                suffix = source.stem.removeprefix("milepost")
+                target = home / "Library/LaunchAgents" / f"com.ksoichiro.milepost{suffix}.plist"
                 with target.open("rb") as f:
-                    command = plistlib.load(f)["ProgramArguments"][2]
+                    plist = plistlib.load(f)
+                command = plist["ProgramArguments"][2]
+                self.assertEqual(plist["Label"], f"com.ksoichiro.milepost{suffix}")
                 tokens = shlex.split(command)
                 index = tokens.index("exec")
                 self.assertEqual(pathlib.Path(tokens[index + 1]).parent, install_dir)
                 self.assertNotIn("@INSTALL_DIR@", command)
-                if source.name == "com.ksoichiro.fuda-updater.plist":
+                if source.name == "milepost-updater.plist":
                     self.assertIn(str(install_dir), tokens[1])
+
+    def test_label_is_configurable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = pathlib.Path(tmp) / "home"
+            home.mkdir()
+            env = {**os.environ, "HOME": str(home)}
+            subprocess.run(
+                ["make", "install-plists", f"INSTALL_DIR={tmp}/bin", "LAUNCHD_LABEL=org.example.mp"],
+                cwd=ROOT, env=env, check=True,
+            )
+            agents = sorted(p.name for p in (home / "Library/LaunchAgents").iterdir())
+            self.assertEqual(
+                agents,
+                ["org.example.mp-backup.plist", "org.example.mp-preview.plist", "org.example.mp-updater.plist", "org.example.mp.plist"],
+            )
+            with (home / "Library/LaunchAgents/org.example.mp-updater.plist").open("rb") as f:
+                self.assertEqual(plistlib.load(f)["Label"], "org.example.mp-updater")
 
     def test_plugin_finds_local_bin_without_path(self):
         with tempfile.TemporaryDirectory() as tmp:

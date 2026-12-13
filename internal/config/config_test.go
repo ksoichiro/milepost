@@ -63,7 +63,7 @@ func TestConfigEnvOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Language: "English", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push, Repos: Default().Repos, Sort: Default().Sort, Backup: Default().Backup}
+	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Language: "English", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push, Updater: Default().Updater, Repos: Default().Repos, Sort: Default().Sort, Backup: Default().Backup}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("got %+v, want %+v", c, want)
 	}

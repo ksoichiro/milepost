@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>com.ksoichiro.fuda-backup</string>
-	<!-- Same /bin/sh -c form as com.ksoichiro.fuda.plist, see the comment there. -->
+	<string>@LABEL@-backup</string>
+	<!-- Same /bin/sh -c form as milepost.plist, see the comment there. -->
 	<key>ProgramArguments</key>
 	<array>
 		<string>/bin/sh</string>
 		<string>-c</string>
-		<string>exec @INSTALL_DIR@/fuda data backup &gt;&gt; "$HOME/Library/Logs/fuda.log" 2&gt;&amp;1</string>
+		<string>exec @INSTALL_DIR@/milepost data backup &gt;&gt; "$HOME/Library/Logs/milepost.log" 2&gt;&amp;1</string>
 	</array>
 	<key>StartCalendarInterval</key>
 	<dict>

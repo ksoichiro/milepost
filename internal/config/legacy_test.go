@@ -107,3 +107,22 @@ func TestStateDirFallsBackToLegacy(t *testing.T) {
 		t.Fatalf("repos dir = %q, want legacy %q", d.Repos.Dir, want)
 	}
 }
+
+func TestUpdaterLabel(t *testing.T) {
+	legacyEnv(t)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Updater.Label != "com.ksoichiro.milepost" {
+		t.Errorf("default Label = %q", c.Updater.Label)
+	}
+	t.Setenv("MILEPOST_UPDATER_LABEL", "org.example.mp")
+	c, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Updater.Label != "org.example.mp" {
+		t.Errorf("Label = %q, want the env value", c.Updater.Label)
+	}
+}
