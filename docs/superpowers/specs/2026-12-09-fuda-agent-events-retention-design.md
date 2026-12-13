@@ -112,6 +112,6 @@ these numbers to see the effect.
 - The 64 KiB rule of the sessions design keeps only a small part: `user` events
   over 64 KiB are about 7% of all payload bytes.
 
-To measure again, open the newest `backups/fuda-*.db` with `sqlite3 -readonly`
+To measure again, open the newest `backups/milepost-*.db` (`backups/fuda-*.db` before the rename) with `sqlite3 -readonly`
 and group `LENGTH(payload)` by `source, type`. Count pages per table with
 `dbstat`.

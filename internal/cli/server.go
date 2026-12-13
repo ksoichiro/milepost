@@ -125,6 +125,13 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		return fmt.Errorf("create data dir: %w", err)
 	}
+	renamed, err := config.RenameLegacyDB(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	if renamed {
+		slog.Info("renamed the database to its new name", "path", cfg.DBPath())
+	}
 	sigCtx, stop := notifyContext(ctx(cmd), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 

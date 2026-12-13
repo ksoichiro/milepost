@@ -367,8 +367,7 @@ subject = "mailto:you@example.com"   # or MILEPOST_PUSH_SUBJECT, default mailto:
 
 Data lives in `$XDG_DATA_HOME/milepost`, or `~/.local/share/milepost` when that
 is unset. Override it with `MILEPOST_DATA_DIR` or `data_dir` in the config file. The
-database is `fuda.db` in that directory (the file name kept its old name on
-purpose, so backups and restores keep working) and backups go to its `backups`
+database is `milepost.db` in that directory and backups go to its `backups`
 subdirectory.
 
 The project used to be called fuda. A server that finds a `fuda.db` in the old
@@ -378,6 +377,14 @@ config directory (`~/.config/fuda`, when it holds `config.toml` or `token` and
 the `milepost` one holds neither) and to `~/.fuda` (worktrees and clones). To
 move to the new names, stop the server, move the directory (for example
 `mv ~/.local/share/fuda ~/.local/share/milepost`), and start it again.
+
+The database file used to be `fuda.db`. When the server starts and finds
+`fuda.db` but no `milepost.db` in the data directory, it renames `fuda.db` and
+its `-wal` and `-shm` files to `milepost.db*` before it opens the database. Stop
+the server before you update, so only one process does the rename. When both
+`fuda.db` (or its `-wal` or `-shm` file) and `milepost.db` are there, the
+server refuses to start, because it cannot tell which one is current. Move the
+older one out of the data directory and start again.
 
 - `milepost data backup` writes a database backup on the server and prints its path.
   It copies the database only. Images attached to task descriptions and
@@ -397,7 +404,7 @@ Every backup (the nightly one, `make deploy` and the remote update) goes to
 `backups/`. After each one the server keeps the newest backup of each of the
 last 14 days, 8 ISO weeks and 12 months that have a backup, which is about 34
 files, and deletes the rest. Days without a backup do not use up a slot. The
-newest backup always stays. It also deletes `fuda.db.replaced-*` files older
+newest backup always stays. It also deletes `milepost.db.replaced-*` files older
 than 30 days. Change this in `config.toml`:
 
 ```toml
@@ -410,7 +417,9 @@ replaced_retention = "720h"
 
 `daily`, `weekly` and `monthly` may be 0 but not all three, and
 `milepost config check` rejects the file otherwise. Only files named
-`fuda-<YYYYMMDD-HHMMSS>.db` are pruned. `milepost data prune --dry-run` lists what
+`milepost-<YYYYMMDD-HHMMSS>.db` are pruned, together with the
+`fuda-<YYYYMMDD-HHMMSS>.db` backups and `fuda.db.replaced-*` files from before
+the rename (they count toward the same days, weeks and months). `milepost data prune --dry-run` lists what
 would go and `milepost data prune` applies the policy on demand, for example after
 you lower a number. It reads the files only, so it works while the server is
 stopped.
@@ -419,8 +428,9 @@ To restore, start a server on an empty data directory, then run
 `milepost data import` with the snapshot.
 
 To go back to a database backup instead, stop the server and run
-`milepost data restore <backup file>`. It replaces `fuda.db` and keeps the files it
-replaced next to it as `fuda.db.replaced-<time>`. It refuses to run while a
+`milepost data restore <backup file>`. It replaces `milepost.db` and keeps the files it
+replaced next to it as `milepost.db.replaced-<time>` (a `fuda.db` left from
+before the rename is moved aside the same way, as `fuda.db.replaced-<time>`). It refuses to run while a
 server answers at the configured URL. The remote update (below) uses it for its
 automatic rollback.
 
@@ -433,6 +443,13 @@ kills the server. It builds the `main` commit the Web UI showed in a temporary
 worktree, runs the migration test and a smoke start, backs up the database,
 swaps the binary and checks `/api/v1/health`. If the new server does not
 become healthy it restores the backup and the previous binary by itself.
+
+Install the first build that renames `fuda.db` to `milepost.db` with
+`make deploy`, not with the remote update. A rollback from it restores the
+backup as `milepost.db`, and the previous binary only looks for `fuda.db`, so it
+would start on a new, empty database. If that happens, stop the server, delete
+the new `fuda.db` (and its `-wal` and `-shm` files), and run `make deploy` from
+`main` again: the newer server then opens `milepost.db`.
 
 Set it up once, in this order, starting with the first `make deploy` that
 includes it (a binary from before the updater has no `milepost updater` command):

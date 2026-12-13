@@ -125,3 +125,46 @@ func TestValidate(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestPruneCountsLegacyAndNewBackupNamesTogether(t *testing.T) {
+	data := t.TempDir()
+	dir := filepath.Join(data, "backups")
+	_ = os.Mkdir(dir, 0o755)
+	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	// One day with a backup under each name: the later one, whatever its
+	// name, is the day's backup.
+	legacyEarly := touch(t, dir, "fuda-"+"20261124-033000.db")
+	newLate := touch(t, dir, "milepost-"+"20261124-110000.db")
+	newEarly := touch(t, dir, "milepost-"+"20261123-033000.db")
+	legacyLate := touch(t, dir, "fuda-"+"20261123-110000.db")
+	legacyOld := touch(t, dir, "fuda-"+"20261101-000000.db")
+	newOld := touch(t, dir, "milepost-"+"20261102-000000.db")
+	if _, err := Prune(data, dir, Policy{Daily: 2}, now, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{newLate, legacyLate} {
+		if !exists(p) {
+			t.Errorf("%s should stay as its day's newest backup", p)
+		}
+	}
+	for _, p := range []string{legacyEarly, newEarly, legacyOld, newOld} {
+		if exists(p) {
+			t.Errorf("%s should go", p)
+		}
+	}
+}
+
+func TestPruneReplacedFilesUnderBothNames(t *testing.T) {
+	data := t.TempDir()
+	now := time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC)
+	oldLegacy := touch(t, data, "fuda.db.replaced-20261001-000000")
+	oldNew := touch(t, data, "milepost.db-shm.replaced-20261001-000000")
+	fresh := touch(t, data, "milepost.db.replaced-20261120-000000")
+	live := touch(t, data, "milepost.db")
+	if _, err := Prune(data, filepath.Join(data, "missing"), Policy{Daily: 1, ReplacedRetention: 30 * 24 * time.Hour}, now, false); err != nil {
+		t.Fatal(err)
+	}
+	if exists(oldLegacy) || exists(oldNew) || !exists(fresh) || !exists(live) {
+		t.Error("replaced files of both names older than the retention should go, nothing else")
+	}
+}

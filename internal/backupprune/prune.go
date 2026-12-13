@@ -1,5 +1,5 @@
 // Package backupprune applies the retention policy to the database copies that
-// accumulate in <data dir>/backups and next to fuda.db.
+// accumulate in <data dir>/backups and next to milepost.db.
 package backupprune
 
 import (
@@ -19,8 +19,9 @@ import (
 // so a long gap does not push the older backups out.
 type Policy struct {
 	Daily, Weekly, Monthly int
-	// ReplacedRetention is how long a fuda.db.replaced-* file left by
-	// "fuda data restore" stays. Zero keeps them forever.
+	// ReplacedRetention is how long a milepost.db.replaced-* (or legacy
+	// fuda.db.replaced-*) file left by "milepost data restore" stays. Zero
+	// keeps them forever.
 	ReplacedRetention time.Duration
 }
 
@@ -46,10 +47,11 @@ type Result struct {
 	Removed []string
 }
 
-// The names fuda writes: Store.Backup and datarestore.Restore.
+// The names Store.Backup and datarestore.Restore write. Builds from before the
+// rename wrote fuda-* and fuda.db.*, and those copies are pruned the same way.
 var (
-	backupName   = regexp.MustCompile(`^fuda-(\d{8}-\d{6})\.db$`)
-	replacedName = regexp.MustCompile(`^fuda\.db(?:-wal|-shm)?\.replaced-(\d{8}-\d{6})$`)
+	backupName   = regexp.MustCompile(`^(?:milepost|fuda)-(\d{8}-\d{6})\.db$`)
+	replacedName = regexp.MustCompile(`^(?:milepost|fuda)\.db(?:-wal|-shm)?\.replaced-(\d{8}-\d{6})$`)
 )
 
 const stampLayout = "20060102-150405"
