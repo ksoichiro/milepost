@@ -79,7 +79,7 @@ Say so in the comment and ask the owner for exactly these, nothing wider. The
 emulation above stands in for layout, touch and offline behaviour. It cannot
 stand in for:
 
-- The installed PWA on the Pixel 8: add to home screen, standalone window,
+- The installed PWA on a real phone: add to home screen, standalone window,
   status bar and safe-area insets.
 - Web Push: permission prompt, delivery, tapping the notification.
 - IME input (Japanese composition): behaviour while text is being composed.
