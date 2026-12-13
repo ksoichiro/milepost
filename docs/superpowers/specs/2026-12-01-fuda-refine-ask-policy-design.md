@@ -11,8 +11,8 @@ up", not any single question.
 
 ## What production showed
 
-Source: the blanks still open in the tasks of FUDA, CHRD, PRSM and MMGS (about
-120 labels, read through the MCP server on 2026-12-01). Answered and removed
+Source: the blanks still open in the tasks of fuda and three other projects
+of the owner (about 120 labels, read through the MCP server on 2026-12-01). Answered and removed
 blanks, the `refinements` table and `refine_suggestions` could not be read
 from the agent sandbox (the API token lives in the keychain), so this sample
 leans toward questions the owner did not answer. Treat the shares as rough.

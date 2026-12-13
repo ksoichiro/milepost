@@ -106,5 +106,5 @@ the plain Markdown, for editing a table or a fold directly. It replaces
   `contenteditable` input like a browser.
 - e2e uses Playwright `fill` on the editor's `textbox`, which CodeMirror
   accepts, and reads the source through the same view.
-- Japanese IME input on Mac Chrome and on the Pixel 8 PWA is checked by hand
+- Japanese IME input on Mac Chrome and on the installed PWA on a real phone is checked by hand
   in the preview.

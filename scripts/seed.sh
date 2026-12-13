@@ -36,7 +36,7 @@ mk() {
   "$FUDA" task create -p "$prefix" "$title" "$@" | awk 'NR==1 {print $2}'
 }
 
-"$FUDA" project create MOD --name ChronoDawn --description "A Minecraft dimension mod" >/dev/null
+"$FUDA" project create MOD --name Emberdeep --description "A demo adventure game mod" >/dev/null
 "$FUDA" project create TOYS --name ToyBox >/dev/null
 # Agent sessions need a repository to branch from (previews and e2e set this).
 if [ -n "${DEMO_REPO_PATH:-}" ]; then

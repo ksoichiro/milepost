@@ -76,9 +76,9 @@ head: the newest `Verification: pass|fail|skip <sha>` line in a comment by the
 task's own agent whose SHA equals that head (case-insensitive). The rules for
 who may write it and the exact SHA match stay as they are, so a result is never
 reused for another head. The skill writes `skip` whenever a real-device aspect
-is involved (Pixel 8 PWA, Web Push, IME input, a real claude or codex, a real
-GitHub account, production data), so `skip` is how an agent says "the owner
-still has to look".
+is involved (the installed PWA on a real phone, Web Push, IME input, a real
+claude or codex, a real GitHub account, production data), so `skip` is how an
+agent says "the owner still has to look".
 
 **Change kind.** `model.ClassifyChange` over the changed files. The files are
 read from `gh pr diff --name-only` for `pr` (it works for a merged pull request)
