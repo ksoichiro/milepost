@@ -109,9 +109,13 @@
   outline: 2px solid var(--accent);
 }
 
+/* flex: none, because the pane is a flex column that scrolls and would
+   squeeze the box. min-height, not height: Japanese glyphs make the line
+   taller than --control-md. */
 .search {
-  height: var(--control-md);
-  padding: 0 var(--space-4);
+  flex: none;
+  min-height: var(--control-md);
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
