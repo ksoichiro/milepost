@@ -20,14 +20,14 @@ make build
 scripts/verify-server.sh start     # prints the URL, e.g. http://127.0.0.1:51755
 ```
 
-The script mirrors `web/e2e/global-setup.ts`: its own `FUDA_DATA_DIR`, an empty
-`XDG_CONFIG_HOME`, the stub claude (`FUDA_AGENT_STUB=1`), and `scripts/seed.sh`
+The script mirrors `web/e2e/global-setup.ts`: its own `MILEPOST_DATA_DIR`, an empty
+`XDG_CONFIG_HOME`, the stub claude (`MILEPOST_AGENT_STUB=1`), and `scripts/seed.sh`
 data (projects `MOD` and `TOYS`). State is under `web/test-results/verify/`
 (git-ignored), the URL is in `web/test-results/verify/url`, the log in
 `server.log`. It never touches production data on `:3832`.
 
 If you need the real flow of a feature that depends on a base path or a second
-origin, read `web/e2e/basepath.spec.ts` for the extra env (`FUDA_BASE_PATH`).
+origin, read `web/e2e/basepath.spec.ts` for the extra env (`MILEPOST_BASE_PATH`).
 
 ## 2. Drive the change
 
@@ -66,7 +66,7 @@ Use the way that matches what you changed. Do all that apply.
   Look at the screenshots (Read the PNG) instead of assuming they are right.
 - **API**: `curl -s <URL>/api/v1/... -H 'X-Fuda-Actor: claude-code'`. Check the
   status code and the body, including the error case.
-- **CLI**: `FUDA_URL=<URL> bin/fuda ...` and compare the output to what you
+- **CLI**: `MILEPOST_URL=<URL> bin/milepost ...` and compare the output to what you
   expect.
 
 Check the unhappy path and a neighbouring feature too, not only the one case
@@ -149,6 +149,6 @@ scripts/verify-server.sh stop
 
 This stops the server and removes the data directory and
 `web/test-results/verify/`, scripts and screenshots included. Attach the
-screenshots to the comment first. Check that no `bin/fuda server run` of
-yours is left (`ps aux | grep "fuda server run"`), and that `git status` shows
+screenshots to the comment first. Check that no `bin/milepost server run` of
+yours is left (`ps aux | grep "server run"`), and that `git status` shows
 no stray files.
