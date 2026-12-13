@@ -6,7 +6,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 type listRefineAnalysesInput struct {

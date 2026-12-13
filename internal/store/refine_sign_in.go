@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // RefineSignInStopComment is what automatic refine writes when the sign-in was

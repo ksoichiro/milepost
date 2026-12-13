@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/ksoichiro/fuda/plugins"
+	"github.com/ksoichiro/milepost/plugins"
 )
 
 //go:embed README.md

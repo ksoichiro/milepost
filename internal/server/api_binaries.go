@@ -6,8 +6,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/ksoichiro/fuda/internal/binaries"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/binaries"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 type binariesOutput struct{ Body *model.BinariesStatus }

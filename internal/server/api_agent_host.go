@@ -9,9 +9,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/ksoichiro/fuda/internal/agent"
-	"github.com/ksoichiro/fuda/internal/agent/stream"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/agent"
+	"github.com/ksoichiro/milepost/internal/agent/stream"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 const (

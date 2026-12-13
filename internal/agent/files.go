@@ -14,8 +14,8 @@ import (
 	"syscall"
 	"unicode/utf8"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // MaxFileBytes is the largest file the viewer returns. A design document is a

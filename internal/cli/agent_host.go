@@ -12,8 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ksoichiro/fuda/internal/agent/host"
-	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/milepost/internal/agent/host"
+	"github.com/ksoichiro/milepost/internal/client"
 )
 
 // hostActor is the actor recorded for writes by agent hosts.

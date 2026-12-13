@@ -10,8 +10,8 @@ import (
 
 	"github.com/oklog/ulid/v2"
 
-	"github.com/ksoichiro/fuda/internal/cron"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/cron"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // scheduleTemplateCond leaves out the template tasks of schedules. A template

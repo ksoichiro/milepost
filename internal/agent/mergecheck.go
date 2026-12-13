@@ -14,10 +14,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ksoichiro/fuda/internal/gitenv"
-	"github.com/ksoichiro/fuda/internal/gitstate"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/gitenv"
+	"github.com/ksoichiro/milepost/internal/gitstate"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // DefaultCheckTimeout bounds one auto-merge check. It includes the time the

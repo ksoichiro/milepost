@@ -13,13 +13,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/agent"
-	"github.com/ksoichiro/fuda/internal/agent/host"
-	"github.com/ksoichiro/fuda/internal/agent/images"
-	"github.com/ksoichiro/fuda/internal/binaries"
-	"github.com/ksoichiro/fuda/internal/config"
-	"github.com/ksoichiro/fuda/internal/repos"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/agent"
+	"github.com/ksoichiro/milepost/internal/agent/host"
+	"github.com/ksoichiro/milepost/internal/agent/images"
+	"github.com/ksoichiro/milepost/internal/binaries"
+	"github.com/ksoichiro/milepost/internal/config"
+	"github.com/ksoichiro/milepost/internal/repos"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // newAgentManager builds the agent session manager. Missing claude or git

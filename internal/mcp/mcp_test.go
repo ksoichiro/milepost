@@ -13,12 +13,12 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ksoichiro/fuda/internal/agent/host"
-	"github.com/ksoichiro/fuda/internal/client"
-	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/server"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/agent/host"
+	"github.com/ksoichiro/milepost/internal/client"
+	fudamcp "github.com/ksoichiro/milepost/internal/mcp"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/server"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // newSession wires a real in-process fuda server to an MCP client session.

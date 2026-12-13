@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/client"
-	"github.com/ksoichiro/fuda/internal/server"
+	"github.com/ksoichiro/milepost/internal/client"
+	"github.com/ksoichiro/milepost/internal/server"
 )
 
 func withBase(o *server.Options) { o.BasePath = "/pv/" }

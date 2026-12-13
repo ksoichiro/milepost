@@ -1,6 +1,6 @@
 package prwatch
 
-import "github.com/ksoichiro/fuda/internal/model"
+import "github.com/ksoichiro/milepost/internal/model"
 
 // Action is one reaction fuda takes to a new reading of a pull request.
 type Action int

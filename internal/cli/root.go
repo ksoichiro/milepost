@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ksoichiro/fuda/internal/client"
-	"github.com/ksoichiro/fuda/internal/config"
+	"github.com/ksoichiro/milepost/internal/client"
+	"github.com/ksoichiro/milepost/internal/config"
 )
 
 const defaultURL = "http://127.0.0.1:3832"

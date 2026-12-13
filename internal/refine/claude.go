@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/agent/stream"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/signin"
+	"github.com/ksoichiro/milepost/internal/agent/stream"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/signin"
 )
 
 const (

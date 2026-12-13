@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/cron"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/cron"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // Export returns every project (archived included) with its types, statuses,

@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 var weekdayKeys = map[string]time.Weekday{

@@ -11,7 +11,7 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // relateTimeout is fixed and separate from the refine timeout: one call with no

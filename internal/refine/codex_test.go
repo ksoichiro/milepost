@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func codexStub(t *testing.T, name string, timeout time.Duration) (CodexRunner, string) {

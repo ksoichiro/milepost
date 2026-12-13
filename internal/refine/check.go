@@ -9,7 +9,7 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // checkTimeout is fixed and separate from the refine timeout: the check is one

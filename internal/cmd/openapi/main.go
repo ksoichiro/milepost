@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/ksoichiro/fuda/internal/server"
+	"github.com/ksoichiro/milepost/internal/server"
 )
 
 func main() {

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // seedTasks creates a project and n tasks titled t1..tn.

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 const agentStartComment = "Auto-started agent session `abc123`, new worktree of `/tmp/repo`."

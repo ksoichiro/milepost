@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/ksoichiro/fuda/internal/agent/images"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/agent/images"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // MaxPartImages is how many images the description or one comment may carry.

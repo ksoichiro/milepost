@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/server"
-	"github.com/ksoichiro/fuda/internal/updater"
+	"github.com/ksoichiro/milepost/internal/server"
+	"github.com/ksoichiro/milepost/internal/updater"
 )
 
 func updaterRepo(t *testing.T) (repo, mainSHA, sideSHA string) {

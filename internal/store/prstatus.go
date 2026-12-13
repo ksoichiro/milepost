@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 const prStatusCols = `id, task_id, url, number, branch, agent_id, actor, created_at, updated_at,

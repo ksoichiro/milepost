@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/prwatch"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/prwatch"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 type sent struct{ session, text string }

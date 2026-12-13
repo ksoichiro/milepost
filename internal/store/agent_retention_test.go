@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func longText(n int) string { return strings.Repeat("x", n) }

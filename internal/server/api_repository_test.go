@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/repos"
-	"github.com/ksoichiro/fuda/internal/server"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/repos"
+	"github.com/ksoichiro/milepost/internal/server"
 )
 
 func TestCreateProjectRepository(t *testing.T) {

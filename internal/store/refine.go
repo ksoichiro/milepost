@@ -10,7 +10,7 @@ import (
 
 	"github.com/oklog/ulid/v2"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 const refinementCols = `id, task_id, state, actor, backend, base_title, base_body, proposed_title, proposed_body,

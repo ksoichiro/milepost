@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/gitstate"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/preview"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/gitstate"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/preview"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // ErrMergeFailed means gh could not merge a pull request. Pull requests

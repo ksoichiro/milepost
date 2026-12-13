@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ksoichiro/fuda"
+	"github.com/ksoichiro/milepost"
 )
 
 // newDocsCmd prints the user documentation embedded in the binary. It is the

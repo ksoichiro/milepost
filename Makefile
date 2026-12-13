@@ -3,7 +3,7 @@ VERSION ?= $(shell git describe --tags --always --dirty)
 # Where `install` puts fuda. The remote updater stages a build elsewhere first.
 INSTALL_DIR ?= $(HOME)/.local/bin
 export INSTALL_DIR
-LDFLAGS := -X github.com/ksoichiro/fuda/internal/cli.Version=$(VERSION)
+LDFLAGS := -X github.com/ksoichiro/milepost/internal/cli.Version=$(VERSION)
 
 .PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists
 

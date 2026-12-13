@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func linkedPR(t *testing.T, s *Store) (model.DisplayID, model.PullRequest) {

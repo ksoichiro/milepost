@@ -14,8 +14,8 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/agent/stream"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/agent/stream"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // sortTimeout bounds each step of a sort. Like the relation scan it is fixed:

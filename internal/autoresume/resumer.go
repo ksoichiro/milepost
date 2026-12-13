@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/agent"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/signin"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/agent"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/signin"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // Actor is the actor of everything the resumer writes.

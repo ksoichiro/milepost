@@ -7,8 +7,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/ksoichiro/fuda/internal/query"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/query"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 func TestMapErrDropsSentinelPrefix(t *testing.T) {

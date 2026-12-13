@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/gitenv"
+	"github.com/ksoichiro/milepost/internal/gitenv"
 )
 
 // maxNameTries bounds the search for a free worktree directory and branch

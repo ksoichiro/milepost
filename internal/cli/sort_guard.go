@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ksoichiro/fuda/internal/refine"
+	"github.com/ksoichiro/milepost/internal/refine"
 )
 
 // newSortGuardCmd is the PreToolUse hook of the read step of an inbox sort.

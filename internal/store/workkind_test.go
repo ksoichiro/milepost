@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func mustWorkKind(t *testing.T, s *Store, in model.CreateWorkKindInput) *model.WorkKind {

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // ListDeadline bounds one List call, that is one page of branches.

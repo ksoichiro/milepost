@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/binaries"
-	"github.com/ksoichiro/fuda/internal/server"
-	"github.com/ksoichiro/fuda/internal/store/storetest"
+	"github.com/ksoichiro/milepost/internal/binaries"
+	"github.com/ksoichiro/milepost/internal/server"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 func TestBinariesEndpoints(t *testing.T) {

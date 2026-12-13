@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // dataFixture builds two projects with milestones, nested tasks, comments,

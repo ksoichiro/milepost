@@ -5,10 +5,10 @@ import (
 	"os/exec"
 	"sync"
 
-	"github.com/ksoichiro/fuda/internal/agent/host"
-	"github.com/ksoichiro/fuda/internal/binaries"
-	"github.com/ksoichiro/fuda/internal/config"
-	"github.com/ksoichiro/fuda/internal/refine"
+	"github.com/ksoichiro/milepost/internal/agent/host"
+	"github.com/ksoichiro/milepost/internal/binaries"
+	"github.com/ksoichiro/milepost/internal/config"
+	"github.com/ksoichiro/milepost/internal/refine"
 )
 
 // newDetector returns the detector Refine, agent sessions and the Preferences

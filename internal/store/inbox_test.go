@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func setInbox(t *testing.T, s *Store, prefix string, on bool) (*model.Project, error) {

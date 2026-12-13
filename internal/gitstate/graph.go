@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // Grapher reads the commit graph of the local branches. The store looks for

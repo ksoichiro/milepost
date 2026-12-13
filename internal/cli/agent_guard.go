@@ -12,8 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ksoichiro/fuda/internal/idguard"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/idguard"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 const idguardEnv = idguard.EnvAllow

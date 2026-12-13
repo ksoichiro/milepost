@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // DefaultTimeout bounds every single git command.

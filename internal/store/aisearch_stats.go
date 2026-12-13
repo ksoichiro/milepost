@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // AISearchStats sums up the project's recorded AI searches: those created in

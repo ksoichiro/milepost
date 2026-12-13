@@ -18,7 +18,7 @@ import (
 // `go test -race` does not pass -race to a nested `go build`.
 func Build(dir string) (string, error) {
 	path := filepath.Join(dir, "stubclaude")
-	cmd := exec.Command("go", "build", "-o", path, "github.com/ksoichiro/fuda/internal/agent/stubclaude/cmd/stubclaude")
+	cmd := exec.Command("go", "build", "-o", path, "github.com/ksoichiro/milepost/internal/agent/stubclaude/cmd/stubclaude")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("build stub claude: %w\n%s", err, out)
 	}

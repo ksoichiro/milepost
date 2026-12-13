@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 const tipSHA = "0123456789abcdef0123456789abcdef01234567"

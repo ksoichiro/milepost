@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/ksoichiro/fuda/internal/server"
+	"github.com/ksoichiro/milepost/internal/server"
 )
 
 const indexBody = "<!doctype html><html><head><title>fuda</title></head></html>"

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/gitenv"
+	"github.com/ksoichiro/milepost/internal/gitenv"
 )
 
 // GPGProgram is the name of the fake gpg. It is unique so the real gpg on a

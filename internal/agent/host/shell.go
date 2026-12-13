@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ksoichiro/fuda/internal/agent/stream"
+	"github.com/ksoichiro/milepost/internal/agent/stream"
 )
 
 const (

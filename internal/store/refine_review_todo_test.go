@@ -3,7 +3,7 @@ package store
 import (
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // reviewSetup returns an auto-applied, unreviewed refinement on a backlog task.

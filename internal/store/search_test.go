@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/query"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/query"
 )
 
 func searchIDs(t *testing.T, s *Store, q string) []model.SearchHit {

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // Finish is the synchronous form of StartFinish, for tests that check the

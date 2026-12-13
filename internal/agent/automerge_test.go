@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/agent"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/agent"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func setAutoMerge(t *testing.T, e *finishEnv, mode string) {

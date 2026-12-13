@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // DefaultWorktreeCleanAfter is how long a stopped or failed session's

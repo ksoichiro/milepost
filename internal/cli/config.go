@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ksoichiro/fuda/internal/config"
+	"github.com/ksoichiro/milepost/internal/config"
 )
 
 func newConfigCmd() *cobra.Command {

@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/milepost/internal/client"
 )
 
 // printJSON writes v as indented JSON followed by a newline.

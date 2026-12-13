@@ -12,11 +12,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/agent/host"
-	"github.com/ksoichiro/fuda/internal/agent/images"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/preview"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/agent/host"
+	"github.com/ksoichiro/milepost/internal/agent/images"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/preview"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // DefaultStartWait is how long Start waits for claude's system/init event.

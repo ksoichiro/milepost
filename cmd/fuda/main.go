@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/ksoichiro/fuda/internal/cli"
+	"github.com/ksoichiro/milepost/internal/cli"
 )
 
 func main() {
