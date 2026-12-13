@@ -11,12 +11,14 @@ export function askPrompt(
   }
   if (question !== undefined) {
     // The question is quoted because the list is built from the unsaved text,
-    // which can differ from the body the agent reads. Open questions are the
-    // owner's to answer, so the agent only explains.
+    // which can differ from the body the agent reads. The agent explains and
+    // compares options first, and fills the blank only once the owner decides.
     lines.push(
       `Open question: ${question}`,
-      "Please explain what this question is asking and what the answer would affect. " +
-        "Do not answer it or fill in the blank in the description.",
+      "Please explain what this question is asking and what the answer would affect, " +
+        "then compare the options and recommend one. " +
+        "Do not fill in the blank until I decide. " +
+        "When I decide, replace it in the description with **label:** answer.",
     );
   }
   return lines.join("\n\n");

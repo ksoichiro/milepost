@@ -62,7 +62,8 @@ Work kinds give tasks that are not new implementation work, such as reviewing
 someone's pull request, their own instructions. Define them in Preferences
 under "Work kinds" (the `review` preset reviews a pull request and reports the
 findings without posting on GitHub, `review-fix` answers the review comments a
-pull request received) or with
+pull request received, `decision` is for tasks whose goal is a decision: the agent
+writes no code and records the decision in the task's comments and summary) or with
 `fuda work-kind add`, then check the ones a project uses in its settings
 (`fuda project update --work-kinds review`). In that project Refine may pick
 the kind as the task's label and follows the kind's refine instructions, and
@@ -259,7 +260,8 @@ knows the task, can comment on and update it, and does not start work. It
 cannot move the task to In Progress or overwrite a title or body while a Refine
 proposal is running or waiting to be applied. Each row of "Open questions" has
 an "Ask" button that opens the tab with that question filled in, so the agent
-explains what it asks. It does not answer the question for you. The chat appears in the project's Ask list
+explains what it asks, compares the options and recommends one. Once you decide, it replaces the
+blank in the description with your answer. It does not fill the blank before that. The chat appears in the project's Ask list
 with the task ID.
 
 ### Undertakings

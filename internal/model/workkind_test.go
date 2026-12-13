@@ -1,6 +1,9 @@
 package model
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestWorkKindPresetsAreValid(t *testing.T) {
 	seen := map[string]bool{}
@@ -13,9 +16,24 @@ func TestWorkKindPresetsAreValid(t *testing.T) {
 		}
 		seen[p.Name] = true
 	}
-	for _, name := range []string{"review", "review-fix"} {
+	for _, name := range []string{"review", "review-fix", "decision"} {
 		if _, ok := WorkKindPresetNamed(name); !ok {
 			t.Errorf("no preset %s", name)
 		}
+	}
+}
+
+func TestDecisionPresetRecordsInFudaOnly(t *testing.T) {
+	p, ok := WorkKindPresetNamed("decision")
+	if !ok {
+		t.Fatal("no preset decision")
+	}
+	for _, want := range []string{"comment", "summary", "search_tasks", "Decision (source:", "design document"} {
+		if !strings.Contains(p.AgentInstructions, want) {
+			t.Errorf("agent instructions lack %q:\n%s", want, p.AgentInstructions)
+		}
+	}
+	if !strings.Contains(p.RefineInstructions, "implementation plan") {
+		t.Errorf("refine instructions do not rule out an implementation plan:\n%s", p.RefineInstructions)
 	}
 }

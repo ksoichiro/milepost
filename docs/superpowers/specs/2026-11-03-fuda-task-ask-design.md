@@ -58,7 +58,10 @@ overwriting a task that Refine is still handling.
   starts a normal agent session on the task. A chat is never promoted to one
   (owner's decision, 2026-11-03).
 - A new Refine mode, or a multi-turn Refine. Refine stays one run.
-- Answering open questions with the AI. They keep their front-end-only flow.
+- Answering open questions with the AI on its own. The agent explains and
+  recommends; it fills a blank only after the owner decides. (Changed on
+  2026-12-13 by `2026-12-13-fuda-decision-tasks-design.md`: it was a
+  non-goal before.)
 - A worktree, a branch or a different permission model for these chats. They
   run as project chats do (chat design 4.3 and 4.4).
 

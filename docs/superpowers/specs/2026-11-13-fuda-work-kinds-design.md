@@ -53,6 +53,9 @@ enough. The owner needs to define kinds and choose which projects use them.
     speaks for the owner in public.
   - `review-fix`: respond to review comments received on an existing pull
     request, pushing to its branch.
+  - `decision`: the goal is a decision. The agent changes no files, opens no
+    pull request, settles the choice in conversation and records it in task
+    comments and the summary (`2026-12-13-fuda-decision-tasks-design.md`).
 - The API lists presets next to the kinds. Adding a preset creates an ordinary
   kind from its fields; afterwards it is edited like any other. Adding a preset
   whose name exists is a 409 like any duplicate name.
