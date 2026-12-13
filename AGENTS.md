@@ -138,7 +138,7 @@ to get green: ask the owner instead.
   the kind of work come from work kinds: server-wide label definitions that a
   project opts into (`docs/superpowers/specs/2026-11-13-fuda-work-kinds-design.md`),
   never from the task type.
-- Every write carries an actor (`X-Fuda-Actor`). When you call the API as
+- Every write carries an actor (`X-Milepost-Actor`). When you call the API as
   an agent, send your own name (for example `claude-code`).
 - Commits: English, Conventional Commits (`feat(store): ...`,
   `fix(cli): ...`, `docs: ...`). Files end with a newline. Comments
