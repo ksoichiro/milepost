@@ -17,7 +17,7 @@ import (
 // manager that asks to unlock, yet a hung command cannot stall every CLI call.
 const tokenCommandTimeout = 30 * time.Second
 
-// resolveToken picks the bearer token: FUDA_TOKEN, then token_command, then the
+// resolveToken picks the bearer token: MILEPOST_TOKEN, then token_command, then the
 // token file, then the deprecated "token" key of config.toml (c.Token as
 // decoded from the file). A configured source that fails is an error rather
 // than a fall through, because an empty token starts the server without
@@ -28,7 +28,7 @@ func resolveToken(c Config, configPath string) (string, []string, error) {
 	if legacy != "" {
 		warnings = append(warnings, fmt.Sprintf("%s: the token key is deprecated, move the token to a token file (default %s, or token_file) or token_command", configPath, defaultTokenFile(configPath)))
 	}
-	if v := os.Getenv("FUDA_TOKEN"); v != "" {
+	if v := os.Getenv("MILEPOST_TOKEN"); v != "" {
 		return v, warnings, nil
 	}
 	if cmd := strings.TrimSpace(c.TokenCommand); cmd != "" {

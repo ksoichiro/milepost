@@ -91,15 +91,15 @@ async function startServer(
     cwd: root,
     env: {
       ...process.env,
-      FUDA_LISTEN: `127.0.0.1:${port}`,
-      FUDA_DATA_DIR: dir,
+      MILEPOST_LISTEN: `127.0.0.1:${port}`,
+      MILEPOST_DATA_DIR: dir,
       XDG_CONFIG_HOME: configDir,
       // A stub instead of the real claude: no network, no subscription use.
-      FUDA_REFINE_CLAUDE_PATH: resolve(import.meta.dirname, "stub-claude.sh"),
+      MILEPOST_REFINE_CLAUDE_PATH: resolve(import.meta.dirname, "stub-claude.sh"),
       // Agent sessions run against the stub claude too.
-      FUDA_AGENT_STUB: "1",
-      FUDA_AGENT_WORKTREE_DIR: join(dir, "worktrees"),
-      FUDA_REPOS_DIR: join(dir, "repos"),
+      MILEPOST_AGENT_STUB: "1",
+      MILEPOST_AGENT_WORKTREE_DIR: join(dir, "worktrees"),
+      MILEPOST_REPOS_DIR: join(dir, "repos"),
       ...extraEnv,
     },
     stdio: ["ignore", log, log],
@@ -138,16 +138,16 @@ export default async function globalSetup(): Promise<void> {
   let base: Started;
   try {
     base = await startServer(root, "e2e-server-base", basePidFile, "/pv", {
-      FUDA_BASE_PATH: "/pv/",
-      FUDA_INSTANCE_LABEL: "pv",
+      MILEPOST_BASE_PATH: "/pv/",
+      MILEPOST_INSTANCE_LABEL: "pv",
     });
   } catch (error) {
     stop(main, pidFile);
     throw error;
   }
 
-  process.env.FUDA_E2E_URL = main.url;
-  process.env.FUDA_E2E_BASE_URL = `${base.url}/`;
+  process.env.MILEPOST_E2E_URL = main.url;
+  process.env.MILEPOST_E2E_BASE_URL = `${base.url}/`;
   // Workers are started after the setup, but the files are a fallback should
   // the environment not reach them.
   writeFileSync(join(stateDir, "e2e-url.txt"), main.url);

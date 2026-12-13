@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 // The flows run against the real binary (bin/fuda, built by `make build`),
 // started and seeded by global-setup.ts. No webServer: the port is only known
-// at run time, so the setup publishes it through FUDA_E2E_URL.
+// at run time, so the setup publishes it through MILEPOST_E2E_URL.
 export default defineConfig({
   testDir: "e2e",
   globalSetup: "./e2e/global-setup.ts",

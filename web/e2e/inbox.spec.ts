@@ -4,7 +4,7 @@ import { expect, rowOf, test } from "./fixtures";
 
 function serverUrl(): string {
   return (
-    process.env.FUDA_E2E_URL ??
+    process.env.MILEPOST_E2E_URL ??
     readFileSync(resolve(import.meta.dirname, "../test-results/e2e-url.txt"), "utf8")
   );
 }

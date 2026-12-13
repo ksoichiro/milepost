@@ -49,15 +49,15 @@ func WritePlugin(src fs.FS, dir, binary, url, token, sessionID string) error {
 	if err := os.MkdirAll(filepath.Join(dir, "scripts"), 0o700); err != nil {
 		return err
 	}
-	env := "FUDA_URL=" + shellQuote(url)
+	env := "MILEPOST_URL=" + shellQuote(url)
 	// Set here as well as inherited from the agent process: Codex may filter the
-	// environment it gives an MCP server, and FUDA_AGENT_ID is what ties the
+	// environment it gives an MCP server, and MILEPOST_AGENT_ID is what ties the
 	// tasks, pull requests and branches this server writes to the session.
 	if sessionID != "" {
-		env += " FUDA_AGENT_ID=" + shellQuote(sessionID)
+		env += " MILEPOST_AGENT_ID=" + shellQuote(sessionID)
 	}
 	if token != "" {
-		env += " FUDA_TOKEN=" + shellQuote(token)
+		env += " MILEPOST_TOKEN=" + shellQuote(token)
 	}
 	script := fmt.Sprintf("#!/bin/sh\n%s exec %s \"$@\"\n", env, shellQuote(binary))
 	return os.WriteFile(filepath.Join(dir, "scripts", "fuda"), []byte(script), 0o700)

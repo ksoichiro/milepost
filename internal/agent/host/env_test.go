@@ -14,8 +14,8 @@ func TestAgentEnvSetsIDAndDrops(t *testing.T) {
 		"CLAUDECODE=1",
 		"CLAUDE_CODE_ENTRYPOINT=cli",
 		"CLAUDE_CODE_SSE_PORT=1234",
-		"FUDA_TOKEN=secret",
-		"FUDA_AGENT_ID=old",
+		"MILEPOST_TOKEN=secret",
+		"MILEPOST_AGENT_ID=old",
 		"CLAUDE_CONFIG_DIR=/keep",
 		"ANTHROPIC_API_KEY=sk-x",
 		"ANTHROPIC_AUTH_TOKEN=tok",
@@ -23,14 +23,14 @@ func TestAgentEnvSetsIDAndDrops(t *testing.T) {
 	}
 	got := AgentEnv(base, "S1")
 	for _, gone := range []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT",
-		"CLAUDE_CODE_SSE_PORT", "FUDA_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"} {
+		"CLAUDE_CODE_SSE_PORT", "MILEPOST_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"} {
 		for _, kv := range got {
 			if strings.HasPrefix(kv, gone+"=") {
 				t.Errorf("%s still set: %q", gone, kv)
 			}
 		}
 	}
-	for _, keep := range []string{"PATH=/usr/bin", "HOME=/Users/me", "CLAUDE_CONFIG_DIR=/keep", "FUDA_AGENT_ID=S1",
+	for _, keep := range []string{"PATH=/usr/bin", "HOME=/Users/me", "CLAUDE_CONFIG_DIR=/keep", "MILEPOST_AGENT_ID=S1",
 		"CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1"} {
 		if !slices.Contains(got, keep) {
 			t.Errorf("missing %q in %v", keep, got)
@@ -38,12 +38,12 @@ func TestAgentEnvSetsIDAndDrops(t *testing.T) {
 	}
 	n := 0
 	for _, kv := range got {
-		if strings.HasPrefix(kv, "FUDA_AGENT_ID=") {
+		if strings.HasPrefix(kv, "MILEPOST_AGENT_ID=") {
 			n++
 		}
 	}
 	if n != 1 {
-		t.Errorf("FUDA_AGENT_ID set %d times", n)
+		t.Errorf("MILEPOST_AGENT_ID set %d times", n)
 	}
 }
 

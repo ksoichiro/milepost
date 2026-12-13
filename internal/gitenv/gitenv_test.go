@@ -7,14 +7,14 @@ import (
 )
 
 func TestEnvironDefaultsToProcessEnvironment(t *testing.T) {
-	t.Setenv("FUDA_GITENV_TEST", "process")
-	if got := Environ(); !slices.Contains(got, "FUDA_GITENV_TEST=process") {
+	t.Setenv("MILEPOST_GITENV_TEST", "process")
+	if got := Environ(); !slices.Contains(got, "MILEPOST_GITENV_TEST=process") {
 		t.Errorf("Environ() lacks the process variable: %v", got)
 	}
 }
 
 func TestSetReplacesBaseAndNilRestores(t *testing.T) {
-	t.Setenv("FUDA_GITENV_TEST", "process")
+	t.Setenv("MILEPOST_GITENV_TEST", "process")
 	t.Cleanup(func() { Set(nil) })
 	Set([]string{"PATH=/login/bin", "HOME=/home/o"})
 	got := Environ()

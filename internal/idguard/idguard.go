@@ -8,7 +8,7 @@ import (
 )
 
 // EnvAllow is the switch that lets a push or PR command through on purpose.
-const EnvAllow = "FUDA_ALLOW_TASK_IDS"
+const EnvAllow = "MILEPOST_ALLOW_TASK_IDS"
 
 // Scan returns the distinct task IDs of the project with the given prefix that
 // appear in text, in order of first appearance. Matching ignores case because
@@ -86,5 +86,7 @@ func Classify(command string) Check {
 // hook's own environment, or set inline in the command (an inline assignment
 // never reaches the hook's environment).
 func Allowed(command, env string) bool {
-	return env == "1" || strings.Contains(command, EnvAllow+"=1")
+	// The old name still works inline: a session started before the rename may
+	// still be told to use it.
+	return env == "1" || strings.Contains(command, EnvAllow+"=1") || strings.Contains(command, "FUDA_ALLOW_TASK_IDS=1")
 }

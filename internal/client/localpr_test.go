@@ -23,7 +23,7 @@ func TestLocalPRFill(t *testing.T) {
 		wantBranch string
 		wantAgent  string
 	}{
-		{"git branch and agent", client.LocalPRContext{Getenv: env(map[string]string{"FUDA_AGENT_ID": "a1"}), GitBranch: git("b1\n", nil)}, model.LinkPullRequestInput{URL: url}, "b1", "a1"},
+		{"git branch and agent", client.LocalPRContext{Getenv: env(map[string]string{"MILEPOST_AGENT_ID": "a1"}), GitBranch: git("b1\n", nil)}, model.LinkPullRequestInput{URL: url}, "b1", "a1"},
 		{"input branch kept", client.LocalPRContext{Getenv: env(nil), GitBranch: git("b1", nil)}, model.LinkPullRequestInput{URL: url, Branch: "x"}, "x", ""},
 		{"main ignored", client.LocalPRContext{Getenv: env(nil), GitBranch: git("main", nil)}, model.LinkPullRequestInput{URL: url}, "", ""},
 		{"master ignored", client.LocalPRContext{Getenv: env(nil), GitBranch: git("master", nil)}, model.LinkPullRequestInput{URL: url}, "", ""},
@@ -42,7 +42,7 @@ func TestLocalPRFill(t *testing.T) {
 }
 
 func TestFillUsesFudaAgentID(t *testing.T) {
-	l := client.LocalPRContext{Getenv: func(k string) string { return map[string]string{"FUDA_AGENT_ID": "f1"}[k] }}
+	l := client.LocalPRContext{Getenv: func(k string) string { return map[string]string{"MILEPOST_AGENT_ID": "f1"}[k] }}
 	if got := l.Fill(model.LinkPullRequestInput{URL: "u"}); got.AgentID != "f1" {
 		t.Errorf("AgentID = %q", got.AgentID)
 	}
@@ -62,7 +62,7 @@ func TestLocalFillBranch(t *testing.T) {
 		wantBranch, wantSHA string
 		wantAgent           string
 	}{
-		{"git branch, head and agent", client.LocalPRContext{Getenv: env(map[string]string{"FUDA_AGENT_ID": "a1"}), GitBranch: str("b1\n", nil), GitHead: str("abc123\n", nil)}, model.RecordBranchInput{}, "b1", "abc123", "a1"},
+		{"git branch, head and agent", client.LocalPRContext{Getenv: env(map[string]string{"MILEPOST_AGENT_ID": "a1"}), GitBranch: str("b1\n", nil), GitHead: str("abc123\n", nil)}, model.RecordBranchInput{}, "b1", "abc123", "a1"},
 		{"named branch keeps its own sha", client.LocalPRContext{GitBranch: str("b1", nil), GitHead: str("abc123", nil)}, model.RecordBranchInput{Branch: "x"}, "x", "", ""},
 		{"given sha kept", client.LocalPRContext{GitBranch: str("b1", nil), GitHead: str("abc123", nil)}, model.RecordBranchInput{HeadSHA: "def456"}, "b1", "def456", ""},
 		{"main ignored", client.LocalPRContext{GitBranch: str("main", nil), GitHead: str("abc123", nil)}, model.RecordBranchInput{}, "", "", ""},

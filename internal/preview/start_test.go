@@ -17,7 +17,7 @@ import (
 // TestMain lets the test binary double as a fake `fuda server run`, so Start
 // can be exercised without building the real server.
 func TestMain(m *testing.M) {
-	if os.Getenv("FUDA_PREVIEW_FAKE") == "1" {
+	if os.Getenv("MILEPOST_PREVIEW_FAKE") == "1" {
 		runFakeServer()
 		return
 	}
@@ -25,17 +25,17 @@ func TestMain(m *testing.M) {
 }
 
 func runFakeServer() {
-	if os.Getenv("FUDA_PREVIEW_FAKE_HANG") == "1" {
-		_ = os.WriteFile(os.Getenv("FUDA_PREVIEW_PIDFILE"), []byte(strconv.Itoa(os.Getpid())), 0o600)
+	if os.Getenv("MILEPOST_PREVIEW_FAKE_HANG") == "1" {
+		_ = os.WriteFile(os.Getenv("MILEPOST_PREVIEW_PIDFILE"), []byte(strconv.Itoa(os.Getpid())), 0o600)
 		select {} // never becomes healthy
 	}
-	_ = os.WriteFile(filepath.Join(os.Getenv("FUDA_DATA_DIR"), "env.txt"),
+	_ = os.WriteFile(filepath.Join(os.Getenv("MILEPOST_DATA_DIR"), "env.txt"),
 		[]byte(strings.Join(os.Environ(), "\n")+"\n"), 0o600)
 	mux := http.NewServeMux()
-	mux.HandleFunc(os.Getenv("FUDA_BASE_PATH")+"api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc(os.Getenv("MILEPOST_BASE_PATH")+"api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("ok"))
 	})
-	_ = http.ListenAndServe(os.Getenv("FUDA_LISTEN"), mux)
+	_ = http.ListenAndServe(os.Getenv("MILEPOST_LISTEN"), mux)
 	os.Exit(1)
 }
 
@@ -46,9 +46,9 @@ type seedCall struct {
 
 func startFixture(t *testing.T) (Registry, string, *[]seedCall, StartOptions) {
 	t.Helper()
-	t.Setenv("FUDA_PREVIEW_FAKE", "1")
-	t.Setenv("FUDA_TOKEN", "secret")
-	t.Setenv("FUDA_MCP_REMOTE", "1")
+	t.Setenv("MILEPOST_PREVIEW_FAKE", "1")
+	t.Setenv("MILEPOST_TOKEN", "secret")
+	t.Setenv("MILEPOST_MCP_REMOTE", "1")
 	reg := Registry{Root: t.TempDir()}
 	wt := filepath.Join(t.TempDir(), "My-Tree")
 	if err := os.Mkdir(wt, 0o755); err != nil {
@@ -105,17 +105,17 @@ func TestStartRegistersAndSeeds(t *testing.T) {
 	}
 	childEnv := strings.Split(strings.TrimSpace(string(b)), "\n")
 	for _, want := range []string{
-		"FUDA_BASE_PATH=/" + name + "/",
-		"FUDA_INSTANCE_LABEL=" + name,
+		"MILEPOST_BASE_PATH=/" + name + "/",
+		"MILEPOST_INSTANCE_LABEL=" + name,
 		"XDG_CONFIG_HOME=" + reg.ConfigDir(name),
-		"FUDA_DATA_DIR=" + reg.DataDir(name),
+		"MILEPOST_DATA_DIR=" + reg.DataDir(name),
 	} {
 		if !contains(childEnv, want) {
 			t.Errorf("child env lacks %q", want)
 		}
 	}
 	for _, kv := range childEnv {
-		if strings.HasPrefix(kv, "FUDA_TOKEN=") || strings.HasPrefix(kv, "FUDA_MCP_REMOTE=") {
+		if strings.HasPrefix(kv, "MILEPOST_TOKEN=") || strings.HasPrefix(kv, "MILEPOST_MCP_REMOTE=") {
 			t.Errorf("child env leaks %q", kv)
 		}
 	}
@@ -256,9 +256,9 @@ func TestStopPreviewRejectsInvalidName(t *testing.T) {
 // the cleanup: no live child and no fresh data dir left behind.
 func TestStartCancelledDuringHealthWaitCleansUp(t *testing.T) {
 	reg, name, _, o := startFixture(t)
-	t.Setenv("FUDA_PREVIEW_FAKE_HANG", "1")
+	t.Setenv("MILEPOST_PREVIEW_FAKE_HANG", "1")
 	pidfile := filepath.Join(t.TempDir(), "pid")
-	t.Setenv("FUDA_PREVIEW_PIDFILE", pidfile)
+	t.Setenv("MILEPOST_PREVIEW_PIDFILE", pidfile)
 	ctx, cancel := context.WithCancel(context.Background())
 	// Cancel only once the child has written its pid file. Before that Start may
 	// still be running the demo repo's git commands (slow with commit signing
@@ -395,7 +395,7 @@ func TestStartTaskLabelsAndSticks(t *testing.T) {
 	if first.Task != task {
 		t.Fatalf("task = %q", first.Task)
 	}
-	if want := "FUDA_INSTANCE_LABEL=FUDA-52 · " + name; !contains(childEnv(t, reg, name), want) {
+	if want := "MILEPOST_INSTANCE_LABEL=FUDA-52 · " + name; !contains(childEnv(t, reg, name), want) {
 		t.Fatalf("child env lacks %q", want)
 	}
 
@@ -420,7 +420,7 @@ func TestStartTaskLabelsAndSticks(t *testing.T) {
 	if third.Task != "" {
 		t.Fatalf("task = %q, want cleared", third.Task)
 	}
-	if want := "FUDA_INSTANCE_LABEL=" + name; !contains(childEnv(t, reg, name), want) {
+	if want := "MILEPOST_INSTANCE_LABEL=" + name; !contains(childEnv(t, reg, name), want) {
 		t.Fatalf("child env lacks %q", want)
 	}
 }
@@ -448,11 +448,11 @@ func TestEntryLabel(t *testing.T) {
 }
 
 func TestPreviewEnvSetsAgentStub(t *testing.T) {
-	t.Setenv("FUDA_PREVIEW_FAKE", "1")
-	t.Setenv("FUDA_AGENT_STUB", "0")
-	t.Setenv("FUDA_AGENT_WORKTREE_DIR", "/prod/worktrees")
-	t.Setenv("FUDA_AGENT_IDLE_TIMEOUT", "1h")
-	t.Setenv("FUDA_REPOS_DIR", "/prod/repos")
+	t.Setenv("MILEPOST_PREVIEW_FAKE", "1")
+	t.Setenv("MILEPOST_AGENT_STUB", "0")
+	t.Setenv("MILEPOST_AGENT_WORKTREE_DIR", "/prod/worktrees")
+	t.Setenv("MILEPOST_AGENT_IDLE_TIMEOUT", "1h")
+	t.Setenv("MILEPOST_REPOS_DIR", "/prod/repos")
 	reg, name, _, o := startFixture(t)
 	e, err := Start(context.Background(), o)
 	if err != nil {
@@ -464,19 +464,19 @@ func TestPreviewEnvSetsAgentStub(t *testing.T) {
 		t.Fatal(err)
 	}
 	childEnv := strings.Split(strings.TrimSpace(string(b)), "\n")
-	wantDir := "FUDA_AGENT_WORKTREE_DIR=" + filepath.Join(reg.DataDir(name), "worktrees")
-	wantHost := "FUDA_AGENT_HOST_URL=http://127.0.0.1:3833/" + name
-	wantRepos := "FUDA_REPOS_DIR=" + filepath.Join(reg.DataDir(name), "repos")
-	for _, want := range []string{"FUDA_AGENT_STUB=1", wantDir, wantHost, wantRepos} {
+	wantDir := "MILEPOST_AGENT_WORKTREE_DIR=" + filepath.Join(reg.DataDir(name), "worktrees")
+	wantHost := "MILEPOST_AGENT_HOST_URL=http://127.0.0.1:3833/" + name
+	wantRepos := "MILEPOST_REPOS_DIR=" + filepath.Join(reg.DataDir(name), "repos")
+	for _, want := range []string{"MILEPOST_AGENT_STUB=1", wantDir, wantHost, wantRepos} {
 		if !contains(childEnv, want) {
 			t.Errorf("child env lacks %q", want)
 		}
 	}
 	for _, kv := range childEnv {
-		if strings.HasPrefix(kv, "FUDA_AGENT_") && kv != "FUDA_AGENT_STUB=1" && kv != wantDir && kv != wantHost {
+		if strings.HasPrefix(kv, "MILEPOST_AGENT_") && kv != "MILEPOST_AGENT_STUB=1" && kv != wantDir && kv != wantHost {
 			t.Errorf("child env leaks %q", kv)
 		}
-		if strings.HasPrefix(kv, "FUDA_REPOS_DIR=") && kv != wantRepos {
+		if strings.HasPrefix(kv, "MILEPOST_REPOS_DIR=") && kv != wantRepos {
 			t.Errorf("child env leaks %q", kv)
 		}
 	}

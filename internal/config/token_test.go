@@ -147,13 +147,13 @@ func TestTokenEnvWinsAndSkipsCommand(t *testing.T) {
 	home := isolate(t)
 	marker := filepath.Join(home, "ran")
 	writeConfig(t, home, "token_command = \"touch '"+marker+"'; echo cmd\"\ntoken = \"legacy\"\n")
-	t.Setenv("FUDA_TOKEN", "from-env")
+	t.Setenv("MILEPOST_TOKEN", "from-env")
 	c, _ := loadWarnings(t)
 	if c.Token != "from-env" {
-		t.Errorf("Token = %q, want FUDA_TOKEN first", c.Token)
+		t.Errorf("Token = %q, want MILEPOST_TOKEN first", c.Token)
 	}
 	if _, err := os.Stat(marker); err == nil {
-		t.Error("token_command ran although FUDA_TOKEN was set")
+		t.Error("token_command ran although MILEPOST_TOKEN was set")
 	}
 }
 

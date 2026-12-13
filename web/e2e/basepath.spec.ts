@@ -3,11 +3,11 @@ import { resolve } from "node:path";
 import { expect, test as base } from "@playwright/test";
 import { rows } from "./fixtures";
 
-// global-setup.ts publishes the second server (FUDA_BASE_PATH=/pv/); the file
+// global-setup.ts publishes the second server (MILEPOST_BASE_PATH=/pv/); the file
 // is the fallback should the environment variable not reach this worker.
 function baseUrl(): string {
   return (
-    process.env.FUDA_E2E_BASE_URL ??
+    process.env.MILEPOST_E2E_BASE_URL ??
     readFileSync(resolve(import.meta.dirname, "../test-results/e2e-base-url.txt"), "utf8")
   );
 }

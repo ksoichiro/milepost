@@ -45,7 +45,7 @@ func runCLIErr(t *testing.T, srv *httptest.Server, args ...string) (stdout, stde
 	t.Helper()
 	// Keep the developer's real config and environment out of the test.
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, k := range []string{"FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_AGENT_ID"} {
+	for _, k := range []string{"MILEPOST_URL", "MILEPOST_ACTOR", "MILEPOST_TOKEN", "MILEPOST_LISTEN", "MILEPOST_DATA_DIR", "MILEPOST_BASE_PATH", "MILEPOST_INSTANCE_LABEL", "MILEPOST_AGENT_ID"} {
 		t.Setenv(k, "")
 	}
 	cmd := NewRootCmd()
@@ -482,9 +482,9 @@ func TestPullRequestAddAndRemove(t *testing.T) {
 	srv := newTestServer(t)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
 	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
-	// runCLIErr clears FUDA_AGENT_ID, so run pr add directly to keep it.
+	// runCLIErr clears MILEPOST_AGENT_ID, so run pr add directly to keep it.
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("FUDA_AGENT_ID", "agent-xyz")
+	t.Setenv("MILEPOST_AGENT_ID", "agent-xyz")
 	cmd := NewRootCmd()
 	var added bytes.Buffer
 	cmd.SetOut(&added)
@@ -781,9 +781,9 @@ func TestCLISendsAgentHeader(t *testing.T) {
 	t.Cleanup(srv.Close)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
 	mustRun(t, srv, "task", "create", "one", "--project", "MOD")
-	// runCLIErr clears FUDA_AGENT_ID, so run the command directly.
+	// runCLIErr clears MILEPOST_AGENT_ID, so run the command directly.
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("FUDA_AGENT_ID", "sess-1")
+	t.Setenv("MILEPOST_AGENT_ID", "sess-1")
 	cmd := NewRootCmd()
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})

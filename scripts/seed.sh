@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Seed a fresh fuda server with demo data for screenshots and the e2e flows.
 #
-# Usage: scripts/seed.sh [FUDA_URL]   (default http://127.0.0.1:3832)
+# Usage: scripts/seed.sh [MILEPOST_URL]   (default http://127.0.0.1:3832)
 #
 # The web UI remembers the last project in localStorage and a fresh browser
 # lands on the first project by prefix order. MOD sorts before TOYS, so a
@@ -12,8 +12,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-URL="${1:-${FUDA_URL:-http://127.0.0.1:3832}}"
-export FUDA_URL="$URL"
+URL="${1:-${MILEPOST_URL:-http://127.0.0.1:3832}}"
+export MILEPOST_URL="$URL"
 FUDA="./bin/fuda"
 
 if [ ! -x "$FUDA" ]; then
@@ -21,13 +21,13 @@ if [ ! -x "$FUDA" ]; then
   exit 1
 fi
 
-existing="$(FUDA_ACTOR=seed "$FUDA" project list --json)"
+existing="$(MILEPOST_ACTOR=seed "$FUDA" project list --json)"
 if [ "$existing" != "[]" ] && [ "$existing" != "null" ] && [ -n "$existing" ]; then
   echo "seed: $URL already has projects, refusing to seed a non-empty server" >&2
   exit 1
 fi
 
-export FUDA_ACTOR=seed
+export MILEPOST_ACTOR=seed
 
 # mk PREFIX TITLE [task create flags...] prints the new task ID.
 mk() {
@@ -44,7 +44,7 @@ if [ -n "${DEMO_REPO_PATH:-}" ]; then
 fi
 
 auth=()
-if [ -n "${FUDA_TOKEN:-}" ]; then auth=(-H "Authorization: Bearer $FUDA_TOKEN"); fi
+if [ -n "${MILEPOST_TOKEN:-}" ]; then auth=(-H "Authorization: Bearer $MILEPOST_TOKEN"); fi
 curl -sf -X POST "$URL/api/v1/projects/MOD/task-types" \
   -H 'Content-Type: application/json' -H 'X-Fuda-Actor: seed' \
   ${auth[@]+"${auth[@]}"} -d '{"name":"Bug"}' >/dev/null
@@ -93,9 +93,9 @@ mk MOD "Support the legacy loader" --status Canceled --priority P2 --body "$shor
 # One relation and three comments from an agent.
 rel="$(mk MOD "Datapack loading order" --status Todo --priority P2)"
 "$FUDA" link add "$rel" "$d1" >/dev/null
-FUDA_ACTOR=claude-code "$FUDA" comment add "$p1" -m "Started on the room templates, see the child tasks." >/dev/null
-FUDA_ACTOR=claude-code "$FUDA" comment add "$p1" -m "Merged the corridor check in commit 1f2e3d4." >/dev/null
-FUDA_ACTOR=claude-code "$FUDA" comment add "$rel" -m "Related to the Gradle build, the pack format differs per version." >/dev/null
+MILEPOST_ACTOR=claude-code "$FUDA" comment add "$p1" -m "Started on the room templates, see the child tasks." >/dev/null
+MILEPOST_ACTOR=claude-code "$FUDA" comment add "$p1" -m "Merged the corridor check in commit 1f2e3d4." >/dev/null
+MILEPOST_ACTOR=claude-code "$FUDA" comment add "$rel" -m "Related to the Gradle build, the pack format differs per version." >/dev/null
 
 # A few tasks in the second project.
 mk TOYS "Stacking blocks demo" --status "In Progress" --priority P1 >/dev/null

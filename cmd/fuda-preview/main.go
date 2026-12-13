@@ -19,10 +19,12 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ksoichiro/milepost/internal/legacyenv"
 	"github.com/ksoichiro/milepost/internal/preview"
 )
 
 func main() {
+	legacyenv.Migrate()
 	// Cancelling on SIGINT/SIGTERM lets `start` run its cleanup (kill the
 	// child, drop a fresh data dir) instead of orphaning a setsid'd server.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -105,7 +107,7 @@ func startCmd() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if preview.Origin(reg) == "" {
-				_, _ = fmt.Fprintln(out, "No public origin configured (set FUDA_PREVIEW_ORIGIN or write it to "+filepath.Join(reg.Root, "origin")+"), so this URL works only on this machine:")
+				_, _ = fmt.Fprintln(out, "No public origin configured (set MILEPOST_PREVIEW_ORIGIN or write it to "+filepath.Join(reg.Root, "origin")+"), so this URL works only on this machine:")
 			}
 			_, _ = fmt.Fprintln(out, preview.PublicURL(reg, e))
 			return nil

@@ -41,7 +41,7 @@ func newUpdaterRunCmd() *cobra.Command {
 				return err
 			}
 			if cfg.Updater.RepoPath == "" {
-				return errors.New("updater.repo_path (env FUDA_UPDATER_REPO_PATH) is not set")
+				return errors.New("updater.repo_path (env MILEPOST_UPDATER_REPO_PATH) is not set")
 			}
 			bin, err := os.Executable()
 			if err != nil {

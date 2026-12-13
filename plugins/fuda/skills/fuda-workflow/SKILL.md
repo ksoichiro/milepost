@@ -125,7 +125,7 @@ allowed to do: `CLAUDE.md`, `AGENTS.md`, `.claude/**`, `**/SKILL.md`,
 local merge in the repository's own rules. Tell the owner which files change
 and stop until they confirm. The `fuda agent guard` hook denies such a merge,
 and Merge and Merge and finish in the web UI ask the owner to confirm. Run the
-merge with `FUDA_ALLOW_INSTRUCTION_CHANGES=1` in front only when the owner
+merge with `MILEPOST_ALLOW_INSTRUCTION_CHANGES=1` in front only when the owner
 explicitly says to let it through.
 
 ## End of session
@@ -144,7 +144,7 @@ your report.
 ## CLI fallback
 
 If the MCP tools are not available, use the `fuda` CLI, which talks to the
-same server. Pass `--actor claude-code` (or set `FUDA_ACTOR`) so writes
+same server. Pass `--actor claude-code` (or set `MILEPOST_ACTOR`) so writes
 carry your name.
 
 ```

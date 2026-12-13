@@ -202,10 +202,10 @@ func TestAgentContextBadConfig(t *testing.T) {
 }
 
 func TestAgentHostConfigFromEnv(t *testing.T) {
-	t.Setenv("FUDA_AGENT_CLAUDE", `["/bin/fuda","agent","stub-claude"]`)
-	t.Setenv("FUDA_AGENT_SPOOL", "/data/agents")
-	t.Setenv("FUDA_AGENT_IDLE_TIMEOUT", "2h")
-	t.Setenv("FUDA_TOKEN", "secret")
+	t.Setenv("MILEPOST_AGENT_CLAUDE", `["/bin/fuda","agent","stub-claude"]`)
+	t.Setenv("MILEPOST_AGENT_SPOOL", "/data/agents")
+	t.Setenv("MILEPOST_AGENT_IDLE_TIMEOUT", "2h")
+	t.Setenv("MILEPOST_TOKEN", "secret")
 	t.Setenv("SHELL", "/nonexistent/shell")
 	cfg, err := hostConfig("S1")
 	if err != nil {
@@ -219,12 +219,12 @@ func TestAgentHostConfigFromEnv(t *testing.T) {
 		t.Error("no warning for the failed login shell")
 	}
 	for _, kv := range cfg.Env {
-		if strings.HasPrefix(kv, "FUDA_TOKEN=") {
+		if strings.HasPrefix(kv, "MILEPOST_TOKEN=") {
 			t.Error("token passed to claude")
 		}
 	}
-	t.Setenv("FUDA_AGENT_CLAUDE", "not json")
+	t.Setenv("MILEPOST_AGENT_CLAUDE", "not json")
 	if _, err := hostConfig("S1"); err == nil {
-		t.Error("bad FUDA_AGENT_CLAUDE accepted")
+		t.Error("bad MILEPOST_AGENT_CLAUDE accepted")
 	}
 }

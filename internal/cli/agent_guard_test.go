@@ -23,7 +23,7 @@ func runGuard(t *testing.T, srv *httptest.Server, cwd, command string) (decision
 		"tool_input":      map[string]any{"command": command},
 	})
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, k := range []string{"FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", idguardEnv, instructionEnvAllow, externalPREnvAllow} {
+	for _, k := range []string{"MILEPOST_URL", "MILEPOST_ACTOR", "MILEPOST_TOKEN", idguardEnv, instructionEnvAllow, externalPREnvAllow} {
 		t.Setenv(k, "")
 	}
 	cmd := NewRootCmd()
@@ -159,7 +159,7 @@ func TestGuardOtherProjectPrefixAllowed(t *testing.T) {
 func TestGuardEscapeHatch(t *testing.T) {
 	srv, repo := guardRepo(t)
 	gitRun(t, repo, "commit", "--allow-empty", "-m", "fix MOD-42")
-	if d, _ := runGuard(t, srv, repo, "FUDA_ALLOW_TASK_IDS=1 git push"); d != "" {
+	if d, _ := runGuard(t, srv, repo, "MILEPOST_ALLOW_TASK_IDS=1 git push"); d != "" {
 		t.Errorf("inline switch ignored: %q", d)
 	}
 }

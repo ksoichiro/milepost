@@ -9,10 +9,10 @@ import (
 
 // TestCodexLive runs the real codex once, to catch a schema or flag the stub
 // would not. It is off by default because it uses the owner's ChatGPT plan:
-// FUDA_LIVE_CODEX=1 go test ./internal/refine -run TestCodexLive
+// MILEPOST_LIVE_CODEX=1 go test ./internal/refine -run TestCodexLive
 func TestCodexLive(t *testing.T) {
-	if os.Getenv("FUDA_LIVE_CODEX") == "" {
-		t.Skip("set FUDA_LIVE_CODEX=1 to run the real codex")
+	if os.Getenv("MILEPOST_LIVE_CODEX") == "" {
+		t.Skip("set MILEPOST_LIVE_CODEX=1 to run the real codex")
 	}
 	home, _ := os.UserHomeDir()
 	path, err := ResolveCodex("", exec.LookPath, home)

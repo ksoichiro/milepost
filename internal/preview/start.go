@@ -50,11 +50,11 @@ type StartOptions struct {
 
 // previewEnv builds the child environment from the caller's. Everything that
 // could point the preview at production (token, listen address, data dir, ...)
-// is dropped before the preview's own values are added. FUDA_MCP_REMOTE is
+// is dropped before the preview's own values are added. MILEPOST_MCP_REMOTE is
 // dropped too, so a preview never turns off its MCP DNS rebinding check,
 // which still guards its loopback port against direct requests.
 func previewEnv(base []string, extra ...string) []string {
-	drop := []string{"FUDA_TOKEN=", "FUDA_LISTEN=", "FUDA_DATA_DIR=", "FUDA_BASE_PATH=", "FUDA_INSTANCE_LABEL=", "FUDA_MCP_REMOTE=", "XDG_CONFIG_HOME=", "FUDA_AGENT_"}
+	drop := []string{"MILEPOST_TOKEN=", "MILEPOST_LISTEN=", "MILEPOST_DATA_DIR=", "MILEPOST_BASE_PATH=", "MILEPOST_INSTANCE_LABEL=", "MILEPOST_MCP_REMOTE=", "XDG_CONFIG_HOME=", "MILEPOST_AGENT_"}
 	var out []string
 outer:
 	for _, kv := range base {
@@ -191,17 +191,17 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 	cmd := exec.Command(o.Binary, "server", "run")
 	cmd.Dir = o.Worktree
 	cmd.Env = previewEnv(os.Environ(),
-		"FUDA_LISTEN="+net.JoinHostPort("127.0.0.1", strconv.Itoa(port)),
-		"FUDA_DATA_DIR="+data,
-		"FUDA_BASE_PATH=/"+name+"/",
-		"FUDA_INSTANCE_LABEL="+e.Label(),
+		"MILEPOST_LISTEN="+net.JoinHostPort("127.0.0.1", strconv.Itoa(port)),
+		"MILEPOST_DATA_DIR="+data,
+		"MILEPOST_BASE_PATH=/"+name+"/",
+		"MILEPOST_INSTANCE_LABEL="+e.Label(),
 		"XDG_CONFIG_HOME="+reg.ConfigDir(name),
-		"FUDA_AGENT_STUB=1",
-		"FUDA_AGENT_HOST_URL="+hostURL,
-		"FUDA_AGENT_WORKTREE_DIR="+filepath.Join(data, "worktrees"),
+		"MILEPOST_AGENT_STUB=1",
+		"MILEPOST_AGENT_HOST_URL="+hostURL,
+		"MILEPOST_AGENT_WORKTREE_DIR="+filepath.Join(data, "worktrees"),
 		// Create repository in a preview must not write into the owner's
 		// ~/.fuda/repos.
-		"FUDA_REPOS_DIR="+filepath.Join(data, "repos"),
+		"MILEPOST_REPOS_DIR="+filepath.Join(data, "repos"),
 	)
 	cmd.Stdout = logf
 	cmd.Stderr = logf

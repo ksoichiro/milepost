@@ -180,7 +180,7 @@ func newDataRestoreCmd() *cobra.Command {
 			return err
 		},
 	}
-	cmd.Flags().StringVar(&dataDir, "data-dir", "", "data directory (env FUDA_DATA_DIR)")
+	cmd.Flags().StringVar(&dataDir, "data-dir", "", "data directory (env MILEPOST_DATA_DIR)")
 	return cmd
 }
 
@@ -228,7 +228,7 @@ func newDataPruneCmd() *cobra.Command {
 			return err
 		},
 	}
-	cmd.Flags().StringVar(&dataDir, "data-dir", "", "data directory (env FUDA_DATA_DIR)")
+	cmd.Flags().StringVar(&dataDir, "data-dir", "", "data directory (env MILEPOST_DATA_DIR)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "list what would be removed and remove nothing")
 	return cmd
 }

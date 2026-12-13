@@ -85,7 +85,7 @@ make test    # go test -race ./... with coverage, fails below the floor
 make web-test # vitest with coverage, fails below the floors
 make coverage-html # coverage.html from the profile of the last make test
 make lint    # golangci-lint run
-make seed    # demo data into an empty server (FUDA_URL, default :3832)
+make seed    # demo data into an empty server (MILEPOST_URL, default :3832)
 make web-e2e # build, then Playwright flows against a seeded throwaway server
 make web-size # gzipped entry bundle budget (200000 bytes)
 make preview # start or refresh this worktree's preview server, print its URL
@@ -93,13 +93,13 @@ make preview-stop # stop this worktree's preview server
 make ci      # Go lint + test, web lint + test, openapi-check; same as GitHub Actions
 pnpm --dir web dev                 # Vite on 127.0.0.1:5173, proxies /api and /mcp to :3832
 ./bin/fuda server run              # local server on 127.0.0.1:3832
-FUDA_DATA_DIR=$(mktemp -d) ./bin/fuda server run   # throwaway database
+MILEPOST_DATA_DIR=$(mktemp -d) ./bin/fuda server run   # throwaway database
 ```
 
 `make ci`, `make test`, `make web-test`, and `make web-e2e` wait up to
 10 minutes when the number of running test processes reaches the limit. The
-default limit is 2; set `FUDA_TEST_MAX_RUNS` in the environment or on the make
-command line to change it. Set `FUDA_SKIP_LOAD_CHECK=1` to bypass the guard.
+default limit is 2; set `MILEPOST_TEST_MAX_RUNS` in the environment or on the make
+command line to change it. Set `MILEPOST_SKIP_LOAD_CHECK=1` to bypass the guard.
 Direct `go test` invocations are counted but do not invoke the guard themselves.
 The process snapshot is advisory: simultaneous starts can pass the check together.
 

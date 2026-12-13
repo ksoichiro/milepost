@@ -309,10 +309,10 @@ func TestWrapWriteDoesNotBlock(t *testing.T) {
 
 // TestLiveCodexTurn runs the real codex once. It is off by default because it
 // uses the owner's ChatGPT plan:
-// FUDA_LIVE_CODEX=1 go test ./internal/agent/codex -run TestLiveCodexTurn -v
+// MILEPOST_LIVE_CODEX=1 go test ./internal/agent/codex -run TestLiveCodexTurn -v
 func TestLiveCodexTurn(t *testing.T) {
-	if os.Getenv("FUDA_LIVE_CODEX") == "" {
-		t.Skip("set FUDA_LIVE_CODEX=1 to run the real codex")
+	if os.Getenv("MILEPOST_LIVE_CODEX") == "" {
+		t.Skip("set MILEPOST_LIVE_CODEX=1 to run the real codex")
 	}
 	path, err := exec.LookPath("codex")
 	if err != nil {

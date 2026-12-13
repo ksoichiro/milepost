@@ -45,7 +45,7 @@ func getHost(t *testing.T, h http.Handler, host, target string) *httptest.Respon
 
 func TestProxyHostAllowlist(t *testing.T) {
 	reg := Registry{Root: t.TempDir()}
-	t.Setenv("FUDA_PREVIEW_ORIGIN", "https://mac.tail1234.ts.net:8443")
+	t.Setenv("MILEPOST_PREVIEW_ORIGIN", "https://mac.tail1234.ts.net:8443")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "hello from a")
 	}))
@@ -70,7 +70,7 @@ func TestProxyHostAllowlist(t *testing.T) {
 
 func TestProxyHostAllowlistWithoutOrigin(t *testing.T) {
 	reg := Registry{Root: t.TempDir()}
-	t.Setenv("FUDA_PREVIEW_ORIGIN", "")
+	t.Setenv("MILEPOST_PREVIEW_ORIGIN", "")
 	p := &Proxy{Registry: reg}
 	if rec := getHost(t, p, "127.0.0.1:3833", "/"); rec.Code != http.StatusOK {
 		t.Fatalf("loopback: code = %d, want 200", rec.Code)
@@ -226,8 +226,8 @@ func startListeningChild(t *testing.T, name string) (pid, port int) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(os.Args[0])
-	cmd.Env = append(os.Environ(), "FUDA_PREVIEW_FAKE=1", "FUDA_DATA_DIR="+t.TempDir(),
-		"FUDA_BASE_PATH=/"+name+"/", fmt.Sprintf("FUDA_LISTEN=127.0.0.1:%d", port))
+	cmd.Env = append(os.Environ(), "MILEPOST_PREVIEW_FAKE=1", "MILEPOST_DATA_DIR="+t.TempDir(),
+		"MILEPOST_BASE_PATH=/"+name+"/", fmt.Sprintf("MILEPOST_LISTEN=127.0.0.1:%d", port))
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

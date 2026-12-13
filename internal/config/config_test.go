@@ -16,7 +16,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
 	t.Setenv("XDG_DATA_HOME", "")
-	for _, key := range []string{"FUDA_REFINE_LIGHT_MODEL", "FUDA_REFINE_CODEX_LIGHT_MODEL"} {
+	for _, key := range []string{"MILEPOST_REFINE_LIGHT_MODEL", "MILEPOST_REFINE_CODEX_LIGHT_MODEL"} {
 		value, exists := os.LookupEnv(key)
 		if err := os.Unsetenv(key); err != nil {
 			t.Fatal(err)
@@ -29,7 +29,7 @@ func isolate(t *testing.T) string {
 			}
 		})
 	}
-	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_BACKEND", "FUDA_REFINE_CODEX_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_REPOS_DIR", "FUDA_AGENT_STUB", "FUDA_AGENT_HOST_URL", "FUDA_AGENT_AUTO_RESUME", "FUDA_AGENT_MODEL", "FUDA_AGENT_EFFORT", "FUDA_AGENT_MODE", "FUDA_AGENT_BACKEND", "FUDA_AGENT_CODEX_MODEL", "FUDA_AGENT_CODEX_EFFORT", "FUDA_AGENT_CODEX_MODE", "FUDA_GH_PATH"} {
+	for _, k := range []string{"MILEPOST_LISTEN", "MILEPOST_DATA_DIR", "MILEPOST_URL", "MILEPOST_ACTOR", "MILEPOST_TOKEN", "MILEPOST_MCP_REMOTE", "MILEPOST_BASE_PATH", "MILEPOST_INSTANCE_LABEL", "MILEPOST_REFINE_CLAUDE_PATH", "MILEPOST_REFINE_BACKEND", "MILEPOST_REFINE_CODEX_PATH", "MILEPOST_REFINE_TIMEOUT", "MILEPOST_REFINE_MAX_CONCURRENT", "MILEPOST_REFINE_LANGUAGE", "MILEPOST_LANGUAGE", "MILEPOST_REFINE_MODEL", "MILEPOST_AGENT_IDLE_TIMEOUT", "MILEPOST_AGENT_LOG_RETENTION", "MILEPOST_AGENT_WORKTREE_DIR", "MILEPOST_REPOS_DIR", "MILEPOST_AGENT_STUB", "MILEPOST_AGENT_HOST_URL", "MILEPOST_AGENT_AUTO_RESUME", "MILEPOST_AGENT_MODEL", "MILEPOST_AGENT_EFFORT", "MILEPOST_AGENT_MODE", "MILEPOST_AGENT_BACKEND", "MILEPOST_AGENT_CODEX_MODEL", "MILEPOST_AGENT_CODEX_EFFORT", "MILEPOST_AGENT_CODEX_MODE", "MILEPOST_GH_PATH"} {
 		t.Setenv(k, "")
 	}
 	return home
@@ -54,11 +54,11 @@ func TestConfigDefaults(t *testing.T) {
 
 func TestConfigEnvOverrides(t *testing.T) {
 	isolate(t)
-	t.Setenv("FUDA_LISTEN", "0.0.0.0:9000")
-	t.Setenv("FUDA_DATA_DIR", "/data/x")
-	t.Setenv("FUDA_URL", "http://example:9000")
-	t.Setenv("FUDA_ACTOR", "me")
-	t.Setenv("FUDA_TOKEN", "tok")
+	t.Setenv("MILEPOST_LISTEN", "0.0.0.0:9000")
+	t.Setenv("MILEPOST_DATA_DIR", "/data/x")
+	t.Setenv("MILEPOST_URL", "http://example:9000")
+	t.Setenv("MILEPOST_ACTOR", "me")
+	t.Setenv("MILEPOST_TOKEN", "tok")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ func TestConfigFileThenEnv(t *testing.T) {
 	if err := os.WriteFile(file, []byte("listen = \"127.0.0.1:1\"\nactor = \"filer\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("FUDA_ACTOR", "envr")
+	t.Setenv("MILEPOST_ACTOR", "envr")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +148,7 @@ func TestConfigMCPRemote(t *testing.T) {
 	if c, err := Load(); err != nil || !c.MCPRemote {
 		t.Errorf("file mcp_remote = %v, err %v; want true", c.MCPRemote, err)
 	}
-	t.Setenv("FUDA_MCP_REMOTE", "false")
+	t.Setenv("MILEPOST_MCP_REMOTE", "false")
 	if c, err := Load(); err != nil || c.MCPRemote {
 		t.Errorf("env false over file = %v, err %v; want false", c.MCPRemote, err)
 	}
@@ -156,14 +156,14 @@ func TestConfigMCPRemote(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, v := range []string{"1", "true"} {
-		t.Setenv("FUDA_MCP_REMOTE", v)
+		t.Setenv("MILEPOST_MCP_REMOTE", v)
 		if c, err := Load(); err != nil || !c.MCPRemote {
-			t.Errorf("FUDA_MCP_REMOTE=%s: %v, err %v; want true", v, c.MCPRemote, err)
+			t.Errorf("MILEPOST_MCP_REMOTE=%s: %v, err %v; want true", v, c.MCPRemote, err)
 		}
 	}
-	t.Setenv("FUDA_MCP_REMOTE", "yes please")
+	t.Setenv("MILEPOST_MCP_REMOTE", "yes please")
 	if _, err := Load(); err == nil {
-		t.Error("invalid FUDA_MCP_REMOTE should fail")
+		t.Error("invalid MILEPOST_MCP_REMOTE should fail")
 	}
 }
 
@@ -201,10 +201,10 @@ func TestLoadRefineDefaultsAndEnv(t *testing.T) {
 		t.Errorf("legacy refine.language: language = %q, want German", c.Language)
 	}
 
-	t.Setenv("FUDA_REFINE_CLAUDE_PATH", "/y/claude")
-	t.Setenv("FUDA_REFINE_TIMEOUT", "2m")
-	t.Setenv("FUDA_REFINE_MAX_CONCURRENT", "1")
-	t.Setenv("FUDA_REFINE_LANGUAGE", "French")
+	t.Setenv("MILEPOST_REFINE_CLAUDE_PATH", "/y/claude")
+	t.Setenv("MILEPOST_REFINE_TIMEOUT", "2m")
+	t.Setenv("MILEPOST_REFINE_MAX_CONCURRENT", "1")
+	t.Setenv("MILEPOST_REFINE_LANGUAGE", "French")
 	c, err = Load()
 	if err != nil {
 		t.Fatal(err)
@@ -235,14 +235,14 @@ func TestLoadLanguagePrecedence(t *testing.T) {
 	if c.Language != "Spanish" {
 		t.Errorf("file: language = %q, want the new key to win", c.Language)
 	}
-	t.Setenv("FUDA_LANGUAGE", "Korean")
-	t.Setenv("FUDA_REFINE_LANGUAGE", "French")
+	t.Setenv("MILEPOST_LANGUAGE", "Korean")
+	t.Setenv("MILEPOST_REFINE_LANGUAGE", "French")
 	c, err = Load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.Language != "Korean" {
-		t.Errorf("env: language = %q, want FUDA_LANGUAGE to win", c.Language)
+		t.Errorf("env: language = %q, want MILEPOST_LANGUAGE to win", c.Language)
 	}
 	_, unknown, _, err := Check()
 	if err != nil || len(unknown) != 0 {
@@ -252,11 +252,11 @@ func TestLoadLanguagePrecedence(t *testing.T) {
 
 func TestLoadRefineInvalidIsError(t *testing.T) {
 	for _, tc := range []struct{ name, val string }{
-		{"FUDA_REFINE_TIMEOUT", "abc"},
-		{"FUDA_REFINE_TIMEOUT", "0s"},
-		{"FUDA_REFINE_TIMEOUT", "-1m"},
-		{"FUDA_REFINE_MAX_CONCURRENT", "x"},
-		{"FUDA_REFINE_MAX_CONCURRENT", "0"},
+		{"MILEPOST_REFINE_TIMEOUT", "abc"},
+		{"MILEPOST_REFINE_TIMEOUT", "0s"},
+		{"MILEPOST_REFINE_TIMEOUT", "-1m"},
+		{"MILEPOST_REFINE_MAX_CONCURRENT", "x"},
+		{"MILEPOST_REFINE_MAX_CONCURRENT", "0"},
 	} {
 		t.Run(tc.name+"="+tc.val, func(t *testing.T) {
 			isolate(t)
@@ -304,8 +304,8 @@ func TestLoadReadsBasePathAndLabelFromEnv(t *testing.T) {
 	if err != nil || c.BasePath != "/" || c.InstanceLabel != "" {
 		t.Fatalf("defaults = %q %q, err %v", c.BasePath, c.InstanceLabel, err)
 	}
-	t.Setenv("FUDA_BASE_PATH", "pv")
-	t.Setenv("FUDA_INSTANCE_LABEL", "pv")
+	t.Setenv("MILEPOST_BASE_PATH", "pv")
+	t.Setenv("MILEPOST_INSTANCE_LABEL", "pv")
 	c, err = Load()
 	if err != nil {
 		t.Fatal(err)
@@ -317,7 +317,7 @@ func TestLoadReadsBasePathAndLabelFromEnv(t *testing.T) {
 
 func TestLoadRejectsInvalidBasePath(t *testing.T) {
 	isolate(t)
-	t.Setenv("FUDA_BASE_PATH", "/a//b")
+	t.Setenv("MILEPOST_BASE_PATH", "/a//b")
 	_, err := Load()
 	if err == nil || !strings.Contains(err.Error(), "base_path") {
 		t.Errorf("err = %v, want mention of base_path", err)
@@ -345,7 +345,7 @@ func TestLoadRefineModel(t *testing.T) {
 	if c, err = Load(); err != nil || c.Refine.Model != "sonnet" {
 		t.Fatalf("file = %q, %v", c.Refine.Model, err)
 	}
-	t.Setenv("FUDA_REFINE_MODEL", "opus")
+	t.Setenv("MILEPOST_REFINE_MODEL", "opus")
 	if c, err = Load(); err != nil || c.Refine.Model != "opus" {
 		t.Fatalf("env = %q, %v", c.Refine.Model, err)
 	}
@@ -355,16 +355,16 @@ func TestLoadRefineModelInvalidIsError(t *testing.T) {
 	home := isolate(t)
 	writeConfig(t, home, "[refine]\nmodel = \"-x\"\n")
 	_, err := Load()
-	if err == nil || !strings.Contains(err.Error(), "refine.model") || !strings.Contains(err.Error(), "FUDA_REFINE_MODEL") {
+	if err == nil || !strings.Contains(err.Error(), "refine.model") || !strings.Contains(err.Error(), "MILEPOST_REFINE_MODEL") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestLoadRefineModelInvalidEnvIsError(t *testing.T) {
 	isolate(t)
-	t.Setenv("FUDA_REFINE_MODEL", "-x")
+	t.Setenv("MILEPOST_REFINE_MODEL", "-x")
 	_, err := Load()
-	if err == nil || !strings.Contains(err.Error(), "refine.model") || !strings.Contains(err.Error(), "FUDA_REFINE_MODEL") {
+	if err == nil || !strings.Contains(err.Error(), "refine.model") || !strings.Contains(err.Error(), "MILEPOST_REFINE_MODEL") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -379,7 +379,7 @@ func TestLoadRefineCheckModel(t *testing.T) {
 	if c, err = Load(); err != nil || c.Refine.CheckModel != "sonnet" {
 		t.Fatalf("file = %q, %v", c.Refine.CheckModel, err)
 	}
-	t.Setenv("FUDA_REFINE_CHECK_MODEL", "opus")
+	t.Setenv("MILEPOST_REFINE_CHECK_MODEL", "opus")
 	if c, err = Load(); err != nil || c.Refine.CheckModel != "opus" {
 		t.Fatalf("env = %q, %v", c.Refine.CheckModel, err)
 	}
@@ -389,7 +389,7 @@ func TestLoadRefineCheckModelInvalidIsError(t *testing.T) {
 	home := isolate(t)
 	writeConfig(t, home, "[refine]\ncheck_model = \"-x\"\n")
 	_, err := Load()
-	if err == nil || !strings.Contains(err.Error(), "refine.check_model or FUDA_REFINE_CHECK_MODEL") {
+	if err == nil || !strings.Contains(err.Error(), "refine.check_model or MILEPOST_REFINE_CHECK_MODEL") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -404,9 +404,9 @@ func TestLoadAgentChoiceDefaults(t *testing.T) {
 	if c, err = Load(); err != nil || c.Agent.Model != "sonnet" || c.Agent.Effort != "high" || c.Agent.Mode != "plan" {
 		t.Fatalf("file = %+v, %v", c.Agent, err)
 	}
-	t.Setenv("FUDA_AGENT_MODEL", "opus")
-	t.Setenv("FUDA_AGENT_EFFORT", "max")
-	t.Setenv("FUDA_AGENT_MODE", "manual")
+	t.Setenv("MILEPOST_AGENT_MODEL", "opus")
+	t.Setenv("MILEPOST_AGENT_EFFORT", "max")
+	t.Setenv("MILEPOST_AGENT_MODE", "manual")
 	if c, err = Load(); err != nil || c.Agent.Model != "opus" || c.Agent.Effort != "max" || c.Agent.Mode != "manual" {
 		t.Fatalf("env = %+v, %v", c.Agent, err)
 	}
@@ -419,8 +419,8 @@ func TestLoadAgentBackendAndCodexChoices(t *testing.T) {
 	if err != nil || c.Agent.Backend != "codex" || c.Agent.CodexModel != "gpt-5.5" || c.Agent.CodexEffort != "high" || c.Agent.CodexMode != "read-only" {
 		t.Fatalf("file = %+v, %v", c.Agent, err)
 	}
-	t.Setenv("FUDA_AGENT_BACKEND", "claude")
-	t.Setenv("FUDA_AGENT_CODEX_MODE", "full-access")
+	t.Setenv("MILEPOST_AGENT_BACKEND", "claude")
+	t.Setenv("MILEPOST_AGENT_CODEX_MODE", "full-access")
 	if c, err = Load(); err != nil || c.Agent.Backend != "claude" || c.Agent.CodexMode != "full-access" || c.Agent.CodexModel != "gpt-5.5" {
 		t.Fatalf("env = %+v, %v", c.Agent, err)
 	}
@@ -428,13 +428,13 @@ func TestLoadAgentBackendAndCodexChoices(t *testing.T) {
 
 func TestLoadAgentChoiceInvalidIsError(t *testing.T) {
 	for _, tc := range []struct{ name, env string }{
-		{"model", "FUDA_AGENT_MODEL"},
-		{"effort", "FUDA_AGENT_EFFORT"},
-		{"mode", "FUDA_AGENT_MODE"},
-		{"backend", "FUDA_AGENT_BACKEND"},
-		{"codex_model", "FUDA_AGENT_CODEX_MODEL"},
-		{"codex_effort", "FUDA_AGENT_CODEX_EFFORT"},
-		{"codex_mode", "FUDA_AGENT_CODEX_MODE"},
+		{"model", "MILEPOST_AGENT_MODEL"},
+		{"effort", "MILEPOST_AGENT_EFFORT"},
+		{"mode", "MILEPOST_AGENT_MODE"},
+		{"backend", "MILEPOST_AGENT_BACKEND"},
+		{"codex_model", "MILEPOST_AGENT_CODEX_MODEL"},
+		{"codex_effort", "MILEPOST_AGENT_CODEX_EFFORT"},
+		{"codex_mode", "MILEPOST_AGENT_CODEX_MODE"},
 	} {
 		home := isolate(t)
 		writeConfig(t, home, "[agent]\n"+tc.name+" = \"nope\"\n")
@@ -464,10 +464,10 @@ func TestAgentDefaults(t *testing.T) {
 
 func TestAgentEnv(t *testing.T) {
 	home := isolate(t)
-	t.Setenv("FUDA_AGENT_IDLE_TIMEOUT", "90m")
-	t.Setenv("FUDA_AGENT_WORKTREE_DIR", "/srv/wt")
-	t.Setenv("FUDA_AGENT_STUB", "true")
-	t.Setenv("FUDA_GH_PATH", "/opt/gh")
+	t.Setenv("MILEPOST_AGENT_IDLE_TIMEOUT", "90m")
+	t.Setenv("MILEPOST_AGENT_WORKTREE_DIR", "/srv/wt")
+	t.Setenv("MILEPOST_AGENT_STUB", "true")
+	t.Setenv("MILEPOST_GH_PATH", "/opt/gh")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -477,8 +477,8 @@ func TestAgentEnv(t *testing.T) {
 	}
 
 	// A file value with ~/ is expanded; a bad duration is refused.
-	t.Setenv("FUDA_AGENT_WORKTREE_DIR", "")
-	t.Setenv("FUDA_AGENT_IDLE_TIMEOUT", "")
+	t.Setenv("MILEPOST_AGENT_WORKTREE_DIR", "")
+	t.Setenv("MILEPOST_AGENT_IDLE_TIMEOUT", "")
 	cfgDir := filepath.Join(home, "cfg", "fuda")
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -486,7 +486,7 @@ func TestAgentEnv(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte("[agent]\nworktree_dir = \"~/wt\"\nidle_timeout = \"1h\"\n[github]\ngh_path = \"/x/gh\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("FUDA_GH_PATH", "")
+	t.Setenv("MILEPOST_GH_PATH", "")
 	c, err = Load()
 	if err != nil {
 		t.Fatal(err)
@@ -494,7 +494,7 @@ func TestAgentEnv(t *testing.T) {
 	if c.Agent.WorktreeDir != filepath.Join(home, "wt") || time.Duration(c.Agent.IdleTimeout) != time.Hour || c.GitHub.GhPath != "/x/gh" {
 		t.Errorf("agent = %+v, github = %+v", c.Agent, c.GitHub)
 	}
-	t.Setenv("FUDA_AGENT_IDLE_TIMEOUT", "soon")
+	t.Setenv("MILEPOST_AGENT_IDLE_TIMEOUT", "soon")
 	if _, err := Load(); err == nil {
 		t.Error("bad idle timeout accepted")
 	}
@@ -526,7 +526,7 @@ func TestReposDir(t *testing.T) {
 
 	// The env wins, and a relative path is made absolute because it is stored
 	// in repo_path.
-	t.Setenv("FUDA_REPOS_DIR", "rel/repos")
+	t.Setenv("MILEPOST_REPOS_DIR", "rel/repos")
 	if c, err = Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -537,7 +537,7 @@ func TestReposDir(t *testing.T) {
 
 func TestAgentWorktreeDirIsAbsolute(t *testing.T) {
 	isolate(t)
-	t.Setenv("FUDA_AGENT_WORKTREE_DIR", "rel/wt")
+	t.Setenv("MILEPOST_AGENT_WORKTREE_DIR", "rel/wt")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -566,12 +566,12 @@ func TestAgentLogRetention(t *testing.T) {
 	if c, err = Load(); err != nil || time.Duration(c.Agent.LogRetention) != 48*time.Hour {
 		t.Errorf("file LogRetention = %v, %v", time.Duration(c.Agent.LogRetention), err)
 	}
-	t.Setenv("FUDA_AGENT_LOG_RETENTION", "720h")
+	t.Setenv("MILEPOST_AGENT_LOG_RETENTION", "720h")
 	if c, err = Load(); err != nil || time.Duration(c.Agent.LogRetention) != 720*time.Hour {
 		t.Errorf("env LogRetention = %v, %v", time.Duration(c.Agent.LogRetention), err)
 	}
 	for _, bad := range []string{"later", "0s", "-1h"} {
-		t.Setenv("FUDA_AGENT_LOG_RETENTION", bad)
+		t.Setenv("MILEPOST_AGENT_LOG_RETENTION", bad)
 		if _, err := Load(); err == nil {
 			t.Errorf("log retention %q accepted", bad)
 		}
@@ -588,7 +588,7 @@ func TestLoadRefineAutoStartDelay(t *testing.T) {
 	if c, err = Load(); err != nil || time.Duration(c.Refine.AutoStartDelay) != 20*time.Minute {
 		t.Fatalf("file = %v, %v", c.Refine.AutoStartDelay, err)
 	}
-	t.Setenv("FUDA_REFINE_AUTO_START_DELAY", "10m")
+	t.Setenv("MILEPOST_REFINE_AUTO_START_DELAY", "10m")
 	if c, err = Load(); err != nil || time.Duration(c.Refine.AutoStartDelay) != 10*time.Minute {
 		t.Fatalf("env = %v, %v", c.Refine.AutoStartDelay, err)
 	}
@@ -598,9 +598,9 @@ func TestLoadRefineAutoStartDelayInvalidIsError(t *testing.T) {
 	for _, v := range []string{"soon", "30s", "0s", "-5m"} {
 		t.Run(v, func(t *testing.T) {
 			isolate(t)
-			t.Setenv("FUDA_REFINE_AUTO_START_DELAY", v)
+			t.Setenv("MILEPOST_REFINE_AUTO_START_DELAY", v)
 			_, err := Load()
-			if err == nil || !strings.Contains(err.Error(), "FUDA_REFINE_AUTO_START_DELAY") {
+			if err == nil || !strings.Contains(err.Error(), "MILEPOST_REFINE_AUTO_START_DELAY") {
 				t.Fatalf("err = %v", err)
 			}
 		})
@@ -617,7 +617,7 @@ func TestLoadSortDelay(t *testing.T) {
 	if c, err = Load(); err != nil || time.Duration(c.Sort.Delay) != 3*time.Minute {
 		t.Fatalf("file = %v, %v", c.Sort.Delay, err)
 	}
-	t.Setenv("FUDA_SORT_DELAY", "2m")
+	t.Setenv("MILEPOST_SORT_DELAY", "2m")
 	if c, err = Load(); err != nil || time.Duration(c.Sort.Delay) != 2*time.Minute {
 		t.Fatalf("env = %v, %v", c.Sort.Delay, err)
 	}
@@ -627,9 +627,9 @@ func TestLoadSortDelayInvalidIsError(t *testing.T) {
 	for _, v := range []string{"soon", "30s", "0s", "-5m"} {
 		t.Run(v, func(t *testing.T) {
 			isolate(t)
-			t.Setenv("FUDA_SORT_DELAY", v)
+			t.Setenv("MILEPOST_SORT_DELAY", v)
 			_, err := Load()
-			if err == nil || !strings.Contains(err.Error(), "FUDA_SORT_DELAY") {
+			if err == nil || !strings.Contains(err.Error(), "MILEPOST_SORT_DELAY") {
 				t.Fatalf("err = %v", err)
 			}
 		})
@@ -652,7 +652,7 @@ func TestLoadRefineAutoStartLimit(t *testing.T) {
 	if c, err = Load(); err != nil || c.Refine.AutoStartLimit != 3 {
 		t.Fatalf("file = %v, %v", c.Refine.AutoStartLimit, err)
 	}
-	t.Setenv("FUDA_REFINE_AUTO_START_LIMIT", "4")
+	t.Setenv("MILEPOST_REFINE_AUTO_START_LIMIT", "4")
 	if c, err = Load(); err != nil || c.Refine.AutoStartLimit != 4 {
 		t.Fatalf("env = %v, %v", c.Refine.AutoStartLimit, err)
 	}
@@ -662,9 +662,9 @@ func TestLoadRefineAutoStartLimitInvalidIsError(t *testing.T) {
 	for _, v := range []string{"many", "0", "-1", "21"} {
 		t.Run(v, func(t *testing.T) {
 			isolate(t)
-			t.Setenv("FUDA_REFINE_AUTO_START_LIMIT", v)
+			t.Setenv("MILEPOST_REFINE_AUTO_START_LIMIT", v)
 			_, err := Load()
-			if err == nil || !strings.Contains(err.Error(), "FUDA_REFINE_AUTO_START_LIMIT") {
+			if err == nil || !strings.Contains(err.Error(), "MILEPOST_REFINE_AUTO_START_LIMIT") {
 				t.Fatalf("err = %v", err)
 			}
 		})
@@ -673,7 +673,7 @@ func TestLoadRefineAutoStartLimitInvalidIsError(t *testing.T) {
 
 func TestPushSubjectEnvOverride(t *testing.T) {
 	isolate(t)
-	t.Setenv("FUDA_PUSH_SUBJECT", "mailto:me@example.com")
+	t.Setenv("MILEPOST_PUSH_SUBJECT", "mailto:me@example.com")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -697,13 +697,13 @@ func TestAgentAutoResumeConfig(t *testing.T) {
 
 	// The environment wins over the file.
 	writeConfig(t, home, "[agent]\nauto_resume = true\n")
-	t.Setenv("FUDA_AGENT_AUTO_RESUME", "0")
+	t.Setenv("MILEPOST_AGENT_AUTO_RESUME", "0")
 	if c, err = Load(); err != nil || c.Agent.AutoResume {
 		t.Fatalf("env 0 over true file = %v, %v", c.Agent.AutoResume, err)
 	}
 
-	t.Setenv("FUDA_AGENT_AUTO_RESUME", "maybe")
-	if _, err = Load(); err == nil || !strings.Contains(err.Error(), "FUDA_AGENT_AUTO_RESUME") {
+	t.Setenv("MILEPOST_AGENT_AUTO_RESUME", "maybe")
+	if _, err = Load(); err == nil || !strings.Contains(err.Error(), "MILEPOST_AGENT_AUTO_RESUME") {
 		t.Fatalf("env maybe error = %v", err)
 	}
 }
@@ -713,7 +713,7 @@ func TestLoadAgentHostURL(t *testing.T) {
 	if c, err := Load(); err != nil || c.Agent.HostURL != "" {
 		t.Fatalf("default = %q, %v", c.Agent.HostURL, err)
 	}
-	t.Setenv("FUDA_AGENT_HOST_URL", "http://127.0.0.1:3833/pv")
+	t.Setenv("MILEPOST_AGENT_HOST_URL", "http://127.0.0.1:3833/pv")
 	if c, err := Load(); err != nil || c.Agent.HostURL != "http://127.0.0.1:3833/pv" {
 		t.Fatalf("env = %q, %v", c.Agent.HostURL, err)
 	}
@@ -725,19 +725,19 @@ func TestLoadRefineBackend(t *testing.T) {
 	if err != nil || c.Refine.Backend != "" || c.Refine.CodexPath != "" {
 		t.Fatalf("defaults = %+v, %v", c.Refine, err)
 	}
-	t.Setenv("FUDA_REFINE_BACKEND", " codex ")
-	t.Setenv("FUDA_REFINE_CODEX_PATH", "/x/codex")
+	t.Setenv("MILEPOST_REFINE_BACKEND", " codex ")
+	t.Setenv("MILEPOST_REFINE_CODEX_PATH", "/x/codex")
 	c, err = Load()
 	if err != nil || c.Refine.Backend != "codex" || c.Refine.CodexPath != "/x/codex" {
 		t.Fatalf("env = %+v, %v", c.Refine, err)
 	}
-	t.Setenv("FUDA_REFINE_CODEX_MODEL", "gpt-5.5")
-	t.Setenv("FUDA_REFINE_CODEX_CHECK_MODEL", "gpt-5.4-mini")
+	t.Setenv("MILEPOST_REFINE_CODEX_MODEL", "gpt-5.5")
+	t.Setenv("MILEPOST_REFINE_CODEX_CHECK_MODEL", "gpt-5.4-mini")
 	c, err = Load()
 	if err != nil || c.Refine.CodexModel != "gpt-5.5" || c.Refine.CodexCheckModel != "gpt-5.4-mini" || c.Refine.Model != "" {
 		t.Fatalf("codex models = %+v, %v", c.Refine, err)
 	}
-	t.Setenv("FUDA_REFINE_BACKEND", "gemini")
+	t.Setenv("MILEPOST_REFINE_BACKEND", "gemini")
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "refine.backend") {
 		t.Errorf("an unknown backend must be an error naming the key, got %v", err)
 	}
@@ -745,10 +745,10 @@ func TestLoadRefineBackend(t *testing.T) {
 
 func TestUpdaterEnv(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("FUDA_DATA_DIR", "/data/x")
-	t.Setenv("FUDA_UPDATER_REPO_PATH", "/src/fuda")
-	t.Setenv("FUDA_UPDATER_PLIST", "/p/fuda.plist")
-	t.Setenv("FUDA_UPDATER_PATH", "/opt/bin:/usr/bin")
+	t.Setenv("MILEPOST_DATA_DIR", "/data/x")
+	t.Setenv("MILEPOST_UPDATER_REPO_PATH", "/src/fuda")
+	t.Setenv("MILEPOST_UPDATER_PLIST", "/p/fuda.plist")
+	t.Setenv("MILEPOST_UPDATER_PATH", "/opt/bin:/usr/bin")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -797,8 +797,8 @@ func TestRefineLightModelConfig(t *testing.T) {
 	if err != nil || c.Refine.LightModel != "" || c.Refine.CodexLightModel != "mini" {
 		t.Fatalf("file: %+v, %v", c.Refine, err)
 	}
-	t.Setenv("FUDA_REFINE_LIGHT_MODEL", "sonnet")
-	t.Setenv("FUDA_REFINE_CODEX_LIGHT_MODEL", "")
+	t.Setenv("MILEPOST_REFINE_LIGHT_MODEL", "sonnet")
+	t.Setenv("MILEPOST_REFINE_CODEX_LIGHT_MODEL", "")
 	c, err = Load()
 	if err != nil || c.Refine.LightModel != "sonnet" || c.Refine.CodexLightModel != "" {
 		t.Fatalf("env: %+v, %v", c.Refine, err)

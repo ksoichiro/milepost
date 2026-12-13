@@ -117,12 +117,12 @@ func agentSpawner(exe, spoolDir string, claudeArgv, codexArgv func() []string, c
 		cmd.Stdout, cmd.Stderr = logFile, logFile
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 		cmd.Env = append(os.Environ(),
-			"FUDA_URL="+hostServerURL(cfg),
-			"FUDA_TOKEN="+cfg.Token,
-			"FUDA_AGENT_CLAUDE="+string(argv),
-			"FUDA_AGENT_CODEX="+string(codexJSON),
-			"FUDA_AGENT_SPOOL="+spoolDir,
-			"FUDA_AGENT_IDLE_TIMEOUT="+time.Duration(cfg.Agent.IdleTimeout).String(),
+			"MILEPOST_URL="+hostServerURL(cfg),
+			"MILEPOST_TOKEN="+cfg.Token,
+			"MILEPOST_AGENT_CLAUDE="+string(argv),
+			"MILEPOST_AGENT_CODEX="+string(codexJSON),
+			"MILEPOST_AGENT_SPOOL="+spoolDir,
+			"MILEPOST_AGENT_IDLE_TIMEOUT="+time.Duration(cfg.Agent.IdleTimeout).String(),
 		)
 		if err := cmd.Start(); err != nil {
 			_ = logFile.Close()
