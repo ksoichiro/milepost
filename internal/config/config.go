@@ -29,7 +29,7 @@ type Config struct {
 	DataDir string `toml:"data_dir"`
 	URL     string `toml:"url"`
 	Actor   string `toml:"actor"`
-	// Token is the resolved bearer token. Load fills it from FUDA_TOKEN,
+	// Token is the resolved bearer token. Load fills it from MILEPOST_TOKEN,
 	// TokenCommand, the token file, then the deprecated config key "token".
 	Token string `toml:"token"`
 	// TokenCommand is a shell command whose standard output is the token, so
@@ -227,7 +227,7 @@ func Default() Config {
 // DBPath is the SQLite database file inside DataDir.
 func (c Config) DBPath() string { return filepath.Join(c.DataDir, dbFileName) }
 
-// Load applies defaults, then the config file if present, then FUDA_* env vars.
+// Load applies defaults, then the config file if present, then MILEPOST_* env vars.
 // Keys this build does not know are ignored with a warning on stderr: the file
 // is shared by every binary, so a newer one may have added keys that an older
 // one (after a rollback, or before a deploy) must still start with. Typos are
@@ -242,7 +242,7 @@ func Load() (Config, error) {
 	}
 	// Still honored, but a note is needed so that the old name gets replaced.
 	if err == nil && c.Refine.Language != "" {
-		fmt.Fprintln(os.Stderr, "warning: refine.language / FUDA_REFINE_LANGUAGE is deprecated, use language / FUDA_LANGUAGE (the new key wins when both are set)")
+		fmt.Fprintln(os.Stderr, "warning: refine.language / MILEPOST_REFINE_LANGUAGE is deprecated, use language / MILEPOST_LANGUAGE (the new key wins when both are set)")
 	}
 	return c, err
 }
@@ -289,122 +289,122 @@ func loadInto(n *loadNotes) (Config, error) {
 	c.Token = tok
 	n.warnings = append(n.warnings, warnings...)
 	for env, dst := range map[string]*string{
-		"FUDA_BASE_PATH":      &c.BasePath,
-		"FUDA_INSTANCE_LABEL": &c.InstanceLabel,
-		"FUDA_LISTEN":         &c.Listen,
-		"FUDA_DATA_DIR":       &c.DataDir,
-		"FUDA_URL":            &c.URL,
-		"FUDA_ACTOR":          &c.Actor,
+		"MILEPOST_BASE_PATH":      &c.BasePath,
+		"MILEPOST_INSTANCE_LABEL": &c.InstanceLabel,
+		"MILEPOST_LISTEN":         &c.Listen,
+		"MILEPOST_DATA_DIR":       &c.DataDir,
+		"MILEPOST_URL":            &c.URL,
+		"MILEPOST_ACTOR":          &c.Actor,
 
-		"FUDA_REFINE_BACKEND":     &c.Refine.Backend,
-		"FUDA_REFINE_CODEX_PATH":  &c.Refine.CodexPath,
-		"FUDA_REFINE_CLAUDE_PATH": &c.Refine.ClaudePath,
-		"FUDA_LANGUAGE":           &c.Language,
-		"FUDA_REFINE_LANGUAGE":    &c.Refine.Language,
-		"FUDA_REFINE_MODEL":       &c.Refine.Model,
-		"FUDA_REFINE_CHECK_MODEL": &c.Refine.CheckModel,
+		"MILEPOST_REFINE_BACKEND":     &c.Refine.Backend,
+		"MILEPOST_REFINE_CODEX_PATH":  &c.Refine.CodexPath,
+		"MILEPOST_REFINE_CLAUDE_PATH": &c.Refine.ClaudePath,
+		"MILEPOST_LANGUAGE":           &c.Language,
+		"MILEPOST_REFINE_LANGUAGE":    &c.Refine.Language,
+		"MILEPOST_REFINE_MODEL":       &c.Refine.Model,
+		"MILEPOST_REFINE_CHECK_MODEL": &c.Refine.CheckModel,
 
-		"FUDA_REFINE_CODEX_MODEL":       &c.Refine.CodexModel,
-		"FUDA_REFINE_CODEX_CHECK_MODEL": &c.Refine.CodexCheckModel,
+		"MILEPOST_REFINE_CODEX_MODEL":       &c.Refine.CodexModel,
+		"MILEPOST_REFINE_CODEX_CHECK_MODEL": &c.Refine.CodexCheckModel,
 
-		"FUDA_AGENT_WORKTREE_DIR": &c.Agent.WorktreeDir,
-		"FUDA_REPOS_DIR":          &c.Repos.Dir,
-		"FUDA_AGENT_MODEL":        &c.Agent.Model,
-		"FUDA_AGENT_EFFORT":       &c.Agent.Effort,
-		"FUDA_AGENT_MODE":         &c.Agent.Mode,
-		"FUDA_AGENT_BACKEND":      &c.Agent.Backend,
-		"FUDA_AGENT_CODEX_MODEL":  &c.Agent.CodexModel,
-		"FUDA_AGENT_CODEX_EFFORT": &c.Agent.CodexEffort,
-		"FUDA_AGENT_CODEX_MODE":   &c.Agent.CodexMode,
-		"FUDA_GH_PATH":            &c.GitHub.GhPath,
-		"FUDA_PUSH_SUBJECT":       &c.Push.Subject,
+		"MILEPOST_AGENT_WORKTREE_DIR": &c.Agent.WorktreeDir,
+		"MILEPOST_REPOS_DIR":          &c.Repos.Dir,
+		"MILEPOST_AGENT_MODEL":        &c.Agent.Model,
+		"MILEPOST_AGENT_EFFORT":       &c.Agent.Effort,
+		"MILEPOST_AGENT_MODE":         &c.Agent.Mode,
+		"MILEPOST_AGENT_BACKEND":      &c.Agent.Backend,
+		"MILEPOST_AGENT_CODEX_MODEL":  &c.Agent.CodexModel,
+		"MILEPOST_AGENT_CODEX_EFFORT": &c.Agent.CodexEffort,
+		"MILEPOST_AGENT_CODEX_MODE":   &c.Agent.CodexMode,
+		"MILEPOST_GH_PATH":            &c.GitHub.GhPath,
+		"MILEPOST_PUSH_SUBJECT":       &c.Push.Subject,
 	} {
 		if v := os.Getenv(env); v != "" {
 			*dst = v
 		}
 	}
-	for env, dst := range map[string]*string{"FUDA_REFINE_LIGHT_MODEL": &c.Refine.LightModel, "FUDA_REFINE_CODEX_LIGHT_MODEL": &c.Refine.CodexLightModel} {
+	for env, dst := range map[string]*string{"MILEPOST_REFINE_LIGHT_MODEL": &c.Refine.LightModel, "MILEPOST_REFINE_CODEX_LIGHT_MODEL": &c.Refine.CodexLightModel} {
 		if v, ok := os.LookupEnv(env); ok {
 			*dst = v
 		}
 	}
-	if v := os.Getenv("FUDA_MCP_REMOTE"); v != "" {
+	if v := os.Getenv("MILEPOST_MCP_REMOTE"); v != "" {
 		b, err := strconv.ParseBool(v)
 		if err != nil {
-			return Config{}, fmt.Errorf("FUDA_MCP_REMOTE=%q: want 1, true, 0 or false", v)
+			return Config{}, fmt.Errorf("MILEPOST_MCP_REMOTE=%q: want 1, true, 0 or false", v)
 		}
 		c.MCPRemote = b
 	}
-	if v := os.Getenv("FUDA_REFINE_TIMEOUT"); v != "" {
+	if v := os.Getenv("MILEPOST_REFINE_TIMEOUT"); v != "" {
 		if err := c.Refine.Timeout.UnmarshalText([]byte(v)); err != nil {
-			return Config{}, fmt.Errorf("FUDA_REFINE_TIMEOUT=%q: want a duration such as 5m", v)
+			return Config{}, fmt.Errorf("MILEPOST_REFINE_TIMEOUT=%q: want a duration such as 5m", v)
 		}
 	}
-	if v := os.Getenv("FUDA_REFINE_AUTO_START_DELAY"); v != "" {
+	if v := os.Getenv("MILEPOST_REFINE_AUTO_START_DELAY"); v != "" {
 		if err := c.Refine.AutoStartDelay.UnmarshalText([]byte(v)); err != nil {
-			return Config{}, fmt.Errorf("FUDA_REFINE_AUTO_START_DELAY=%q: want a duration such as 5m", v)
+			return Config{}, fmt.Errorf("MILEPOST_REFINE_AUTO_START_DELAY=%q: want a duration such as 5m", v)
 		}
 	}
-	if v := os.Getenv("FUDA_SORT_DELAY"); v != "" {
+	if v := os.Getenv("MILEPOST_SORT_DELAY"); v != "" {
 		if err := c.Sort.Delay.UnmarshalText([]byte(v)); err != nil {
-			return Config{}, fmt.Errorf("FUDA_SORT_DELAY=%q: want a duration such as 1m", v)
+			return Config{}, fmt.Errorf("MILEPOST_SORT_DELAY=%q: want a duration such as 1m", v)
 		}
 	}
-	if v := os.Getenv("FUDA_REFINE_AUTO_START_LIMIT"); v != "" {
+	if v := os.Getenv("MILEPOST_REFINE_AUTO_START_LIMIT"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
-			return Config{}, fmt.Errorf("FUDA_REFINE_AUTO_START_LIMIT=%q: want an integer", v)
+			return Config{}, fmt.Errorf("MILEPOST_REFINE_AUTO_START_LIMIT=%q: want an integer", v)
 		}
 		c.Refine.AutoStartLimit = n
 	}
-	if v := os.Getenv("FUDA_REFINE_MAX_CONCURRENT"); v != "" {
+	if v := os.Getenv("MILEPOST_REFINE_MAX_CONCURRENT"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
-			return Config{}, fmt.Errorf("FUDA_REFINE_MAX_CONCURRENT=%q: want an integer", v)
+			return Config{}, fmt.Errorf("MILEPOST_REFINE_MAX_CONCURRENT=%q: want an integer", v)
 		}
 		c.Refine.MaxConcurrent = n
 	}
-	if v := os.Getenv("FUDA_AGENT_IDLE_TIMEOUT"); v != "" {
+	if v := os.Getenv("MILEPOST_AGENT_IDLE_TIMEOUT"); v != "" {
 		if err := c.Agent.IdleTimeout.UnmarshalText([]byte(v)); err != nil {
-			return Config{}, fmt.Errorf("FUDA_AGENT_IDLE_TIMEOUT=%q: want a duration such as 12h", v)
+			return Config{}, fmt.Errorf("MILEPOST_AGENT_IDLE_TIMEOUT=%q: want a duration such as 12h", v)
 		}
 	}
-	if v := os.Getenv("FUDA_AGENT_LOG_RETENTION"); v != "" {
+	if v := os.Getenv("MILEPOST_AGENT_LOG_RETENTION"); v != "" {
 		if err := c.Agent.LogRetention.UnmarshalText([]byte(v)); err != nil {
-			return Config{}, fmt.Errorf("FUDA_AGENT_LOG_RETENTION=%q: want a duration such as 168h", v)
+			return Config{}, fmt.Errorf("MILEPOST_AGENT_LOG_RETENTION=%q: want a duration such as 168h", v)
 		}
 	}
-	if v := os.Getenv("FUDA_AGENT_STUB"); v != "" {
+	if v := os.Getenv("MILEPOST_AGENT_STUB"); v != "" {
 		b, err := strconv.ParseBool(v)
 		if err != nil {
-			return Config{}, fmt.Errorf("FUDA_AGENT_STUB=%q: want 1, true, 0 or false", v)
+			return Config{}, fmt.Errorf("MILEPOST_AGENT_STUB=%q: want 1, true, 0 or false", v)
 		}
 		c.Agent.Stub = b
 	}
-	if v := os.Getenv("FUDA_UPDATER_REPO_PATH"); v != "" {
+	if v := os.Getenv("MILEPOST_UPDATER_REPO_PATH"); v != "" {
 		c.Updater.RepoPath = v
 	}
-	if v := os.Getenv("FUDA_UPDATER_PLIST"); v != "" {
+	if v := os.Getenv("MILEPOST_UPDATER_PLIST"); v != "" {
 		c.Updater.Plist = v
 	}
-	if v := os.Getenv("FUDA_UPDATER_PATH"); v != "" {
+	if v := os.Getenv("MILEPOST_UPDATER_PATH"); v != "" {
 		c.Updater.Path = v
 	}
-	if v := os.Getenv("FUDA_AGENT_HOST_URL"); v != "" {
+	if v := os.Getenv("MILEPOST_AGENT_HOST_URL"); v != "" {
 		c.Agent.HostURL = v
 	}
-	if v := os.Getenv("FUDA_AGENT_AUTO_RESUME"); v != "" {
+	if v := os.Getenv("MILEPOST_AGENT_AUTO_RESUME"); v != "" {
 		b, err := strconv.ParseBool(v)
 		if err != nil {
-			return Config{}, fmt.Errorf("FUDA_AGENT_AUTO_RESUME=%q: want 1, true, 0 or false", v)
+			return Config{}, fmt.Errorf("MILEPOST_AGENT_AUTO_RESUME=%q: want 1, true, 0 or false", v)
 		}
 		c.Agent.AutoResume = b
 	}
 	if c.Agent.IdleTimeout <= 0 {
-		return Config{}, errors.New("agent idle_timeout (config key agent.idle_timeout or FUDA_AGENT_IDLE_TIMEOUT) must be positive")
+		return Config{}, errors.New("agent idle_timeout (config key agent.idle_timeout or MILEPOST_AGENT_IDLE_TIMEOUT) must be positive")
 	}
 	if c.Agent.LogRetention <= 0 {
-		return Config{}, errors.New("agent log_retention (config key agent.log_retention or FUDA_AGENT_LOG_RETENTION) must be positive")
+		return Config{}, errors.New("agent log_retention (config key agent.log_retention or MILEPOST_AGENT_LOG_RETENTION) must be positive")
 	}
 	// A relative root would resolve against the repository in git -C, which
 	// puts worktrees inside it.
@@ -425,39 +425,39 @@ func loadInto(n *loadNotes) (Config, error) {
 	}
 	// Checked after the env pass so the message names whichever source was wrong.
 	if c.Refine.Timeout <= 0 {
-		return Config{}, errors.New("refine timeout (config key refine.timeout or FUDA_REFINE_TIMEOUT) must be positive")
+		return Config{}, errors.New("refine timeout (config key refine.timeout or MILEPOST_REFINE_TIMEOUT) must be positive")
 	}
 	if c.Refine.MaxConcurrent < 1 {
-		return Config{}, errors.New("refine max_concurrent (config key refine.max_concurrent or FUDA_REFINE_MAX_CONCURRENT) must be at least 1")
+		return Config{}, errors.New("refine max_concurrent (config key refine.max_concurrent or MILEPOST_REFINE_MAX_CONCURRENT) must be at least 1")
 	}
 	if _, err := model.ParseRefineAutoStartDelay(time.Duration(c.Refine.AutoStartDelay).String()); err != nil {
-		return Config{}, fmt.Errorf("refine auto_start_delay (config key refine.auto_start_delay or FUDA_REFINE_AUTO_START_DELAY): %w", err)
+		return Config{}, fmt.Errorf("refine auto_start_delay (config key refine.auto_start_delay or MILEPOST_REFINE_AUTO_START_DELAY): %w", err)
 	}
 	if _, err := model.ParseSortDelay(time.Duration(c.Sort.Delay).String()); err != nil {
-		return Config{}, fmt.Errorf("sort delay (config key sort.delay or FUDA_SORT_DELAY): %w", err)
+		return Config{}, fmt.Errorf("sort delay (config key sort.delay or MILEPOST_SORT_DELAY): %w", err)
 	}
 	if err := model.ValidateRefineAutoStartLimit(c.Refine.AutoStartLimit); err != nil {
-		return Config{}, fmt.Errorf("refine auto_start_limit (config key refine.auto_start_limit or FUDA_REFINE_AUTO_START_LIMIT): %w", err)
+		return Config{}, fmt.Errorf("refine auto_start_limit (config key refine.auto_start_limit or MILEPOST_REFINE_AUTO_START_LIMIT): %w", err)
 	}
 	switch c.Refine.Backend = strings.TrimSpace(c.Refine.Backend); c.Refine.Backend {
 	case "", model.RefineBackendClaude, model.RefineBackendCodex:
 	default:
-		return Config{}, fmt.Errorf("refine backend %q (config key refine.backend or FUDA_REFINE_BACKEND) must be %q or %q", c.Refine.Backend, model.RefineBackendClaude, model.RefineBackendCodex)
+		return Config{}, fmt.Errorf("refine backend %q (config key refine.backend or MILEPOST_REFINE_BACKEND) must be %q or %q", c.Refine.Backend, model.RefineBackendClaude, model.RefineBackendCodex)
 	}
 	m, err := model.NormalizeRefineModel(c.Refine.Model)
 	if err != nil {
-		return Config{}, fmt.Errorf("refine model (config key refine.model or FUDA_REFINE_MODEL): %w", err)
+		return Config{}, fmt.Errorf("refine model (config key refine.model or MILEPOST_REFINE_MODEL): %w", err)
 	}
 	c.Refine.Model = m
 	cm, err := model.NormalizeRefineModel(c.Refine.CheckModel)
 	if err != nil {
-		return Config{}, fmt.Errorf("refine check_model (config key refine.check_model or FUDA_REFINE_CHECK_MODEL): %w", err)
+		return Config{}, fmt.Errorf("refine check_model (config key refine.check_model or MILEPOST_REFINE_CHECK_MODEL): %w", err)
 	}
 	c.Refine.CheckModel = cm
 	for _, f := range []struct {
 		name string
 		dst  *string
-	}{{"refine.light_model / FUDA_REFINE_LIGHT_MODEL", &c.Refine.LightModel}, {"refine.codex_light_model / FUDA_REFINE_CODEX_LIGHT_MODEL", &c.Refine.CodexLightModel}} {
+	}{{"refine.light_model / MILEPOST_REFINE_LIGHT_MODEL", &c.Refine.LightModel}, {"refine.codex_light_model / MILEPOST_REFINE_CODEX_LIGHT_MODEL", &c.Refine.CodexLightModel}} {
 		v, err := model.NormalizeRefineModel(*f.dst)
 		if err != nil {
 			return Config{}, fmt.Errorf("%s: %w", f.name, err)
@@ -469,13 +469,13 @@ func loadInto(n *loadNotes) (Config, error) {
 		dst       *string
 		norm      func(string) (string, error)
 	}{
-		{"model", "FUDA_AGENT_MODEL", &c.Agent.Model, model.NormalizeAgentModel},
-		{"effort", "FUDA_AGENT_EFFORT", &c.Agent.Effort, model.NormalizeAgentEffort},
-		{"mode", "FUDA_AGENT_MODE", &c.Agent.Mode, model.NormalizeAgentMode},
-		{"backend", "FUDA_AGENT_BACKEND", &c.Agent.Backend, model.NormalizeAgentBackend},
-		{"codex_model", "FUDA_AGENT_CODEX_MODEL", &c.Agent.CodexModel, model.NormalizeCodexModel},
-		{"codex_effort", "FUDA_AGENT_CODEX_EFFORT", &c.Agent.CodexEffort, model.NormalizeCodexEffort},
-		{"codex_mode", "FUDA_AGENT_CODEX_MODE", &c.Agent.CodexMode, model.NormalizeCodexMode},
+		{"model", "MILEPOST_AGENT_MODEL", &c.Agent.Model, model.NormalizeAgentModel},
+		{"effort", "MILEPOST_AGENT_EFFORT", &c.Agent.Effort, model.NormalizeAgentEffort},
+		{"mode", "MILEPOST_AGENT_MODE", &c.Agent.Mode, model.NormalizeAgentMode},
+		{"backend", "MILEPOST_AGENT_BACKEND", &c.Agent.Backend, model.NormalizeAgentBackend},
+		{"codex_model", "MILEPOST_AGENT_CODEX_MODEL", &c.Agent.CodexModel, model.NormalizeCodexModel},
+		{"codex_effort", "MILEPOST_AGENT_CODEX_EFFORT", &c.Agent.CodexEffort, model.NormalizeCodexEffort},
+		{"codex_mode", "MILEPOST_AGENT_CODEX_MODE", &c.Agent.CodexMode, model.NormalizeCodexMode},
 	} {
 		v, err := f.norm(*f.dst)
 		if err != nil {
@@ -486,7 +486,7 @@ func loadInto(n *loadNotes) (Config, error) {
 	// Normalize after env is applied so every source gets the same checks.
 	bp, err := NormalizeBasePath(c.BasePath)
 	if err != nil {
-		return Config{}, fmt.Errorf("base_path / FUDA_BASE_PATH: %w", err)
+		return Config{}, fmt.Errorf("base_path / MILEPOST_BASE_PATH: %w", err)
 	}
 	c.BasePath = bp
 	// The deprecated refine.language only fills in when the new key is unset.

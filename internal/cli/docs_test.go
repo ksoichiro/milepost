@@ -16,7 +16,7 @@ func TestDocsCmd(t *testing.T) {
 		return out.String(), err
 	}
 	// The unreachable URL proves the command never calls the server.
-	t.Setenv("FUDA_URL", "http://127.0.0.1:1")
+	t.Setenv("MILEPOST_URL", "http://127.0.0.1:1")
 	if out, err := run(); err != nil || !strings.Contains(out, "- deploy: ") {
 		t.Errorf("list: %q, %v", out, err)
 	}

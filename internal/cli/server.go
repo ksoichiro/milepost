@@ -66,10 +66,10 @@ func newServerRunCmd() *cobra.Command {
 			return runServer(cmd, cfg)
 		},
 	}
-	cmd.Flags().StringVar(&listen, "listen", "", "address to listen on (env FUDA_LISTEN)")
-	cmd.Flags().StringVar(&dataDir, "data-dir", "", "data directory (env FUDA_DATA_DIR)")
-	cmd.Flags().StringVar(&basePath, "base-path", "", "URL prefix to serve under, e.g. /pv/ (env FUDA_BASE_PATH)")
-	cmd.Flags().StringVar(&instanceLabel, "instance-label", "", "label shown in the web UI (env FUDA_INSTANCE_LABEL)")
+	cmd.Flags().StringVar(&listen, "listen", "", "address to listen on (env MILEPOST_LISTEN)")
+	cmd.Flags().StringVar(&dataDir, "data-dir", "", "data directory (env MILEPOST_DATA_DIR)")
+	cmd.Flags().StringVar(&basePath, "base-path", "", "URL prefix to serve under, e.g. /pv/ (env MILEPOST_BASE_PATH)")
+	cmd.Flags().StringVar(&instanceLabel, "instance-label", "", "label shown in the web UI (env MILEPOST_INSTANCE_LABEL)")
 	return cmd
 }
 

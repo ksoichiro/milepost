@@ -56,8 +56,8 @@ func NewRootCmd() *cobra.Command {
 	}
 
 	flags := root.PersistentFlags()
-	flags.String("url", envOr("FUDA_URL", defaultURL), "fuda server URL (env FUDA_URL)")
-	flags.String("actor", defaultActor(), "actor name sent with requests (env FUDA_ACTOR)")
+	flags.String("url", envOr("MILEPOST_URL", defaultURL), "fuda server URL (env MILEPOST_URL)")
+	flags.String("actor", defaultActor(), "actor name sent with requests (env MILEPOST_ACTOR)")
 	flags.Bool("json", false, "print output as JSON")
 
 	root.AddCommand(
@@ -103,7 +103,7 @@ func (a *app) init(cmd *cobra.Command) error {
 	a.json, _ = flags.GetBool("json")
 	// The agent id lets the server hold a chat about a task to its rules. The
 	// host's own client (agent_host.go) must not send it.
-	a.client = client.New(a.url, actor, cfg.Token).WithAgent(os.Getenv("FUDA_AGENT_ID"))
+	a.client = client.New(a.url, actor, cfg.Token).WithAgent(os.Getenv("MILEPOST_AGENT_ID"))
 	return nil
 }
 
@@ -123,7 +123,7 @@ func envOr(key, fallback string) string {
 }
 
 func defaultActor() string {
-	if v := os.Getenv("FUDA_ACTOR"); v != "" {
+	if v := os.Getenv("MILEPOST_ACTOR"); v != "" {
 		return v
 	}
 	if u, err := user.Current(); err == nil {

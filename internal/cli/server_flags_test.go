@@ -51,7 +51,7 @@ func TestServerRunRejectsInvalidBasePathFlag(t *testing.T) {
 // is returned before runServer, so no server starts.
 func TestServerRunCommandRejectsInvalidBasePath(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, k := range []string{"FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_LISTEN", "FUDA_DATA_DIR"} {
+	for _, k := range []string{"MILEPOST_BASE_PATH", "MILEPOST_INSTANCE_LABEL", "MILEPOST_LISTEN", "MILEPOST_DATA_DIR"} {
 		t.Setenv(k, "")
 	}
 	cmd := NewRootCmd()

@@ -10,21 +10,21 @@ import (
 )
 
 // TestMain lets the test binary stand in for a fuda binary: Smoke starts it
-// with `server run`, and it answers /api/v1/health on FUDA_LISTEN.
+// with `server run`, and it answers /api/v1/health on MILEPOST_LISTEN.
 func TestMain(m *testing.M) {
-	if os.Getenv("FUDA_SMOKE_HELPER") == "1" {
+	if os.Getenv("MILEPOST_SMOKE_HELPER") == "1" {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{"status":"ok","version":"vtest"}`))
 		})
-		_ = http.ListenAndServe(os.Getenv("FUDA_LISTEN"), mux)
+		_ = http.ListenAndServe(os.Getenv("MILEPOST_LISTEN"), mux)
 		os.Exit(1)
 	}
 	os.Exit(m.Run())
 }
 
 func TestSmokeReturnsVersion(t *testing.T) {
-	t.Setenv("FUDA_SMOKE_HELPER", "1")
+	t.Setenv("MILEPOST_SMOKE_HELPER", "1")
 	v, err := Smoke(t.Context(), os.Args[0])
 	if err != nil || v != "vtest" {
 		t.Fatalf("Smoke = %q, %v", v, err)

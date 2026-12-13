@@ -39,7 +39,7 @@ func TestWritePluginCopiesFilesAndReplacesWrapper(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(script)
-	for _, want := range []string{"#!/bin/sh", "FUDA_URL='http://127.0.0.1:3832'", "FUDA_TOKEN='tok'", "FUDA_AGENT_ID='S1'", `exec '/opt/fuda/bin/fuda' "$@"`} {
+	for _, want := range []string{"#!/bin/sh", "MILEPOST_URL='http://127.0.0.1:3832'", "MILEPOST_TOKEN='tok'", "MILEPOST_AGENT_ID='S1'", `exec '/opt/fuda/bin/fuda' "$@"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("wrapper lacks %q:\n%s", want, s)
 		}
@@ -65,8 +65,8 @@ func TestWritePluginNoToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	script, _ := os.ReadFile(filepath.Join(dir, "scripts", "fuda"))
-	if strings.Contains(string(script), "FUDA_TOKEN") {
-		t.Errorf("wrapper sets FUDA_TOKEN without a token:\n%s", script)
+	if strings.Contains(string(script), "MILEPOST_TOKEN") {
+		t.Errorf("wrapper sets MILEPOST_TOKEN without a token:\n%s", script)
 	}
 }
 
@@ -90,7 +90,7 @@ func TestWritePluginQuotesValues(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
 	stub := filepath.Join(tmp, "it's fuda")
-	if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf '%s|%s|%s' \"$FUDA_URL\" \"$FUDA_TOKEN\" \"$1\"\n"), 0o700); err != nil {
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf '%s|%s|%s' \"$MILEPOST_URL\" \"$MILEPOST_TOKEN\" \"$1\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(tmp, "p")

@@ -35,18 +35,18 @@ func DefaultLocalPRContext() LocalPRContext {
 	}
 }
 
-// FillTask sets the agent session of a new task from FUDA_AGENT_ID, so the
+// FillTask sets the agent session of a new task from MILEPOST_AGENT_ID, so the
 // server can relate the task to the one the session works on. Only fuda
 // sessions count.
 func (l LocalPRContext) FillTask(in model.CreateTaskInput) model.CreateTaskInput {
 	if l.Getenv != nil {
-		in.AgentID = l.Getenv("FUDA_AGENT_ID")
+		in.AgentID = l.Getenv("MILEPOST_AGENT_ID")
 	}
 	return in
 }
 
 // Fill sets the branch from git when in has none, and the agent ID from
-// FUDA_AGENT_ID. A zero LocalPRContext leaves in unchanged.
+// MILEPOST_AGENT_ID. A zero LocalPRContext leaves in unchanged.
 func (l LocalPRContext) Fill(in model.LinkPullRequestInput) model.LinkPullRequestInput {
 	if in.Branch == "" && l.GitBranch != nil {
 		// A detached HEAD or a default branch names no feature branch, so it
@@ -60,7 +60,7 @@ func (l LocalPRContext) Fill(in model.LinkPullRequestInput) model.LinkPullReques
 		}
 	}
 	if l.Getenv != nil {
-		if id := l.Getenv("FUDA_AGENT_ID"); id != "" {
+		if id := l.Getenv("MILEPOST_AGENT_ID"); id != "" {
 			in.AgentID = id
 		}
 	}
@@ -68,7 +68,7 @@ func (l LocalPRContext) Fill(in model.LinkPullRequestInput) model.LinkPullReques
 }
 
 // FillBranch sets the branch from git when in has none, the head SHA from HEAD
-// when the branch was taken from git, and the agent ID from FUDA_AGENT_ID. A
+// when the branch was taken from git, and the agent ID from MILEPOST_AGENT_ID. A
 // branch the caller named keeps its own head SHA (empty means unknown), since
 // HEAD may belong to another branch.
 func (l LocalPRContext) FillBranch(in model.RecordBranchInput) model.RecordBranchInput {
@@ -88,7 +88,7 @@ func (l LocalPRContext) FillBranch(in model.RecordBranchInput) model.RecordBranc
 		}
 	}
 	if l.Getenv != nil {
-		if id := l.Getenv("FUDA_AGENT_ID"); id != "" {
+		if id := l.Getenv("MILEPOST_AGENT_ID"); id != "" {
 			in.AgentID = id
 		}
 	}

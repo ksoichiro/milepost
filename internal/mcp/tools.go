@@ -495,16 +495,16 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 		})
 
 	// Only the stdio server has the caller's environment; on the HTTP endpoint
-	// FUDA_AGENT_ID would describe the server process, not the caller.
+	// MILEPOST_AGENT_ID would describe the server process, not the caller.
 	if local.Getenv != nil {
 		add(s, c, "restart_agent_session",
 			"Restart your own fuda agent session so that MCP servers, CLAUDE.md, plugins and hooks changed since it started are read again. "+
 				"The conversation is kept. The restart happens after your current turn ends, so finish your reply promptly. "+
 				"Works only inside a session started from fuda.",
 			func(ctx context.Context, c *client.Client, _ none) (result, error) {
-				id := local.Getenv("FUDA_AGENT_ID")
+				id := local.Getenv("MILEPOST_AGENT_ID")
 				if id == "" {
-					return result{}, errors.New("FUDA_AGENT_ID is not set: this tool works only inside an agent session started from fuda")
+					return result{}, errors.New("MILEPOST_AGENT_ID is not set: this tool works only inside an agent session started from fuda")
 				}
 				if err := c.RestartAgentSession(ctx, id, true); err != nil {
 					return result{}, err

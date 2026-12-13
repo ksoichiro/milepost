@@ -150,7 +150,7 @@ func TestDefaultRegistry(t *testing.T) {
 
 func TestOrigin(t *testing.T) {
 	reg := Registry{Root: t.TempDir()}
-	t.Setenv("FUDA_PREVIEW_ORIGIN", "")
+	t.Setenv("MILEPOST_PREVIEW_ORIGIN", "")
 	if got := Origin(reg); got != "" {
 		t.Errorf("none: %q", got)
 	}
@@ -160,7 +160,7 @@ func TestOrigin(t *testing.T) {
 	if got := Origin(reg); got != "https://file.example:8443" {
 		t.Errorf("file: %q", got)
 	}
-	t.Setenv("FUDA_PREVIEW_ORIGIN", " https://env.example ")
+	t.Setenv("MILEPOST_PREVIEW_ORIGIN", " https://env.example ")
 	if got := Origin(reg); got != "https://env.example" {
 		t.Errorf("env: %q", got)
 	}
@@ -169,11 +169,11 @@ func TestOrigin(t *testing.T) {
 func TestPublicURL(t *testing.T) {
 	reg := Registry{Root: t.TempDir()}
 	e := Entry{Name: "n", Port: 4001}
-	t.Setenv("FUDA_PREVIEW_ORIGIN", "")
+	t.Setenv("MILEPOST_PREVIEW_ORIGIN", "")
 	if got := PublicURL(reg, e); got != "http://127.0.0.1:4001/n/" {
 		t.Errorf("local: %q", got)
 	}
-	t.Setenv("FUDA_PREVIEW_ORIGIN", "https://h.example:8443/")
+	t.Setenv("MILEPOST_PREVIEW_ORIGIN", "https://h.example:8443/")
 	if got := PublicURL(reg, e); got != "https://h.example:8443/n/" {
 		t.Errorf("origin: %q", got)
 	}

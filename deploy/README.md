@@ -83,16 +83,16 @@ The launchd `PATH` does not include `~/.local/bin`, where Claude Code usually
 lives. At startup the server looks for `claude` on `PATH`, then at
 `~/.local/bin/claude` and `/opt/homebrew/bin/claude`. If yours is elsewhere,
 set `claude_path` under `[refine]` in `~/.config/milepost/config.toml` (or
-`FUDA_REFINE_CLAUDE_PATH`). A launchd user agent reads the Claude Code
+`MILEPOST_REFINE_CLAUDE_PATH`). A launchd user agent reads the Claude Code
 subscription sign-in from the keychain without extra setup, so
 `claude setup-token` is not needed. If Claude Code is not signed in, Refine
 fails with a comment that says so.
 
 Refine can also run with Codex. The server looks for `codex` the same way
-(`codex_path` / `FUDA_REFINE_CODEX_PATH` to override) and uses the ChatGPT
+(`codex_path` / `MILEPOST_REFINE_CODEX_PATH` to override) and uses the ChatGPT
 sign-in that `codex login` stored in `~/.codex`. Each run picks its CLI: the
 Refine button runs the default, set with `backend` under `[refine]` (or
-`FUDA_REFINE_BACKEND`, `claude` unless changed), and its menu offers the other.
+`MILEPOST_REFINE_BACKEND`, `claude` unless changed), and its menu offers the other.
 A project can choose the CLI for automatic refine in its settings. If only one
 CLI is found, only that one can run.
 
@@ -134,7 +134,7 @@ port, so the same URL opens the app in a browser. Use `https://` exactly:
 Serve does not answer plain `http://`, and the Tailscale IP with `:3832`
 does not work because the server listens on localhost only. Point other
 devices at it with
-`FUDA_URL=https://<machine>.<tailnet>.ts.net` or `url` in
+`MILEPOST_URL=https://<machine>.<tailnet>.ts.net` or `url` in
 `~/.config/milepost/config.toml`.
 
 ## Previews
@@ -177,7 +177,7 @@ mkdir -p ~/.local/share/fuda-preview
 echo "https://<machine>.<tailnet>.ts.net:8443" > ~/.local/share/fuda-preview/origin
 ```
 
-`FUDA_PREVIEW_ORIGIN` overrides the file. The proxy also uses the origin to
+`MILEPOST_PREVIEW_ORIGIN` overrides the file. The proxy also uses the origin to
 guard against DNS rebinding: it answers 403 unless the `Host` header is a
 loopback address or the origin's host name. Without an origin, only loopback
 works. Run `make preview` in a worktree to
@@ -196,7 +196,7 @@ To require a token, give the server one. Clients send it as a bearer token. Set
 the same value on the server and on every machine that runs the CLI. fuda looks
 for it in this order and uses the first it finds:
 
-1. The `FUDA_TOKEN` environment variable.
+1. The `MILEPOST_TOKEN` environment variable.
 2. `token_command` in `~/.config/milepost/config.toml`: a shell command (run with
    `/bin/sh -c`) whose output is the token, for a keychain or password manager.
 3. A token file: `~/.config/milepost/token` (next to `config.toml`, following
@@ -268,7 +268,7 @@ Three things must be in place on the Mac that runs the server:
 - `gh` signed in for the user that runs the server (`gh auth status`). It is
   needed only for Merge and finish. The server looks for it on `PATH`, then at
   `/opt/homebrew/bin/gh`. To use another binary set `gh_path` under
-  `[github]` (or `FUDA_GH_PATH`).
+  `[github]` (or `MILEPOST_GH_PATH`).
 - The worktree root readable in the Claude Code sandbox. Agents work in
   `~/.milepost/worktrees/<prefix>/<name>`, outside the repository. If your Claude
   Code settings restrict reads (a sandbox read allowlist), add
@@ -311,13 +311,13 @@ the push services:
 
 ```toml
 [push]
-subject = "mailto:you@example.com"   # or FUDA_PUSH_SUBJECT, default mailto:fuda@localhost
+subject = "mailto:you@example.com"   # or MILEPOST_PUSH_SUBJECT, default mailto:fuda@localhost
 ```
 
 ## Data, backup and restore
 
 Data lives in `$XDG_DATA_HOME/milepost`, or `~/.local/share/milepost` when that
-is unset. Override it with `FUDA_DATA_DIR` or `data_dir` in the config file. The
+is unset. Override it with `MILEPOST_DATA_DIR` or `data_dir` in the config file. The
 database is `fuda.db` in that directory (the file name kept its old name on
 purpose, so backups and restores keep working) and backups go to its `backups`
 subdirectory.
@@ -506,7 +506,7 @@ server machine and restart the server:
 mcp_remote = true
 ```
 
-`FUDA_MCP_REMOTE=1` does the same. Set a token alongside it (a token file or
+`MILEPOST_MCP_REMOTE=1` does the same. Set a token alongside it (a token file or
 `token_command`, see [Optional bearer token](#optional-bearer-token)) so that
 only clients holding the token can reach the API and MCP. stdio needs none of this
 because `fuda mcp stdio` talks to the server over the API.
@@ -539,7 +539,7 @@ the agent which language to write in for each project. fuda also supplies the
 guard as a session hook to its own Codex task sessions. Codex's hook review and
 trust requirements apply to that hook too.
 
-Codex plugins have no options, so the binary is found through `FUDA_PATH`
+Codex plugins have no options, so the binary is found through `MILEPOST_PATH`
 (absolute path, set it in the environment Codex starts in), then `fuda` on
 `PATH`, then `~/.local/bin/fuda`, `$GOBIN/fuda`, and `~/go/bin/fuda`. The requirements above apply.
 
@@ -559,4 +559,4 @@ name, the unpushed commits (messages and added lines), the PR title or the PR
 body contain an ID of the repository's project. Run `make deploy` and restart
 the agent session to pick it up. Codex skips the guard until its hook is
 trusted, and hook failures can allow the command to run. To let a command
-through on purpose, put `FUDA_ALLOW_TASK_IDS=1` in front of it.
+through on purpose, put `MILEPOST_ALLOW_TASK_IDS=1` in front of it.

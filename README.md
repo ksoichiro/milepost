@@ -19,8 +19,13 @@ make build
 ./bin/fuda server run
 ```
 
-For a throwaway trial, start it with `FUDA_DATA_DIR=$(mktemp -d)` so nothing
+For a throwaway trial, start it with `MILEPOST_DATA_DIR=$(mktemp -d)` so nothing
 lands in your real data directory.
+
+Environment variables start with `MILEPOST_`. The names from before the rename
+(`FUDA_URL`, `FUDA_TOKEN` and so on) are still read: the `fuda` binary turns
+each `FUDA_*` into `MILEPOST_*` at start, and `MILEPOST_*` wins when both are
+set. This is a stopgap for the move, so change the names you set yourself.
 
 In another terminal:
 
@@ -75,7 +80,7 @@ CLI and its version. "Detect again" looks once more, for a CLI installed after
 the server started, and new Refine runs and agent sessions use what it finds.
 
 The language that Refine, agent sessions, chat and the MCP instructions use
-when a project sets none is the top-level `language` key (`FUDA_LANGUAGE`),
+when a project sets none is the top-level `language` key (`MILEPOST_LANGUAGE`),
 `English` by default. Set it to `Japanese` to keep the old default.
 
 Configure the rest in the `[refine]` section of `~/.config/milepost/config.toml`, or
@@ -83,18 +88,18 @@ with the environment variables:
 
 | Key | Environment | Default |
 | --- | --- | --- |
-| `backend` | `FUDA_REFINE_BACKEND` | `claude`. The CLI a Refine run uses when the start does not name one (`codex` runs `codex exec`). The server looks for both CLIs, and each run can pick one: the Refine button's menu, the `backend` field of the start request, and the project's "Automatic refine runs on" setting. Agent sessions and Ask choose their backend per start. |
-| `codex_path` | `FUDA_REFINE_CODEX_PATH` | `codex` from `PATH`, then the login shell `PATH`, then `~/.local/bin/codex`, then `/opt/homebrew/bin/codex` |
-| `claude_path` | `FUDA_REFINE_CLAUDE_PATH` | `claude` from `PATH`, then the login shell `PATH`, then `~/.local/bin/claude`, then `/opt/homebrew/bin/claude` |
-| `timeout` | `FUDA_REFINE_TIMEOUT` | `5m` |
-| `max_concurrent` | `FUDA_REFINE_MAX_CONCURRENT` | `2` |
-| `language` | `FUDA_REFINE_LANGUAGE` | Deprecated. Use the top-level `language` above. Still read when that is unset, with a warning at startup. |
-| `model` | `FUDA_REFINE_MODEL` | none (the CLI's own default). A Claude alias such as `sonnet` or a model ID, for Claude Code runs. The value set in Preferences wins. |
-| `codex_model` | `FUDA_REFINE_CODEX_MODEL` | none (Codex chooses). The model of Codex runs. The value set in Preferences wins. |
-| `light_model` | `FUDA_REFINE_LIGHT_MODEL` | `haiku`. Model for simple Claude Code refines. Empty disables automatic selection. The value set in Preferences wins. |
-| `codex_light_model` | `FUDA_REFINE_CODEX_LIGHT_MODEL` | empty (automatic selection disabled). Model for simple Codex refines. The value set in Preferences wins. |
-| `check_model` | `FUDA_REFINE_CHECK_MODEL` | `haiku`. Model for difficulty classification and checking open questions in Claude Code runs. The value set in Preferences wins. |
-| `codex_check_model` | `FUDA_REFINE_CODEX_CHECK_MODEL` | none (Codex chooses). The same checks for Codex runs. The value set in Preferences wins. |
+| `backend` | `MILEPOST_REFINE_BACKEND` | `claude`. The CLI a Refine run uses when the start does not name one (`codex` runs `codex exec`). The server looks for both CLIs, and each run can pick one: the Refine button's menu, the `backend` field of the start request, and the project's "Automatic refine runs on" setting. Agent sessions and Ask choose their backend per start. |
+| `codex_path` | `MILEPOST_REFINE_CODEX_PATH` | `codex` from `PATH`, then the login shell `PATH`, then `~/.local/bin/codex`, then `/opt/homebrew/bin/codex` |
+| `claude_path` | `MILEPOST_REFINE_CLAUDE_PATH` | `claude` from `PATH`, then the login shell `PATH`, then `~/.local/bin/claude`, then `/opt/homebrew/bin/claude` |
+| `timeout` | `MILEPOST_REFINE_TIMEOUT` | `5m` |
+| `max_concurrent` | `MILEPOST_REFINE_MAX_CONCURRENT` | `2` |
+| `language` | `MILEPOST_REFINE_LANGUAGE` | Deprecated. Use the top-level `language` above. Still read when that is unset, with a warning at startup. |
+| `model` | `MILEPOST_REFINE_MODEL` | none (the CLI's own default). A Claude alias such as `sonnet` or a model ID, for Claude Code runs. The value set in Preferences wins. |
+| `codex_model` | `MILEPOST_REFINE_CODEX_MODEL` | none (Codex chooses). The model of Codex runs. The value set in Preferences wins. |
+| `light_model` | `MILEPOST_REFINE_LIGHT_MODEL` | `haiku`. Model for simple Claude Code refines. Empty disables automatic selection. The value set in Preferences wins. |
+| `codex_light_model` | `MILEPOST_REFINE_CODEX_LIGHT_MODEL` | empty (automatic selection disabled). Model for simple Codex refines. The value set in Preferences wins. |
+| `check_model` | `MILEPOST_REFINE_CHECK_MODEL` | `haiku`. Model for difficulty classification and checking open questions in Claude Code runs. The value set in Preferences wins. |
+| `codex_check_model` | `MILEPOST_REFINE_CODEX_CHECK_MODEL` | none (Codex chooses). The same checks for Codex runs. The value set in Preferences wins. |
 
 ## Agent sessions
 
@@ -140,18 +145,18 @@ a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 
 | Key | Environment | Default |
 | --- | --- | --- |
-| `[agent] idle_timeout` | `FUDA_AGENT_IDLE_TIMEOUT` | `12h`. A session waiting for you this long stops its `claude` and resumes on your next message. The stop never triggers auto-merge. |
-| `[agent] log_retention` | `FUDA_AGENT_LOG_RETENTION` | `168h`. The server removes a finished session's host log and spool (in `agents/` under the data directory) this long after it finished. The same value removes the run logs of Refine (`refine-logs/<refinement id>.jsonl`, claude's stream-json output, kept so a timeout can be traced). |
-| `[agent] worktree_dir` | `FUDA_AGENT_WORKTREE_DIR` | `~/.milepost/worktrees` |
-| `[agent] host_url` | `FUDA_AGENT_HOST_URL` | the listen address plus base path. The URL agent hosts use to reach the server. Previews set it to their proxy URL, so a host survives the server coming back on another port. |
-| `[agent] stub` | `FUDA_AGENT_STUB` | off. Runs a scripted stand-in for `claude` (previews and end-to-end tests use it). Without a token, repository paths must be inside the data directory. |
-| `[agent] model` | `FUDA_AGENT_MODEL` | none. `fable`, `opus`, `sonnet` or `haiku`, the model the Start agent dialog opens with. The value set in Preferences wins. |
-| `[agent] effort` | `FUDA_AGENT_EFFORT` | none. `low`, `medium`, `high`, `xhigh` or `max`, like `model`. |
-| `[agent] mode` | `FUDA_AGENT_MODE` | none (`auto`). `auto`, `acceptEdits`, `manual` or `plan`, like `model`. |
-| `[agent] backend` | `FUDA_AGENT_BACKEND` | none (`claude`). `claude` or `codex`, the backend the Start agent dialog opens with. The value set in Preferences wins. |
-| `[agent] codex_model`, `codex_effort`, `codex_mode` | `FUDA_AGENT_CODEX_MODEL`, `FUDA_AGENT_CODEX_EFFORT`, `FUDA_AGENT_CODEX_MODE` | none (Codex chooses, mode `workspace-write`). The Codex counterparts of `model`, `effort` and `mode`, kept apart because the choices differ. Modes: `workspace-write`, `read-only`, `auto-review`, `full-access`. |
-| `[agent] auto_resume` | `FUDA_AGENT_AUTO_RESUME` | on. Resumes a session that stopped on the Claude or Codex usage limit once the limit resets. A Codex session is resumed only when Codex reported when its limit resets. The value set in Preferences wins. |
-| `[github] gh_path` | `FUDA_GH_PATH` | `gh` from `PATH`, then `/opt/homebrew/bin/gh` |
+| `[agent] idle_timeout` | `MILEPOST_AGENT_IDLE_TIMEOUT` | `12h`. A session waiting for you this long stops its `claude` and resumes on your next message. The stop never triggers auto-merge. |
+| `[agent] log_retention` | `MILEPOST_AGENT_LOG_RETENTION` | `168h`. The server removes a finished session's host log and spool (in `agents/` under the data directory) this long after it finished. The same value removes the run logs of Refine (`refine-logs/<refinement id>.jsonl`, claude's stream-json output, kept so a timeout can be traced). |
+| `[agent] worktree_dir` | `MILEPOST_AGENT_WORKTREE_DIR` | `~/.milepost/worktrees` |
+| `[agent] host_url` | `MILEPOST_AGENT_HOST_URL` | the listen address plus base path. The URL agent hosts use to reach the server. Previews set it to their proxy URL, so a host survives the server coming back on another port. |
+| `[agent] stub` | `MILEPOST_AGENT_STUB` | off. Runs a scripted stand-in for `claude` (previews and end-to-end tests use it). Without a token, repository paths must be inside the data directory. |
+| `[agent] model` | `MILEPOST_AGENT_MODEL` | none. `fable`, `opus`, `sonnet` or `haiku`, the model the Start agent dialog opens with. The value set in Preferences wins. |
+| `[agent] effort` | `MILEPOST_AGENT_EFFORT` | none. `low`, `medium`, `high`, `xhigh` or `max`, like `model`. |
+| `[agent] mode` | `MILEPOST_AGENT_MODE` | none (`auto`). `auto`, `acceptEdits`, `manual` or `plan`, like `model`. |
+| `[agent] backend` | `MILEPOST_AGENT_BACKEND` | none (`claude`). `claude` or `codex`, the backend the Start agent dialog opens with. The value set in Preferences wins. |
+| `[agent] codex_model`, `codex_effort`, `codex_mode` | `MILEPOST_AGENT_CODEX_MODEL`, `MILEPOST_AGENT_CODEX_EFFORT`, `MILEPOST_AGENT_CODEX_MODE` | none (Codex chooses, mode `workspace-write`). The Codex counterparts of `model`, `effort` and `mode`, kept apart because the choices differ. Modes: `workspace-write`, `read-only`, `auto-review`, `full-access`. |
+| `[agent] auto_resume` | `MILEPOST_AGENT_AUTO_RESUME` | on. Resumes a session that stopped on the Claude or Codex usage limit once the limit resets. A Codex session is resumed only when Codex reported when its limit resets. The value set in Preferences wins. |
+| `[github] gh_path` | `MILEPOST_GH_PATH` | `gh` from `PATH`, then `/opt/homebrew/bin/gh` |
 
 ### Server token
 
@@ -161,9 +166,9 @@ set. Keep it out of `config.toml` itself, which agents may be asked to read.
 
 | Key | Environment | Default |
 | --- | --- | --- |
-| `token_command` | | none. A shell command whose output is the token, such as `/usr/bin/security find-generic-password -s fuda -w`. Used when `FUDA_TOKEN` is unset. Runs on every server and CLI start, and an error or empty output stops fuda. |
-| `token_file` | | `token` next to `config.toml` (`~/.config/milepost/token`), skipped when absent. Used when neither `FUDA_TOKEN` nor `token_command` is set. A `token_file` that cannot be read stops fuda. |
-| `token` | `FUDA_TOKEN` | none. The environment variable wins over everything. The config key is deprecated: it is still read last, with a warning. |
+| `token_command` | | none. A shell command whose output is the token, such as `/usr/bin/security find-generic-password -s fuda -w`. Used when `MILEPOST_TOKEN` is unset. Runs on every server and CLI start, and an error or empty output stops fuda. |
+| `token_file` | | `token` next to `config.toml` (`~/.config/milepost/token`), skipped when absent. Used when neither `MILEPOST_TOKEN` nor `token_command` is set. A `token_file` that cannot be read stops fuda. |
+| `token` | `MILEPOST_TOKEN` | none. The environment variable wins over everything. The config key is deprecated: it is still read last, with a warning. |
 
 ### Repositories fuda creates
 
@@ -180,7 +185,7 @@ directory.
 
 | Key | Environment | Default |
 | --- | --- | --- |
-| `[repos] dir` | `FUDA_REPOS_DIR` | `~/.milepost/repos` |
+| `[repos] dir` | `MILEPOST_REPOS_DIR` | `~/.milepost/repos` |
 
 ### Sorting the inbox
 
@@ -205,7 +210,7 @@ run sorts from the text and the URL alone.
 | --- | --- |
 | `[sort] read_tools` | none. The tools, in Claude Code's own syntax, the read step may call, for example `["mcp__slack__get_thread", "WebFetch(domain:docs.google.com)"]`. The read step loads your MCP servers and settings, and a hook denies every call this list does not grant, including `WebFetch` outside the listed domains. `Read`, `Grep`, `Glob`, `Write`, `Edit` and `Bash` are never granted. Pick read-only tools: the pages are untrusted text. |
 | `[sort] codex_read` | off. Lets the read step run with Codex. Codex has no per-tool list, so this applies your whole `config.toml` (MCP servers, network access) in the read-only sandbox. |
-| `[sort] delay` | `1m`, at least `1m`. How long an inbox task must stay unedited before the server sorts it on its own (`FUDA_SORT_DELAY`). Turn automatic sorting off per project with "Sort automatically" in the inbox settings. |
+| `[sort] delay` | `1m`, at least `1m`. How long an inbox task must stay unedited before the server sorts it on its own (`MILEPOST_SORT_DELAY`). Turn automatic sorting off per project with "Sort automatically" in the inbox settings. |
 
 ### Notifications
 
@@ -223,7 +228,7 @@ in its database.
 
 | Key | Environment | Default |
 | --- | --- | --- |
-| `[push] subject` | `FUDA_PUSH_SUBJECT` | `mailto:fuda@localhost`. The contact URL sent to push services with each message. |
+| `[push] subject` | `MILEPOST_PUSH_SUBJECT` | `mailto:fuda@localhost`. The contact URL sent to push services with each message. |
 
 ## Ask
 
@@ -332,7 +337,7 @@ From other devices the scheme must be `https://`: Tailscale Serve exposes
 HTTPS only, and the server itself listens on localhost, so `http://` or the
 Tailscale IP with the port does not reach it. It is a PWA: use "Install" in
 the browser or "Add to Home Screen" on a phone.
-`make seed` fills an empty server with demo data (`FUDA_URL` picks the server).
+`make seed` fills an empty server with demo data (`MILEPOST_URL` picks the server).
 
 | Key | Action |
 | --- | --- |

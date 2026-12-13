@@ -7,9 +7,9 @@ LDFLAGS := -X github.com/ksoichiro/milepost/internal/cli.Version=$(VERSION)
 
 .PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists
 
-FUDA_URL ?= http://127.0.0.1:3832
-FUDA_TEST_MAX_RUNS ?= 2
-export FUDA_TEST_MAX_RUNS
+MILEPOST_URL ?= http://127.0.0.1:3832
+MILEPOST_TEST_MAX_RUNS ?= 2
+export MILEPOST_TEST_MAX_RUNS
 
 build: web
 	go build -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/fuda
@@ -107,9 +107,9 @@ tla:
 web-size: web
 	./scripts/check-bundle-size.sh
 
-# Fills a fresh server (FUDA_URL) with demo data; refuses a non-empty one.
+# Fills a fresh server (MILEPOST_URL) with demo data; refuses a non-empty one.
 seed:
-	./scripts/seed.sh $(FUDA_URL)
+	./scripts/seed.sh $(MILEPOST_URL)
 
 # Per-worktree preview server next to production (see docs for fuda-preview).
 # PREVIEW_FLAGS=--reset wipes and re-seeds the preview's data.

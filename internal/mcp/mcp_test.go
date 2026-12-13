@@ -619,7 +619,7 @@ func TestRestartToolOnlyOnStdioServer(t *testing.T) {
 func TestRestartToolNeedsAgentSession(t *testing.T) {
 	cs, calls := restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(string) string { return "" }}))
 	res := call(t, cs, "restart_agent_session", nil)
-	if !res.IsError || !strings.Contains(text(t, res), "FUDA_AGENT_ID") {
+	if !res.IsError || !strings.Contains(text(t, res), "MILEPOST_AGENT_ID") {
 		t.Errorf("result = %v %q", res.IsError, text(t, res))
 	}
 	if len(*calls) != 0 {
@@ -628,7 +628,7 @@ func TestRestartToolNeedsAgentSession(t *testing.T) {
 }
 
 func TestRestartToolRestartsOwnSessionAfterTheTurn(t *testing.T) {
-	env := map[string]string{"FUDA_AGENT_ID": "SESS1"}
+	env := map[string]string{"MILEPOST_AGENT_ID": "SESS1"}
 	cs, calls := restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(k string) string { return env[k] }}))
 	res := call(t, cs, "restart_agent_session", nil)
 	if res.IsError {
@@ -643,7 +643,7 @@ func TestRestartToolRestartsOwnSessionAfterTheTurn(t *testing.T) {
 }
 
 func TestRestartToolReportsAPIError(t *testing.T) {
-	env := map[string]string{"FUDA_AGENT_ID": "missing"}
+	env := map[string]string{"MILEPOST_AGENT_ID": "missing"}
 	cs, _ := restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(k string) string { return env[k] }}))
 	res := call(t, cs, "restart_agent_session", nil)
 	if !res.IsError || !strings.Contains(text(t, res), "404") {

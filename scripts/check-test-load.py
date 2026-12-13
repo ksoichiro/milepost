@@ -38,14 +38,14 @@ def count_runs(processes):
 
 
 def main():
-    if os.environ.get('FUDA_SKIP_LOAD_CHECK') == '1':
+    if os.environ.get('MILEPOST_SKIP_LOAD_CHECK') == '1':
         return 0
     try:
-        limit = int(os.environ.get('FUDA_TEST_MAX_RUNS', '2'))
+        limit = int(os.environ.get('MILEPOST_TEST_MAX_RUNS', '2'))
         if limit < 1:
             raise ValueError
     except ValueError:
-        print('FUDA_TEST_MAX_RUNS must be a positive integer', file=sys.stderr)
+        print('MILEPOST_TEST_MAX_RUNS must be a positive integer', file=sys.stderr)
         return 1
     deadline = time.monotonic() + 600
     while True:

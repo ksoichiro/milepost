@@ -170,10 +170,10 @@ func (r Registry) Remove(name string) error {
 	return os.RemoveAll(r.Dir(name))
 }
 
-// Origin is the public origin previews are reached at: FUDA_PREVIEW_ORIGIN,
+// Origin is the public origin previews are reached at: MILEPOST_PREVIEW_ORIGIN,
 // else the trimmed first line of <root>/origin, else "".
 func Origin(reg Registry) string {
-	if v := strings.TrimSpace(os.Getenv("FUDA_PREVIEW_ORIGIN")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("MILEPOST_PREVIEW_ORIGIN")); v != "" {
 		return v
 	}
 	b, err := os.ReadFile(filepath.Join(reg.Root, "origin"))

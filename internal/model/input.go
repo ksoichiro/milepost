@@ -119,7 +119,7 @@ type CreateTaskInput struct {
 	RelatedTo []string `json:"related_to,omitempty"`
 	// Labels are existing label names of the project to put on the new task.
 	Labels []string `json:"labels,omitempty" doc:"Existing label names of the project; an unknown name is 422"`
-	// AgentID is the fuda agent session of the caller (FUDA_AGENT_ID). When
+	// AgentID is the fuda agent session of the caller (MILEPOST_AGENT_ID). When
 	// RelatedTo is empty, the task of that session is linked if it is in the
 	// same project. The caller's process fills it in, like a pull request's.
 	AgentID string `json:"agent_id,omitempty"`

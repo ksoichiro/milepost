@@ -6,7 +6,7 @@ import { expect, test as base, type Locator, type Page } from "@playwright/test"
 // should the environment variable not reach this worker.
 function serverUrl(): string {
   return (
-    process.env.FUDA_E2E_URL ??
+    process.env.MILEPOST_E2E_URL ??
     readFileSync(resolve(import.meta.dirname, "../test-results/e2e-url.txt"), "utf8")
   );
 }

@@ -466,8 +466,8 @@ func TestClaudeRunnerMissingWorkDir(t *testing.T) {
 // signed-in claude, so it is opt-in and meant to be rerun after Claude Code
 // updates.
 func TestLiveClaudeConfinement(t *testing.T) {
-	if os.Getenv("FUDA_REFINE_LIVE") != "1" {
-		t.Skip("set FUDA_REFINE_LIVE=1 to run against the real claude")
+	if os.Getenv("MILEPOST_REFINE_LIVE") != "1" {
+		t.Skip("set MILEPOST_REFINE_LIVE=1 to run against the real claude")
 	}
 	home, _ := os.UserHomeDir()
 	path, err := Resolve("", exec.LookPath, home)

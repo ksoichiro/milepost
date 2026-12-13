@@ -31,7 +31,7 @@ class TestProcessCounting(unittest.TestCase):
 
 
 class TestGuard(unittest.TestCase):
-    @mock.patch.dict('os.environ', {'FUDA_TEST_MAX_RUNS': '2'}, clear=True)
+    @mock.patch.dict('os.environ', {'MILEPOST_TEST_MAX_RUNS': '2'}, clear=True)
     @mock.patch.object(load.time, 'sleep')
     @mock.patch.object(load.subprocess, 'check_output', side_effect=[
         '10 1 go test ./...\n20 1 go test ./...\n',
@@ -42,17 +42,17 @@ class TestGuard(unittest.TestCase):
         sleep.assert_called_once()
         self.assertEqual(check_output.call_count, 2)
 
-    @mock.patch.dict('os.environ', {'FUDA_TEST_MAX_RUNS': '0'}, clear=True)
+    @mock.patch.dict('os.environ', {'MILEPOST_TEST_MAX_RUNS': '0'}, clear=True)
     def test_rejects_invalid_limit(self):
         self.assertEqual(load.main(), 1)
 
-    @mock.patch.dict('os.environ', {'FUDA_SKIP_LOAD_CHECK': '1'}, clear=True)
+    @mock.patch.dict('os.environ', {'MILEPOST_SKIP_LOAD_CHECK': '1'}, clear=True)
     @mock.patch.object(load.subprocess, 'check_output')
     def test_skip_bypasses_process_check(self, check_output):
         self.assertEqual(load.main(), 0)
         check_output.assert_not_called()
 
-    @mock.patch.dict('os.environ', {'FUDA_TEST_MAX_RUNS': '1'}, clear=True)
+    @mock.patch.dict('os.environ', {'MILEPOST_TEST_MAX_RUNS': '1'}, clear=True)
     @mock.patch.object(load.time, 'monotonic', side_effect=[0, 600])
     @mock.patch.object(load.subprocess, 'check_output', return_value='10 1 go test ./...\n')
     def test_times_out(self, check_output, monotonic):

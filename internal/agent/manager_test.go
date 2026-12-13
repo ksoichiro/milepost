@@ -64,7 +64,7 @@ func TestMain(m *testing.M) {
 		"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_SYSTEM": os.DevNull,
 		"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
 		"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
-		"FUDA_PREVIEW_ORIGIN": "",
+		"MILEPOST_PREVIEW_ORIGIN": "",
 	} {
 		_ = os.Setenv(k, v)
 	}

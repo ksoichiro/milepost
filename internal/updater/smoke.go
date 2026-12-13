@@ -32,8 +32,8 @@ func Smoke(ctx context.Context, binary string) (string, error) {
 	defer cancel()
 	proc := exec.CommandContext(ctx, binary, "server", "run")
 	// The throwaway server must not read the production config or token.
-	proc.Env = append(os.Environ(), "FUDA_DATA_DIR="+dataDir, "FUDA_LISTEN="+addr,
-		"FUDA_URL=http://"+addr, "FUDA_TOKEN=", "FUDA_BASE_PATH=/", "XDG_CONFIG_HOME="+dataDir)
+	proc.Env = append(os.Environ(), "MILEPOST_DATA_DIR="+dataDir, "MILEPOST_LISTEN="+addr,
+		"MILEPOST_URL=http://"+addr, "MILEPOST_TOKEN=", "MILEPOST_BASE_PATH=/", "XDG_CONFIG_HOME="+dataDir)
 	if err := proc.Start(); err != nil {
 		return "", err
 	}

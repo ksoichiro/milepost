@@ -52,7 +52,7 @@ func validEntry(kv string) bool {
 	return ok && k != "" && !strings.ContainsAny(k, " \t\n")
 }
 
-// AgentEnv returns base with FUDA_AGENT_ID set to the session and without the
+// AgentEnv returns base with MILEPOST_AGENT_ID set to the session and without the
 // variables that belong to whoever started the server: Claude Code's markers for its own children (a server started
 // from inside an agent, as previews are, would pass them on), the server
 // token, and the Anthropic API credentials and endpoint. Without the latter
@@ -63,7 +63,7 @@ func AgentEnv(base []string, sessionID string) []string {
 	for _, kv := range base {
 		k, _, _ := strings.Cut(kv, "=")
 		switch {
-		case k == "CLAUDECODE", k == "FUDA_TOKEN", k == "FUDA_AGENT_ID",
+		case k == "CLAUDECODE", k == "MILEPOST_TOKEN", k == "MILEPOST_AGENT_ID",
 			k == "ANTHROPIC_API_KEY", k == "ANTHROPIC_AUTH_TOKEN", k == "ANTHROPIC_BASE_URL",
 			strings.HasPrefix(k, "CLAUDE_CODE_"):
 			continue
@@ -72,7 +72,7 @@ func AgentEnv(base []string, sessionID string) []string {
 	}
 	// claude emits session_state_changed only with this set. It is dropped with
 	// the other CLAUDE_CODE_ variables above, so set it again on purpose.
-	return append(out, "FUDA_AGENT_ID="+sessionID, "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1")
+	return append(out, "MILEPOST_AGENT_ID="+sessionID, "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1")
 }
 
 // CheckpointEnv returns base with Claude Code's file checkpoints switched on,
@@ -94,7 +94,7 @@ const CodexActor = "codex"
 
 // CodexEnv returns base for a Codex process: without the OpenAI credentials
 // and endpoint, so Codex uses the owner's ChatGPT sign-in and never bills an
-// API key (design section 2, anti-goals), and with FUDA_ACTOR naming Codex.
+// API key (design section 2, anti-goals), and with MILEPOST_ACTOR naming Codex.
 // A nil base means the host's own environment.
 func CodexEnv(base []string) []string {
 	if base == nil {
@@ -104,12 +104,12 @@ func CodexEnv(base []string) []string {
 	for _, kv := range base {
 		k, _, _ := strings.Cut(kv, "=")
 		switch k {
-		case "OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID", "FUDA_ACTOR", "FUDA_TOKEN":
+		case "OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID", "MILEPOST_ACTOR", "MILEPOST_TOKEN":
 			continue
 		}
 		out = append(out, kv)
 	}
-	return append(out, "FUDA_ACTOR="+CodexActor)
+	return append(out, "MILEPOST_ACTOR="+CodexActor)
 }
 
 func envGet(env []string, k string) string {
