@@ -138,7 +138,7 @@ Lists the project's labels with task counts. Edit a label's name, recolor it or
 delete it. Each row links to the task list filtered by that label. Labels
 are attached to tasks from the Labels field of the task detail. Agents can add
 and remove existing labels through MCP and the CLI too (`list_labels`,
-`update_task`, `fuda task update --add-label`), so a label may appear on a task
+`update_task`, `milepost task update --add-label`), so a label may appear on a task
 without anyone opening it here. Agents do not create labels.
 
 ## Schedules
@@ -186,7 +186,7 @@ badge. What remains is auto-merged changes, merges an agent made on its own
 (outside Merge and finish), and merges made outside fuda. Open it from "Merged" in the Rail or
 the palette, or the "Merged" button of Branches. Use it once a day.
 A project that commits to main outside fuda can turn it off: untick "Review
-merges in the Merged view" in its settings (or `fuda project update --merged-review=false`).
+merges in the Merged view" in its settings (or `milepost project update --merged-review=false`).
 The Merged entries and the Unreviewed merges badge then disappear for that
 project. Marks already written stay in the database.
 
@@ -359,7 +359,7 @@ and a phone has one touch size (44px).
 about using fuda itself. It belongs to no project. It can read only the
 documents embedded in the running binary, so its answers match the version you
 run, and it cannot read your repositories or tasks. If the documents do not
-cover a question it says so. The same documents print with `fuda docs`.
+cover a question it says so. The same documents print with `milepost docs`.
 
 ## Reviewing a task's changes
 

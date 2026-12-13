@@ -101,7 +101,7 @@ func lookGit() (string, error) {
 	return "", errors.New("git not found")
 }
 
-// agentSpawner starts `fuda agent host --session <id>` detached (its own
+// agentSpawner starts `milepost agent host --session <id>` detached (its own
 // session, so it outlives the server) with its output in <spool>/<id>.log.
 // The host reads everything it needs from the variables set here.
 func agentSpawner(exe, spoolDir string, claudeArgv, codexArgv func() []string, cfg config.Config) agent.Spawner {

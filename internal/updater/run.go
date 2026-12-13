@@ -242,12 +242,12 @@ func (r *run) build(ctx context.Context, worktree, version string) error {
 	// The smoke test reads a throwaway config, so the production file is
 	// checked here, with the build about to replace the running one.
 	var chk bytes.Buffer
-	if err := r.sh(ctx, "", &chk, filepath.Join(r.stage, "fuda"), "config", "check"); err != nil {
+	if err := r.sh(ctx, "", &chk, filepath.Join(r.stage, "milepost"), "config", "check"); err != nil {
 		// The reason (which key) is the command's last line, not the exit status.
 		lines := strings.Split(strings.TrimSpace(chk.String()), "\n")
 		return fmt.Errorf("config check failed: %s: %w", lines[len(lines)-1], err)
 	}
-	got, err := r.u.cfg.SmokeStart(ctx, filepath.Join(r.stage, "fuda"))
+	got, err := r.u.cfg.SmokeStart(ctx, filepath.Join(r.stage, "milepost"))
 	if err != nil {
 		return fmt.Errorf("smoke test failed: %w", err)
 	}
@@ -284,7 +284,7 @@ func (r *run) swapAndVerify(ctx context.Context, version string) error {
 	if err := os.Rename(c.BinaryPath, r.prev()); err != nil {
 		return fmt.Errorf("keep the previous binary: %w", err)
 	}
-	if err := os.Rename(filepath.Join(r.stage, "fuda"), c.BinaryPath); err != nil {
+	if err := os.Rename(filepath.Join(r.stage, "milepost"), c.BinaryPath); err != nil {
 		return fmt.Errorf("install the new binary: %w", err)
 	}
 	if err := r.sh(ctx, "", nil, "launchctl", "bootstrap", r.domain(), c.Plist); err != nil {
@@ -365,7 +365,7 @@ func (r *run) rollBack(ctx context.Context, cause error) error {
 	// The staged binary restores the database, not the previous release,
 	// which may not have the command yet. Once the swap moved it into place
 	// the installed binary is the same file.
-	restorer := filepath.Join(r.stage, "fuda")
+	restorer := filepath.Join(r.stage, "milepost")
 	if _, err := os.Stat(restorer); err != nil {
 		restorer = c.BinaryPath
 	}

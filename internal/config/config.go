@@ -248,7 +248,7 @@ func Load() (Config, error) {
 }
 
 // Check loads the configuration like Load and returns the config file's
-// unknown keys instead of ignoring them, for `fuda config check`. Warnings are
+// unknown keys instead of ignoring them, for `milepost config check`. Warnings are
 // the notes Load prints that do not stop a start.
 func Check() (path string, unknown, warnings []string, err error) {
 	_, n, err := load()

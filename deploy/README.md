@@ -10,8 +10,11 @@ connects Claude Code to it.
 make install
 ```
 
-This builds the web UI and installs the binary at `~/.local/bin/fuda`,
-independent of GOPATH. Add this directory to your shell's PATH if needed:
+This builds the web UI and installs the binary at `~/.local/bin/milepost`,
+independent of GOPATH. A symlink `~/.local/bin/fuda` (and `fuda-preview` for the
+preview proxy) points to it, so the launchd plists, hooks and shell habits that
+still use the old name keep working. Add this directory to your shell's PATH if
+needed:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -71,7 +74,7 @@ customizations before running it, then reapply them. Regenerate and reload the
 agents when the directory changes.
 
 The server plist has `RunAtLoad` and `KeepAlive`, so it starts at login and
-restarts if it exits. Check it with `fuda server status` or read the log:
+restarts if it exits. Check it with `milepost server status` or read the log:
 
 ```sh
 tail -f ~/Library/Logs/fuda.log
@@ -109,7 +112,7 @@ loaded into Codex sessions.
 
 ## Nightly backup
 
-`com.ksoichiro.fuda-backup.plist` runs `fuda data backup` every day at 03:30
+`com.ksoichiro.fuda-backup.plist` runs `milepost data backup` every day at 03:30
 through `StartCalendarInterval`. The server must be running because the CLI
 asks it to write the backup. Output goes to the same log file.
 Backups are pruned after every run, see "Backup retention" below.
@@ -139,7 +142,7 @@ devices at it with
 
 ## Previews
 
-`fuda-preview` runs a separate fuda server per git worktree, each with its own
+`milepost-preview` runs a separate fuda server per git worktree, each with its own
 data, so you can try a branch next to production. A preview keeps its data
 across `make preview` runs. Use `make preview PREVIEW_FLAGS=--reset` to wipe it
 and seed it again. `make preview TASK=<task ID>` shows a fuda task ID next to
@@ -159,7 +162,7 @@ The plist follows the same `/bin/sh -c` pattern as the server plist and logs to
 `~/Library/Logs/fuda-preview.log`. The proxy listens on `127.0.0.1:3833` and
 sweeps once a minute. Unload it with `launchctl bootout` as shown above.
 
-To update the proxy after a change to `fuda-preview` is merged, run
+To update the proxy after a change to `milepost-preview` is merged, run
 `make deploy-preview` on `main`. Like `make deploy` it refuses other
 branches. It runs `make install-preview` and restarts the proxy's launchd
 agent. Preview servers keep running across the restart.
@@ -170,7 +173,7 @@ Expose it over HTTPS on its own port so it does not collide with the server:
 tailscale serve --bg --https=8443 http://127.0.0.1:3833
 ```
 
-Tell `fuda-preview` the public origin so it prints working URLs:
+Tell `milepost-preview` the public origin so it prints working URLs:
 
 ```sh
 mkdir -p ~/.local/share/fuda-preview
@@ -203,7 +206,7 @@ for it in this order and uses the first it finds:
    `XDG_CONFIG_HOME`), or the path in `token_file`. A relative `token_file` is
    relative to the config directory.
 4. `token = "..."` in `config.toml`. Deprecated: it is still read, with a
-   warning on every start and from `fuda config check`.
+   warning on every start and from `milepost config check`.
 
 Keep the token out of `config.toml` itself. Agents are sometimes asked to read
 that file, and a token in it ends up in the conversation. This keeps the token
@@ -253,7 +256,7 @@ asks on every CLI call. The token file avoids that.
 If `config.toml` still has a `token` key from an earlier setup, move the value
 into the token file and delete the line.
 
-The same token serves the server, the CLI and `fuda mcp stdio`, so on this Mac
+The same token serves the server, the CLI and `milepost mcp stdio`, so on this Mac
 it lives in one place. Other machines that run the CLI need the same value (see
 [Optional bearer token](#optional-bearer-token)).
 
@@ -274,7 +277,7 @@ Three things must be in place on the Mac that runs the server:
   Code settings restrict reads (a sandbox read allowlist), add
   `~/.milepost/worktrees`, or the directory you set as `worktree_dir`.
 
-The server starts each session as a separate `fuda agent host` process in its
+The server starts each session as a separate `milepost agent host` process in its
 own process group, so sessions survive `make restart`. The host and `gh` run
 with the environment of your login shell (`$SHELL -l`), because launchd's
 `PATH` lacks `go`, `pnpm`, `mise` and the `gh` keychain token. Keep the tools
@@ -330,16 +333,16 @@ the `milepost` one holds neither) and to `~/.fuda` (worktrees and clones). To
 move to the new names, stop the server, move the directory (for example
 `mv ~/.local/share/fuda ~/.local/share/milepost`), and start it again.
 
-- `fuda data backup` writes a database backup on the server and prints its path.
+- `milepost data backup` writes a database backup on the server and prints its path.
   It copies the database only. Images attached to task descriptions and
   comments are files in `task-images` under the data directory (and agent
   message images in `agent-images`), so copy those directories too when you
   restore from a backup.
-- `fuda data export --out fuda.json` writes a JSON snapshot of everything,
+- `milepost data export --out fuda.json` writes a JSON snapshot of everything,
   including the bytes of task images (base64, so the file can be large).
-- `fuda data export --format markdown --out DIR` writes the task images to
+- `milepost data export --format markdown --out DIR` writes the task images to
   `images/<task ID>/` next to each task file.
-- `fuda data import fuda.json` loads a snapshot into an empty database and
+- `milepost data import fuda.json` loads a snapshot into an empty database and
   writes its task images back.
 
 ### Backup retention
@@ -360,17 +363,17 @@ replaced_retention = "720h"
 ```
 
 `daily`, `weekly` and `monthly` may be 0 but not all three, and
-`fuda config check` rejects the file otherwise. Only files named
-`fuda-<YYYYMMDD-HHMMSS>.db` are pruned. `fuda data prune --dry-run` lists what
-would go and `fuda data prune` applies the policy on demand, for example after
+`milepost config check` rejects the file otherwise. Only files named
+`fuda-<YYYYMMDD-HHMMSS>.db` are pruned. `milepost data prune --dry-run` lists what
+would go and `milepost data prune` applies the policy on demand, for example after
 you lower a number. It reads the files only, so it works while the server is
 stopped.
 
 To restore, start a server on an empty data directory, then run
-`fuda data import` with the snapshot.
+`milepost data import` with the snapshot.
 
 To go back to a database backup instead, stop the server and run
-`fuda data restore <backup file>`. It replaces `fuda.db` and keeps the files it
+`milepost data restore <backup file>`. It replaces `fuda.db` and keeps the files it
 replaced next to it as `fuda.db.replaced-<time>`. It refuses to run while a
 server answers at the configured URL. The remote update (below) uses it for its
 automatic rollback.
@@ -379,14 +382,14 @@ automatic rollback.
 
 The Web UI can update the production server from `main`: Preferences, "Server
 update". A separate launchd agent, `com.ksoichiro.fuda-updater`, does the work
-(a subcommand of the same binary, `fuda updater run`), because the restart
+(a subcommand of the same binary, `milepost updater run`), because the restart
 kills the server. It builds the `main` commit the Web UI showed in a temporary
 worktree, runs the migration test and a smoke start, backs up the database,
 swaps the binary and checks `/api/v1/health`. If the new server does not
 become healthy it restores the backup and the previous binary by itself.
 
 Set it up once, in this order, starting with the first `make deploy` that
-includes it (a binary from before the updater has no `fuda updater` command):
+includes it (a binary from before the updater has no `milepost updater` command):
 
 1. `make deploy`.
 2. Register the launchd agent (below).
@@ -395,7 +398,7 @@ includes it (a binary from before the updater has no `fuda updater` command):
 
 A binary that does not know a config key ignores it with a warning on stderr,
 so writing `[updater]` too early does not stop the old server, but the updater
-does nothing until the new binary runs. `fuda config check` fails on a typo or
+does nothing until the new binary runs. `milepost config check` fails on a typo or
 an unknown key. `make deploy` and the updater run it before they swap the
 binary.
 
@@ -452,11 +455,11 @@ belongs to and which language to write in, and the skill `fuda:fuda-workflow`.
 Requirements:
 
 - A running fuda server.
-- A `fuda` binary new enough to have `fuda agent context`. Rebuild and
+- A `fuda` binary new enough to have `milepost agent context`. Rebuild and
   reinstall it after updating.
 - Each project's repository path set, so the agent can match a repository to
   its project. Use the web UI project settings or
-  `fuda project update PREFIX --repo-path /abs/path`.
+  `milepost project update PREFIX --repo-path /abs/path`.
 
 The plugin finds the binary through the plugin option `fuda_path`, then `fuda`
 on `PATH`, then `~/.local/bin/fuda`, `$GOBIN/fuda`, and `~/go/bin/fuda`. Claude Code started from
@@ -509,14 +512,14 @@ mcp_remote = true
 `MILEPOST_MCP_REMOTE=1` does the same. Set a token alongside it (a token file or
 `token_command`, see [Optional bearer token](#optional-bearer-token)) so that
 only clients holding the token can reach the API and MCP. stdio needs none of this
-because `fuda mcp stdio` talks to the server over the API.
+because `milepost mcp stdio` talks to the server over the API.
 
 ### Asking about fuda itself
 
 The MCP tool `get_usage_docs` returns the user documentation embedded in the
 running binary, so an agent can answer "how do I set this config key" without
-the repository. Without the tool, `fuda docs` lists the documents and
-`fuda docs deploy` prints one. Neither needs a registered project.
+the repository. Without the tool, `milepost docs` lists the documents and
+`milepost docs deploy` prints one. Neither needs a registered project.
 
 ## Connect Codex
 
@@ -553,7 +556,7 @@ on the task, to never write fuda task IDs into the repository (files, commit
 messages including merge commits, branch names, PR titles or bodies), and to
 register follow-up work as tasks. The plugin adds the session hook and the
 `fuda:fuda-workflow` skill on top.
-The Claude Code and Codex plugins also install a `PreToolUse` hook that runs `fuda agent guard`
+The Claude Code and Codex plugins also install a `PreToolUse` hook that runs `milepost agent guard`
 before `git push` and `gh pr create/edit` and denies the call when the branch
 name, the unpushed commits (messages and added lines), the PR title or the PR
 body contain an ID of the repository's project. Run `make deploy` and restart

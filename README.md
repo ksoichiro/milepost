@@ -16,7 +16,7 @@ Build and start the server in one terminal:
 
 ```sh
 make build
-./bin/fuda server run
+./bin/milepost server run
 ```
 
 For a throwaway trial, start it with `MILEPOST_DATA_DIR=$(mktemp -d)` so nothing
@@ -30,12 +30,12 @@ set. This is a stopgap for the move, so change the names you set yourself.
 In another terminal:
 
 ```sh
-./bin/fuda project create DEMO --name Demo
-./bin/fuda task create -p DEMO "First task"
-./bin/fuda task list -p DEMO
+./bin/milepost project create DEMO --name Demo
+./bin/milepost task create -p DEMO "First task"
+./bin/milepost task list -p DEMO
 ```
 
-Run `./bin/fuda --help` and `--help` on any subcommand for the rest. The API
+Run `./bin/milepost --help` and `--help` on any subcommand for the rest. The API
 documentation is served at `http://127.0.0.1:3832/api/docs`.
 
 ## Refine
@@ -53,7 +53,7 @@ when the project has "Apply refine proposals automatically" turned off in its
 settings. The previous body is kept under an "Original text" fold.
 Pressing "Mark reviewed" also moves a Backlog task to the first Todo status,
 unless the project turns off "Move to Todo when a refinement is marked
-reviewed" (`fuda project update --refine-review-to-todo=false`).
+reviewed" (`milepost project update --refine-review-to-todo=false`).
 Anything Claude could not know is marked `**[TBD: ...]**`. When the project
 has a local repository path (project settings), Claude may read that
 directory, read-only. In that case Claude also checks whether the task still
@@ -69,8 +69,8 @@ under "Work kinds" (the `review` preset reviews a pull request and reports the
 findings without posting on GitHub, `review-fix` answers the review comments a
 pull request received, `decision` is for tasks whose goal is a decision: the agent
 writes no code and records the decision in the task's comments and summary) or with
-`fuda work-kind add`, then check the ones a project uses in its settings
-(`fuda project update --work-kinds review`). In that project Refine may pick
+`milepost work-kind add`, then check the ones a project uses in its settings
+(`milepost project update --work-kinds review`). In that project Refine may pick
 the kind as the task's label and follows the kind's refine instructions, and
 Start agent and automatic starts add the kind's agent instructions after the
 Launch template for tasks with that label.
@@ -189,7 +189,7 @@ directory.
 
 ### Sorting the inbox
 
-"Sort" on a task of the inbox (or `fuda task sort ID`) runs the Refine
+"Sort" on a task of the inbox (or `milepost task sort ID`) runs the Refine
 backend on it: the run rewrites the task so it stands on its own and moves it
 to the project it belongs to. When it cannot decide, the task stays in the
 inbox with one button per candidate project, in its row and above its
@@ -286,7 +286,7 @@ where the work happens.
   Implementation and prototype tasks go in the project of the repository they
   change, with the undertaking (or one of its items) as parent, and follow the
   usual agent session, auto start and merge flow. Set the parent with the
-  Parent chip in the task detail, `fuda task create -p FUDA "..." --parent
+  Parent chip in the task detail, `milepost task create -p FUDA "..." --parent
   PLAN-1`, or `parent` of the `create_task` MCP tool. `blocks` links may cross
   projects too: an open prerequisite in another project keeps auto start from
   starting the dependent task, without affecting its branch.
@@ -321,8 +321,8 @@ card is shown. It uses the same `[agent]` backend and model settings as Ask.
 ## Export
 
 ```sh
-./bin/fuda data export --format json --out fuda.json
-./bin/fuda data export --format markdown --out ./export/
+./bin/milepost data export --format json --out fuda.json
+./bin/milepost data export --format markdown --out ./export/
 ```
 
 The Markdown export writes one directory per project with a `README.md` and
@@ -401,16 +401,16 @@ with a known cause) is registered as Todo so agent auto start can pick it up.
 Anything the owner must decide stays in Backlog with its open points in the
 body.
 
-Agents read a project's labels with the MCP tool `list_labels` (or `fuda label
+Agents read a project's labels with the MCP tool `list_labels` (or `milepost label
 list`) and add or remove them with `update_task` (`add_labels`,
-`remove_labels`) or `fuda task update --add-label`/`--remove-label`. They use
+`remove_labels`) or `milepost task update --add-label`/`--remove-label`. They use
 only labels that exist; the owner creates labels on the Labels page or with
-`fuda label create`.
+`milepost label create`.
 
 Agents can also answer questions about fuda itself, such as how to set a
 config key, without the repository: the MCP tool `get_usage_docs` and the
-`fuda docs` command return the documents embedded in the running binary
-(`fuda docs readme`, `fuda docs deploy`, `fuda docs webui`).
+`milepost docs` command return the documents embedded in the running binary
+(`milepost docs readme`, `milepost docs deploy`, `milepost docs webui`).
 
 See [deploy/README.md](deploy/README.md) for requirements, the manual
 `claude mcp add` alternative and migration. See [AGENTS.md](AGENTS.md) if you

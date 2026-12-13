@@ -10,7 +10,7 @@ import (
 	"github.com/ksoichiro/milepost/plugins"
 )
 
-// ProjectContext is what `fuda agent context` prints at session start: the
+// ProjectContext is what `milepost agent context` prints at session start: the
 // project of the repository, the language for fuda text and how to relate
 // follow-up tasks. defaultLanguage is used when the project has none. Claude
 // Code gets it from the SessionStart hook, Codex from CodexTaskInstructions.

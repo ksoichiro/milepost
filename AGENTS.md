@@ -54,8 +54,8 @@ Exact versions are listed in the plan header. Do not downgrade them.
 ## Layout
 
 ```
-cmd/fuda/        main
-cmd/fuda-preview/ per-worktree preview servers and their proxy
+cmd/milepost/    main
+cmd/milepost-preview/ per-worktree preview servers and their proxy
 internal/cli/    cobra commands (HTTP client only, never opens the DB)
 internal/client/ typed HTTP client shared by CLI, MCP and tests
 internal/server/ HTTP API (Huma), MCP endpoint, static files
