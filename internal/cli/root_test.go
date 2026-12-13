@@ -18,7 +18,7 @@ func TestVersionCommand(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	if got, want := out.String(), "fuda dev\n"; got != want {
+	if got, want := out.String(), "milepost dev\n"; got != want {
 		t.Errorf("output = %q, want %q", got, want)
 	}
 }
@@ -45,7 +45,7 @@ func TestVersionCommandIgnoresFailingTokenCommand(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	if got, want := out.String(), "fuda dev\n"; got != want {
+	if got, want := out.String(), "milepost dev\n"; got != want {
 		t.Errorf("output = %q, want %q", got, want)
 	}
 }

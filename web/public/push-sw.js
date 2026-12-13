@@ -30,7 +30,7 @@ self.addEventListener("push", (event) => {
 
   // A push that shows nothing is penalized by browsers, so even unusable data
   // gets a generic notification.
-  const show = self.registration.showNotification(payload.title || "fuda", {
+  const show = self.registration.showNotification(payload.title || "milepost", {
     body: payload.body || "",
     tag: tag || undefined,
     silent: payload.silent === true,

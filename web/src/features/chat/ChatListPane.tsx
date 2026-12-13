@@ -175,7 +175,7 @@ export function ChatListPane({ prefix, selected }: { prefix?: string; selected?:
   return (
     <div className={styles.listPane}>
       <div className={styles.header}>
-        <h1 className={styles.heading}>{prefix === undefined ? "Ask about fuda" : "Ask"}</h1>
+        <h1 className={styles.heading}>{prefix === undefined ? "Ask about milepost" : "Ask"}</h1>
         {!phone && (
           <button type="button" className={styles.add} onClick={newChat}>
             <Plus size={14} aria-hidden="true" />

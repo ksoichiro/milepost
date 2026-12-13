@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "fuda: add selection",
+  "name": "milepost: add selection",
   "version": "0.1.0",
-  "description": "Register the selected text of a web page as a fuda task.",
+  "description": "Register the selected text of a web page as a milepost task.",
   "permissions": ["contextMenus", "storage"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "background": { "service_worker": "background.js", "type": "module" },

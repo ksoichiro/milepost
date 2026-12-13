@@ -24,7 +24,7 @@ test("opensUnderBase", async ({ page }) => {
   await expect(rows(page).first()).toBeVisible();
   // The badge is rendered twice and CSS hides one of them.
   await expect(page.locator('[data-testid="instance-badge"]:visible').first()).toHaveText("pv");
-  await expect(page).toHaveTitle("pv · fuda");
+  await expect(page).toHaveTitle("pv · milepost");
 });
 
 test("deepLinkReloads", async ({ page }) => {

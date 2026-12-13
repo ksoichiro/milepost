@@ -219,7 +219,7 @@ test("taskChatRowLinksToTheTaskAskTab", async () => {
 test("helpListShowsTheHelpChatsAndLinksUnderHelp", async () => {
   server.use(http.get("*/api/v1/help-chats", () => HttpResponse.json({ items: chats })));
   const { router } = withRouter(renderWithProviders(<ChatListPane />, { route: "/help" }));
-  expect(await screen.findByRole("heading", { name: "Ask about fuda" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Ask about milepost" })).toBeInTheDocument();
   const list = await screen.findByRole("list", { name: "Chats" });
   const link = await within(list).findByRole("link", { name: /Newer question/ });
   expect(link).toHaveAttribute("href", "/help/c2");

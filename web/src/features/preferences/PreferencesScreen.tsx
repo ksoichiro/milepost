@@ -164,8 +164,8 @@ export function PreferencesScreen() {
           Help
         </h2>
         <span className={styles.hint}>
-          Ask how to configure and use fuda itself. The answers come from the documentation in this
-          version of fuda.
+          Ask how to configure and use milepost itself. The answers come from the documentation in
+          this version of milepost.
         </span>
         <div>
           <button
@@ -173,7 +173,7 @@ export function PreferencesScreen() {
             className={styles.button}
             onClick={() => void navigate({ to: "/help", search: { new: true } })}
           >
-            Ask about fuda
+            Ask about milepost
           </button>
         </div>
       </section>

@@ -104,8 +104,8 @@ export function MergedView({ prefix }: { prefix: string }) {
       <p className={styles.hint}>
         Changes merged into main in the chosen period, riskiest first. Each row says why it needs a
         look: merges you made with Merge or Merge and finish are left out. Mark each one OK, or
-        Problem with a note. A Problem can become a prevention task or copy a revert command (fuda
-        never reverts). Marking does not change any task.
+        Problem with a note. A Problem can become a prevention task or copy a revert command
+        (milepost never reverts). Marking does not change any task.
       </p>
       <div className={styles.controls}>
         <button

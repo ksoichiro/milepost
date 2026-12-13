@@ -209,7 +209,7 @@ test("askAboutFudaNeedsNoProjectAndOpensTheHelpChats", async () => {
   await screen.findByRole("heading", { name: "Preferences" });
   const dialog = await openPalette(user);
 
-  await user.click(within(dialog).getByRole("option", { name: "Ask about fuda" }));
+  await user.click(within(dialog).getByRole("option", { name: "Ask about milepost" }));
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/help"));
   expect(router.state.location.search).toEqual({ new: true });
