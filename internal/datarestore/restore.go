@@ -21,9 +21,18 @@ import (
 // ErrServerRunning means a server still answers at the given URL.
 var ErrServerRunning = errors.New("a milepost server is running: stop it before restoring")
 
-var dbFiles = []string{"fuda.db", "fuda.db-wal", "fuda.db-shm"}
+const dbFile = "milepost.db"
 
-// Restore replaces <dataDir>/fuda.db with backupPath. The files it replaces
+// dbFiles are moved aside before the backup goes in. The fuda.db* names are
+// from before the rename: a data directory the server has not started on since
+// still holds them, and leaving them would make the next start refuse to pick
+// between fuda.db and milepost.db.
+var dbFiles = []string{
+	dbFile, dbFile + "-wal", dbFile + "-shm",
+	"fuda.db", "fuda.db-wal", "fuda.db-shm",
+}
+
+// Restore replaces <dataDir>/milepost.db with backupPath. The files it replaces
 // (the database and its WAL and SHM files) are renamed to
 // <name>.replaced-<YYYYMMDD-HHMMSS> and returned. When serverURL is not empty,
 // Restore refuses if GET <serverURL>/api/v1/health answers, because replacing
@@ -68,7 +77,7 @@ func Restore(dataDir, backupPath, serverURL string, now time.Time) ([]string, er
 		}
 		replaced = append(replaced, kept)
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(dataDir, "fuda.db")); err != nil {
+	if err := os.Rename(tmp.Name(), filepath.Join(dataDir, dbFile)); err != nil {
 		return replaced, err
 	}
 	return replaced, nil

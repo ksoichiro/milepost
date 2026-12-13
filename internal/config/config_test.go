@@ -47,7 +47,7 @@ func TestConfigDefaults(t *testing.T) {
 	if want := filepath.Join(home, ".local", "share", "milepost"); c.DataDir != want {
 		t.Errorf("DataDir = %q, want %q", c.DataDir, want)
 	}
-	if !strings.HasSuffix(c.DBPath(), filepath.Join("milepost", "fuda.db")) {
+	if !strings.HasSuffix(c.DBPath(), filepath.Join("milepost", "milepost.db")) {
 		t.Errorf("DBPath = %q", c.DBPath())
 	}
 }

@@ -199,7 +199,7 @@ func TestBackupCreatesReadableCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(path, dir+"/fuda-") || !strings.HasSuffix(path, ".db") {
+	if !strings.HasPrefix(path, dir+"/milepost-") || !strings.HasSuffix(path, ".db") {
 		t.Errorf("backup path = %q", path)
 	}
 	db, err := sql.Open("sqlite", path)

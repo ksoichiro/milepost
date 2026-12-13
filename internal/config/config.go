@@ -61,8 +61,9 @@ type Config struct {
 	Backup   Backup  `toml:"backup"`
 }
 
-// Backup is the retention of database backups (backups/fuda-*.db and the
-// fuda.db.replaced-* files that "fuda data restore" leaves). The server prunes
+// Backup is the retention of database backups (backups/milepost-*.db and the
+// milepost.db.replaced-* files that "milepost data restore" leaves, and the
+// fuda-* names of the same files from before the rename). The server prunes
 // after each backup and "fuda data prune" does it on demand.
 type Backup struct {
 	// Daily, Weekly and Monthly are how many days, ISO weeks and months that
@@ -70,7 +71,7 @@ type Backup struct {
 	Daily   int `toml:"daily"`
 	Weekly  int `toml:"weekly"`
 	Monthly int `toml:"monthly"`
-	// ReplacedRetention is how long a fuda.db.replaced-* file is kept.
+	// ReplacedRetention is how long a milepost.db.replaced-* file is kept.
 	ReplacedRetention Duration `toml:"replaced_retention"`
 }
 
@@ -575,17 +576,13 @@ func holdsAny(dir string, names ...string) bool {
 	return false
 }
 
-// dbFileName stays fuda.db: backups, restore and older dumps all use that name,
-// and renaming it would not make the data any safer.
-const dbFileName = "fuda.db"
-
 func defaultDataDir() string {
 	base := os.Getenv("XDG_DATA_HOME")
 	if base == "" {
 		base = filepath.Join(homeDir(), ".local", "share")
 	}
 	nu, old := filepath.Join(base, "milepost"), filepath.Join(base, "fuda")
-	if preferExisting(filepath.Join(nu, dbFileName), filepath.Join(old, dbFileName)) == filepath.Join(old, dbFileName) {
+	if !holdsAny(nu, dbFileName, legacyDBFileName) && holdsAny(old, dbFileName, legacyDBFileName) {
 		return old
 	}
 	return nu

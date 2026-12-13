@@ -969,14 +969,14 @@ func optTime(t *time.Time) any {
 }
 
 // Backup writes a consistent copy of the database to
-// <dir>/fuda-<YYYYMMDD-HHMMSS>.db (UTC) using VACUUM INTO and returns its
+// <dir>/milepost-<YYYYMMDD-HHMMSS>.db (UTC) using VACUUM INTO and returns its
 // path. VACUUM INTO only reads the source, but it cannot run inside a
 // transaction, so it goes through the pool directly instead of withTx.
 func (s *Store) Backup(ctx context.Context, dir string) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("create backup directory: %w", err)
 	}
-	path := filepath.Join(dir, "fuda-"+time.Now().UTC().Format("20060102-150405")+".db")
+	path := filepath.Join(dir, "milepost-"+time.Now().UTC().Format("20060102-150405")+".db")
 	if _, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
 		return "", fmt.Errorf("backup: %w", err)
 	}
