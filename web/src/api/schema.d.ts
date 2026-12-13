@@ -6070,7 +6070,10 @@ export interface operations {
     };
     "list-help-chats": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only the chats whose title or conversation text contains this text (case-insensitive) */
+                q?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6728,6 +6731,8 @@ export interface operations {
             query?: {
                 /** @description Only the chats about this task (display ID); an unknown one gives an empty list */
                 task?: string;
+                /** @description Only the chats whose title, task ID or conversation text contains this text (case-insensitive) */
+                q?: string;
             };
             header?: never;
             path: {

@@ -1,9 +1,9 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MessageSquarePlus, MoreHorizontal, Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDeleteChat, useRenameChat, useSetChatDone } from "../../api/mutations";
-import { useChatList } from "../../api/queries";
+import { useChatList, useChatSearch } from "../../api/queries";
 import type { AgentChat } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { useOnline } from "../../lib/online";
@@ -129,7 +129,28 @@ export function ChatListPane({ prefix, selected }: { prefix?: string; selected?:
   const remove = useDeleteChat();
   const setDone = useSetChatDone();
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  const sorted = byRecentActivity(chats.data ?? []);
+  const [term, setTerm] = useState("");
+  // The conversation text is searched on the server, so the request waits for
+  // a pause in typing. Title and task ID match at once, offline too.
+  const [sent, setSent] = useState("");
+  const q = term.trim();
+  useEffect(() => {
+    const timer = setTimeout(() => setSent(q), 250);
+    return () => clearTimeout(timer);
+  }, [q]);
+  const bodyMatches = useChatSearch(prefix, online && sent === q ? sent : "");
+  const all = byRecentActivity(chats.data ?? []);
+  const needle = q.toLowerCase();
+  const inBody = new Set(bodyMatches.data?.map((chat) => chat.id));
+  const sorted =
+    needle === ""
+      ? all
+      : all.filter(
+          (chat) =>
+            chat.title.toLowerCase().includes(needle) ||
+            (chat.task ?? "").toLowerCase().includes(needle) ||
+            inBody.has(chat.id),
+        );
 
   function onDelete(chat: AgentChat) {
     if (!deleteChatConfirmed(chat.title)) return;
@@ -162,6 +183,16 @@ export function ChatListPane({ prefix, selected }: { prefix?: string; selected?:
           </button>
         )}
       </div>
+      {chats.data !== undefined && chats.data.length > 0 && (
+        <input
+          type="search"
+          className={styles.search}
+          aria-label="Search chats"
+          placeholder="Search chats"
+          value={term}
+          onChange={(event) => setTerm(event.target.value)}
+        />
+      )}
       {chats.data === undefined ? (
         chats.isPending ? (
           <Skeleton rows={3} />
@@ -171,7 +202,7 @@ export function ChatListPane({ prefix, selected }: { prefix?: string; selected?:
           </p>
         )
       ) : sorted.length === 0 ? (
-        <p className={styles.hint}>No chats yet.</p>
+        <p className={styles.hint}>{all.length === 0 ? "No chats yet." : "No chats match."}</p>
       ) : (
         <ul className={styles.list} aria-label="Chats">
           {sorted.map((chat) => (

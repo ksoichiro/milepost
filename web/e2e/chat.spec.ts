@@ -68,6 +68,24 @@ test("chat: start, approve, reopen, rename and delete", async ({ page }, testInf
   await expect(chats.getByRole("link", { name: new RegExp(renamed) })).toHaveCount(0, timeout);
 });
 
+test("chat: the search box narrows the list to one chat", async ({ page }, testInfo) => {
+  const stamp = `${Date.now()}-${testInfo.retry}`;
+  const wanted = `${titlePrefix} find ${stamp} STUB`;
+  const other = `${titlePrefix} other ${stamp} STUB`;
+  for (const title of [other, wanted]) {
+    await page.goto("/p/MOD/ask");
+    await page.getByRole("textbox", { name: "Question" }).fill(title);
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page).toHaveURL(/\/p\/MOD\/ask\/[^/?]+$/, timeout);
+  }
+  const chats = page.getByRole("list", { name: "Chats" });
+  await expect(chats.getByRole("link", { name: new RegExp(other) })).toBeVisible(timeout);
+  await page.getByRole("searchbox", { name: "Search chats" }).fill(`find ${stamp}`);
+  await expect(chats.getByRole("link", { name: new RegExp(other) })).toHaveCount(0, timeout);
+  await chats.getByRole("link", { name: new RegExp(wanted) }).click();
+  await expect(page).toHaveURL(/\/p\/MOD\/ask\/[^/?]+$/, timeout);
+});
+
 test("chat: Suggest ideas starts a chat from the chosen direction", async ({ page }) => {
   await page.goto("/p/MOD/ask");
   await page.getByRole("button", { name: "Suggest ideas" }).click();

@@ -94,6 +94,11 @@ type helpChatStartInput struct {
 type chatListInput struct {
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	Task   string `query:"task" doc:"Only the chats about this task (display ID); an unknown one gives an empty list"`
+	Q      string `query:"q" doc:"Only the chats whose title, task ID or conversation text contains this text (case-insensitive)"`
+}
+
+type helpChatListInput struct {
+	Q string `query:"q" doc:"Only the chats whose title or conversation text contains this text (case-insensitive)"`
 }
 
 type chatListOutput struct {
@@ -511,8 +516,8 @@ func (s *server) registerAgent(api huma.API) {
 
 	huma.Register(api, huma.Operation{OperationID: "list-help-chats", Method: http.MethodGet,
 		Path: "/api/v1/help-chats", Summary: "List the help chats, the most recently active first", Tags: tags},
-		func(ctx context.Context, _ *struct{}) (*chatListOutput, error) {
-			items, err := s.st.ListHelpChats(ctx)
+		func(ctx context.Context, in *helpChatListInput) (*chatListOutput, error) {
+			items, err := s.st.SearchHelpChats(ctx, in.Q)
 			if err != nil {
 				return nil, mapErr(err)
 			}
@@ -525,7 +530,13 @@ func (s *server) registerAgent(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "list-project-chats", Method: http.MethodGet,
 		Path: "/api/v1/projects/{prefix}/chats", Summary: "List the chats of a project, the most recently active first", Tags: tags},
 		func(ctx context.Context, in *chatListInput) (*chatListOutput, error) {
-			items, err := s.st.ListAgentChats(ctx, in.Prefix, in.Task)
+			var items []model.AgentChat
+			var err error
+			if in.Q != "" && in.Task == "" {
+				items, err = s.st.SearchAgentChats(ctx, in.Prefix, in.Q)
+			} else {
+				items, err = s.st.ListAgentChats(ctx, in.Prefix, in.Task)
+			}
 			if err != nil {
 				return nil, mapErr(err)
 			}

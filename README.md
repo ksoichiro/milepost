@@ -234,7 +234,9 @@ repository and cannot edit files (Edit, Write, NotebookEdit and MultiEdit are
 removed). The fuda tools that read or edit (list, search, get, create, update, move, comment, link, milestone changes and the label list) run without a card. Bash and the fuda tools that delete a task, comment or milestone, or restart the agent session, show approval
 cards. It reads and writes tasks through the fuda MCP tools. A Codex chat runs in a read-only sandbox and asks for nothing, so it gets the same fuda tools without a card and none of the delete or restart tools. Chats are kept in
 the list: you can rename or delete them, and a message to a stopped chat
-resumes it. The conversation, approvals, usage meters and notifications work as
+resumes it. The search box above the list narrows it as you type, matching a
+chat's title, its task ID or the text of the conversation (also on the "Ask
+about fuda" list). The conversation, approvals, usage meters and notifications work as
 in the Agent tab. It needs the same setup as agent sessions.
 
 Where the browser has speech recognition (Chrome on a Mac or Android), the question

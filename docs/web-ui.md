@@ -240,7 +240,9 @@ when you go back.
 A chat with a Claude Code agent about the project's tasks and repository. It is
 reached from "Ask" in the Rail, the speech bubble on the phone, "Ask about
 this project" in the palette, or `Shift+Q`. The list shows your chats, which
-you can rename or delete. A message to a stopped chat resumes it. The agent
+you can rename or delete. The search box above the list narrows it as you type
+and matches a chat's title, its task ID (title and task ID also offline) or the
+text of its conversation, done chats included. A message to a stopped chat resumes it. The agent
 cannot edit files. Deleting tasks or comments and running shell commands ask
 for approval in a card. The Ask tab of a task detail (`q`) is a chat about that
 one task. When an answer arrives you are notified and the chat counts as
