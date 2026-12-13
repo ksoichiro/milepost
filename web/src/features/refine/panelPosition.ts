@@ -9,12 +9,24 @@ export type Variant = "rail" | "topbar";
 // elements of the task list.
 // A top bar in the lower half of the window (the phone bar kept at the bottom)
 // opens the panel upward, where it stays on screen.
-export function panelPosition(variant: Variant, rect: DOMRect): CSSProperties {
+// The rail indicators sit side by side, so "beside the trigger" would cover the
+// icons to its right. The rail version opens beside the rail (its right edge)
+// when `railRight` is given.
+export function panelPosition(variant: Variant, rect: DOMRect, railRight?: number): CSSProperties {
   if (variant === "rail") {
-    return { left: rect.right + 8, bottom: window.innerHeight - rect.bottom };
+    return { left: (railRight ?? rect.right) + 8, bottom: window.innerHeight - rect.bottom };
   }
   const right = window.innerWidth - rect.right;
   return rect.top > window.innerHeight / 2
     ? { bottom: window.innerHeight - rect.top + 4, right }
     : { top: rect.bottom + 4, right };
+}
+
+export function panelPositionFor(variant: Variant, trigger: HTMLElement): CSSProperties {
+  const rail = variant === "rail" ? trigger.closest("aside") : null;
+  return panelPosition(
+    variant,
+    trigger.getBoundingClientRect(),
+    rail?.getBoundingClientRect().right,
+  );
 }

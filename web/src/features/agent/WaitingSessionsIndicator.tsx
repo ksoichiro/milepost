@@ -3,7 +3,7 @@ import { BellRing } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useWaitingSessions } from "../../api/queries";
-import { panelPosition } from "../refine/panelPosition";
+import { panelPositionFor } from "../refine/panelPosition";
 import styles from "../refine/RefineIndicator.module.css";
 import { TaskId } from "../../components/TaskId";
 import { waitingLabel } from "./stateLabel";
@@ -66,7 +66,7 @@ export function WaitingSessionsIndicator({ variant }: { variant: Variant }) {
         aria-haspopup="true"
         onClick={() => {
           if (trigger.current) {
-            setPosition(panelPosition(variant, trigger.current.getBoundingClientRect()));
+            setPosition(panelPositionFor(variant, trigger.current));
           }
           setOpen((value) => !value);
         }}

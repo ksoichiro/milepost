@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useStopRefinement } from "../../api/mutations";
 import { useRefineStatus } from "../../api/queries";
-import { panelPosition } from "./panelPosition";
+import { panelPositionFor } from "./panelPosition";
 import styles from "./RefineIndicator.module.css";
 import { TaskId } from "../../components/TaskId";
 
@@ -74,7 +74,7 @@ export function RefineIndicator({ variant }: { variant: Variant }) {
         aria-haspopup="true"
         onClick={() => {
           if (trigger.current) {
-            setPosition(panelPosition(variant, trigger.current.getBoundingClientRect()));
+            setPosition(panelPositionFor(variant, trigger.current));
           }
           setNow(Date.now());
           setOpen((value) => !value);

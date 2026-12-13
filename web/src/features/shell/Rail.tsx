@@ -327,9 +327,11 @@ export function Rail({
           )}
 
           <div className={styles.footer}>
-            <WaitingSessionsIndicator variant="rail" />
-            <WorkingAgentsIndicator variant="rail" />
-            <RefineIndicator variant="rail" />
+            <div className={styles.indicators}>
+              <WaitingSessionsIndicator variant="rail" />
+              <WorkingAgentsIndicator variant="rail" />
+              <RefineIndicator variant="rail" />
+            </div>
             <UsageButton className={`${styles.item} ${styles.usage}`} align="start" side="right">
               <span className={styles.label}>Usage</span>
             </UsageButton>

@@ -90,6 +90,15 @@
   margin-top: auto;
 }
 
+/* The three indicators share one row on a full rail. They show no labels, so
+   the row costs one line instead of three. */
+.indicators {
+  display: flex;
+  flex-direction: row;
+  gap: var(--space-1);
+  padding: 0 var(--space-4);
+}
+
 .item {
   display: flex;
   align-items: center;
@@ -242,6 +251,13 @@
     margin: 0;
   }
 
+  /* 56px cannot hold three 28px buttons side by side. */
+  .indicators {
+    flex-direction: column;
+    align-items: center;
+    padding: 0;
+  }
+
   .badges {
     flex-direction: column;
     align-items: stretch;
@@ -343,6 +359,12 @@
 
 .rail[data-collapsed] .history {
   margin: 0;
+}
+
+.rail[data-collapsed] .indicators {
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
 }
 
 .rail[data-collapsed] .badges {
