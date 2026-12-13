@@ -70,3 +70,23 @@ test("sameLabelsInAnotherOrderOrCaseHaveNothingToUndo", () => {
   const task = fixture("MOD-1", { labels: [label("bug"), label("docs")] });
   expect(planUndo(task, { labels: ["DOCS", "bug"] })).toBeNull();
 });
+
+test("settingAParentIsUndoneByClearing", () => {
+  const plan = planUndo(fixture("MOD-2"), { parent: "MOD-1" });
+  expect(plan?.patch).toEqual({ clear_parent: true });
+  expect(plan?.message).toBe("MOD-2: parent none → MOD-1");
+});
+
+test("changingOrClearingTheParentIsUndoneWithTheOldParent", () => {
+  const task = fixture("MOD-2", { parent_id: "x", parent_display_id: "MOD-1" });
+  expect(planUndo(task, { parent: "MOD-3" })?.patch).toEqual({ parent: "MOD-1" });
+  const cleared = planUndo(task, { clear_parent: true });
+  expect(cleared?.patch).toEqual({ parent: "MOD-1" });
+  expect(cleared?.message).toBe("MOD-2: parent MOD-1 → none");
+});
+
+test("theSameParentHasNothingToUndo", () => {
+  const task = fixture("MOD-2", { parent_id: "x", parent_display_id: "MOD-1" });
+  expect(planUndo(task, { parent: "mod-1" })).toBeNull();
+  expect(planUndo(fixture("MOD-2"), { clear_parent: true })).toBeNull();
+});
