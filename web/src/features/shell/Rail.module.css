@@ -91,12 +91,14 @@
 }
 
 /* The three indicators share one row on a full rail. They show no labels, so
-   the row costs one line instead of three. */
+   the row costs one line instead of three. Each 28px button centres its 16px
+   icon, so the left padding is short by that 6px inset: the first icon then
+   lines up with the icons of the items above and below. */
 .indicators {
   display: flex;
   flex-direction: row;
   gap: var(--space-1);
-  padding: 0 var(--space-4);
+  padding: 0 calc(var(--space-4) - (28px - 16px) / 2);
 }
 
 .item {
