@@ -16,13 +16,39 @@ import (
 	"github.com/ksoichiro/milepost/internal/updater"
 )
 
-const (
-	productionLabel = "com.ksoichiro.fuda"
-	updaterLabel    = "com.ksoichiro.fuda-updater"
-)
+// legacyLabel is the label of the server agent from before the rename to
+// milepost.
+const legacyLabel = "com.ksoichiro.fuda"
+
+// updaterAgents returns the production plist, its label and the updater's
+// label. The label is Updater.Label, except that an install whose agents are
+// still registered under the old name (a plist for legacyLabel and none for the
+// new label) keeps working until the owner registers them again.
+func updaterAgents(home string, c config.Updater) (plist, label, updaterLabel string) {
+	label = c.Label
+	if label == "" {
+		label = config.DefaultLaunchdLabel
+	}
+	plist = c.Plist
+	if plist == "" {
+		agents := filepath.Join(home, "Library", "LaunchAgents")
+		plist = filepath.Join(agents, label+".plist")
+		if _, err := os.Stat(plist); err != nil {
+			if old := filepath.Join(agents, legacyLabel+".plist"); fileExists(old) {
+				plist, label = old, legacyLabel
+			}
+		}
+	}
+	return plist, label, label + "-updater"
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
 
 func newUpdaterCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "updater", Short: "Run the agent that updates the fuda server from the web UI"}
+	cmd := &cobra.Command{Use: "updater", Short: "Run the agent that updates the milepost server from the web UI"}
 	cmd.AddCommand(newUpdaterRunCmd())
 	return cmd
 }
@@ -51,10 +77,7 @@ func newUpdaterRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			plist := cfg.Updater.Plist
-			if plist == "" {
-				plist = filepath.Join(home, "Library", "LaunchAgents", productionLabel+".plist")
-			}
+			plist, label, updaterLabel := updaterAgents(home, cfg.Updater)
 			health := func(ctx context.Context) (string, error) {
 				ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 				defer cancel()
@@ -66,12 +89,12 @@ func newUpdaterRunCmd() *cobra.Command {
 			}
 			u := updater.New(updater.Config{
 				StateDir: cfg.UpdaterDir(), RepoPath: cfg.Updater.RepoPath, BinaryPath: bin,
-				Plist: plist, Label: productionLabel, UpdaterLabel: updaterLabel, UID: os.Getuid(),
+				Plist: plist, Label: label, UpdaterLabel: updaterLabel, UID: os.Getuid(),
 				Health: health, SmokeStart: updater.Smoke, PATH: cfg.Updater.Path,
 			})
 			sigCtx, stop := notifyContext(ctx(cmd), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "fuda updater started, state dir", cfg.UpdaterDir())
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "milepost updater started, state dir", cfg.UpdaterDir())
 			updater.Loop(sigCtx, u, 2*time.Second)
 			return nil
 		},

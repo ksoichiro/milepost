@@ -54,20 +54,20 @@ Generate the plists and load the server and backup agents:
 ```sh
 mkdir -p ~/Library/LaunchAgents ~/Library/Logs
 make install-plists
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-backup.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-backup.plist
 ```
 
 To stop and unload the agents:
 
 ```sh
-launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda.plist
-launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-backup.plist
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost.plist
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-backup.plist
 ```
 
 Both plists run the command through `/bin/sh -c`. launchd expands neither `~`
 nor `$HOME` in `ProgramArguments` or `StandardOutPath`, so the shell expands
-`$HOME` and also handles the redirection into `~/Library/Logs/fuda.log`.
+`$HOME` and also handles the redirection into `~/Library/Logs/milepost.log`.
 `make install-plists` embeds the selected installation directory in all four
 plists, replacing any existing files at those paths. Save any local plist
 customizations before running it, then reapply them. Regenerate and reload the
@@ -77,8 +77,39 @@ The server plist has `RunAtLoad` and `KeepAlive`, so it starts at login and
 restarts if it exits. Check it with `milepost server status` or read the log:
 
 ```sh
-tail -f ~/Library/Logs/fuda.log
+tail -f ~/Library/Logs/milepost.log
 ```
+
+The label of the server agent is `com.ksoichiro.milepost`, and the other agents
+add `-backup`, `-preview` and `-updater`. To use another label, set
+`LAUNCHD_LABEL` on every make call that needs it (for example
+`make install-plists LAUNCHD_LABEL=org.example.mp`) and set `label` under
+`[updater]` in the config file (or `MILEPOST_UPDATER_LABEL`) so the updater finds
+its agents. A `*.plist` file is written as `<label><suffix>.plist`.
+
+### Agents registered before the rename
+
+The project used to be called fuda, and its agents were `com.ksoichiro.fuda`,
+`com.ksoichiro.fuda-backup`, `com.ksoichiro.fuda-preview` and
+`com.ksoichiro.fuda-updater`. They keep working after an update, because
+`make restart` and the updater fall back to the old labels while no agent of the
+new name is registered. To move to the new names (stop the preview and updater
+agents too if you use them, and repeat the lines for each):
+
+```sh
+make install
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda.plist
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-backup.plist
+make install-plists
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-backup.plist
+rm ~/Library/LaunchAgents/com.ksoichiro.fuda*.plist
+```
+
+The server is down between the `bootout` and the `bootstrap` lines, which takes a
+few seconds. The log moves from `~/Library/Logs/fuda.log` to
+`~/Library/Logs/milepost.log`. The old `fuda` and `fuda-preview` links in the
+install directory can be removed once nothing calls them.
 
 ### Refine and `claude`
 
@@ -112,7 +143,7 @@ loaded into Codex sessions.
 
 ## Nightly backup
 
-`com.ksoichiro.fuda-backup.plist` runs `milepost data backup` every day at 03:30
+`com.ksoichiro.milepost-backup.plist` runs `milepost data backup` every day at 03:30
 through `StartCalendarInterval`. The server must be running because the CLI
 asks it to write the backup. Output goes to the same log file.
 Backups are pruned after every run, see "Backup retention" below.
@@ -155,11 +186,11 @@ Install the binary and load the proxy plist:
 ```sh
 make install-preview
 make install-plists
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-preview.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-preview.plist
 ```
 
 The plist follows the same `/bin/sh -c` pattern as the server plist and logs to
-`~/Library/Logs/fuda-preview.log`. The proxy listens on `127.0.0.1:3833` and
+`~/Library/Logs/milepost-preview.log`. The proxy listens on `127.0.0.1:3833` and
 sweeps once a minute. Unload it with `launchctl bootout` as shown above.
 
 To update the proxy after a change to `milepost-preview` is merged, run
@@ -381,7 +412,7 @@ automatic rollback.
 ## Remote update
 
 The Web UI can update the production server from `main`: Preferences, "Server
-update". A separate launchd agent, `com.ksoichiro.fuda-updater`, does the work
+update". A separate launchd agent, `com.ksoichiro.milepost-updater`, does the work
 (a subcommand of the same binary, `milepost updater run`), because the restart
 kills the server. It builds the `main` commit the Web UI showed in a temporary
 worktree, runs the migration test and a smoke start, backs up the database,
@@ -404,7 +435,7 @@ binary.
 
 ```sh
 make install-plists
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-updater.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-updater.plist
 ```
 
 and add the main checkout to `~/.config/milepost/config.toml` (the server shows the
@@ -413,7 +444,7 @@ section only when `repo_path` is set, and the updater needs it):
 ```toml
 [updater]
 repo_path = "/Users/you/src/github.com/you/fuda"
-# plist = "~/Library/LaunchAgents/com.ksoichiro.fuda.plist" (the default)
+# plist = "~/Library/LaunchAgents/com.ksoichiro.milepost.plist" (the default)
 # path = "..."  (PATH for go, pnpm and node; the plist sets one)
 ```
 

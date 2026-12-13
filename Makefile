@@ -3,6 +3,12 @@ VERSION ?= $(shell git describe --tags --always --dirty)
 # Where `install` puts fuda. The remote updater stages a build elsewhere first.
 INSTALL_DIR ?= $(HOME)/.local/bin
 export INSTALL_DIR
+# The launchd label of the server agent; -backup, -preview and -updater are
+# added for the others. com.ksoichiro.fuda is the label from before the rename,
+# which restart still falls back to until the agents are registered again.
+LAUNCHD_LABEL ?= com.ksoichiro.milepost
+export LAUNCHD_LABEL
+LEGACY_LABEL := com.ksoichiro.fuda
 LDFLAGS := -X github.com/ksoichiro/milepost/internal/cli.Version=$(VERSION)
 
 .PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists
@@ -53,7 +59,7 @@ deploy-nobackup:
 
 # Restart the launchd-managed production server (kills it first with -k).
 restart:
-	launchctl kickstart -k gui/$$(id -u)/com.ksoichiro.fuda
+	launchctl kickstart -k gui/$$(id -u)/$(LAUNCHD_LABEL) || launchctl kickstart -k gui/$$(id -u)/$(LEGACY_LABEL)
 
 test-load-check:
 	@python3 scripts/check-test-load.py
@@ -140,4 +146,4 @@ deploy-preview:
 	$(MAKE) restart-preview
 
 restart-preview:
-	launchctl kickstart -k gui/$$(id -u)/com.ksoichiro.fuda-preview
+	launchctl kickstart -k gui/$$(id -u)/$(LAUNCHD_LABEL)-preview || launchctl kickstart -k gui/$$(id -u)/$(LEGACY_LABEL)-preview

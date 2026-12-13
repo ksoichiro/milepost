@@ -98,6 +98,10 @@ type Repos struct {
 	Dir string `toml:"dir"`
 }
 
+// DefaultLaunchdLabel is the label of the server's launchd agent, the default
+// of LAUNCHD_LABEL in the Makefile.
+const DefaultLaunchdLabel = "com.ksoichiro.milepost"
+
 // Updater configures the remote update (design: fuda-remote-update). The
 // server needs RepoPath to offer an update at all, and the updater agent needs
 // all three.
@@ -105,7 +109,12 @@ type Updater struct {
 	// RepoPath is the main checkout of the fuda repository. Empty means the
 	// remote update is not set up.
 	RepoPath string `toml:"repo_path"`
+	// Label is the launchd label of the production agent. The updater agent
+	// is Label+"-updater". It follows the label the plists were installed with
+	// (LAUNCHD_LABEL of make install-plists).
+	Label string `toml:"label"`
 	// Plist is the production agent's plist, loaded again after the swap.
+	// Empty means ~/Library/LaunchAgents/<Label>.plist.
 	Plist string `toml:"plist"`
 	// Path is the PATH for build commands (go, pnpm, node), because launchd
 	// gives agents almost none.
@@ -215,12 +224,13 @@ func (d *Duration) UnmarshalText(b []byte) error {
 func Default() Config {
 	return Config{
 		Listen: defaultListen, DataDir: defaultDataDir(), URL: defaultURL, BasePath: "/",
-		Refine: Refine{LightModel: model.DefaultLightModel, Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, AutoStartDelay: Duration(model.DefaultRefineAutoStartDelay), AutoStartLimit: model.DefaultRefineAutoStartLimit},
-		Push:   Push{Subject: "mailto:fuda@localhost"},
-		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(stateDir(), "worktrees"), AutoResume: true},
-		Repos:  Repos{Dir: filepath.Join(stateDir(), "repos")},
-		Sort:   Sort{Delay: Duration(model.DefaultSortDelay)},
-		Backup: Backup{Daily: 14, Weekly: 8, Monthly: 12, ReplacedRetention: Duration(30 * 24 * time.Hour)},
+		Updater: Updater{Label: DefaultLaunchdLabel},
+		Refine:  Refine{LightModel: model.DefaultLightModel, Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, AutoStartDelay: Duration(model.DefaultRefineAutoStartDelay), AutoStartLimit: model.DefaultRefineAutoStartLimit},
+		Push:    Push{Subject: "mailto:fuda@localhost"},
+		Agent:   Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(stateDir(), "worktrees"), AutoResume: true},
+		Repos:   Repos{Dir: filepath.Join(stateDir(), "repos")},
+		Sort:    Sort{Delay: Duration(model.DefaultSortDelay)},
+		Backup:  Backup{Daily: 14, Weekly: 8, Monthly: 12, ReplacedRetention: Duration(30 * 24 * time.Hour)},
 	}
 }
 
@@ -383,6 +393,9 @@ func loadInto(n *loadNotes) (Config, error) {
 	}
 	if v := os.Getenv("MILEPOST_UPDATER_REPO_PATH"); v != "" {
 		c.Updater.RepoPath = v
+	}
+	if v := os.Getenv("MILEPOST_UPDATER_LABEL"); v != "" {
+		c.Updater.Label = v
 	}
 	if v := os.Getenv("MILEPOST_UPDATER_PLIST"); v != "" {
 		c.Updater.Plist = v
