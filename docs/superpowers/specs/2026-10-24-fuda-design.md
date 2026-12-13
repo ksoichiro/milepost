@@ -92,6 +92,31 @@ will be renamed to `fuda` on GitHub later; it stays private until the
 owner decides to publish. Go module path is `github.com/ksoichiro/fuda`
 from the first commit so the rename needs no code change.
 
+#### Public name: `milepost` (decided 2026-12-13)
+
+The name above is the name used until now. When the project is published, it
+is named `milepost`. The identifiers that still say `fuda` (module path,
+binary, plugin, launchd labels, environment variables, data directories) are
+the pre-rename history, and changing them is separate work.
+
+Why:
+
+- A milepost is a distance marker on a road, which maps directly to what the
+  tracker does with milestones, and the word is understood in English.
+- `fuda` has a same-name project in the same area (TakashiAihara/fuda), the
+  GitHub organization name is not available, and the word means nothing to
+  English readers.
+
+What was checked:
+
+- GitHub and npm have only small projects with the same name.
+- Trademarks in the US (USPTO) and Japan (J-PlatPat) have no same-name entry in
+  the software classes (009 and 042). There is a `MILEPOST` registration in
+  class 035 (consulting) in the US. If a trademark is filed later, consult a
+  patent attorney first.
+
+The public repository stays under the personal account `ksoichiro/`.
+
 ### 4.2 Architecture
 
 A single Go binary, `fuda`, whose top-level subcommands form a small,
