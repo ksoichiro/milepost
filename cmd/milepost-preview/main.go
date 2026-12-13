@@ -38,7 +38,7 @@ func main() {
 func newRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "milepost-preview",
-		Short:         "Run a fuda preview server per git worktree",
+		Short:         "Run a milepost preview server per git worktree",
 		SilenceUsage:  true,
 		SilenceErrors: false,
 	}
@@ -114,7 +114,7 @@ func startCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&reset, "reset", false, "wipe the preview's data and seed it again")
-	cmd.Flags().StringVar(&task, "task", "", "fuda task ID to show next to the name (kept on later starts, \"\" clears it)")
+	cmd.Flags().StringVar(&task, "task", "", "milepost task ID to show next to the name (kept on later starts, \"\" clears it)")
 	return cmd
 }
 

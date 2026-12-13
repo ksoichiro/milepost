@@ -54,7 +54,7 @@ type AgentSession struct {
 	TaskID         *string    `json:"task_id" doc:"The task of a task session; null for a chat"`
 	SubjectTaskID  *string    `json:"subject_task_id" doc:"The task a chat asks about; null for a task session and for a plain project chat"`
 	ProjectID      string     `json:"project_id" doc:"Empty for a help chat, which belongs to no project"`
-	Help           bool       `json:"help" doc:"True for a help chat: a question about fuda itself, with no project"`
+	Help           bool       `json:"help" doc:"True for a help chat: a question about milepost itself, with no project"`
 	Kind           AgentKind  `json:"kind" enum:"task,chat"`
 	Title          string     `json:"title" doc:"The title of a chat; empty for a task session"`
 	Done           bool       `json:"done" doc:"True when the owner marked the chat done; always false for a task session"`
@@ -77,7 +77,7 @@ type AgentSession struct {
 	FinishedAt     *time.Time `json:"finished_at"`
 	ResumeAt       *time.Time `json:"resume_at" doc:"When the server resumes the session after the usage limit or a failed sign-in, null when none is pending or auto resume is off"`
 	ResumeKind     string     `json:"resume_kind" required:"false" enum:"usage_limit,sign_in," doc:"Why the session is waiting to resume: usage_limit or sign_in; empty when no resume is pending"`
-	Attention      string     `json:"attention" doc:"Why fuda stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise"`
+	Attention      string     `json:"attention" doc:"Why milepost stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise"`
 	// PreviewURL is filled by the server from the worktree's preview and is
 	// never stored.
 	PreviewURL *string `json:"preview_url"`
@@ -99,7 +99,7 @@ type AgentAttention struct {
 	// sessions can show how long each has run.
 	StartedAt time.Time `json:"started_at"`
 	Question  bool      `json:"question" doc:"Whether a needs_you session waits on an AskUserQuestion rather than a permission"`
-	Reason    string    `json:"reason" doc:"Why fuda waits for the owner; empty otherwise"`
+	Reason    string    `json:"reason" doc:"Why milepost waits for the owner; empty otherwise"`
 	// ResumeAt is when the server resumes the session after the usage limit,
 	// null when none is pending or auto resume is off.
 	ResumeAt *time.Time `json:"resume_at"`
@@ -239,13 +239,13 @@ type AgentHostInfo struct {
 	AllowedTools       []string `json:"allowed_tools" doc:"Tools claude may use without an approval card; empty for a task session"`
 	// InjectPlugin is set by the server for task sessions only. A chat is
 	// read-only and the plugin's MCP tools can write tasks.
-	InjectPlugin bool `json:"inject_plugin" doc:"The host loads the embedded fuda plugin into claude (task sessions)"`
+	InjectPlugin bool `json:"inject_plugin" doc:"The host loads the embedded milepost plugin into claude (task sessions)"`
 	// ReadOnly is set for a chat. Claude Code is kept from writing by
 	// DisallowedTools, Codex by a read-only sandbox.
 	ReadOnly bool `json:"read_only" doc:"The session may not write (chats); a Codex host runs it in a read-only sandbox"`
 	// FudaTools limits the fuda MCP tools a read-only Codex session may call.
 	// Empty means ChatFudaTools.
-	FudaTools []string `json:"fuda_tools,omitempty" doc:"fuda MCP tools a read-only Codex session may call; empty means the default chat list"`
+	FudaTools []string `json:"fuda_tools,omitempty" doc:"milepost MCP tools a read-only Codex session may call; empty means the default chat list"`
 	// Rewind is set for one host start only: the host resumes a conversation
 	// cut back to before the owner's last message.
 	Rewind *AgentRewind `json:"rewind,omitempty" doc:"Cut the resumed conversation back to before the owner's last message (claude only)"`

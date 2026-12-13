@@ -213,7 +213,7 @@ func (m *Manager) createWorktree(ctx context.Context, repo, task string, base *s
 			return Worktree{}, nil, fmt.Errorf("make initial commit: %w", err)
 		}
 		if made {
-			warnings = []string{"The repository had no commits, so fuda made an initial commit (README.md) to start the worktree from."}
+			warnings = []string{"The repository had no commits, so milepost made an initial commit (README.md) to start the worktree from."}
 		}
 		wt, err := m.cfg.Worktrees.Create(ctx, repo, task)
 		return wt, warnings, err

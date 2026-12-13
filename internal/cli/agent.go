@@ -33,12 +33,12 @@ func newAgentContextCmd(a *app) *cobra.Command {
 	var dir string
 	cmd := &cobra.Command{
 		Use:         "context",
-		Short:       "Print the fuda project for the current repository (for session start hooks)",
+		Short:       "Print the milepost project for the current repository (for session start hooks)",
 		Args:        cobra.NoArgs,
 		Annotations: map[string]string{noClientAnnotation: "true"},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := runAgentContext(cmd, a, dir); err != nil {
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "fuda agent context: %v\n", err)
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "milepost agent context: %v\n", err)
 			}
 			return nil
 		},
@@ -73,7 +73,7 @@ func runAgentContext(cmd *cobra.Command, a *app, dir string) error {
 			// A session in ~ or a scratch directory has nothing to do with fuda.
 			return nil
 		}
-		_, err = fmt.Fprintln(out, "No fuda project has this repository as its repo_path. Set repo_path in the project's settings to link it.")
+		_, err = fmt.Fprintln(out, "No milepost project has this repository as its repo_path. Set repo_path in the project's settings to link it.")
 		return err
 	}
 	language := ""

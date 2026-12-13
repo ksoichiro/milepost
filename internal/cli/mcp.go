@@ -22,7 +22,7 @@ func newMCPCmd(a *app) *cobra.Command {
 func newMCPStdioCmd(a *app) *cobra.Command {
 	return &cobra.Command{
 		Use:   "stdio",
-		Short: "Serve MCP over stdio, proxying to the fuda server (--url, --actor)",
+		Short: "Serve MCP over stdio, proxying to the milepost server (--url, --actor)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Stdout carries the protocol, so logs go to stderr at warn level or above.

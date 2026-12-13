@@ -15,7 +15,7 @@ import (
 func newDocsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:         "docs [name]",
-		Short:       "Print fuda's user documentation (readme, deploy, skill); without a name, list it",
+		Short:       "Print milepost's user documentation (readme, deploy, skill); without a name, list it",
 		Args:        cobra.MaximumNArgs(1),
 		Annotations: map[string]string{noClientAnnotation: "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {

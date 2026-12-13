@@ -27,7 +27,7 @@ const (
 		"`blocked:false` the others. "
 	finishNote = "When finishing work, record commit SHAs as a comment on the task. Record a pull request with link_pull_request, " +
 		"or, when pull requests are not used (the project merges locally, or there is no PR), the branch with record_branch. " +
-		"Never write fuda IDs into the tracked repository (code, docs, commit messages, branch names, PR titles or bodies). "
+		"Never write milepost IDs into the tracked repository (code, docs, commit messages, branch names, PR titles or bodies). "
 )
 
 // explainCloseConflict rewords the 409 that closing a task with a running agent
@@ -230,9 +230,9 @@ type usageDocsIn struct {
 }
 
 func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext) {
-	add(s, c, "get_usage_docs", "Return fuda's own user documentation, the version embedded in this binary: how to install, "+
-		"configure (config.toml keys and environment variables), deploy and use fuda, including how each Web UI screen works (the webui document). Call it when the user asks how to use "+
-		"or set up fuda itself. Without `name` it lists the documents. It needs no server access.",
+	add(s, c, "get_usage_docs", "Return milepost's own user documentation, the version embedded in this binary: how to install, "+
+		"configure (config.toml keys and environment variables), deploy and use milepost, including how each Web UI screen works (the webui document). Call it when the user asks how to use "+
+		"or set up milepost itself. Without `name` it lists the documents. It needs no server access.",
 		func(_ context.Context, _ *client.Client, in usageDocsIn) (result, error) {
 			if strings.TrimSpace(in.Name) == "" {
 				return result{data: map[string]any{"docs": fuda.Names()}, text: fuda.Index()}, nil
@@ -319,7 +319,7 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 		})
 
 	add(s, c, "create_task", "Create a task in a project. When the task came out of another task, pass that task in `related_to` "+
-		"to link them. Inside a fuda agent session the session's task is linked when `related_to` is empty. "+
+		"to link them. Inside a milepost agent session the session's task is linked when `related_to` is empty. "+
 		"`status` defaults to Backlog (refine runs and the owner reviews it); pass a status of category todo only for clear work that needs no owner decision. "+idNote+nameNote+labelNote+finishNote,
 		func(ctx context.Context, c *client.Client, in createTaskIn) (result, error) {
 			t, err := c.CreateTask(ctx, in.Project, local.FillTask(model.CreateTaskInput{
@@ -481,7 +481,7 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 		})
 
 	add(s, c, "record_branch", "Record a branch worked on for a task when pull requests are not used (the project merges locally, or there is no PR). "+
-		"Call it once the work is committed; the branch and tip default to the current git branch. fuda shows whether the branch is merged. "+idNote,
+		"Call it once the work is committed; the branch and tip default to the current git branch. milepost shows whether the branch is merged. "+idNote,
 		func(ctx context.Context, c *client.Client, in recordBranchIn) (result, error) {
 			filled := local.FillBranch(model.RecordBranchInput{Branch: in.Branch, HeadSHA: in.HeadSHA})
 			if filled.Branch == "" {
@@ -498,13 +498,13 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 	// MILEPOST_AGENT_ID would describe the server process, not the caller.
 	if local.Getenv != nil {
 		add(s, c, "restart_agent_session",
-			"Restart your own fuda agent session so that MCP servers, CLAUDE.md, plugins and hooks changed since it started are read again. "+
+			"Restart your own milepost agent session so that MCP servers, CLAUDE.md, plugins and hooks changed since it started are read again. "+
 				"The conversation is kept. The restart happens after your current turn ends, so finish your reply promptly. "+
-				"Works only inside a session started from fuda.",
+				"Works only inside a session started from milepost.",
 			func(ctx context.Context, c *client.Client, _ none) (result, error) {
 				id := local.Getenv("MILEPOST_AGENT_ID")
 				if id == "" {
-					return result{}, errors.New("MILEPOST_AGENT_ID is not set: this tool works only inside an agent session started from fuda")
+					return result{}, errors.New("MILEPOST_AGENT_ID is not set: this tool works only inside an agent session started from milepost")
 				}
 				if err := c.RestartAgentSession(ctx, id, true); err != nil {
 					return result{}, err

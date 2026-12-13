@@ -19,7 +19,7 @@ import (
 )
 
 // ErrServerRunning means a server still answers at the given URL.
-var ErrServerRunning = errors.New("a fuda server is running: stop it before restoring")
+var ErrServerRunning = errors.New("a milepost server is running: stop it before restoring")
 
 var dbFiles = []string{"fuda.db", "fuda.db-wal", "fuda.db-shm"}
 

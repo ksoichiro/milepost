@@ -439,7 +439,7 @@
             "type": "boolean"
           },
           "reason": {
-            "description": "Why fuda waits for the owner; empty otherwise",
+            "description": "Why milepost waits for the owner; empty otherwise",
             "type": "string"
           },
           "resume_at": {
@@ -801,7 +801,7 @@
             "type": "string"
           },
           "fuda_tools": {
-            "description": "fuda MCP tools a read-only Codex session may call; empty means the default chat list",
+            "description": "milepost MCP tools a read-only Codex session may call; empty means the default chat list",
             "items": {
               "type": "string"
             },
@@ -815,7 +815,7 @@
             "type": "string"
           },
           "inject_plugin": {
-            "description": "The host loads the embedded fuda plugin into claude (task sessions)",
+            "description": "The host loads the embedded milepost plugin into claude (task sessions)",
             "type": "boolean"
           },
           "last_seq": {
@@ -1263,7 +1263,7 @@
             "type": "string"
           },
           "attention": {
-            "description": "Why fuda stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise",
+            "description": "Why milepost stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise",
             "type": "string"
           },
           "backend": {
@@ -1303,7 +1303,7 @@
             ]
           },
           "help": {
-            "description": "True for a help chat: a question about fuda itself, with no project",
+            "description": "True for a help chat: a question about milepost itself, with no project",
             "type": "boolean"
           },
           "host_pid": {
@@ -8566,7 +8566,7 @@
     }
   },
   "info": {
-    "title": "fuda",
+    "title": "milepost",
     "version": "dev"
   },
   "openapi": "3.1.0",
@@ -10629,7 +10629,7 @@
         ]
       },
       "post": {
-        "description": "A help chat belongs to no project. It runs in an empty directory, may only read fuda's embedded documentation and asks the owner for no approval. Answers 502 with the reason when the agent does not come up.",
+        "description": "A help chat belongs to no project. It runs in an empty directory, may only read milepost's embedded documentation and asks the owner for no approval. Answers 502 with the reason when the agent does not come up.",
         "operationId": "start-help-chat",
         "parameters": [
           {
@@ -10694,7 +10694,7 @@
             "description": "Bad Gateway"
           }
         },
-        "summary": "Start a chat that answers questions about fuda itself",
+        "summary": "Start a chat that answers questions about milepost itself",
         "tags": [
           "agent-sessions"
         ]

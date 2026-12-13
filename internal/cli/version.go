@@ -47,7 +47,7 @@ func resolveVersion(ldflags string, info *debug.BuildInfo) string {
 func newVersionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
-		Short: "Print the fuda version",
+		Short: "Print the milepost version",
 		Args:  cobra.NoArgs,
 		// version never calls the API, so it must not load the client config
 		// (token_command may fail where the keychain is unavailable).
