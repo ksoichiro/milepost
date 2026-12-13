@@ -207,8 +207,8 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3833
 Tell `milepost-preview` the public origin so it prints working URLs:
 
 ```sh
-mkdir -p ~/.local/share/fuda-preview
-echo "https://<machine>.<tailnet>.ts.net:8443" > ~/.local/share/fuda-preview/origin
+mkdir -p ~/.local/share/milepost-preview
+echo "https://<machine>.<tailnet>.ts.net:8443" > ~/.local/share/milepost-preview/origin
 ```
 
 `MILEPOST_PREVIEW_ORIGIN` overrides the file. The proxy also uses the origin to
@@ -218,6 +218,21 @@ works. Run `make preview` in a worktree to
 start its preview, then open `https://<machine>.<tailnet>.ts.net:8443/`. That
 page lists every preview, and `https://<machine>.<tailnet>.ts.net:8443/<name>/`
 opens one of them.
+
+An install from before the rename keeps its registry in
+`~/.local/share/fuda-preview`. It stays in use while
+`~/.local/share/milepost-preview` does not exist, so moving it is optional.
+To move it, stop the proxy, move the directory and start the proxy again:
+
+```sh
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-preview.plist
+mv ~/.local/share/fuda-preview ~/.local/share/milepost-preview
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-preview.plist
+```
+
+If your Claude Code sandbox settings allow writes to
+`~/.local/share/fuda-preview`, add `~/.local/share/milepost-preview` there
+before you move it.
 
 The proxy and `make preview` must agree on the registry location, which follows
 `XDG_DATA_HOME`. The launchd plist sets none, so leave `XDG_DATA_HOME` unset
