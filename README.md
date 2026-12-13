@@ -78,7 +78,7 @@ The language that Refine, agent sessions, chat and the MCP instructions use
 when a project sets none is the top-level `language` key (`FUDA_LANGUAGE`),
 `English` by default. Set it to `Japanese` to keep the old default.
 
-Configure the rest in the `[refine]` section of `~/.config/fuda/config.toml`, or
+Configure the rest in the `[refine]` section of `~/.config/milepost/config.toml`, or
 with the environment variables:
 
 | Key | Environment | Default |
@@ -136,13 +136,13 @@ left alone, and the stub agent never reacts.
 
 Requirements are `claude` (found like the Refine one), `git` and, for merging,
 a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
-`~/.config/fuda/config.toml`, or with the environment variables:
+`~/.config/milepost/config.toml`, or with the environment variables:
 
 | Key | Environment | Default |
 | --- | --- | --- |
 | `[agent] idle_timeout` | `FUDA_AGENT_IDLE_TIMEOUT` | `12h`. A session waiting for you this long stops its `claude` and resumes on your next message. The stop never triggers auto-merge. |
 | `[agent] log_retention` | `FUDA_AGENT_LOG_RETENTION` | `168h`. The server removes a finished session's host log and spool (in `agents/` under the data directory) this long after it finished. The same value removes the run logs of Refine (`refine-logs/<refinement id>.jsonl`, claude's stream-json output, kept so a timeout can be traced). |
-| `[agent] worktree_dir` | `FUDA_AGENT_WORKTREE_DIR` | `~/.fuda/worktrees` |
+| `[agent] worktree_dir` | `FUDA_AGENT_WORKTREE_DIR` | `~/.milepost/worktrees` |
 | `[agent] host_url` | `FUDA_AGENT_HOST_URL` | the listen address plus base path. The URL agent hosts use to reach the server. Previews set it to their proxy URL, so a host survives the server coming back on another port. |
 | `[agent] stub` | `FUDA_AGENT_STUB` | off. Runs a scripted stand-in for `claude` (previews and end-to-end tests use it). Without a token, repository paths must be inside the data directory. |
 | `[agent] model` | `FUDA_AGENT_MODEL` | none. `fable`, `opus`, `sonnet` or `haiku`, the model the Start agent dialog opens with. The value set in Preferences wins. |
@@ -162,7 +162,7 @@ set. Keep it out of `config.toml` itself, which agents may be asked to read.
 | Key | Environment | Default |
 | --- | --- | --- |
 | `token_command` | | none. A shell command whose output is the token, such as `/usr/bin/security find-generic-password -s fuda -w`. Used when `FUDA_TOKEN` is unset. Runs on every server and CLI start, and an error or empty output stops fuda. |
-| `token_file` | | `token` next to `config.toml` (`~/.config/fuda/token`), skipped when absent. Used when neither `FUDA_TOKEN` nor `token_command` is set. A `token_file` that cannot be read stops fuda. |
+| `token_file` | | `token` next to `config.toml` (`~/.config/milepost/token`), skipped when absent. Used when neither `FUDA_TOKEN` nor `token_command` is set. A `token_file` that cannot be read stops fuda. |
 | `token` | `FUDA_TOKEN` | none. The environment variable wins over everything. The config key is deprecated: it is still read last, with a warning. |
 
 ### Repositories fuda creates
@@ -180,7 +180,7 @@ directory.
 
 | Key | Environment | Default |
 | --- | --- | --- |
-| `[repos] dir` | `FUDA_REPOS_DIR` | `~/.fuda/repos` |
+| `[repos] dir` | `FUDA_REPOS_DIR` | `~/.milepost/repos` |
 
 ### Sorting the inbox
 
