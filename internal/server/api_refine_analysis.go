@@ -14,7 +14,7 @@ type listRefineAnalysesInput struct {
 }
 
 type startRefineAnalysisInput struct {
-	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor  string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	Body   model.CreateRefineAnalysisInput
 }

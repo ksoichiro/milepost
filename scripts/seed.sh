@@ -46,7 +46,7 @@ fi
 auth=()
 if [ -n "${MILEPOST_TOKEN:-}" ]; then auth=(-H "Authorization: Bearer $MILEPOST_TOKEN"); fi
 curl -sf -X POST "$URL/api/v1/projects/MOD/task-types" \
-  -H 'Content-Type: application/json' -H 'X-Fuda-Actor: seed' \
+  -H 'Content-Type: application/json' -H 'X-Milepost-Actor: seed' \
   ${auth[@]+"${auth[@]}"} -d '{"name":"Bug"}' >/dev/null
 
 "$FUDA" milestone create -p MOD v0.3 --date 2026-11-15 --description "Boss rework" >/dev/null

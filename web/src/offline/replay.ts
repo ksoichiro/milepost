@@ -31,7 +31,7 @@ const clockSkewMs = 60_000;
 // lookups below decide whether to send again or to drop an entry, so a cached
 // answer is no answer: treat it like an unreachable server.
 function fresh<T extends { response: Response }>(result: T): T {
-  if (result.response.headers.get("X-Fuda-Cached") !== null) {
+  if (result.response.headers.get("X-Milepost-Cached") !== null) {
     throw new TypeError("answered from the cache");
   }
   return result;
@@ -218,7 +218,7 @@ export async function flushQueue(qc: QueryClient): Promise<FlushOutcome | undefi
   try {
     const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
     if (locks === undefined) return await run(qc);
-    return await locks.request("fuda-offline-flush", { ifAvailable: true }, async (lock) =>
+    return await locks.request("milepost-offline-flush", { ifAvailable: true }, async (lock) =>
       lock === null ? undefined : run(qc),
     );
   } finally {

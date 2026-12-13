@@ -82,7 +82,7 @@ export default defineConfig({
             urlPattern: cachedApiRequest,
             handler: "NetworkFirst",
             options: {
-              cacheName: "fuda-api",
+              cacheName: "milepost-api",
               networkTimeoutSeconds: 3,
               expiration: { maxEntries: 200, maxAgeSeconds: 604800 },
               // Marks cache fallbacks and reports late network answers;
@@ -98,7 +98,7 @@ export default defineConfig({
             urlPattern: cachedFontStylesheet,
             handler: "StaleWhileRevalidate",
             options: {
-              cacheName: "fuda-font-css",
+              cacheName: "milepost-font-css",
               cacheableResponse: { statuses: [200] },
               expiration: { maxEntries: 10 },
             },
@@ -109,7 +109,7 @@ export default defineConfig({
             urlPattern: cachedFontFile,
             handler: "CacheFirst",
             options: {
-              cacheName: "fuda-font-files",
+              cacheName: "milepost-font-files",
               cacheableResponse: { statuses: [200] },
               expiration: { maxEntries: 400, maxAgeSeconds: 31536000 },
             },

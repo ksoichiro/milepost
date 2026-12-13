@@ -59,5 +59,5 @@ test("remembersTheVisitedProject", async () => {
   renderApp("/p/FUDA/settings");
 
   expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
-  await waitFor(() => expect(localStorage.getItem("fuda.lastVisited.project")).toBe("FUDA"));
+  await waitFor(() => expect(localStorage.getItem("milepost.lastVisited.project")).toBe("FUDA"));
 });

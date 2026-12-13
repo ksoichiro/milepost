@@ -154,12 +154,12 @@ func TestIndexInjectsRootBase(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
-	for _, want := range []string{`<base href="/">`, `<meta name="fuda-base" content="/">`} {
+	for _, want := range []string{`<base href="/">`, `<meta name="milepost-base" content="/">`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %s: %q", want, body)
 		}
 	}
-	for _, unwanted := range []string{"fuda-instance", "fuda-version"} {
+	for _, unwanted := range []string{"milepost-instance", "milepost-version"} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("unexpected %s: %q", unwanted, body)
 		}
@@ -179,7 +179,7 @@ func TestIndexInjectsBaseAndLabel(t *testing.T) {
 		o.InstanceLabel = "a<b"
 		o.Version = "5d3ae9e-dirty"
 	})
-	const injected = `<head><base href="/pv/"><meta name="fuda-base" content="/pv/"><meta name="fuda-instance" content="a&lt;b"><meta name="fuda-version" content="5d3ae9e-dirty">`
+	const injected = `<head><base href="/pv/"><meta name="milepost-base" content="/pv/"><meta name="milepost-instance" content="a&lt;b"><meta name="milepost-version" content="5d3ae9e-dirty">`
 	for _, p := range []string{"/pv/", "/pv/index.html", "/pv/p/MOD/tasks/MOD-1"} {
 		resp, body := get(t, ts.URL+p)
 		if resp.StatusCode != http.StatusOK {
@@ -198,7 +198,7 @@ func TestIndexWithoutHead(t *testing.T) {
 	t.Parallel()
 	ts := staticServerWith(t, "<!doctype html><title>fuda</title>", func(o *server.Options) { o.Version = "" })
 	_, body := get(t, ts.URL+"/")
-	const want = `<base href="/"><meta name="fuda-base" content="/"><!doctype html><title>fuda</title>`
+	const want = `<base href="/"><meta name="milepost-base" content="/"><!doctype html><title>fuda</title>`
 	if body != want {
 		t.Fatalf("body = %q", body)
 	}

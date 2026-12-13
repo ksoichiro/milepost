@@ -35,12 +35,12 @@ func staticHeaders(next http.Handler) http.Handler {
 // its own URL because app routes are arbitrarily deep, and a <base> tag lets
 // the relative asset URLs keep working under a prefix.
 func injectIndex(index []byte, base, label, version string) []byte {
-	tags := `<base href="` + html.EscapeString(base) + `"><meta name="fuda-base" content="` + html.EscapeString(base) + `">`
+	tags := `<base href="` + html.EscapeString(base) + `"><meta name="milepost-base" content="` + html.EscapeString(base) + `">`
 	if label != "" {
-		tags += `<meta name="fuda-instance" content="` + html.EscapeString(label) + `">`
+		tags += `<meta name="milepost-instance" content="` + html.EscapeString(label) + `">`
 	}
 	if version != "" {
-		tags += `<meta name="fuda-version" content="` + html.EscapeString(version) + `">`
+		tags += `<meta name="milepost-version" content="` + html.EscapeString(version) + `">`
 	}
 	const head = "<head>"
 	i := bytes.Index(index, []byte(head))

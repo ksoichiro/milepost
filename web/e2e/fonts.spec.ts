@@ -27,7 +27,7 @@ test("fonts: a stylesheet URL loads and a bad one shows the error", async ({ pag
 
   await page.goto("/preferences");
   const input = page.getByLabel("Text font stylesheet URL");
-  const link = page.locator('link[data-fuda-font="sans"]');
+  const link = page.locator('link[data-milepost-font="sans"]');
   const error = page.getByText("Could not load this stylesheet");
 
   // The typed URL is applied after a 500 ms wait, so these assertions poll.

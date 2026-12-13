@@ -56,7 +56,7 @@ export type Preferences = {
 export const defaultFontSize = 14;
 export const fontSizeRange = { min: 10, max: 24 };
 
-const storageKey = namespaced("fuda.preferences.v1");
+const storageKey = namespaced("milepost.preferences.v1");
 
 const defaults: Preferences = {
   actor: "owner",

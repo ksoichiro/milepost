@@ -132,7 +132,7 @@ export function useAgentStream(sessionId: string): {
         window.location.href,
       );
       url.searchParams.set("after", String(lastSeqRef.current));
-      const headers: Record<string, string> = { "X-Fuda-Actor": actor };
+      const headers: Record<string, string> = { "X-Milepost-Actor": actor };
       if (token) headers.Authorization = `Bearer ${token}`;
       const response = await fetch(url, { headers, signal });
       if (response.status === 401) authEvents.dispatchEvent(new Event("authRequired"));

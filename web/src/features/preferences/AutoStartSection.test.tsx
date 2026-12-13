@@ -318,7 +318,7 @@ test("turnsAutoStartOnOrOffForTheHoursTyped", async () => {
 
 test("editingAndFailedRequestsDoNotReplaceSavedHours", async () => {
   const user = userEvent.setup();
-  localStorage.setItem("fuda.preferences.v1", JSON.stringify({ autoStartOverrideHours: 3 }));
+  localStorage.setItem("milepost.preferences.v1", JSON.stringify({ autoStartOverrideHours: 3 }));
   server.use(
     http.put("*/api/v1/agent-auto-start/override", () =>
       HttpResponse.json({ title: "Server error", status: 500 }, { status: 500 }),

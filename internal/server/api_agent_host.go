@@ -69,7 +69,7 @@ type agentEventUpload struct {
 
 type agentEventsInput struct {
 	SID       string `path:"sid" doc:"Agent session ID"`
-	HostToken string `header:"X-Fuda-Host-Token" doc:"The host_token from the host's start parameters; a host that was replaced gets 409"`
+	HostToken string `header:"X-Milepost-Host-Token" doc:"The host_token from the host's start parameters; a host that was replaced gets 409"`
 	Body      struct {
 		Events []agentEventUpload `json:"events"`
 	}
@@ -83,7 +83,7 @@ type agentEventsOutput struct {
 
 type agentPollInput struct {
 	SID       string `path:"sid" doc:"Agent session ID"`
-	HostToken string `header:"X-Fuda-Host-Token" doc:"The host_token from the host's start parameters; a host that was replaced gets 409"`
+	HostToken string `header:"X-Milepost-Host-Token" doc:"The host_token from the host's start parameters; a host that was replaced gets 409"`
 	Wait      string `query:"wait" doc:"How long to wait for a command, as a Go duration (at most 60s; default 25s)"`
 }
 
@@ -95,13 +95,13 @@ type agentPollOutput struct {
 
 type agentAckInput struct {
 	SID       string `path:"sid" doc:"Agent session ID"`
-	HostToken string `header:"X-Fuda-Host-Token" doc:"The host_token from the host's start parameters; a host that was replaced gets 409"`
+	HostToken string `header:"X-Milepost-Host-Token" doc:"The host_token from the host's start parameters; a host that was replaced gets 409"`
 	CID       string `path:"cid" doc:"Command ID"`
 }
 
 type agentFailInput struct {
 	SID       string `path:"sid" doc:"Agent session ID"`
-	HostToken string `header:"X-Fuda-Host-Token" doc:"The host_token from the host's start parameters; a host that was replaced gets 409"`
+	HostToken string `header:"X-Milepost-Host-Token" doc:"The host_token from the host's start parameters; a host that was replaced gets 409"`
 	CID       string `path:"cid" doc:"Command ID"`
 	Body      struct {
 		Reason string `json:"reason" maxLength:"1000" doc:"Why the host could not carry out the command"`

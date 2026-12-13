@@ -10,18 +10,18 @@ import (
 )
 
 type createWorkKindInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Body  model.CreateWorkKindInput
 }
 
 type updateWorkKindInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id"`
 	Body  model.UpdateWorkKindInput
 }
 
 type deleteWorkKindInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id"`
 }
 

@@ -42,9 +42,9 @@ type Client struct {
 	base  string
 	actor string
 	token string
-	// agent is the agent session this client writes for, sent as X-Fuda-Agent.
+	// agent is the agent session this client writes for, sent as X-Milepost-Agent.
 	agent string
-	// hostToken is the agent host's token, sent as X-Fuda-Host-Token.
+	// hostToken is the agent host's token, sent as X-Milepost-Host-Token.
 	hostToken string
 	http      *http.Client
 }
@@ -110,13 +110,13 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if c.actor != "" {
-		req.Header.Set("X-Fuda-Actor", c.actor)
+		req.Header.Set("X-Milepost-Actor", c.actor)
 	}
 	if c.agent != "" {
-		req.Header.Set("X-Fuda-Agent", c.agent)
+		req.Header.Set("X-Milepost-Agent", c.agent)
 	}
 	if c.hostToken != "" {
-		req.Header.Set("X-Fuda-Host-Token", c.hostToken)
+		req.Header.Set("X-Milepost-Host-Token", c.hostToken)
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
@@ -883,10 +883,10 @@ func (c *Client) doRaw(ctx context.Context, method, path, contentType string, bo
 		req.Header.Set("Content-Type", contentType)
 	}
 	if c.actor != "" {
-		req.Header.Set("X-Fuda-Actor", c.actor)
+		req.Header.Set("X-Milepost-Actor", c.actor)
 	}
 	if c.agent != "" {
-		req.Header.Set("X-Fuda-Agent", c.agent)
+		req.Header.Set("X-Milepost-Agent", c.agent)
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)

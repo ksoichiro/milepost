@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { base16Keys } from "./base16";
 import { getPreferences, setPreferences, usePreferences } from "./preferences";
 
-const storageKey = "fuda.preferences.v1";
+const storageKey = "milepost.preferences.v1";
 
 describe("preferences", () => {
   it("returns the defaults when nothing is stored", () => {
@@ -243,7 +243,7 @@ describe("preferences", () => {
 describe("storage key under the root base", () => {
   it("rootBaseKeepsLegacyKeys", () => {
     setPreferences({ actor: "kept" });
-    expect(localStorage.getItem("fuda.preferences.v1")).not.toBeNull();
+    expect(localStorage.getItem("milepost.preferences.v1")).not.toBeNull();
   });
 });
 

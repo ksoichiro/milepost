@@ -20,7 +20,7 @@ function serial<T>(run: () => Promise<T>): Promise<T> {
 // the code block.
 export function renderMermaid(source: string, mode: DiagramMode): Promise<string | null> {
   return serial(async () => {
-    const id = `fuda-mermaid-${++counter}`;
+    const id = `milepost-mermaid-${++counter}`;
     try {
       const { default: mermaid } = await import("mermaid");
       mermaid.initialize({
@@ -43,7 +43,7 @@ export function renderMermaid(source: string, mode: DiagramMode): Promise<string
       // The UI only says that the diagram failed; the reason is for whoever
       // opens the console (a syntax mermaid does not know, or a chunk that
       // did not load).
-      console.warn("fuda: mermaid diagram did not render", error);
+      console.warn("milepost: mermaid diagram did not render", error);
       return null;
     } finally {
       // A failed render can leave its scratch element in the body.
@@ -61,7 +61,7 @@ export function svgImageUrl(svg: string): string | null {
   const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
   const root = doc.documentElement;
   if (root.nodeName !== "svg" || doc.getElementsByTagName("parsererror").length > 0) {
-    console.warn("fuda: mermaid returned markup that is not SVG");
+    console.warn("milepost: mermaid returned markup that is not SVG");
     return null;
   }
   const box = (root.getAttribute("viewBox") ?? "")

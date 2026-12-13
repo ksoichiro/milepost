@@ -26,7 +26,7 @@ const ImageLink: Components["img"] = ({ src, alt, title }) => (
 );
 
 // A task link stays in the app, so it is a router link (same tab). The agent
-// can write a fuda-task: link itself, so only an ID of this project is routed.
+// can write a milepost-task: link itself, so only an ID of this project is routed.
 function TaskLink({
   href,
   prefix,

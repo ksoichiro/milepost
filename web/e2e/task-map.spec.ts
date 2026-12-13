@@ -16,7 +16,7 @@ test("task map: children of other projects show as one tree under the parent", a
   const stamp = `${Date.now()}-${testInfo.retry}`;
   const create = async (prefix: string, title: string, parent?: string) => {
     const response = await request.post(`${serverUrl()}/api/v1/projects/${prefix}/tasks`, {
-      headers: { "X-Fuda-Actor": "e2e" },
+      headers: { "X-Milepost-Actor": "e2e" },
       data: parent ? { title, parent } : { title },
     });
     expect(response.ok()).toBeTruthy();
@@ -40,7 +40,7 @@ test("task map: children of other projects show as one tree under the parent", a
 
 test("task map: the summary of an item shows on its row", async ({ page, request }, testInfo) => {
   const stamp = `${Date.now()}-${testInfo.retry}`;
-  const headers = { "X-Fuda-Actor": "e2e" };
+  const headers = { "X-Milepost-Actor": "e2e" };
   const root = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
     headers,
     data: { title: `undertaking ${stamp}` },

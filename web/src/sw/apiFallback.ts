@@ -3,7 +3,7 @@
 // must therefore not refer to anything outside themselves, not even to the
 // constants below.
 
-export const networkReportType = "fuda-network";
+export const networkReportType = "milepost-network";
 
 type State = { failed?: boolean; servedFromCache?: boolean };
 type WorkerClients = {
@@ -25,7 +25,7 @@ export const apiFallbackPlugin = {
       return;
     }
     const pages = await (self as unknown as WorkerClients).clients.matchAll();
-    for (const page of pages) page.postMessage({ type: "fuda-network", ok: false });
+    for (const page of pages) page.postMessage({ type: "milepost-network", ok: false });
   },
   fetchDidSucceed: async ({
     response,
@@ -37,7 +37,7 @@ export const apiFallbackPlugin = {
   }): Promise<Response> => {
     if (state?.servedFromCache) {
       const pages = await (self as unknown as WorkerClients).clients.matchAll();
-      for (const page of pages) page.postMessage({ type: "fuda-network", ok: true });
+      for (const page of pages) page.postMessage({ type: "milepost-network", ok: true });
     }
     return response;
   },
@@ -52,7 +52,7 @@ export const apiFallbackPlugin = {
     const failed = state?.failed === true;
     if (state && !failed) state.servedFromCache = true;
     const headers = new Headers(cachedResponse.headers);
-    headers.set("X-Fuda-Cached", failed ? "error" : "timeout");
+    headers.set("X-Milepost-Cached", failed ? "error" : "timeout");
     return new Response(cachedResponse.body, {
       status: cachedResponse.status,
       statusText: cachedResponse.statusText,

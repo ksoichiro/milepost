@@ -12,7 +12,7 @@ import (
 type agentSessionKey struct{}
 
 // WithAgentSession records which agent session a request comes from, as sent in
-// the X-Fuda-Agent header. The id is unverified: it only ever narrows what the
+// the X-Milepost-Agent header. The id is unverified: it only ever narrows what the
 // request may do, and an unknown id restricts nothing.
 func WithAgentSession(ctx context.Context, sessionID string) context.Context {
 	if sessionID == "" {

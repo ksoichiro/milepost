@@ -646,15 +646,17 @@ test("retryReloadsAStylesheetThatFailedAndClearsTheError", async () => {
   const message = "Could not load this stylesheet. The system font is used.";
 
   await user.type(await screen.findByLabelText("Text font stylesheet URL"), "https://x.test/a.css");
-  await waitFor(() => expect(document.querySelector('link[data-fuda-font="sans"]')).not.toBeNull());
-  const failed = document.querySelector('link[data-fuda-font="sans"]');
+  await waitFor(() =>
+    expect(document.querySelector('link[data-milepost-font="sans"]')).not.toBeNull(),
+  );
+  const failed = document.querySelector('link[data-milepost-font="sans"]');
   act(() => {
     failed?.dispatchEvent(new Event("error"));
   });
   expect(screen.getByText(message)).toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Retry" }));
-  const retried = document.querySelector('link[data-fuda-font="sans"]');
+  const retried = document.querySelector('link[data-milepost-font="sans"]');
   expect(retried).not.toBe(failed);
   act(() => {
     retried?.dispatchEvent(new Event("load"));

@@ -91,7 +91,7 @@ test("phone: a toast that stays leaves the floating button reachable", async ({ 
 // agents record (repository, branch, session ID, status), which is wider than a
 // phone.
 async function taskWithWideRow(page: Page): Promise<string> {
-  const headers = { "X-Fuda-Actor": "e2e" };
+  const headers = { "X-Milepost-Actor": "e2e" };
   const body = Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join("\n");
   const created = await page.request.post("/api/v1/projects/MOD/tasks", {
     headers,
@@ -163,7 +163,7 @@ test("phone: a long code line does not widen the page", async ({ page }) => {
   const long = "world.structures.forgotten_library is disabled: ".repeat(12).trim();
   const body = ["Intro", "", "```", long, "```", "", "After"].join("\n");
   const created = await page.request.post("/api/v1/projects/MOD/tasks", {
-    headers: { "X-Fuda-Actor": "e2e" },
+    headers: { "X-Milepost-Actor": "e2e" },
     data: { title: `long code ${Date.now()}`, body },
   });
   expect(created.ok()).toBeTruthy();
@@ -215,10 +215,10 @@ test.describe("phone: the bar at the bottom", () => {
   test.beforeEach(async ({ page }) => {
     // Set before the app loads, as the Preferences screen would keep it.
     await page.addInitScript(() => {
-      const key = Object.keys(localStorage).find((k) => k.endsWith("fuda.preferences.v1"));
+      const key = Object.keys(localStorage).find((k) => k.endsWith("milepost.preferences.v1"));
       const stored = key === undefined ? {} : JSON.parse(localStorage.getItem(key) ?? "{}");
       localStorage.setItem(
-        key ?? "fuda.preferences.v1",
+        key ?? "milepost.preferences.v1",
         JSON.stringify({ ...stored, topbarBottom: true }),
       );
     });

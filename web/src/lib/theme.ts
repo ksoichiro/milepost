@@ -10,7 +10,7 @@ import type { Theme } from "./preferences";
 
 // Keep in sync with --bg in tokens.css.
 const THEME_COLORS = { light: "#ffffff", dark: "#16181b" } as const;
-const OVERRIDE_ATTR = "data-fuda-theme-color";
+const OVERRIDE_ATTR = "data-milepost-theme-color";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 // Every token a palette may have set, so switching back removes all of them.

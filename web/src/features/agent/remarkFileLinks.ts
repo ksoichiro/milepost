@@ -8,7 +8,7 @@ type MdNode = { type: string; value?: string; url?: string; children?: MdNode[] 
 // is handled by the code component (a fenced block must stay plain text).
 const skipped = new Set(["link", "linkReference", "code", "inlineCode", "definition"]);
 
-export const fileLinkScheme = "fuda-file:";
+export const fileLinkScheme = "milepost-file:";
 
 function split(value: string, worktree: string): MdNode[] | undefined {
   const out: MdNode[] = [];

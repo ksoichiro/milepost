@@ -39,7 +39,7 @@ it("isPlainMarkdownWithoutAViewer", () => {
 });
 
 it("doesNotBreakOnAnAgentWrittenLinkWithABadEscape", () => {
-  setup("[x](fuda-file:%E0%A4%A)");
+  setup("[x](milepost-file:%E0%A4%A)");
   expect(screen.getByRole("button", { name: "x" })).toBeInTheDocument();
 });
 

@@ -126,8 +126,8 @@ With base path `/x/`:
   manifest `start_url` and `scope`, the workbox `navigateFallback` and
   its denylist, and the runtime-caching URL pattern for `/x/api/v1/`.
 - localStorage keys are namespaced by base path, except that base `/`
-  keeps today's keys (`fuda.preferences.v1`, `fuda.lastVisited.*`,
-  `fuda.listState.*`) so production users lose nothing. Two previews on
+  keeps today's keys (`milepost.preferences.v1`, `milepost.lastVisited.*`,
+  `milepost.listState.*`) so production users lose nothing. Two previews on
   `:8443` therefore keep separate preferences and last-visited state.
 - The CLI and the internal client already prefix every request with the
   configured URL, so `FUDA_URL=http://127.0.0.1:<port>/x` works. Tests

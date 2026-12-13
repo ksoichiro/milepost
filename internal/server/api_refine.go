@@ -15,7 +15,7 @@ type refinementOutput struct{ Body *model.Refinement }
 type refineStatusOutput struct{ Body *model.RefineStatus }
 
 type startRefinementInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	// Body is optional. Without it the run uses the server's default backend.
 	Body *startRefinementBody
@@ -26,7 +26,7 @@ type startRefinementBody struct {
 }
 
 type applyRefinementInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	RID   string `path:"rid" doc:"Refinement ID"`
 }

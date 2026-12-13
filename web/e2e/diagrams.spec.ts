@@ -32,7 +32,7 @@ const hostile = [
 const broken = "Before\n\n```mermaid\nflowchart TD\n  A -->\n```\n\nAfter the broken one";
 
 async function taskWithComments(request: APIRequestContext, bodies: string[]): Promise<string> {
-  const headers = { "X-Fuda-Actor": "e2e" };
+  const headers = { "X-Milepost-Actor": "e2e" };
   const created = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
     headers,
     data: { title: `diagrams ${Date.now()}` },
@@ -81,7 +81,9 @@ async function expectDiagrams(page: Page, id: string) {
     await page.evaluate(() => (window as unknown as { pwned?: number }).pwned),
   ).toBeUndefined();
   expect(
-    await page.locator("main svg[id^='fuda-mermaid'], body > [id^='dfuda-mermaid']").count(),
+    await page
+      .locator("main svg[id^='milepost-mermaid'], body > [id^='dmilepost-mermaid']")
+      .count(),
   ).toBe(0);
 }
 
@@ -190,7 +192,7 @@ test("diagrams: a mermaid fence in an Ask reply is drawn", async ({ page, reques
       .toBeGreaterThan(0);
   } finally {
     await request.delete(`${serverUrl()}/api/v1/agent-sessions/${chat}`, {
-      headers: { "X-Fuda-Actor": "e2e" },
+      headers: { "X-Milepost-Actor": "e2e" },
     });
   }
 });

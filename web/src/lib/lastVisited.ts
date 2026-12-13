@@ -1,8 +1,8 @@
 import { storageKey } from "./base";
 import { isTaskListGroup, type TaskListGroup, type TaskListSearch } from "../features/tasks/search";
 
-const projectKey = storageKey("fuda.lastVisited.project");
-const listStatePrefix = "fuda.listState.";
+const projectKey = storageKey("milepost.lastVisited.project");
+const listStatePrefix = "milepost.listState.";
 
 // ai and q are kept only while an AI search is on screen, so that leaving the
 // list and coming back shows the search with the filter it wrote.

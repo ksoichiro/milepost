@@ -26,9 +26,9 @@ describe("recentTasks", () => {
   });
 
   it("ignoresBrokenStorage", () => {
-    localStorage.setItem("fuda.recentTasks", "{oops");
+    localStorage.setItem("milepost.recentTasks", "{oops");
     expect(recentTasks()).toEqual([]);
-    localStorage.setItem("fuda.recentTasks", JSON.stringify([1, { displayId: "A-1" }, null]));
+    localStorage.setItem("milepost.recentTasks", JSON.stringify([1, { displayId: "A-1" }, null]));
     expect(recentTasks()).toEqual([]);
   });
 });

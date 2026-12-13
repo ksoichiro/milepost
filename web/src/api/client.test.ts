@@ -26,7 +26,7 @@ describe("api client", () => {
     let actor: string | null = null;
     server.use(
       http.post("*/api/v1/projects/:prefix/tasks", ({ request }) => {
-        actor = request.headers.get("X-Fuda-Actor");
+        actor = request.headers.get("X-Milepost-Actor");
         return HttpResponse.json({}, { status: 201 });
       }),
     );
@@ -44,7 +44,7 @@ describe("api client", () => {
     let actor: string | null = "unset";
     server.use(
       http.get("*/api/v1/projects", ({ request }) => {
-        actor = request.headers.get("X-Fuda-Actor");
+        actor = request.headers.get("X-Milepost-Actor");
         return HttpResponse.json([]);
       }),
     );
@@ -149,7 +149,7 @@ describe("api client", () => {
     let cached = true;
     server.use(
       http.get("*/api/v1/projects", () =>
-        HttpResponse.json([], cached ? { headers: { "X-Fuda-Cached": "1" } } : {}),
+        HttpResponse.json([], cached ? { headers: { "X-Milepost-Cached": "1" } } : {}),
       ),
     );
     try {
@@ -169,7 +169,7 @@ describe("api client", () => {
   it("leavesTheOnlineStateAloneForACacheFallbackAfterATimeout", async () => {
     server.use(
       http.get("*/api/v1/projects", () =>
-        HttpResponse.json([], { headers: { "X-Fuda-Cached": "timeout" } }),
+        HttpResponse.json([], { headers: { "X-Milepost-Cached": "timeout" } }),
       ),
     );
     try {

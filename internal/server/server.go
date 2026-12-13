@@ -57,7 +57,7 @@ type Options struct {
 	UpdaterDir  string
 	UpdaterRepo string
 	// MCPActor is the actor recorded for Streamable HTTP MCP sessions that send
-	// no X-Fuda-Actor header. Defaults to "agent".
+	// no X-Milepost-Actor header. Defaults to "agent".
 	MCPActor string
 	// MCPAllowRemote turns off the MCP SDK's DNS rebinding protection, which
 	// rejects /mcp requests on a loopback listener whose Host header is not
@@ -157,7 +157,7 @@ func New(st *store.Store, opts Options) http.Handler {
 	// store.WithAgentSession.
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			if id := req.Header.Get("X-Fuda-Agent"); id != "" {
+			if id := req.Header.Get("X-Milepost-Agent"); id != "" {
 				req = req.WithContext(store.WithAgentSession(req.Context(), id))
 			}
 			next.ServeHTTP(w, req)
@@ -176,7 +176,7 @@ func New(st *store.Store, opts Options) http.Handler {
 		r.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, nil)))
 	})
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(req *http.Request) *mcp.Server {
-		actor := req.Header.Get("X-Fuda-Actor")
+		actor := req.Header.Get("X-Milepost-Actor")
 		if actor == "" {
 			actor = defaultActor
 		}
@@ -187,6 +187,7 @@ func New(st *store.Store, opts Options) http.Handler {
 		SessionTimeout: time.Hour,
 	})
 	root := chi.NewRouter()
+	root.Use(legacyHeaders)
 	root.Use(logRequests)
 	root.Use(tokenAuth(opts.Token))
 	root.Handle(mcpPrefix, mcpHandler)
@@ -270,7 +271,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	return api
 }
 
-// actorFrom returns the actor named by the X-Fuda-Actor header value.
+// actorFrom returns the actor named by the X-Milepost-Actor header value.
 func actorFrom(header string) string {
 	if header == "" {
 		return unknownActor

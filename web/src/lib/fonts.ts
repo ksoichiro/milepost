@@ -91,7 +91,9 @@ export function webFontUrl(input: string): string | null {
 
 function applySlot(slot: FontSlot, input: string): void {
   const url = webFontUrl(input);
-  const existing = document.head.querySelector<HTMLLinkElement>(`link[data-fuda-font="${slot}"]`);
+  const existing = document.head.querySelector<HTMLLinkElement>(
+    `link[data-milepost-font="${slot}"]`,
+  );
   if (url === null) {
     existing?.remove();
     setFontStatus(slot, "idle");
@@ -104,7 +106,7 @@ function applySlot(slot: FontSlot, input: string): void {
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.crossOrigin = "anonymous";
-  link.setAttribute("data-fuda-font", slot);
+  link.setAttribute("data-milepost-font", slot);
   link.href = url;
   // A replaced link can still fire load or error late, and that must not
   // overwrite the status of the link that replaced it.

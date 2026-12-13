@@ -60,11 +60,11 @@ func TestUpdaterRequestRejectsAgents(t *testing.T) {
 	ts, _ := newTestServer(t, func(o *server.Options) { o.UpdaterDir, o.UpdaterRepo = dir, repo })
 	cases := map[string]map[string]string{
 		"no actor":        {},
-		"agent":           {"X-Fuda-Actor": "agent"},
-		"claude-code":     {"X-Fuda-Actor": "claude-code"},
-		"codex":           {"X-Fuda-Actor": "codex"},
-		"agent session":   {"X-Fuda-Actor": "ksoichiro", "X-Fuda-Agent": "01ABC"},
-		"unknown literal": {"X-Fuda-Actor": "unknown"},
+		"agent":           {"X-Milepost-Actor": "agent"},
+		"claude-code":     {"X-Milepost-Actor": "claude-code"},
+		"codex":           {"X-Milepost-Actor": "codex"},
+		"agent session":   {"X-Milepost-Actor": "ksoichiro", "X-Milepost-Agent": "01ABC"},
+		"unknown literal": {"X-Milepost-Actor": "unknown"},
 	}
 	for name, h := range cases {
 		if got := postUpdate(t, ts.URL, mainSHA, h); got != http.StatusForbidden {
@@ -81,7 +81,7 @@ func TestUpdaterRequestHumanActorAccepted(t *testing.T) {
 	repo, mainSHA, sideSHA := updaterRepo(t)
 	dir := t.TempDir()
 	ts, _ := newTestServer(t, func(o *server.Options) { o.UpdaterDir, o.UpdaterRepo = dir, repo })
-	human := map[string]string{"X-Fuda-Actor": "ksoichiro"}
+	human := map[string]string{"X-Milepost-Actor": "ksoichiro"}
 	if got := postUpdate(t, ts.URL, sideSHA, human); got != http.StatusUnprocessableEntity {
 		t.Errorf("SHA off main: status = %d, want 422", got)
 	}
@@ -104,7 +104,7 @@ func TestUpdaterBusyStatusIs409(t *testing.T) {
 		t.Fatal(err)
 	}
 	ts, _ := newTestServer(t, func(o *server.Options) { o.UpdaterDir, o.UpdaterRepo = dir, repo })
-	if got := postUpdate(t, ts.URL, mainSHA, map[string]string{"X-Fuda-Actor": "ksoichiro"}); got != http.StatusConflict {
+	if got := postUpdate(t, ts.URL, mainSHA, map[string]string{"X-Milepost-Actor": "ksoichiro"}); got != http.StatusConflict {
 		t.Errorf("status = %d, want 409", got)
 	}
 }
@@ -121,7 +121,7 @@ func TestUpdaterNotConfigured(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil || resp.StatusCode != http.StatusOK || info.Configured {
 		t.Errorf("GET = %d %+v %v, want 200 configured=false", resp.StatusCode, info, err)
 	}
-	if got := postUpdate(t, ts.URL, "abcdef0", map[string]string{"X-Fuda-Actor": "ksoichiro"}); got != http.StatusServiceUnavailable {
+	if got := postUpdate(t, ts.URL, "abcdef0", map[string]string{"X-Milepost-Actor": "ksoichiro"}); got != http.StatusServiceUnavailable {
 		t.Errorf("POST status = %d, want 503", got)
 	}
 }
@@ -216,10 +216,10 @@ func TestUpdaterCheckFetchesAndAdvancesMain(t *testing.T) {
 	want := git(other, "rev-parse", "HEAD")
 
 	ts, _ := newTestServer(t, func(o *server.Options) { o.UpdaterDir, o.UpdaterRepo = t.TempDir(), clone })
-	if code, _ := postCheck(t, ts.URL, map[string]string{"X-Fuda-Actor": "agent"}); code != http.StatusForbidden {
+	if code, _ := postCheck(t, ts.URL, map[string]string{"X-Milepost-Actor": "agent"}); code != http.StatusForbidden {
 		t.Errorf("agent actor: status = %d, want 403", code)
 	}
-	code, out := postCheck(t, ts.URL, map[string]string{"X-Fuda-Actor": "ksoichiro"})
+	code, out := postCheck(t, ts.URL, map[string]string{"X-Milepost-Actor": "ksoichiro"})
 	if code != http.StatusOK || !out.Advanced || out.SHA != want || out.Subject != "second" {
 		t.Errorf("check = %d %+v, want advanced to %s", code, out, want)
 	}
@@ -229,7 +229,7 @@ func TestUpdaterCheckFetchFailureIs502(t *testing.T) {
 	t.Parallel()
 	repo, _, _ := updaterRepo(t) // has no origin remote
 	ts, _ := newTestServer(t, func(o *server.Options) { o.UpdaterDir, o.UpdaterRepo = t.TempDir(), repo })
-	if code, _ := postCheck(t, ts.URL, map[string]string{"X-Fuda-Actor": "ksoichiro"}); code != http.StatusBadGateway {
+	if code, _ := postCheck(t, ts.URL, map[string]string{"X-Milepost-Actor": "ksoichiro"}); code != http.StatusBadGateway {
 		t.Errorf("status = %d, want 502", code)
 	}
 }
@@ -256,7 +256,7 @@ func TestUpdaterInfoShowsQueuedRequest(t *testing.T) {
 	if get().Requested != nil {
 		t.Error("requested is set before any request")
 	}
-	if got := postUpdate(t, ts.URL, mainSHA, map[string]string{"X-Fuda-Actor": "ksoichiro"}); got != http.StatusAccepted {
+	if got := postUpdate(t, ts.URL, mainSHA, map[string]string{"X-Milepost-Actor": "ksoichiro"}); got != http.StatusAccepted {
 		t.Fatalf("status = %d", got)
 	}
 	info := get()

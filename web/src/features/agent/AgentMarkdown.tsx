@@ -26,7 +26,7 @@ function FileLink({
   );
 }
 
-// The agent can write a fuda-file: link itself, with an escape that does not
+// The agent can write a milepost-file: link itself, with an escape that does not
 // decode; that must not break the render. The server checks the path anyway.
 function decodePath(href: string): string {
   try {

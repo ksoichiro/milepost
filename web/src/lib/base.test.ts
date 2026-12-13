@@ -13,11 +13,11 @@ describe("readBase", () => {
   });
 
   it("reads the meta tag", () => {
-    expect(readBase(docWith('<meta name="fuda-base" content="/pv/">'))).toBe("/pv/");
+    expect(readBase(docWith('<meta name="milepost-base" content="/pv/">'))).toBe("/pv/");
   });
 
   it("adds a missing trailing slash", () => {
-    expect(readBase(docWith('<meta name="fuda-base" content="/pv">'))).toBe("/pv/");
+    expect(readBase(docWith('<meta name="milepost-base" content="/pv">'))).toBe("/pv/");
   });
 });
 
@@ -27,13 +27,13 @@ describe("readInstanceLabel", () => {
   });
 
   it("is null for empty content", () => {
-    expect(readInstanceLabel(docWith('<meta name="fuda-instance" content="">'))).toBeNull();
+    expect(readInstanceLabel(docWith('<meta name="milepost-instance" content="">'))).toBeNull();
   });
 
   it("reads the label", () => {
-    expect(readInstanceLabel(docWith('<meta name="fuda-instance" content="wrathful-seal">'))).toBe(
-      "wrathful-seal",
-    );
+    expect(
+      readInstanceLabel(docWith('<meta name="milepost-instance" content="wrathful-seal">')),
+    ).toBe("wrathful-seal");
   });
 });
 
@@ -46,11 +46,11 @@ describe("routerBasepath", () => {
 
 describe("storageKey", () => {
   it("keeps the legacy key under the root base", () => {
-    expect(storageKey("fuda.preferences.v1", "/")).toBe("fuda.preferences.v1");
+    expect(storageKey("milepost.preferences.v1", "/")).toBe("milepost.preferences.v1");
   });
 
   it("namespaces the key under another base", () => {
-    expect(storageKey("fuda.preferences.v1", "/pv/")).toBe("fuda.preferences.v1@/pv/");
+    expect(storageKey("milepost.preferences.v1", "/pv/")).toBe("milepost.preferences.v1@/pv/");
   });
 });
 

@@ -202,7 +202,7 @@ test("desktopDividerResizesTheDetailWithinBoundsAndRemembersIt", async () => {
   divider.focus();
   await user.keyboard("{End}");
   expect(width()).toBe("960px");
-  expect(localStorage.getItem("fuda.detailWidth")).toBe("960");
+  expect(localStorage.getItem("milepost.detailWidth")).toBe("960");
 
   await user.keyboard("{Home}");
   expect(width()).toBe("560px");
@@ -216,7 +216,7 @@ test("desktopDividerResizesTheDetailWithinBoundsAndRemembersIt", async () => {
 
   await user.dblClick(divider);
   expect(width()).toBe("");
-  expect(localStorage.getItem("fuda.detailWidth")).toBeNull();
+  expect(localStorage.getItem("milepost.detailWidth")).toBeNull();
 });
 
 test("desktopDividerDragClampsAndPersistsTheLastMove", async () => {
@@ -242,12 +242,12 @@ test("desktopDividerDragClampsAndPersistsTheLastMove", async () => {
   fireEvent.pointerMove(divider, { pointerId: 1, clientX: 1300 });
   fireEvent.pointerUp(divider, { pointerId: 1 });
   expect(page?.style.getPropertyValue("--detail-width")).toBe("560px");
-  expect(localStorage.getItem("fuda.detailWidth")).toBe("560");
+  expect(localStorage.getItem("milepost.detailWidth")).toBe("560");
 });
 
 test("desktopRestoresAndClampsTheStoredDetailWidth", async () => {
   mockViewport(1280);
-  localStorage.setItem("fuda.detailWidth", "5000");
+  localStorage.setItem("milepost.detailWidth", "5000");
   const { container } = renderApp("/p/MOD/tasks/MOD-1");
 
   await screen.findByRole("separator", { name: "Resize detail pane" });
@@ -258,7 +258,7 @@ test("desktopRestoresAndClampsTheStoredDetailWidth", async () => {
 
 test("desktopFullscreenHidesTheListAndDividerAndKeepsTheStoredWidth", async () => {
   mockViewport(1280);
-  localStorage.setItem("fuda.detailWidth", "700");
+  localStorage.setItem("milepost.detailWidth", "700");
   const user = userEvent.setup();
   const { container } = renderApp("/p/MOD/tasks/MOD-1");
   await screen.findByRole("listbox", { name: "Tasks" });
@@ -274,7 +274,7 @@ test("desktopFullscreenHidesTheListAndDividerAndKeepsTheStoredWidth", async () =
     "aria-pressed",
     "true",
   );
-  expect(localStorage.getItem("fuda.detailWidth")).toBe("700");
+  expect(localStorage.getItem("milepost.detailWidth")).toBe("700");
 
   await user.click(screen.getByRole("button", { name: "Full screen" }));
   expect(await screen.findByRole("listbox", { name: "Tasks" })).toBeInTheDocument();
@@ -294,7 +294,7 @@ test("desktopFullscreenKeyTogglesAndStaysAcrossTasksAndReloads", async () => {
   await waitFor(() =>
     expect(screen.queryByRole("listbox", { name: "Tasks" })).not.toBeInTheDocument(),
   );
-  expect(JSON.parse(localStorage.getItem("fuda.preferences.v1") ?? "{}").detailFullscreen).toBe(
+  expect(JSON.parse(localStorage.getItem("milepost.preferences.v1") ?? "{}").detailFullscreen).toBe(
     true,
   );
 
@@ -309,7 +309,7 @@ test("desktopFullscreenKeyTogglesAndStaysAcrossTasksAndReloads", async () => {
 
 test("desktopFullscreenIsRestoredFromThePreference", async () => {
   mockViewport(1280);
-  localStorage.setItem("fuda.preferences.v1", JSON.stringify({ detailFullscreen: true }));
+  localStorage.setItem("milepost.preferences.v1", JSON.stringify({ detailFullscreen: true }));
   renderApp("/p/MOD/tasks/MOD-1");
 
   expect(await screen.findByRole("region", { name: "Task MOD-1" })).toBeInTheDocument();
@@ -324,7 +324,7 @@ test("tabletHasNoFullscreenToggleAndTheKeyDoesNothing", async () => {
 
   expect(screen.queryByRole("button", { name: "Full screen" })).not.toBeInTheDocument();
   await user.keyboard("f");
-  expect(localStorage.getItem("fuda.preferences.v1")).toBeNull();
+  expect(localStorage.getItem("milepost.preferences.v1")).toBeNull();
 });
 
 // Below 1024px the list is not rendered under the detail, so a field key

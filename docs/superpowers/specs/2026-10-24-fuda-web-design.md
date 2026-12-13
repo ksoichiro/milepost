@@ -539,7 +539,7 @@ Preferences. Without a token configured, the prompt never appears.
 
 Stored in `localStorage`, edited at `/preferences`:
 
-- Actor name sent as `X-Fuda-Actor` (default `owner`).
+- Actor name sent as `X-Milepost-Actor` (default `owner`).
 - Theme: system / light / dark (default system).
 - Palette: Default, Catppuccin (Latte / Mocha), Catppuccin Frappé
   (Latte / Frappé), Catppuccin Macchiato (Latte / Macchiato), Nord (dark

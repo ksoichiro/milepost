@@ -24,7 +24,7 @@ async function deleteLeftoverChats(request: APIRequestContext): Promise<void> {
   for (const chat of items ?? []) {
     if (!chat.title.startsWith(titlePrefix) && !chat.title.startsWith("Suggest ideas")) continue;
     await request.delete(`${serverUrl()}/api/v1/agent-sessions/${chat.id}`, {
-      headers: { "X-Fuda-Actor": "e2e" },
+      headers: { "X-Milepost-Actor": "e2e" },
     });
   }
 }
@@ -161,10 +161,10 @@ test("chat: on a phone with the bar at the bottom the message box stays above it
   // Short, so the conversation overflows and the dock has to stay above the bar.
   await page.setViewportSize({ width: 390, height: 420 });
   await page.addInitScript(() => {
-    const key = Object.keys(localStorage).find((k) => k.endsWith("fuda.preferences.v1"));
+    const key = Object.keys(localStorage).find((k) => k.endsWith("milepost.preferences.v1"));
     const stored = key === undefined ? {} : JSON.parse(localStorage.getItem(key) ?? "{}");
     localStorage.setItem(
-      key ?? "fuda.preferences.v1",
+      key ?? "milepost.preferences.v1",
       JSON.stringify({ ...stored, topbarBottom: true }),
     );
   });
@@ -204,10 +204,10 @@ test.describe("phone pinned", () => {
     })`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width: 390, height: 664 });
       await page.addInitScript((bottom) => {
-        const key = Object.keys(localStorage).find((k) => k.endsWith("fuda.preferences.v1"));
+        const key = Object.keys(localStorage).find((k) => k.endsWith("milepost.preferences.v1"));
         const stored = key === undefined ? {} : JSON.parse(localStorage.getItem(key) ?? "{}");
         localStorage.setItem(
-          key ?? "fuda.preferences.v1",
+          key ?? "milepost.preferences.v1",
           JSON.stringify({ ...stored, topbarBottom: bottom }),
         );
       }, topbarBottom);

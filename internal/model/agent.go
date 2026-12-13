@@ -254,7 +254,7 @@ type AgentHostInfo struct {
 	ResumeNote string `json:"resume_note,omitempty" doc:"Text the host puts before the first message it sends: the worktree was recreated at another branch"`
 	// HostToken is new on every fetch. The host sends it with each later
 	// request, and the server refuses a token that another host has replaced.
-	HostToken string `json:"host_token" doc:"Identifies this host; send it as X-Fuda-Host-Token. A newer host's token replaces it"`
+	HostToken string `json:"host_token" doc:"Identifies this host; send it as X-Milepost-Host-Token. A newer host's token replaces it"`
 }
 
 // AgentRewind tells a host how to cut the conversation it resumes. The UUIDs

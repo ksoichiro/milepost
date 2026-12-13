@@ -9,7 +9,7 @@ export const detailKeyStep = 16;
 // The list keeps at least this much, mirrored by the CSS grid column.
 export const listMinWidth = 320;
 
-const key = storageKey("fuda.detailWidth");
+const key = storageKey("milepost.detailWidth");
 
 // container is the page width: a narrow window caps the pane below the
 // maximum, but never below the minimum.

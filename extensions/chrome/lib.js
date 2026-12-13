@@ -44,7 +44,7 @@ export function originPattern(base) {
 export function headers(settings) {
   const h = {
     "Content-Type": "application/json",
-    "X-Fuda-Actor": (settings.actor ?? "").trim() || DEFAULT_ACTOR,
+    "X-Milepost-Actor": (settings.actor ?? "").trim() || DEFAULT_ACTOR,
   };
   if (settings.token) h.Authorization = `Bearer ${settings.token}`;
   return h;

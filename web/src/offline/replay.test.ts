@@ -212,7 +212,7 @@ describe("flushQueue", () => {
     let posts = 0;
     server.use(
       http.get("*/api/v1/tasks/MOD-1", () =>
-        HttpResponse.json({ ...tasks[0], comments: [] }, { headers: { "X-Fuda-Cached": "1" } }),
+        HttpResponse.json({ ...tasks[0], comments: [] }, { headers: { "X-Milepost-Cached": "1" } }),
       ),
       http.post("*/api/v1/tasks/MOD-1/comments", () => {
         posts += 1;

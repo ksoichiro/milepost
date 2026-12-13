@@ -17,21 +17,21 @@ type taskIDInput struct {
 }
 
 type createTaskInput struct {
-	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
-	Agent  string `header:"X-Fuda-Agent" doc:"Set by agent sessions"`
+	Actor  string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
+	Agent  string `header:"X-Milepost-Agent" doc:"Set by agent sessions"`
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	Body   model.CreateTaskInput
 }
 
 type updateTaskInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
-	Agent string `header:"X-Fuda-Agent" doc:"Set by agent sessions"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
+	Agent string `header:"X-Milepost-Agent" doc:"Set by agent sessions"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  model.UpdateTaskInput
 }
 
 type deleteTaskInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 }
 
@@ -40,13 +40,13 @@ type deleteTaskOutput struct {
 }
 
 type moveTaskInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  model.MoveInput
 }
 
 type moveTaskToProjectInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive); an old ID of a moved task works too"`
 	Body  model.MoveTaskToProjectInput
 }
@@ -56,37 +56,37 @@ type moveTaskToProjectOutput struct {
 }
 
 type addCommentInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  model.CreateCommentInput
 }
 
 type updateCommentInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Comment ID"`
 	Body  model.UpdateCommentInput
 }
 
 type deleteCommentInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Comment ID"`
 }
 
 type linkInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  model.RelationInput
 }
 
 type unlinkInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Other string `path:"other" doc:"Other task display ID (case-insensitive)"`
 	Kind  string `query:"kind" doc:"related (default), blocks, blocked_by, duplicates or duplicated_by, from the point of view of the task in the path"`
 }
 
 type linkPullRequestInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  model.LinkPullRequestInput
 }
@@ -96,19 +96,19 @@ type refreshPullRequestsInput struct {
 }
 
 type unlinkPullRequestInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	PRID  string `path:"pr_id" doc:"Pull request ID"`
 }
 
 type recordBranchInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  model.RecordBranchInput
 }
 
 type removeBranchInput struct {
-	Actor    string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor    string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID       string `path:"id" doc:"Task display ID (case-insensitive)"`
 	BranchID string `path:"branch_id" doc:"Recorded branch ID"`
 }
@@ -530,13 +530,13 @@ type mergedInput struct {
 type mergedReviewInput struct {
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	SHA    string `path:"sha" doc:"Merge commit SHA, full or abbreviated"`
-	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor  string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 }
 
 type putMergedReviewInput struct {
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	SHA    string `path:"sha" doc:"Merge commit SHA, full or abbreviated"`
-	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor  string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Body   model.PutMergedReviewInput
 }
 

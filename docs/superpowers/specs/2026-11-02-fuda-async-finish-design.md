@@ -130,7 +130,7 @@ the Agent tab and the list badge follow without new plumbing.
 | `task_id` | the task |
 | `kind` | `finish` (`start` is reserved) |
 | `state` | `running`, `succeeded`, `failed` |
-| `actor` | the `X-Fuda-Actor` of the request |
+| `actor` | the `X-Milepost-Actor` of the request |
 | `request` | JSON: `merge` URLs and `status` |
 | `result` | JSON: `merged`, `kept_worktrees`, `error` |
 | `created_at`, `finished_at` | timestamps |

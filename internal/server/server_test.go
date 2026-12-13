@@ -193,7 +193,7 @@ func TestHTTPMCPSessionUsesActorHeaderAndToken(t *testing.T) {
 	if _, err := c.CreateTask(ctx, "MOD", model.CreateTaskInput{Title: "T"}); err != nil {
 		t.Fatal(err)
 	}
-	hc := &http.Client{Transport: headerTransport{"Authorization": "Bearer secret", "X-Fuda-Actor": "http-agent"}}
+	hc := &http.Client{Transport: headerTransport{"Authorization": "Bearer secret", "X-Milepost-Actor": "http-agent"}}
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "0"}, nil).
 		Connect(ctx, &mcp.StreamableClientTransport{Endpoint: ts.URL + "/mcp", HTTPClient: hc}, nil)
 	if err != nil {

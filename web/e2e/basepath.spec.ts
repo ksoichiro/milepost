@@ -80,7 +80,7 @@ test("storageNamespaced", async ({ page }) => {
   await expect(rows(page).first()).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => Object.keys(localStorage)))
-    .toContain("fuda.lastVisited.project@/pv/");
+    .toContain("milepost.lastVisited.project@/pv/");
   const keys = await page.evaluate(() => Object.keys(localStorage));
-  expect(keys).not.toContain("fuda.lastVisited.project");
+  expect(keys).not.toContain("milepost.lastVisited.project");
 });

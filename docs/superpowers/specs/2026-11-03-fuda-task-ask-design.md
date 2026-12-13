@@ -181,7 +181,7 @@ and the CLI, and a test pins that the message is readable there.
 Today the agent ID (`FUDA_AGENT_ID`) reaches the server only inside the body
 of a PR link (pull requests design 3.3). The shared HTTP client
 (`internal/client`, used by the stdio MCP server and the CLI) sends it as the
-request header `X-Fuda-Agent` on every request when the variable is set (my
+request header `X-Milepost-Agent` on every request when the variable is set (my
 call). The server puts it into the request context, and `UpdateTask` reads it
 from there. The server only
 trusts a value that names an existing chat session. A spoofed header or a

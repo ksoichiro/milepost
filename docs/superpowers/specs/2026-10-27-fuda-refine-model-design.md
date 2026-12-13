@@ -108,7 +108,7 @@ CREATE TABLE settings (
 
 The refine model is the key `refine_model`. A cleared value is a deleted
 row. No activity entry is written. Activity belongs to tasks, and a
-settings change has no task. `updated_by` comes from `X-Fuda-Actor`.
+settings change has no task. `updated_by` comes from `X-Milepost-Actor`.
 
 Settings are not part of export and import. A snapshot is the tracker's
 content, and the setting is one field the owner can set again after a

@@ -93,7 +93,7 @@ test("leaves other tasks alone", async () => {
   shown = [n];
   renderWithProviders(<Harness />, { route: "/p/MOD/tasks/MOD-1" });
   await post({ type: "agent-push", displayId: "MOD-2", tag: "t2" });
-  await post({ type: "fuda-network" });
+  await post({ type: "milepost-network" });
   await act(() => vi.advanceTimersByTimeAsync(20000));
   expect(n.close).not.toHaveBeenCalled();
 });

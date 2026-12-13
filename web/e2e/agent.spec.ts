@@ -16,7 +16,7 @@ function serverUrl(): string {
 // meets the state an earlier attempt left behind.
 async function createTask(request: APIRequestContext, title: string): Promise<string> {
   const response = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
-    headers: { "X-Fuda-Actor": "e2e" },
+    headers: { "X-Milepost-Actor": "e2e" },
     data: { title },
   });
   expect(response.ok()).toBeTruthy();
@@ -128,10 +128,10 @@ test("agent: on a phone with the bar at the bottom the dock ends right above it"
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
-    const key = Object.keys(localStorage).find((k) => k.endsWith("fuda.preferences.v1"));
+    const key = Object.keys(localStorage).find((k) => k.endsWith("milepost.preferences.v1"));
     const stored = key === undefined ? {} : JSON.parse(localStorage.getItem(key) ?? "{}");
     localStorage.setItem(
-      key ?? "fuda.preferences.v1",
+      key ?? "milepost.preferences.v1",
       JSON.stringify({ ...stored, topbarBottom: true }),
     );
   });
@@ -372,7 +372,7 @@ test("agent: the working agents indicator shows while a turn runs and goes when 
   const task = await request.get(`${serverUrl()}/api/v1/tasks/${id}`);
   const sid = ((await task.json()).agent_sessions as { id: string }[])[0]?.id;
   const interrupt = await request.post(`${serverUrl()}/api/v1/agent-sessions/${sid}/interrupt`, {
-    headers: { "X-Fuda-Actor": "e2e" },
+    headers: { "X-Milepost-Actor": "e2e" },
   });
   expect(interrupt.ok()).toBeTruthy();
   await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
@@ -410,7 +410,7 @@ test("agent: start an independent review while the implementation session is liv
   const { items } = (await chats.json()) as { items: { id: string }[] };
   expect(items).toHaveLength(1);
   await request.delete(`${serverUrl()}/api/v1/agent-sessions/${items[0].id}`, {
-    headers: { "X-Fuda-Actor": "e2e" },
+    headers: { "X-Milepost-Actor": "e2e" },
   });
 });
 

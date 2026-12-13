@@ -4,7 +4,7 @@ import { getFontStatus, resetFontStatus } from "./fontStatus";
 
 afterEach(() => {
   document.documentElement.removeAttribute("style");
-  for (const link of document.querySelectorAll("link[data-fuda-font]")) link.remove();
+  for (const link of document.querySelectorAll("link[data-milepost-font]")) link.remove();
   resetFontStatus();
 });
 
@@ -72,7 +72,7 @@ const sansUrl = "https://fonts.example/sans.css";
 const monoUrl = "https://fonts.example/mono.css";
 
 function slotLink(slot: string): HTMLLinkElement | null {
-  return document.head.querySelector(`link[data-fuda-font="${slot}"]`);
+  return document.head.querySelector(`link[data-milepost-font="${slot}"]`);
 }
 
 test("webFontUrlAcceptsOnlyHttps", () => {
@@ -94,7 +94,7 @@ test("webFontUrlAcceptsOnlyHttps", () => {
 test("applyFontStylesheetsCreatesOneLinkPerSlot", () => {
   applyFontStylesheets({ fontSansUrl: sansUrl, fontMonoUrl: monoUrl });
 
-  expect(document.querySelectorAll("link[data-fuda-font]")).toHaveLength(2);
+  expect(document.querySelectorAll("link[data-milepost-font]")).toHaveLength(2);
   for (const [slot, url] of [
     ["sans", sansUrl],
     ["mono", monoUrl],
@@ -114,7 +114,7 @@ test("applyFontStylesheetsIsIdempotent", () => {
 
   applyFontStylesheets({ fontSansUrl: sansUrl, fontMonoUrl: monoUrl });
 
-  expect(document.querySelectorAll("link[data-fuda-font]")).toHaveLength(2);
+  expect(document.querySelectorAll("link[data-milepost-font]")).toHaveLength(2);
   expect(slotLink("sans")).toBe(sans);
   expect(slotLink("mono")).toBe(mono);
 });
@@ -141,7 +141,7 @@ test("applyFontStylesheetsReloadsASameUrlThatFailed", () => {
   applyFontStylesheets({ fontSansUrl: sansUrl, fontMonoUrl: "" });
 
   expect(slotLink("sans")).not.toBe(failed);
-  expect(document.querySelectorAll("link[data-fuda-font]")).toHaveLength(1);
+  expect(document.querySelectorAll("link[data-milepost-font]")).toHaveLength(1);
   expect(getFontStatus("sans")).toBe("loading");
   slotLink("sans")?.dispatchEvent(new Event("load"));
   expect(getFontStatus("sans")).toBe("loaded");
@@ -152,7 +152,7 @@ test("applyFontStylesheetsRemovesEmptyAndUnusableUrls", () => {
 
   applyFontStylesheets({ fontSansUrl: "", fontMonoUrl: "http://x.test/a.css" });
 
-  expect(document.querySelectorAll("link[data-fuda-font]")).toHaveLength(0);
+  expect(document.querySelectorAll("link[data-milepost-font]")).toHaveLength(0);
   expect(getFontStatus("sans")).toBe("idle");
   expect(getFontStatus("mono")).toBe("idle");
 });

@@ -1,10 +1,14 @@
-const MENU_ID = "fuda-add-selection";
+const MENU_ID = "milepost-add-selection";
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({
-    id: MENU_ID,
-    title: "Add to milepost",
-    contexts: ["selection"],
+  // Menu items outlive an update, so an item an older version created under
+  // another id would stay next to this one.
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: MENU_ID,
+      title: "Add to milepost",
+      contexts: ["selection"],
+    });
   });
 });
 

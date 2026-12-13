@@ -2172,7 +2172,7 @@ export interface components {
             effort: string;
             /** @description milepost MCP tools a read-only Codex session may call; empty means the default chat list */
             fuda_tools?: string[] | null;
-            /** @description Identifies this host; send it as X-Fuda-Host-Token. A newer host's token replaces it */
+            /** @description Identifies this host; send it as X-Milepost-Host-Token. A newer host's token replaces it */
             host_token: string;
             /** @description The host loads the embedded milepost plugin into claude (task sessions) */
             inject_plugin: boolean;
@@ -4621,7 +4621,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path?: never;
             cookie?: never;
@@ -4657,7 +4657,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path?: never;
             cookie?: never;
@@ -5128,7 +5128,7 @@ export interface operations {
             };
             header?: {
                 /** @description The host_token from the host's start parameters; a host that was replaced gets 409 */
-                "X-Fuda-Host-Token"?: string;
+                "X-Milepost-Host-Token"?: string;
             };
             path: {
                 /** @description Agent session ID */
@@ -5163,7 +5163,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description The host_token from the host's start parameters; a host that was replaced gets 409 */
-                "X-Fuda-Host-Token"?: string;
+                "X-Milepost-Host-Token"?: string;
             };
             path: {
                 /** @description Agent session ID */
@@ -5198,7 +5198,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description The host_token from the host's start parameters; a host that was replaced gets 409 */
-                "X-Fuda-Host-Token"?: string;
+                "X-Milepost-Host-Token"?: string;
             };
             path: {
                 /** @description Agent session ID */
@@ -5278,7 +5278,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description The host_token from the host's start parameters; a host that was replaced gets 409 */
-                "X-Fuda-Host-Token"?: string;
+                "X-Milepost-Host-Token"?: string;
             };
             path: {
                 /** @description Agent session ID */
@@ -5384,7 +5384,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Agent session ID */
@@ -5508,7 +5508,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Agent session ID */
@@ -5624,7 +5624,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Agent session ID */
@@ -5688,7 +5688,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Agent session ID */
@@ -5851,7 +5851,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Comment ID */
@@ -5884,7 +5884,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Comment ID */
@@ -6105,7 +6105,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path?: never;
             cookie?: never;
@@ -6159,7 +6159,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -6191,7 +6191,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -6229,7 +6229,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -6263,7 +6263,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -6295,7 +6295,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -6333,7 +6333,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -6402,7 +6402,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path?: never;
             cookie?: never;
@@ -6470,7 +6470,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -6581,7 +6581,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Project prefix */
@@ -6692,7 +6692,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -6768,7 +6768,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -6889,7 +6889,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -7004,7 +7004,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -7045,7 +7045,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -7112,7 +7112,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -7218,7 +7218,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -7257,7 +7257,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -7328,7 +7328,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -7399,7 +7399,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -7470,7 +7470,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -7509,9 +7509,9 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
                 /** @description Set by agent sessions */
-                "X-Fuda-Agent"?: string;
+                "X-Milepost-Agent"?: string;
             };
             path: {
                 /** @description Project prefix (case-insensitive) */
@@ -7723,7 +7723,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Relation candidate ID */
@@ -7888,7 +7888,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -7920,7 +7920,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -8021,7 +8021,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path?: never;
             cookie?: never;
@@ -8060,7 +8060,7 @@ export interface operations {
             };
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -8092,7 +8092,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -8130,7 +8130,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -8171,7 +8171,7 @@ export interface operations {
             };
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -8203,7 +8203,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -8241,7 +8241,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -8349,7 +8349,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -8384,9 +8384,9 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
                 /** @description Set by agent sessions */
-                "X-Fuda-Agent"?: string;
+                "X-Milepost-Agent"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -8425,7 +8425,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -8525,7 +8525,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -8564,7 +8564,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -8631,7 +8631,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -8702,7 +8702,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -8873,7 +8873,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID such as MOD-42 */
@@ -8908,7 +8908,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID such as MOD-42 */
@@ -8943,7 +8943,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -9027,7 +9027,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -9066,7 +9066,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive); an old ID of a moved task works too */
@@ -9105,7 +9105,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -9176,7 +9176,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -9211,7 +9211,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -9250,7 +9250,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -9287,7 +9287,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -9324,7 +9324,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -9361,7 +9361,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -9398,7 +9398,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID such as MOD-42 */
@@ -9433,7 +9433,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID such as MOD-42 */
@@ -9468,7 +9468,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -9508,7 +9508,7 @@ export interface operations {
             };
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 /** @description Task display ID (case-insensitive) */
@@ -9572,9 +9572,9 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is asking; an agent actor is refused */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
                 /** @description Set by agent sessions; any value is refused */
-                "X-Fuda-Agent"?: string;
+                "X-Milepost-Agent"?: string;
             };
             path?: never;
             cookie?: never;
@@ -9637,9 +9637,9 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is asking; an agent actor is refused */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
                 /** @description Set by agent sessions; any value is refused */
-                "X-Fuda-Agent"?: string;
+                "X-Milepost-Agent"?: string;
             };
             path?: never;
             cookie?: never;
@@ -9702,7 +9702,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path?: never;
             cookie?: never;
@@ -9738,7 +9738,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;
@@ -9770,7 +9770,7 @@ export interface operations {
             query?: never;
             header?: {
                 /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
+                "X-Milepost-Actor"?: string;
             };
             path: {
                 id: string;

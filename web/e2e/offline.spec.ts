@@ -12,7 +12,7 @@ function serverUrl(): string {
 
 async function createTask(request: APIRequestContext, title: string): Promise<string> {
   const response = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
-    headers: { "X-Fuda-Actor": "e2e" },
+    headers: { "X-Milepost-Actor": "e2e" },
     data: { title },
   });
   expect(response.ok()).toBeTruthy();
