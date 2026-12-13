@@ -6,9 +6,9 @@ const same = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
 
 // What puts the task back after the patch: only priority, status, type,
-// milestone and labels are undone, and only those the patch really changes. Position
-// (before, after) is deliberately left to the server's rule for a changed
-// field, because the old neighbors may have moved by the time Undo is
+// milestone, labels and parent are undone, and only those the patch really
+// changes. Position (before, after) is deliberately left to the server's rule
+// for a changed field, because the old neighbors may have moved by the time Undo is
 // pressed. null means nothing visible changes, so there is nothing to undo.
 export function planUndo(task: Task, patch: UpdateTaskInput): UndoPlan | null {
   const back: UpdateTaskInput = {};
@@ -47,6 +47,12 @@ export function planUndo(task: Task, patch: UpdateTaskInput): UndoPlan | null {
       back.labels = before;
       parts.push(`labels ${before.join(", ") || "none"} → ${patch.labels.join(", ") || "none"}`);
     }
+  }
+  const parent = patch.clear_parent ? null : patch.parent;
+  if (parent !== undefined && !same(parent, task.parent_display_id)) {
+    if (task.parent_display_id == null) back.clear_parent = true;
+    else back.parent = task.parent_display_id;
+    parts.push(`parent ${show(task.parent_display_id)} → ${show(parent)}`);
   }
   if (parts.length === 0) return null;
   return { message: `${task.display_id}: ${parts.join(", ")}`, patch: back };

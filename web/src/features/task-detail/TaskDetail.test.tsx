@@ -422,6 +422,26 @@ test("parentPickerSetsAndClearsParent", async () => {
   );
 });
 
+test("changingTheParentInTheDetailOffersUndo", async () => {
+  const user = userEvent.setup();
+  const { detail } = await openDetail("/p/MOD/tasks/MOD-2");
+
+  await user.click(within(detail).getByRole("button", { name: "Parent: none" }));
+  await user.type(screen.getByRole("combobox", { name: "Search tasks" }), "ore");
+  await user.click(await pickerOption(/MOD-1.*ore generation/));
+
+  expect(await screen.findByText("MOD-2: parent none → MOD-1")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Undo" }));
+
+  await waitFor(() => expect(writes.filter((w) => w.method === "PATCH")).toHaveLength(2));
+  expect(writes.filter((w) => w.method === "PATCH")[1]).toMatchObject({
+    method: "PATCH",
+    id: "MOD-2",
+    body: { clear_parent: true, expected_updated_at: expect.any(String) },
+  });
+  expect(await within(detail).findByRole("button", { name: "Parent: none" })).toBeInTheDocument();
+});
+
 test("relatedCanBeLinkedAndUnlinked", async () => {
   const user = userEvent.setup();
   const { detail } = await openDetail();
