@@ -289,9 +289,9 @@ func Run(ctx context.Context, cfg Config) error {
 				// but the one it may not call.
 				tools = TaskFudaTools()
 			}
-			argv = append(argv, CodexMCPArgsFor(filepath.Join(pluginDir, "scripts", "fuda"), tools)...)
+			argv = append(argv, CodexMCPArgsFor(filepath.Join(pluginDir, "scripts", "milepost"), tools)...)
 			if !info.ReadOnly {
-				argv = append(argv, CodexGuardArgs(filepath.Join(pluginDir, "scripts", "fuda"))...)
+				argv = append(argv, CodexGuardArgs(filepath.Join(pluginDir, "scripts", "milepost"))...)
 			}
 		}
 		var store string

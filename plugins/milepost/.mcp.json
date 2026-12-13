@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "milepost": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/scripts/milepost",
+      "args": [
+        "mcp",
+        "stdio",
+        "--actor",
+        "claude-code"
+      ],
+      "env": {
+        "CLAUDE_PLUGIN_OPTION_MILEPOST_PATH": "${user_config.milepost_path}"
+      }
+    }
+  }
+}

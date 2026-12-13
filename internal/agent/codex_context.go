@@ -29,10 +29,10 @@ func ProjectContext(p *model.Project, defaultLanguage string) string {
 	return b.String()
 }
 
-// workflowSkill returns the body of the embedded fuda-workflow skill without
+// workflowSkill returns the body of the embedded milepost-workflow skill without
 // its frontmatter. The skill file stays the only place the wording lives.
 func workflowSkill() (string, error) {
-	raw, err := fs.ReadFile(plugins.FS(), "skills/fuda-workflow/SKILL.md")
+	raw, err := fs.ReadFile(plugins.FS(), "skills/milepost-workflow/SKILL.md")
 	if err != nil {
 		return "", err
 	}
@@ -63,7 +63,7 @@ func codexAskInstruction() string {
 
 // CodexTaskInstructions is the developer instructions of a Codex task
 // session: the Codex ask and work rules, the project context and the
-// fuda-workflow skill. A Codex session runs without the fuda plugin, so none
+// milepost-workflow skill. A Codex session runs without the fuda plugin, so none
 // of the last two would reach it otherwise. Developer instructions rank above
 // AGENTS.md for Codex, which is why the work rules live here.
 func CodexTaskInstructions(p *model.Project, defaultLanguage string) string {

@@ -1,7 +1,7 @@
 {
-  "name": "fuda",
+  "name": "milepost",
   "version": "0.1.0",
-  "description": "Connect Codex to a fuda issue tracker: MCP tools, session context and a task workflow skill",
+  "description": "Connect Codex to a milepost issue tracker: MCP tools, session context and a task workflow skill",
   "author": {
     "name": "ksoichiro"
   },

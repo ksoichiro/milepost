@@ -32,7 +32,7 @@ type Doc struct {
 // Docs returns the documents in a stable order. The workflow skill comes from
 // the embedded plugin tree, so it is the same text agent sessions load.
 func Docs() []Doc {
-	skill, err := fs.ReadFile(plugins.FS(), "skills/fuda-workflow/SKILL.md")
+	skill, err := fs.ReadFile(plugins.FS(), "skills/milepost-workflow/SKILL.md")
 	if err != nil {
 		panic(err) // the plugin tree is embedded at build time and a test pins this path
 	}

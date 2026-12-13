@@ -14,10 +14,10 @@ func TestCodexGuardArgs(t *testing.T) {
 }
 
 func TestCodexMCPArgsTask(t *testing.T) {
-	got := CodexMCPArgs("/spool/plugin/s1/scripts/fuda", false)
+	got := CodexMCPArgs("/spool/plugin/s1/scripts/milepost", false)
 	want := []string{
-		"-c", `mcp_servers.fuda.command="/spool/plugin/s1/scripts/fuda"`,
-		"-c", `mcp_servers.fuda.args=["mcp","stdio","--actor","codex"]`,
+		"-c", `mcp_servers.milepost.command="/spool/plugin/s1/scripts/milepost"`,
+		"-c", `mcp_servers.milepost.args=["mcp","stdio","--actor","codex"]`,
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
@@ -29,7 +29,7 @@ func TestCodexMCPArgsReadOnlyListsChatTools(t *testing.T) {
 	if len(got) != 6 || got[4] != "-c" {
 		t.Fatalf("got %q", got)
 	}
-	const want = `mcp_servers.fuda.enabled_tools=["list_projects","list_tasks","search_tasks","get_task","list_milestones","list_labels","list_statuses","list_task_types","create_task","update_task","move_task","move_task_to_project","add_comment","update_comment","link_tasks","unlink_tasks","link_pull_request","record_branch","create_milestone","update_milestone"]`
+	const want = `mcp_servers.milepost.enabled_tools=["list_projects","list_tasks","search_tasks","get_task","list_milestones","list_labels","list_statuses","list_task_types","create_task","update_task","move_task","move_task_to_project","add_comment","update_comment","link_tasks","unlink_tasks","link_pull_request","record_branch","create_milestone","update_milestone"]`
 	if got[5] != want {
 		t.Fatalf("got %q, want %q", got[5], want)
 	}
@@ -47,7 +47,7 @@ func TestChatFudaToolsExcludesDestructive(t *testing.T) {
 
 func TestCodexMCPArgsQuotesPath(t *testing.T) {
 	got := CodexMCPArgs(`/a "b"/fuda`, false)
-	if got[1] != `mcp_servers.fuda.command="/a \"b\"/fuda"` {
+	if got[1] != `mcp_servers.milepost.command="/a \"b\"/fuda"` {
 		t.Fatalf("got %q", got[1])
 	}
 }

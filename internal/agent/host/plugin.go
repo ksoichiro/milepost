@@ -10,7 +10,7 @@ import (
 
 // WritePlugin writes the fuda Claude Code plugin from src to dir, replacing
 // whatever was there, so a session always runs the plugin that matches this
-// binary. scripts/fuda is replaced by a wrapper that carries the server URL,
+// binary. scripts/milepost is replaced by a wrapper that carries the server URL,
 // the token, the session ID and the absolute path of this binary: the plugin's MCP server and
 // hook both run that script, and claude's own environment has no token on
 // purpose (AgentEnv), so the wrapper is the only place that holds it. That is
@@ -30,7 +30,7 @@ func WritePlugin(src fs.FS, dir, binary, url, token, sessionID string) error {
 		if d.IsDir() {
 			return os.MkdirAll(dst, 0o700)
 		}
-		if p == "scripts/fuda" {
+		if p == "scripts/milepost" {
 			return nil
 		}
 		data, err := fs.ReadFile(src, p)
@@ -60,7 +60,7 @@ func WritePlugin(src fs.FS, dir, binary, url, token, sessionID string) error {
 		env += " MILEPOST_TOKEN=" + shellQuote(token)
 	}
 	script := fmt.Sprintf("#!/bin/sh\n%s exec %s \"$@\"\n", env, shellQuote(binary))
-	return os.WriteFile(filepath.Join(dir, "scripts", "fuda"), []byte(script), 0o700)
+	return os.WriteFile(filepath.Join(dir, "scripts", "milepost"), []byte(script), 0o700)
 }
 
 // shellQuote quotes s for /bin/sh. A single quote cannot appear inside single

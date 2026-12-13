@@ -1,7 +1,7 @@
 {
   "mcpServers": {
-    "fuda": {
-      "command": "${PLUGIN_ROOT}/scripts/fuda",
+    "milepost": {
+      "command": "${PLUGIN_ROOT}/scripts/milepost",
       "args": [
         "mcp",
         "stdio",

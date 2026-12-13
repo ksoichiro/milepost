@@ -1,17 +1,17 @@
 ---
-name: fuda-workflow
-description: Use when the user mentions a fuda task ID (such as ABC-12), asks to work on, register, or update fuda tasks, or when a session is ending with unfinished work that should be recorded in fuda.
+name: milepost-workflow
+description: Use when the user mentions a milepost task ID (such as ABC-12), asks to work on, register, or update milepost tasks, or when a session is ending with unfinished work that should be recorded in milepost.
 ---
 
-# fuda workflow
+# milepost workflow
 
-fuda is the user's issue tracker. The always-on rules (which project, which language,
+milepost is the user's issue tracker. The always-on rules (which project, which language,
 what never to write into repositories) come from the instructions of the
-fuda MCP server, so follow those and do not restate them here. This skill
+milepost MCP server, so follow those and do not restate them here. This skill
 covers the task lifecycle.
 
 Tools are named by short name below. Use whichever form your client
-exposes for the fuda MCP server.
+exposes for the milepost MCP server.
 
 ## Status semantics
 
@@ -107,7 +107,7 @@ answer to a question or feedback from a user.
   task in its `in_progress` status after the merge and let the owner close it.
 - Use a `canceled` category status only when the user decides to drop the
   task.
-- Inside a task session hosted by fuda (the Agent tab), you cannot close your
+- Inside a task session hosted by milepost (the Agent tab), you cannot close your
   own task: moving it to `done` or `canceled` would stop your own session, so
   the server refuses with 409. Do not ask whether to mark it Done and do not
   call `update_task` for it. When the work is finished, record the pull
@@ -123,7 +123,7 @@ allowed to do: `CLAUDE.md`, `AGENTS.md`, `.claude/**`, `**/SKILL.md`,
 `**/hooks/**`, `.codex/**` by default (the project can set its own list under
 "Agent instruction paths"). This covers `git merge`, `git pull`, `gh pr merge` and the
 local merge in the repository's own rules. Tell the owner which files change
-and stop until they confirm. The `fuda agent guard` hook denies such a merge,
+and stop until they confirm. The `milepost agent guard` hook denies such a merge,
 and Merge and Merge and finish in the web UI ask the owner to confirm. Run the
 merge with `MILEPOST_ALLOW_INSTRUCTION_CHANGES=1` in front only when the owner
 explicitly says to let it through.
@@ -143,24 +143,24 @@ your report.
 
 ## CLI fallback
 
-If the MCP tools are not available, use the `fuda` CLI, which talks to the
+If the MCP tools are not available, use the `milepost` CLI, which talks to the
 same server. Pass `--actor claude-code` (or set `MILEPOST_ACTOR`) so writes
 carry your name.
 
 ```
-fuda task show ABC-12
-fuda task list -p ABC
-fuda search "query"
-fuda task create -p ABC "Title" --body "Details"
-fuda task update ABC-12 --status "In Progress"
-fuda comment add ABC-12 -m "Progress note"
-fuda comment add ABC-12 --image shot.png        # text may be empty
-fuda comment edit <COMMENT-ID> --task ABC-12 --image shot.png
-fuda task update ABC-12 --image shot.png        # description images
-fuda comment list ABC-12
-fuda label list -p ABC
-fuda task update ABC-12 --add-label bug --remove-label docs
-fuda task create -p ABC "Title" --label bug
-fuda pr add ABC-12 <PR URL>
-fuda project show ABC
+milepost task show ABC-12
+milepost task list -p ABC
+milepost search "query"
+milepost task create -p ABC "Title" --body "Details"
+milepost task update ABC-12 --status "In Progress"
+milepost comment add ABC-12 -m "Progress note"
+milepost comment add ABC-12 --image shot.png        # text may be empty
+milepost comment edit <COMMENT-ID> --task ABC-12 --image shot.png
+milepost task update ABC-12 --image shot.png        # description images
+milepost comment list ABC-12
+milepost label list -p ABC
+milepost task update ABC-12 --add-label bug --remove-label docs
+milepost task create -p ABC "Title" --label bug
+milepost pr add ABC-12 <PR URL>
+milepost project show ABC
 ```

@@ -12,7 +12,7 @@ func TestDocsMatchDisk(t *testing.T) {
 	files := map[string]string{
 		"readme": "README.md",
 		"deploy": "deploy/README.md",
-		"skill":  "plugins/fuda/skills/fuda-workflow/SKILL.md",
+		"skill":  "plugins/milepost/skills/milepost-workflow/SKILL.md",
 		"webui":  "docs/web-ui.md",
 	}
 	docs := Docs()

@@ -49,12 +49,18 @@ class InstallPathsTest(unittest.TestCase):
                 self.assertEqual(plistlib.load(f)["Label"], "org.example.mp-updater")
 
     def test_plugin_finds_local_bin_without_path(self):
+        self.assert_plugin_finds(".local/bin/milepost")
+
+    def test_plugin_falls_back_to_the_old_binary_name(self):
+        self.assert_plugin_finds(".local/bin/fuda")
+
+    def assert_plugin_finds(self, relative):
         with tempfile.TemporaryDirectory() as tmp:
-            binary = pathlib.Path(tmp) / ".local/bin/fuda"
+            binary = pathlib.Path(tmp) / relative
             binary.parent.mkdir(parents=True)
             binary.write_text("#!/bin/sh\nprintf 'local binary\\n'\n")
             binary.chmod(0o755)
             env = {"HOME": tmp, "PATH": "/usr/bin:/bin"}
-            result = subprocess.run([str(ROOT / "plugins/fuda/scripts/fuda")], env=env, capture_output=True, text=True)
+            result = subprocess.run([str(ROOT / "plugins/milepost/scripts/milepost")], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, "local binary\n")
