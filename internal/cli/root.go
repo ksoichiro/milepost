@@ -56,7 +56,7 @@ func NewRootCmd() *cobra.Command {
 	}
 
 	flags := root.PersistentFlags()
-	flags.String("url", envOr("MILEPOST_URL", defaultURL), "fuda server URL (env MILEPOST_URL)")
+	flags.String("url", envOr("MILEPOST_URL", defaultURL), "milepost server URL (env MILEPOST_URL)")
 	flags.String("actor", defaultActor(), "actor name sent with requests (env MILEPOST_ACTOR)")
 	flags.Bool("json", false, "print output as JSON")
 

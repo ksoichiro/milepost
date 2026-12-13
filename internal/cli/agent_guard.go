@@ -35,7 +35,7 @@ func newAgentGuardCmd(a *app) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			reason, err := runAgentGuard(cmd, a)
 			if err != nil {
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "fuda agent guard: %v\n", err)
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "milepost agent guard: %v\n", err)
 				return nil
 			}
 			if reason == "" {
@@ -143,7 +143,7 @@ func taskIDReason(c context.Context, dir string, p *model.Project, check idguard
 	if len(found) == 0 {
 		return ""
 	}
-	return "Task IDs must not reach the repository's remote (fuda design 4.12). Found:\n" +
+	return "Task IDs must not reach the repository's remote (milepost design 4.12). Found:\n" +
 		strings.Join(found, "\n") +
 		"\nRemove them (reword the commit, rename the branch, edit the PR text) and retry. " +
 		"Link the work to the task with a comment, record_branch or link_pull_request instead. " +

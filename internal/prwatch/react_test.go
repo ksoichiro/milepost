@@ -166,7 +166,7 @@ func TestReactFailingRerunsThenRequestsFix(t *testing.T) {
 	}
 	got := e.snd.got()
 	if len(got) != 1 || got[0].session != e.session.ID ||
-		!strings.HasPrefix(got[0].text, "fuda: CI is failing on "+prURL(1)) {
+		!strings.HasPrefix(got[0].text, "milepost: CI is failing on "+prURL(1)) {
 		t.Fatalf("messages = %+v", got)
 	}
 	p := e.pr(t, 1)
@@ -199,7 +199,7 @@ func TestReactPassingReports(t *testing.T) {
 	passing.Checks = model.PRChecksPassing
 	e.read(t, 1, passing)
 	got := e.snd.got()
-	if len(got) != 1 || got[0].text != "fuda: CI passed on "+prURL(1)+". No action is needed unless something is left to do." {
+	if len(got) != 1 || got[0].text != "milepost: CI passed on "+prURL(1)+". No action is needed unless something is left to do." {
 		t.Fatalf("messages = %+v", got)
 	}
 }
@@ -210,7 +210,7 @@ func TestReactConflictResolvesAndEscalates(t *testing.T) {
 		HeadSHA: "a", BaseRef: "main"}
 	e.read(t, 1, conflict)
 	got := e.snd.got()
-	want := "fuda: " + prURL(1) + " conflicts with its base branch. Fetch and merge origin/main (do not rebase), resolve the conflicts, run the tests, commit and push."
+	want := "milepost: " + prURL(1) + " conflicts with its base branch. Fetch and merge origin/main (do not rebase), resolve the conflicts, run the tests, commit and push."
 	if len(got) != 1 || got[0].text != want {
 		t.Fatalf("messages = %+v", got)
 	}
@@ -240,7 +240,7 @@ func TestReactConflictResolvesAndEscalates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantC := "fuda stopped asking the agent to resolve the conflict on " + prURL(1) + "."
+	wantC := "milepost stopped asking the agent to resolve the conflict on " + prURL(1) + "."
 	if len(cs) != 1 || cs[0].Body != wantC {
 		t.Errorf("comments = %+v", cs)
 	}
@@ -296,7 +296,7 @@ func TestReactFixTurnEndsWithoutPushAsksOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "fuda asked the agent to fix CI on " + prURL(1) + ", but its turn ended without a push and CI is still failing."
+	want := "milepost asked the agent to fix CI on " + prURL(1) + ", but its turn ended without a push and CI is still failing."
 	if len(cs) != 1 || cs[0].Body != want {
 		t.Errorf("comments = %+v", cs)
 	}
@@ -379,7 +379,7 @@ func TestReactUnreachableSessionAsksOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "fuda could not reach the agent session to ask it to fix CI on " + prURL(1) + ": host gone."
+	want := "milepost could not reach the agent session to ask it to fix CI on " + prURL(1) + ": host gone."
 	if len(cs) != 1 || cs[0].Body != want {
 		t.Errorf("comments = %+v", cs)
 	}

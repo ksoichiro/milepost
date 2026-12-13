@@ -128,7 +128,7 @@ func TestAgentContextNoLanguage(t *testing.T) {
 	repo := gitInit(t)
 	agentProject(t, srv, repo, "")
 	out, _, err := runCLIErr(t, srv, "agent", "context", "--dir", repo)
-	if err != nil || strings.Contains(out, "Write fuda") || !strings.Contains(out, "project MOD") {
+	if err != nil || strings.Contains(out, "Write milepost") || !strings.Contains(out, "project MOD") {
 		t.Errorf("out = %q, err = %v", out, err)
 	}
 }
@@ -137,7 +137,7 @@ func TestAgentContextNoMatch(t *testing.T) {
 	srv := newTestServer(t)
 	agentProject(t, srv, gitInit(t), "")
 	out, _, err := runCLIErr(t, srv, "agent", "context", "--dir", gitInit(t))
-	if err != nil || !strings.Contains(out, "No fuda project") {
+	if err != nil || !strings.Contains(out, "No milepost project") {
 		t.Errorf("out = %q, err = %v", out, err)
 	}
 }
@@ -160,7 +160,7 @@ func TestAgentContextIgnoresArchived(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _, err := runCLIErr(t, srv, "agent", "context", "--dir", repo)
-	if err != nil || !strings.Contains(out, "No fuda project") {
+	if err != nil || !strings.Contains(out, "No milepost project") {
 		t.Errorf("out = %q, err = %v", out, err)
 	}
 }

@@ -491,8 +491,8 @@ func (s *server) registerAgent(api huma.API) {
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "start-help-chat", Method: http.MethodPost,
-		Path: "/api/v1/help-chats", Summary: "Start a chat that answers questions about fuda itself", Tags: tags,
-		Description: "A help chat belongs to no project. It runs in an empty directory, may only read fuda's embedded documentation " +
+		Path: "/api/v1/help-chats", Summary: "Start a chat that answers questions about milepost itself", Tags: tags,
+		Description: "A help chat belongs to no project. It runs in an empty directory, may only read milepost's embedded documentation " +
 			"and asks the owner for no approval. Answers 502 with the reason when the agent does not come up.",
 		Errors: []int{http.StatusBadGateway}},
 		func(ctx context.Context, in *helpChatStartInput) (*agentSessionOutput, error) {

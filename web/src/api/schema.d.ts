@@ -623,8 +623,8 @@ export interface paths {
         get: operations["list-help-chats"];
         put?: never;
         /**
-         * Start a chat that answers questions about fuda itself
-         * @description A help chat belongs to no project. It runs in an empty directory, may only read fuda's embedded documentation and asks the owner for no approval. Answers 502 with the reason when the agent does not come up.
+         * Start a chat that answers questions about milepost itself
+         * @description A help chat belongs to no project. It runs in an empty directory, may only read milepost's embedded documentation and asks the owner for no approval. Answers 502 with the reason when the agent does not come up.
          */
         post: operations["start-help-chat"];
         delete?: never;
@@ -2043,7 +2043,7 @@ export interface components {
             project_prefix: string;
             /** @description Whether a needs_you session waits on an AskUserQuestion rather than a permission */
             question: boolean;
-            /** @description Why fuda waits for the owner; empty otherwise */
+            /** @description Why milepost waits for the owner; empty otherwise */
             reason: string;
             /** Format: date-time */
             resume_at: string | null;
@@ -2170,11 +2170,11 @@ export interface components {
             /** @description Tools claude may not use; a task session may not restart itself */
             disallowed_tools: string[] | null;
             effort: string;
-            /** @description fuda MCP tools a read-only Codex session may call; empty means the default chat list */
+            /** @description milepost MCP tools a read-only Codex session may call; empty means the default chat list */
             fuda_tools?: string[] | null;
             /** @description Identifies this host; send it as X-Fuda-Host-Token. A newer host's token replaces it */
             host_token: string;
-            /** @description The host loads the embedded fuda plugin into claude (task sessions) */
+            /** @description The host loads the embedded milepost plugin into claude (task sessions) */
             inject_plugin: boolean;
             /**
              * Format: int64
@@ -2332,7 +2332,7 @@ export interface components {
              */
             readonly $schema?: string;
             actor: string;
-            /** @description Why fuda stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise */
+            /** @description Why milepost stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise */
             attention: string;
             /**
              * @description The CLI that runs the session
@@ -2350,7 +2350,7 @@ export interface components {
             effort: string;
             /** Format: date-time */
             finished_at: string | null;
-            /** @description True for a help chat: a question about fuda itself, with no project */
+            /** @description True for a help chat: a question about milepost itself, with no project */
             help: boolean;
             /** Format: int64 */
             host_pid: number;

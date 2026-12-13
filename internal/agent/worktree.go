@@ -528,7 +528,7 @@ func (w Worktrees) FileDiff(ctx context.Context, path, base, rel string) (status
 // came back on another branch, and one that finds its old worktree gone makes
 // one of its own, which Merge does not see.
 func RecreatedWorktreeNote(path, branch string) string {
-	return "fuda recreated your worktree after the task was finished: work in " + path +
+	return "milepost recreated your worktree after the task was finished: work in " + path +
 		" on the new branch " + branch + ", which starts from the latest default branch," +
 		" not from your earlier branch. Do not create another worktree or branch for this work.\n\n---\n"
 }
@@ -536,7 +536,7 @@ func RecreatedWorktreeNote(path, branch string) string {
 // RestoredWorktreeNote is RecreatedWorktreeNote for a worktree that came back
 // on its own branch after its directory was removed by hand.
 func RestoredWorktreeNote(path, branch string) string {
-	return "fuda restored your worktree after its directory was removed: work in " + path +
+	return "milepost restored your worktree after its directory was removed: work in " + path +
 		" on your earlier branch " + branch + ", with your committed work. Uncommitted changes are lost." +
 		" Do not create another worktree or branch for this work.\n\n---\n"
 }

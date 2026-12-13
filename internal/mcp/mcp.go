@@ -38,7 +38,7 @@ func NewServer(c *client.Client, version string, opts ...Option) *mcp.Server {
 	s.AddResourceTemplate(&mcp.ResourceTemplate{
 		URITemplate: taskURIPrefix + "{id}",
 		Name:        "task",
-		Description: "A fuda task as Markdown. IDs look like MOD-42.",
+		Description: "A milepost task as Markdown. IDs look like MOD-42.",
 		MIMEType:    "text/markdown",
 	}, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		uri := req.Params.URI

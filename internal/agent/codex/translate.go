@@ -518,10 +518,10 @@ func (t *translator) serverRequest(b *batch, m rpcMsg) {
 	case "mcpServer/elicitation/request":
 		reply(obj{"action": "decline"})
 	case "item/tool/call":
-		reply(obj{"success": false, "contentItems": []obj{{"type": "inputText", "text": "fuda does not support dynamic tool calls"}}})
+		reply(obj{"success": false, "contentItems": []obj{{"type": "inputText", "text": "milepost does not support dynamic tool calls"}}})
 	default:
 		t.logf("codex: unsupported server request %s", m.Method)
-		b.sendRaw(marshal(obj{"id": m.ID, "error": obj{"code": -32601, "message": "unsupported by fuda: " + m.Method}}))
+		b.sendRaw(marshal(obj{"id": m.ID, "error": obj{"code": -32601, "message": "unsupported by milepost: " + m.Method}}))
 	}
 }
 

@@ -37,7 +37,7 @@ import (
 )
 
 func newServerCmd(a *app) *cobra.Command {
-	cmd := &cobra.Command{Use: "server", Short: "Run or check the fuda server"}
+	cmd := &cobra.Command{Use: "server", Short: "Run or check the milepost server"}
 	cmd.AddCommand(newServerRunCmd(), newServerStatusCmd(a))
 	return cmd
 }
@@ -46,7 +46,7 @@ func newServerRunCmd() *cobra.Command {
 	var listen, dataDir, basePath, instanceLabel string
 	cmd := &cobra.Command{
 		Use:         "run",
-		Short:       "Run the fuda server",
+		Short:       "Run the milepost server",
 		Args:        cobra.NoArgs,
 		Annotations: map[string]string{noClientAnnotation: "true"},
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -268,7 +268,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
-	slog.Info("fuda server started", "version", Version, "listen", cfg.Listen, "data_dir", cfg.DataDir, "base_path", cfg.BasePath)
+	slog.Info("milepost server started", "version", Version, "listen", cfg.Listen, "data_dir", cfg.DataDir, "base_path", cfg.BasePath)
 
 	select {
 	case err := <-errCh:
@@ -298,7 +298,7 @@ func newRefineManager(st *store.Store, dataDir string, rc config.Refine, ac conf
 	// guard. Without the path the step does not run.
 	guard, err := os.Executable()
 	if err != nil {
-		slog.Warn("inbox sort: the read step is off, the fuda binary was not found", "err", err)
+		slog.Warn("inbox sort: the read step is off, the milepost binary was not found", "err", err)
 		guard = ""
 	}
 	readTools, dropped := refine.CleanReadTools(sc.ReadTools)

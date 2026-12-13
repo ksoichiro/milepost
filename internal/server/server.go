@@ -197,7 +197,7 @@ func New(st *store.Store, opts Options) http.Handler {
 	if opts.Static == nil {
 		r.Get("/", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			_, _ = w.Write([]byte("fuda API server. See /api/docs for the API documentation.\n"))
+			_, _ = w.Write([]byte("milepost API server. See /api/docs for the API documentation.\n"))
 		})
 	}
 	if base := strings.TrimSuffix(opts.BasePath, "/"); base != "" {
@@ -230,7 +230,7 @@ func withBasePath(base string, next http.Handler) http.Handler {
 // registerAPI mounts every Huma operation on r. It is shared with OpenAPIJSON,
 // which passes a nil store, so registration must never touch the store.
 func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
-	cfg := huma.DefaultConfig("fuda", opts.Version)
+	cfg := huma.DefaultConfig("milepost", opts.Version)
 	cfg.OpenAPIPath = "/api/openapi" // Huma appends .json/.yaml
 	cfg.DocsPath = "/api/docs"
 	if base := strings.TrimSuffix(opts.BasePath, "/"); base != "" {

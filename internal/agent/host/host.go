@@ -312,7 +312,7 @@ func Run(ctx context.Context, cfg Config) error {
 		h.record("host", "host/warning", mustJSON(map[string]string{"message": cfg.EnvWarning}))
 	}
 	if pluginErr != nil {
-		h.record("host", "host/warning", mustJSON(map[string]string{"message": "fuda plugin not injected: " + pluginErr.Error()}))
+		h.record("host", "host/warning", mustJSON(map[string]string{"message": "milepost plugin not injected: " + pluginErr.Error()}))
 	}
 
 	cmd, stdout, stderr, err := startClaude(argv, info.Worktree, procEnv)
