@@ -26,13 +26,14 @@ import (
 // Anything else that writes, such as Bash, goes through the owner's approval.
 var ChatDisallowedTools = []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}
 
-// ChatAllowedTools returns host.ChatFudaTools under both names claude gives the
-// fuda server. A chat loads the owner's own Claude Code settings instead of
-// the embedded plugin, so the tools are named mcp__plugin_fuda_fuda__* when
-// fuda was installed as a plugin and mcp__fuda__* after `claude mcp add`.
+// ChatAllowedTools returns host.ChatFudaTools under every name claude gives the
+// server. A chat loads the owner's own Claude Code settings instead of the
+// embedded plugin, so the tools are named mcp__plugin_milepost_milepost__* when
+// milepost was installed as a plugin and mcp__milepost__* after `claude mcp add`.
+// The names from before the rename (fuda) stay, for an install not updated yet.
 func ChatAllowedTools() []string {
-	out := make([]string, 0, 2*len(host.ChatFudaTools))
-	for _, prefix := range []string{"mcp__plugin_fuda_fuda__", "mcp__fuda__"} {
+	out := make([]string, 0, len(fudaToolPrefixes)*len(host.ChatFudaTools))
+	for _, prefix := range fudaToolPrefixes {
 		for _, t := range host.ChatFudaTools {
 			out = append(out, prefix+t)
 		}
@@ -78,7 +79,10 @@ func helpAllowedTools() []string {
 	return out
 }
 
-var fudaToolPrefixes = []string{"mcp__plugin_fuda_fuda__", "mcp__fuda__"}
+var fudaToolPrefixes = []string{
+	"mcp__plugin_milepost_milepost__", "mcp__milepost__",
+	"mcp__plugin_fuda_fuda__", "mcp__fuda__",
+}
 
 // ChatInput is what the owner chooses when starting a chat. A chat always
 // runs in the manual permission mode, so there is no mode to choose.

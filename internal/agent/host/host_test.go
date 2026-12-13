@@ -509,7 +509,7 @@ func TestHostInjectsPlugin(t *testing.T) {
 		if got := slices.Contains(argv, "--plugin-dir"); got != inject {
 			t.Errorf("inject=%v: argv = %q", inject, argv)
 		}
-		_, err := os.Stat(filepath.Join(want, "scripts", "fuda"))
+		_, err := os.Stat(filepath.Join(want, "scripts", "milepost"))
 		if (err == nil) != inject {
 			t.Errorf("inject=%v: wrapper stat = %v", inject, err)
 		}
@@ -1428,7 +1428,7 @@ func TestHostCodexTaskCannotRestartItself(t *testing.T) {
 	}
 	var enabled string
 	for _, l := range strings.Split(string(b), "\n") {
-		if strings.HasPrefix(l, "mcp_servers.fuda.enabled_tools=") {
+		if strings.HasPrefix(l, "mcp_servers.milepost.enabled_tools=") {
 			enabled = l
 		}
 	}

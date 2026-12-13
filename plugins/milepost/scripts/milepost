@@ -1,0 +1,25 @@
+#!/bin/sh
+# Claude Code started from a GUI may not have the login shell's PATH,
+# so fall back to the standard installation locations.
+# MILEPOST_PATH is the same override for Codex, whose plugins have no options.
+# FUDA_PATH and the binary name fuda are from before the rename.
+bin=${CLAUDE_PLUGIN_OPTION_MILEPOST_PATH:-${MILEPOST_PATH:-${FUDA_PATH:-}}}
+if [ -z "$bin" ]; then
+	for name in milepost fuda; do
+		if command -v "$name" >/dev/null 2>&1; then
+			bin=$name
+		elif [ -x "$HOME/.local/bin/$name" ]; then
+			bin=$HOME/.local/bin/$name
+		elif [ -n "${GOBIN:-}" ] && [ -x "$GOBIN/$name" ]; then
+			bin=$GOBIN/$name
+		elif [ -x "$HOME/go/bin/$name" ]; then
+			bin=$HOME/go/bin/$name
+		fi
+		[ -n "$bin" ] && break
+	done
+	if [ -z "$bin" ]; then
+		echo "milepost plugin: milepost binary not found; set the plugin's milepost_path option" >&2
+		exit 1
+	fi
+fi
+exec "$bin" "$@"

@@ -33,7 +33,7 @@ func NewServer(c *client.Client, version string, opts ...Option) *mcp.Server {
 	for _, opt := range opts {
 		opt(&o)
 	}
-	s := mcp.NewServer(&mcp.Implementation{Name: "fuda", Version: version}, &mcp.ServerOptions{Instructions: Instructions})
+	s := mcp.NewServer(&mcp.Implementation{Name: "milepost", Version: version}, &mcp.ServerOptions{Instructions: Instructions})
 	registerTools(s, c, o.local)
 	s.AddResourceTemplate(&mcp.ResourceTemplate{
 		URITemplate: taskURIPrefix + "{id}",

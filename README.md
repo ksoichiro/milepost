@@ -384,15 +384,15 @@ Install the Claude Code plugin to connect agents over MCP, with usage
 instructions and a session hook included:
 
 ```sh
-claude plugin marketplace add ksoichiro/fuda
-claude plugin install fuda@fuda
+claude plugin marketplace add ksoichiro/milepost
+claude plugin install milepost@milepost
 ```
 
 For Codex, add the same marketplace and install the plugin:
 
 ```sh
-codex plugin marketplace add ksoichiro/fuda
-codex plugin add fuda@fuda
+codex plugin marketplace add ksoichiro/milepost
+codex plugin add milepost@milepost
 ```
 
 Tasks that agents register are written so refine is not needed. Clear, low

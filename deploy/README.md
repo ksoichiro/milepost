@@ -472,43 +472,44 @@ anyway.
 Install the plugin:
 
 ```sh
-claude plugin marketplace add ksoichiro/fuda
-claude plugin install fuda@fuda
+claude plugin marketplace add ksoichiro/milepost
+claude plugin install milepost@milepost
 ```
 
 While the repository is private, add a local clone instead:
-`claude plugin marketplace add /path/to/fuda`.
+`claude plugin marketplace add /path/to/milepost`.
 
-The plugin registers the MCP server `fuda` (stdio, actor `claude-code`), a
+The plugin registers the MCP server `milepost` (stdio, actor `claude-code`), a
 SessionStart hook that tells the agent which project the current repository
-belongs to and which language to write in, and the skill `fuda:fuda-workflow`.
+belongs to and which language to write in, and the skill `milepost:milepost-workflow`.
 
 Requirements:
 
 - A running fuda server.
-- A `fuda` binary new enough to have `milepost agent context`. Rebuild and
+- A `milepost` binary new enough to have `milepost agent context`. Rebuild and
   reinstall it after updating.
 - Each project's repository path set, so the agent can match a repository to
   its project. Use the web UI project settings or
   `milepost project update PREFIX --repo-path /abs/path`.
 
-The plugin finds the binary through the plugin option `fuda_path`, then `fuda`
-on `PATH`, then `~/.local/bin/fuda`, `$GOBIN/fuda`, and `~/go/bin/fuda`. Claude Code started from
+The plugin finds the binary through the plugin option `milepost_path`, then
+`milepost` on `PATH`, then `~/.local/bin/milepost`, `$GOBIN/milepost`, and
+`~/go/bin/milepost`, and the same places for the old name `fuda`. Claude Code started from
 a GUI may not have your shell's `PATH`, so set the option when the
 binary is elsewhere:
 
 ```sh
-claude plugin install fuda@fuda --config fuda_path=/abs/path/fuda
+claude plugin install milepost@milepost --config milepost_path=/abs/path/milepost
 ```
 
-Change it later with `/plugin configure fuda@fuda`.
+Change it later with `/plugin configure milepost@milepost`.
 
 ### Manual setup
 
 Without the plugin, add the server by hand:
 
 ```sh
-claude mcp add fuda -- ~/.local/bin/fuda mcp stdio --actor claude-code
+claude mcp add milepost -- ~/.local/bin/milepost mcp stdio --actor claude-code
 ```
 
 stdio is the recommended transport for Claude Code because the actor is fixed
@@ -524,9 +525,26 @@ by it inside those sessions.
 
 ### Migrating from `claude mcp add`
 
-After installing the plugin, run `claude mcp remove fuda` so the tools are not
-registered twice. Plugin tools are named `mcp__plugin_fuda_fuda__*` instead of
-`mcp__fuda__*`, so update any permission rules that use the old prefix.
+After installing the plugin, run `claude mcp remove milepost` so the tools are not
+registered twice. Plugin tools are named `mcp__plugin_milepost_milepost__*` instead of
+`mcp__milepost__*`, so update any permission rules that use the old prefix.
+
+### Moving from the plugin named fuda
+
+The plugin was called `fuda` (`fuda@fuda`, tools `mcp__plugin_fuda_fuda__*`)
+before the rename. Install the new one, remove the old one, and change the
+permission rules and the enabled-plugin setting that name it:
+
+```sh
+claude plugin marketplace add ksoichiro/milepost
+claude plugin install milepost@milepost
+claude plugin uninstall fuda@fuda
+claude plugin marketplace remove fuda
+```
+
+Tools of the old names are still recognised by the web UI and by the tool lists
+of chats and task sessions, so a session that is already running keeps working.
+Restart Claude Code (or the agent session) to load the new plugin.
 
 ### Remote `/mcp` through Tailscale Serve
 
@@ -557,15 +575,15 @@ the repository. Without the tool, `milepost docs` lists the documents and
 Install the same plugin from Codex:
 
 ```sh
-codex plugin marketplace add ksoichiro/fuda
-codex plugin add fuda@fuda
+codex plugin marketplace add ksoichiro/milepost
+codex plugin add milepost@milepost
 ```
 
 While the repository is private, add a local clone instead:
 `codex plugin marketplace add /path/to/fuda`.
 
-Codex reads `plugins/fuda/.codex-plugin/plugin.json`. It registers the MCP
-server `fuda` (stdio, actor `codex`), the skill `fuda:fuda-workflow` and a
+Codex reads `plugins/milepost/.codex-plugin/plugin.json`. It registers the MCP
+server `milepost` (stdio, actor `codex`), the skill `milepost:milepost-workflow` and a
 SessionStart hook and a PreToolUse guard. The `instructions` rules arrive through
 MCP. Codex does not trust plugin hooks until you approve them with `/hooks`, so
 both hooks may stay off. Without the context hook, `list_projects` still tells
@@ -586,7 +604,7 @@ say to match the project by its repository path, to write in the project's
 on the task, to never write fuda task IDs into the repository (files, commit
 messages including merge commits, branch names, PR titles or bodies), and to
 register follow-up work as tasks. The plugin adds the session hook and the
-`fuda:fuda-workflow` skill on top.
+`milepost:milepost-workflow` skill on top.
 The Claude Code and Codex plugins also install a `PreToolUse` hook that runs `milepost agent guard`
 before `git push` and `gh pr create/edit` and denies the call when the branch
 name, the unpushed commits (messages and added lines), the PR title or the PR

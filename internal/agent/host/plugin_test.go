@@ -14,7 +14,7 @@ func pluginFS() fstest.MapFS {
 		".claude-plugin/plugin.json": {Data: []byte(`{"name":"fuda"}`)},
 		".mcp.json":                  {Data: []byte(`{"mcpServers":{}}`)},
 		"hooks/hooks.json":           {Data: []byte(`{"hooks":{}}`)},
-		"scripts/fuda":               {Data: []byte("#!/bin/sh\necho original\n"), Mode: 0o755},
+		"scripts/milepost":           {Data: []byte("#!/bin/sh\necho original\n"), Mode: 0o755},
 	}
 }
 
@@ -34,7 +34,7 @@ func TestWritePluginCopiesFilesAndReplacesWrapper(t *testing.T) {
 			t.Errorf("%s = %q, %v; want %q", path, got, err, want)
 		}
 	}
-	script, err := os.ReadFile(filepath.Join(dir, "scripts", "fuda"))
+	script, err := os.ReadFile(filepath.Join(dir, "scripts", "milepost"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestWritePluginCopiesFilesAndReplacesWrapper(t *testing.T) {
 	if strings.Contains(s, "original") {
 		t.Errorf("the embedded wrapper was not replaced:\n%s", s)
 	}
-	for _, p := range []string{dir, filepath.Join(dir, "scripts"), filepath.Join(dir, "scripts", "fuda")} {
+	for _, p := range []string{dir, filepath.Join(dir, "scripts"), filepath.Join(dir, "scripts", "milepost")} {
 		fi, err := os.Stat(p)
 		if err != nil {
 			t.Fatal(err)
@@ -64,7 +64,7 @@ func TestWritePluginNoToken(t *testing.T) {
 	if err := WritePlugin(pluginFS(), dir, "/b/fuda", "http://x", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	script, _ := os.ReadFile(filepath.Join(dir, "scripts", "fuda"))
+	script, _ := os.ReadFile(filepath.Join(dir, "scripts", "milepost"))
 	if strings.Contains(string(script), "MILEPOST_TOKEN") {
 		t.Errorf("wrapper sets MILEPOST_TOKEN without a token:\n%s", script)
 	}
@@ -98,7 +98,7 @@ func TestWritePluginQuotesValues(t *testing.T) {
 	if err := WritePlugin(pluginFS(), dir, stub, url, token, ""); err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command(filepath.Join(dir, "scripts", "fuda"), "arg1").Output()
+	out, err := exec.Command(filepath.Join(dir, "scripts", "milepost"), "arg1").Output()
 	if err != nil {
 		t.Fatal(err)
 	}

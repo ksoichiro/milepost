@@ -192,7 +192,7 @@ local checks stand in for them.
   diff against `main` (`git diff --name-only main...HEAD`), not the last
   commit. It counts as documentation-only when every changed file is under
   `docs/`, a `*.md` file at the repository root, or `deploy/README.md`.
-  Everything else (`plugins/fuda/**`, which is embedded in the binary,
+  Everything else (`plugins/milepost/**`, which is embedded in the binary,
   `.github/workflows/**`, `web/openapi.json`, `scripts/**`, plists) still
   needs both checks. When you skip, say "documentation-only change, `make ci`
   and `make web-e2e` not run" in the report and list the changed files

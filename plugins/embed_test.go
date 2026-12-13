@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// The embed would silently go stale if a file under plugins/fuda were added
+// The embed would silently go stale if a file under plugins/milepost were added
 // or changed without a rebuild, so compare the embedded tree with the disk.
 func TestEmbeddedMatchesDisk(t *testing.T) {
-	disk := os.DirFS("fuda")
+	disk := os.DirFS("milepost")
 	emb := FS()
 	seen := map[string]bool{}
 	err := fs.WalkDir(disk, ".", func(p string, d fs.DirEntry, err error) error {

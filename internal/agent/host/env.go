@@ -267,15 +267,15 @@ func CodexMCPArgs(wrapper string, readOnly bool) []string {
 // tool enabled, anything else limits the server to those tools.
 func CodexMCPArgsFor(wrapper string, tools []string) []string {
 	args := []string{
-		"-c", "mcp_servers.fuda.command=" + strconv.Quote(wrapper),
-		"-c", `mcp_servers.fuda.args=["mcp","stdio","--actor","` + CodexActor + `"]`,
+		"-c", "mcp_servers.milepost.command=" + strconv.Quote(wrapper),
+		"-c", `mcp_servers.milepost.args=["mcp","stdio","--actor","` + CodexActor + `"]`,
 	}
 	if tools != nil {
 		quoted := make([]string, len(tools))
 		for i, n := range tools {
 			quoted[i] = strconv.Quote(n)
 		}
-		args = append(args, "-c", "mcp_servers.fuda.enabled_tools=["+strings.Join(quoted, ",")+"]")
+		args = append(args, "-c", "mcp_servers.milepost.enabled_tools=["+strings.Join(quoted, ",")+"]")
 	}
 	return args
 }
