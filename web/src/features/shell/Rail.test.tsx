@@ -271,8 +271,7 @@ test("showsPendingSuggestionsOnRefineAndOnTheProjectRow", async () => {
   const refine = within(sections).getByRole("link", { name: /^Refine/ });
   expect(await within(refine).findByLabelText("Pending suggestions: 3")).toHaveTextContent("3");
   const rows = screen.getByRole("navigation", { name: "Projects" });
-  expect(within(rows).getByLabelText("Needs you: 3")).toBeInTheDocument();
-  expect(within(rows).getByLabelText("Needs you: 2")).toBeInTheDocument();
+  expect(within(rows).queryByLabelText(/^Needs you/)).toBeNull();
 });
 
 test("showsNoRefineBadgeWithoutPendingSuggestions", async () => {
@@ -283,7 +282,7 @@ test("showsNoRefineBadgeWithoutPendingSuggestions", async () => {
   expect(screen.queryByLabelText(/^Pending suggestions/)).toBeNull();
 });
 
-test("showsUnreviewedMergesOnMergedAndAddsThemToTheProjectRows", async () => {
+test("showsUnreviewedMergesOnMergedAndKeepsThemOutOfTheProjectRows", async () => {
   server.use(
     http.get("*/api/v1/projects", () =>
       HttpResponse.json(
@@ -300,8 +299,10 @@ test("showsUnreviewedMergesOnMergedAndAddsThemToTheProjectRows", async () => {
   const merged = within(sections).getByRole("link", { name: /^Merged/ });
   expect(await within(merged).findByLabelText("Unreviewed merges: 5")).toHaveTextContent("5");
   const rows = screen.getByRole("navigation", { name: "Projects" });
-  expect(within(rows).getByLabelText("Needs you: 5")).toBeInTheDocument();
-  expect(within(rows).getByLabelText("Needs you: 1")).toBeInTheDocument();
+  expect(within(rows).queryByLabelText(/^Needs you/)).toBeNull();
+  const user = userEvent.setup();
+  await user.hover(within(rows).getByRole("link", { name: /^MOD/ }));
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("Unreviewed: 5");
 });
 
 test("showsNoMergedBadgeWithoutUnreviewedMerges", async () => {

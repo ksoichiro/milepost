@@ -11,3 +11,20 @@ export function sessionsLabel(label: string, needsYou: number, working: number):
   ].filter(Boolean);
   return parts.length === 0 ? label : `${label} (${parts.join(", ")})`;
 }
+
+// Tooltip label of a project row. Unreviewed merges and pending Refine
+// suggestions block nothing, so they stay out of the Needs you badge and show
+// up here only, which keeps other projects' counts reachable by hovering.
+export function projectRowLabel(
+  label: string,
+  needsYou: number,
+  unreviewed: number,
+  pending: number,
+): string {
+  const parts = [
+    needsYou > 0 ? `Needs you: ${needsYou}` : "",
+    unreviewed > 0 ? `Unreviewed: ${unreviewed}` : "",
+    pending > 0 ? `Pending: ${pending}` : "",
+  ].filter(Boolean);
+  return parts.length === 0 ? label : `${label} (${parts.join(", ")})`;
+}
