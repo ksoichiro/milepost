@@ -51,3 +51,22 @@ test("positionIsNotPartOfTheUndoPatch", () => {
   const plan = planUndo(fixture("MOD-1"), { priority: "P1", before: "MOD-2" });
   expect(plan?.patch).toEqual({ priority: "P0" });
 });
+
+const label = (name: string) => ({ id: name, name, color: "#000000" });
+
+test("addingALabelIsUndoneWithTheOldLabelList", () => {
+  const plan = planUndo(fixture("MOD-1", { labels: [label("bug")] }), { labels: ["bug", "docs"] });
+  expect(plan?.patch).toEqual({ labels: ["bug"] });
+  expect(plan?.message).toBe("MOD-1: labels bug → bug, docs");
+});
+
+test("removingTheLastLabelIsUndoneWithTheOldLabelList", () => {
+  const plan = planUndo(fixture("MOD-1", { labels: [label("bug")] }), { labels: [] });
+  expect(plan?.patch).toEqual({ labels: ["bug"] });
+  expect(plan?.message).toBe("MOD-1: labels bug → none");
+});
+
+test("sameLabelsInAnotherOrderOrCaseHaveNothingToUndo", () => {
+  const task = fixture("MOD-1", { labels: [label("bug"), label("docs")] });
+  expect(planUndo(task, { labels: ["DOCS", "bug"] })).toBeNull();
+});

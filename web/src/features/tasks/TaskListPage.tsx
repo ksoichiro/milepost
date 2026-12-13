@@ -330,12 +330,8 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     const done = results.flatMap((result, index) => {
       const job = jobs[index];
       if (result.status !== "fulfilled" || result.value === null || !job) return [];
-      const back: UpdateTaskInput = { ...planUndo(job.task, job.patch)?.patch };
-      // Labels are replaced as a whole, so the old list puts them back.
-      if (job.patch.labels !== undefined) {
-        back.labels = (job.task.labels ?? []).map((label) => label.name);
-      }
-      if (Object.keys(back).length === 0) return [];
+      const back = planUndo(job.task, job.patch)?.patch;
+      if (!back) return [];
       return [{ id: job.task.display_id, patch: back, updatedAt: result.value.updated_at }];
     });
     if (done.length === 0) return;

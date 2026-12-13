@@ -10,6 +10,9 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  /* A modal sheet or dialog sets pointer-events: none on the page behind it, which
+     would make Undo untappable while a picker is open. */
+  pointer-events: auto;
 }
 
 .toast {
