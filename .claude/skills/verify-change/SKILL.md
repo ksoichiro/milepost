@@ -64,7 +64,7 @@ Use the way that matches what you changed. Do all that apply.
   flows, `web/e2e/touch.ts` and `touch-dnd.spec.ts` touch gestures (Pixel 7),
   and `web/e2e/offline.spec.ts` the offline banner (`context.setOffline`).
   Look at the screenshots (Read the PNG) instead of assuming they are right.
-- **API**: `curl -s <URL>/api/v1/... -H 'X-Fuda-Actor: claude-code'`. Check the
+- **API**: `curl -s <URL>/api/v1/... -H 'X-Milepost-Actor: claude-code'`. Check the
   status code and the body, including the error case.
 - **CLI**: `MILEPOST_URL=<URL> bin/milepost ...` and compare the output to what you
   expect.
