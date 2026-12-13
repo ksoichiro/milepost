@@ -6,13 +6,13 @@ function metaContent(doc: Document, name: string): string | null {
 }
 
 export function readBase(doc: Document): string {
-  const content = metaContent(doc, "fuda-base");
+  const content = metaContent(doc, "milepost-base");
   if (content === null || content === "") return "/";
   return content.endsWith("/") ? content : `${content}/`;
 }
 
 export function readInstanceLabel(doc: Document): string | null {
-  const content = metaContent(doc, "fuda-instance");
+  const content = metaContent(doc, "milepost-instance");
   return content === null || content === "" ? null : content;
 }
 
@@ -33,7 +33,7 @@ export function appUrl(path: string): string {
 }
 
 // Previews on one origin share localStorage, so each base gets its own keys.
-// The root base keeps the historical names so production data is untouched.
+// The root base keeps the bare names so production data is untouched.
 export function storageKey(name: string, base: string = basePath): string {
   return base === "/" ? name : `${name}@${base}`;
 }

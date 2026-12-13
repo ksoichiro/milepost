@@ -24,7 +24,7 @@ export const themeVariables = [
   "--font-mono",
 ] as const;
 
-export const heightMessage = "fuda-html-height";
+export const heightMessage = "milepost-html-height";
 
 // Posts the body height to the page. The frame has an opaque origin, so the
 // page tells frames apart by event.source, and `id` only pairs a message with

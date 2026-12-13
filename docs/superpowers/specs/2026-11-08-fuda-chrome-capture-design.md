@@ -38,7 +38,7 @@ does not work and the text itself must be captured.
   browser profile. The extension asks for host permission for the server
   origin when the settings are saved (`optional_host_permissions`), so it
   holds no blanket access to every site.
-- **Writes carry the actor** in `X-Fuda-Actor`, as every client does.
+- **Writes carry the actor** in `X-Milepost-Actor`, as every client does.
 - Archived projects are not offered.
 
 ## Out of scope

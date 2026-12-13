@@ -23,60 +23,60 @@ type listProjectsInput struct {
 }
 
 type createProjectInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Body  model.CreateProjectInput
 }
 
 type updateProjectInput struct {
-	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor  string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	Body   model.UpdateProjectInput
 }
 
 type createRepositoryInput struct {
-	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor  string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	Body   model.CreateRepositoryInput
 }
 
 type createTypeInput struct {
-	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor  string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	Body   model.CreateTypeInput
 }
 
 type updateTypeInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id"`
 	Body  model.UpdateTypeInput
 }
 
 type createStatusInput struct {
-	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor  string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	Body   model.CreateStatusInput
 }
 
 type updateStatusInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id"`
 	Body  model.UpdateStatusInput
 }
 
 type moveStatusInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id"`
 	Body  model.MoveInput
 }
 
 type moveTypeInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id"`
 	Body  model.MoveInput
 }
 
 type deleteInput struct {
-	Actor       string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor       string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID          string `path:"id"`
 	ReplaceWith string `query:"replace_with" doc:"ID of the row to move tasks to"`
 }

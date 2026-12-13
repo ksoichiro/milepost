@@ -9,7 +9,7 @@ function serverUrl(): string {
   );
 }
 
-const headers = { "X-Fuda-Actor": "e2e" };
+const headers = { "X-Milepost-Actor": "e2e" };
 
 test("inbox: flag a project, add from the palette, sort out, move back and sort", async ({
   page,

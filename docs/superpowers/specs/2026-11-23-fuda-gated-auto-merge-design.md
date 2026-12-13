@@ -244,7 +244,7 @@ As built (implementation task 5):
   (`model.RefineActorFor`: `claude-code` or `codex`). `AgentSession.Actor` is
   who started the session (the owner or `fuda-auto-start`), so it cannot be used.
   A comment by the owner or by fuda never counts. The actor is the name a
-  writer claims (`X-Fuda-Actor`), not an authenticated identity, so this stops
+  writer claims (`X-Milepost-Actor`), not an authenticated identity, so this stops
   accidents and the owner's own comments, not a client that lies.
 - The line must be alone on its line, with the full branch tip (the local tip
   for `local-merge`, the head GitHub reports for `pr`). Of the matching lines the

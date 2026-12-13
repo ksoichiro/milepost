@@ -10,7 +10,7 @@ function serverUrl(): string {
   );
 }
 
-const headers = { "X-Fuda-Actor": "e2e" };
+const headers = { "X-Milepost-Actor": "e2e" };
 
 // Created through the API so each flow owns its tasks and a retry never meets
 // the state an earlier attempt left behind.

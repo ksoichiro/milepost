@@ -10,12 +10,12 @@ import (
 )
 
 type relationScanTaskInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID such as MOD-42"`
 }
 
 type updateRelationCandidateInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Relation candidate ID"`
 	Body  model.UpdateRelationCandidateInput
 }

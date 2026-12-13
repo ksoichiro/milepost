@@ -12,7 +12,7 @@ function serverUrl(): string {
 
 async function createTask(request: APIRequestContext, title: string): Promise<string> {
   const response = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
-    headers: { "X-Fuda-Actor": "e2e" },
+    headers: { "X-Milepost-Actor": "e2e" },
     data: { title },
   });
   expect(response.ok()).toBeTruthy();
@@ -21,7 +21,7 @@ async function createTask(request: APIRequestContext, title: string): Promise<st
 
 async function recordPullRequest(request: APIRequestContext, id: string, url: string) {
   const response = await request.post(`${serverUrl()}/api/v1/tasks/${id}/pull-requests`, {
-    headers: { "X-Fuda-Actor": "e2e" },
+    headers: { "X-Milepost-Actor": "e2e" },
     data: { url },
   });
   expect(response.ok()).toBeTruthy();

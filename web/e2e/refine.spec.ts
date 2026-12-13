@@ -19,7 +19,7 @@ async function createTask(
   project = "MOD",
 ): Promise<string> {
   const response = await request.post(`${serverUrl()}/api/v1/projects/${project}/tasks`, {
-    headers: { "X-Fuda-Actor": "e2e" },
+    headers: { "X-Milepost-Actor": "e2e" },
     data: { title, body },
   });
   expect(response.ok()).toBeTruthy();
@@ -34,7 +34,7 @@ async function createManualProject(request: APIRequestContext): Promise<string> 
   let prefix = "R";
   for (let i = 0; i < 6; i++) prefix += String.fromCharCode(65 + Math.floor(Math.random() * 26));
   const response = await request.post(`${serverUrl()}/api/v1/projects`, {
-    headers: { "X-Fuda-Actor": "e2e" },
+    headers: { "X-Milepost-Actor": "e2e" },
     data: { prefix, name: `Refine manual ${prefix}`, refine_auto_apply: false },
   });
   expect(response.ok()).toBeTruthy();

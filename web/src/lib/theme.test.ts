@@ -27,7 +27,8 @@ function mockColorScheme(dark: boolean): (next: boolean) => void {
   };
 }
 
-const findMeta = () => document.head.querySelector<HTMLMetaElement>("meta[data-fuda-theme-color]");
+const findMeta = () =>
+  document.head.querySelector<HTMLMetaElement>("meta[data-milepost-theme-color]");
 const bg = () => document.documentElement.style.getPropertyValue("--bg");
 
 afterEach(() => {
@@ -56,7 +57,7 @@ test("syncsThemeColorMetaWithExplicitChoice", () => {
   expect(findMeta()?.content).toBe("#16181b");
 
   applyTheme("light");
-  expect(document.head.querySelectorAll("meta[data-fuda-theme-color]")).toHaveLength(1);
+  expect(document.head.querySelectorAll("meta[data-milepost-theme-color]")).toHaveLength(1);
   expect(findMeta()?.content).toBe("#ffffff");
 
   // "system" removes the override so the media-based metas apply again.

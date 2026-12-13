@@ -42,7 +42,7 @@ test("requests carry actor, optional token and encoded prefix", () => {
   const s = { baseUrl: "http://x", token: "t", actor: "" };
   const p = projectsRequest(s);
   assert.equal(p.url, "http://x/api/v1/projects");
-  assert.equal(p.init.headers["X-Fuda-Actor"], "chrome-extension");
+  assert.equal(p.init.headers["X-Milepost-Actor"], "chrome-extension");
   assert.equal(p.init.headers.Authorization, "Bearer t");
 
   const c = createTaskRequest({ ...s, token: "" }, "A B", { title: "t", body: "" });

@@ -476,8 +476,8 @@ helper). If it is not, the button shows git's error. A local `main` that has
 commits not on `origin`, or has diverged, is not moved.
 
 The update API is not exposed through MCP or the CLI, and the server accepts it
-only from a human actor (a request with `X-Fuda-Actor` unset, `agent`,
-`claude-code` or `codex`, or any request with an `X-Fuda-Agent` header, gets 403). The
+only from a human actor (a request with `X-Milepost-Actor` unset, `agent`,
+`claude-code` or `codex`, or any request with an `X-Milepost-Agent` header, gets 403). The
 header can be set by any client, so this keeps out accidents and the agents'
 usual path, not a determined local process, which could run `make deploy`
 anyway.
@@ -530,7 +530,7 @@ claude mcp add milepost -- ~/.local/bin/milepost mcp stdio --actor claude-code
 stdio is the recommended transport for Claude Code because the actor is fixed
 per process, so every change is attributed to `claude-code`. Other MCP clients
 can use the HTTP endpoint at `/mcp` instead. There the actor comes from the
-`X-Fuda-Actor` header, and defaults to `agent` when the header is absent.
+`X-Milepost-Actor` header, and defaults to `agent` when the header is absent.
 
 Agent sessions that fuda starts (Start agent, auto start, auto resume) do not
 need the installation. The server carries the plugin and loads it into each

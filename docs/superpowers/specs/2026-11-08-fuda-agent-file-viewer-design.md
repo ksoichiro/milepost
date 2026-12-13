@@ -74,7 +74,7 @@ its target exists.
 - `filePaths.ts` decides what is worth a link: a path under the worktree
   (absolute paths are made relative), with an extension, and either a directory
   part or a well-known extension. The server still checks every path.
-- `remarkFileLinks` turns such paths in text into `fuda-file:` links, which
+- `remarkFileLinks` turns such paths in text into `milepost-file:` links, which
   `AgentMarkdown` renders as buttons. The `Markdown` component takes extra
   remark plugins and a `urlTransform` for this.
 

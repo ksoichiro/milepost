@@ -22,7 +22,7 @@ async function deleteLeftoverChats(request: APIRequestContext): Promise<void> {
   for (const chat of items ?? []) {
     if (!chat.title.startsWith(titlePrefix)) continue;
     await request.delete(`${serverUrl()}/api/v1/agent-sessions/${chat.id}`, {
-      headers: { "X-Fuda-Actor": "e2e" },
+      headers: { "X-Milepost-Actor": "e2e" },
     });
   }
 }
@@ -37,7 +37,7 @@ test("task ask: start from the task, approve, reload, list and label", async ({
 }, testInfo) => {
   const title = `${titlePrefix} ${Date.now()}-${testInfo.retry}`;
   const created = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
-    headers: { "X-Fuda-Actor": "e2e" },
+    headers: { "X-Milepost-Actor": "e2e" },
     data: { title },
   });
   expect(created.ok()).toBeTruthy();
@@ -89,7 +89,7 @@ test("task ask: an image attached to the first question reaches the agent and su
 }, testInfo) => {
   const title = `${titlePrefix} image ${Date.now()}-${testInfo.retry}`;
   const created = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
-    headers: { "X-Fuda-Actor": "e2e" },
+    headers: { "X-Milepost-Actor": "e2e" },
     data: { title },
   });
   expect(created.ok()).toBeTruthy();

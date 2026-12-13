@@ -136,7 +136,7 @@ export function resolveBackend(
 // dialog: a quick question often wants a cheaper model than task work. The
 // mode is not offered there (the server fixes it), so it stays at the default
 // and only keeps the shape resolveAgentChoices works with.
-const chatChoicesKey = storageKey("fuda.chatChoices.v1");
+const chatChoicesKey = storageKey("milepost.chatChoices.v1");
 
 type ChatStore = Record<string, unknown>;
 

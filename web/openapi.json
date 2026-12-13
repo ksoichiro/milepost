@@ -811,7 +811,7 @@
             ]
           },
           "host_token": {
-            "description": "Identifies this host; send it as X-Fuda-Host-Token. A newer host's token replaces it",
+            "description": "Identifies this host; send it as X-Milepost-Host-Token. A newer host's token replaces it",
             "type": "string"
           },
           "inject_plugin": {
@@ -8578,7 +8578,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -8611,7 +8611,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -9265,7 +9265,7 @@
           {
             "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
             "in": "header",
-            "name": "X-Fuda-Host-Token",
+            "name": "X-Milepost-Host-Token",
             "schema": {
               "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
               "type": "string"
@@ -9327,7 +9327,7 @@
           {
             "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
             "in": "header",
-            "name": "X-Fuda-Host-Token",
+            "name": "X-Milepost-Host-Token",
             "schema": {
               "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
               "type": "string"
@@ -9383,7 +9383,7 @@
           {
             "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
             "in": "header",
-            "name": "X-Fuda-Host-Token",
+            "name": "X-Milepost-Host-Token",
             "schema": {
               "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
               "type": "string"
@@ -9536,7 +9536,7 @@
           {
             "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
             "in": "header",
-            "name": "X-Fuda-Host-Token",
+            "name": "X-Milepost-Host-Token",
             "schema": {
               "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
               "type": "string"
@@ -9687,7 +9687,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -9880,7 +9880,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -10032,7 +10032,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -10118,7 +10118,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -10318,7 +10318,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -10361,7 +10361,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -10635,7 +10635,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -10707,7 +10707,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -10748,7 +10748,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -10808,7 +10808,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -10849,7 +10849,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -10897,7 +10897,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -10957,7 +10957,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -11062,7 +11062,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -11155,7 +11155,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -11346,7 +11346,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -11527,7 +11527,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -11653,7 +11653,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -11831,7 +11831,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -12050,7 +12050,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -12103,7 +12103,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -12202,7 +12202,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -12375,7 +12375,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -12438,7 +12438,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -12547,7 +12547,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -12656,7 +12656,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -12765,7 +12765,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -12827,7 +12827,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -12836,7 +12836,7 @@
           {
             "description": "Set by agent sessions",
             "in": "header",
-            "name": "X-Fuda-Agent",
+            "name": "X-Milepost-Agent",
             "schema": {
               "description": "Set by agent sessions",
               "type": "string"
@@ -13102,7 +13102,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -13323,7 +13323,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -13364,7 +13364,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -13507,7 +13507,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -13559,7 +13559,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -13610,7 +13610,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -13670,7 +13670,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -13730,7 +13730,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -13781,7 +13781,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -13841,7 +13841,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -13976,7 +13976,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -14067,7 +14067,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -14076,7 +14076,7 @@
           {
             "description": "Set by agent sessions",
             "in": "header",
-            "name": "X-Fuda-Agent",
+            "name": "X-Milepost-Agent",
             "schema": {
               "description": "Set by agent sessions",
               "type": "string"
@@ -14139,7 +14139,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -14284,7 +14284,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -14346,7 +14346,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -14448,7 +14448,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -14561,7 +14561,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -14825,7 +14825,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -14881,7 +14881,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -14934,7 +14934,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15046,7 +15046,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15109,7 +15109,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15171,7 +15171,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15276,7 +15276,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15331,7 +15331,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15392,7 +15392,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15454,7 +15454,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15516,7 +15516,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15579,7 +15579,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15641,7 +15641,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15697,7 +15697,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15749,7 +15749,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15804,7 +15804,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -15900,7 +15900,7 @@
           {
             "description": "Who is asking; an agent actor is refused",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is asking; an agent actor is refused",
               "type": "string"
@@ -15909,7 +15909,7 @@
           {
             "description": "Set by agent sessions; any value is refused",
             "in": "header",
-            "name": "X-Fuda-Agent",
+            "name": "X-Milepost-Agent",
             "schema": {
               "description": "Set by agent sessions; any value is refused",
               "type": "string"
@@ -15992,7 +15992,7 @@
           {
             "description": "Who is asking; an agent actor is refused",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is asking; an agent actor is refused",
               "type": "string"
@@ -16001,7 +16001,7 @@
           {
             "description": "Set by agent sessions; any value is refused",
             "in": "header",
-            "name": "X-Fuda-Agent",
+            "name": "X-Milepost-Agent",
             "schema": {
               "description": "Set by agent sessions; any value is refused",
               "type": "string"
@@ -16075,7 +16075,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -16127,7 +16127,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"
@@ -16168,7 +16168,7 @@
           {
             "description": "Who is making the change; defaults to unknown",
             "in": "header",
-            "name": "X-Fuda-Actor",
+            "name": "X-Milepost-Actor",
             "schema": {
               "description": "Who is making the change; defaults to unknown",
               "type": "string"

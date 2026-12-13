@@ -16,7 +16,7 @@ import (
 type settingsOutput struct{ Body *model.Settings }
 
 type updateSettingsInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Body  model.UpdateSettingsInput
 }
 
@@ -71,14 +71,14 @@ func (s *server) registerSettings(api huma.API) {
 }
 
 type autoStartOverrideInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Body  model.SetAutoStartOverrideInput
 }
 
 type autoStartOverrideOutput struct{ Body *model.AutoStartOverride }
 
 type autoStartOverrideClearInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 }
 
 // registerAutoStartOverride serves the manual on/off of agent auto start. It

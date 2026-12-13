@@ -5,7 +5,7 @@ import { getPreferences } from "../lib/preferences";
 import type { paths } from "./schema";
 
 // Set by the service worker on responses it served from its cache.
-const cachedHeader = "X-Fuda-Cached";
+const cachedHeader = "X-Milepost-Cached";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -57,7 +57,7 @@ const fudaMiddleware: Middleware = {
   onRequest({ request }) {
     const { actor, token } = getPreferences();
     if (request.method !== "GET" && request.method !== "HEAD") {
-      request.headers.set("X-Fuda-Actor", actor);
+      request.headers.set("X-Milepost-Actor", actor);
     }
     if (token) {
       request.headers.set("Authorization", `Bearer ${token}`);

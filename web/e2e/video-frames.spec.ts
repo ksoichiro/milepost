@@ -50,7 +50,7 @@ async function recordWebm(page: Page): Promise<Buffer> {
 test("a video attached to a comment becomes four frame thumbnails", async ({ page, request }) => {
   await page.goto("/");
   const created = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
-    headers: { "X-Fuda-Actor": "e2e" },
+    headers: { "X-Milepost-Actor": "e2e" },
     data: { title: `video frames ${Date.now()}` },
   });
   expect(created.ok()).toBeTruthy();

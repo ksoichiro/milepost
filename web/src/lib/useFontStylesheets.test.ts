@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { resetFontStatus } from "./fontStatus";
 import { useFontStylesheets } from "./useFontStylesheets";
 
-const links = () => document.querySelectorAll("link[data-fuda-font]");
+const links = () => document.querySelectorAll("link[data-milepost-font]");
 
 beforeEach(() => {
   vi.useFakeTimers();

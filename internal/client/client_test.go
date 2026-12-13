@@ -38,13 +38,13 @@ func TestHeaders(t *testing.T) {
 	if _, err := client.New(ts.URL, "bob", "tok").Health(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got.Get("X-Fuda-Actor") != "bob" || got.Get("Authorization") != "Bearer tok" || got.Get("Accept") != "application/json" {
+	if got.Get("X-Milepost-Actor") != "bob" || got.Get("Authorization") != "Bearer tok" || got.Get("Accept") != "application/json" {
 		t.Errorf("headers = %v", got)
 	}
 	if _, err := client.New(ts.URL, "", "").Health(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := got["X-Fuda-Actor"]; ok {
+	if _, ok := got["X-Milepost-Actor"]; ok {
 		t.Error("actor header must be omitted when empty")
 	}
 	if _, ok := got["Authorization"]; ok {
@@ -53,7 +53,7 @@ func TestHeaders(t *testing.T) {
 	if _, err := client.NewInProcess(h, "x").Health(context.Background()); err != nil {
 		t.Fatalf("in-process: %v", err)
 	}
-	if got.Get("X-Fuda-Actor") != "x" {
+	if got.Get("X-Milepost-Actor") != "x" {
 		t.Errorf("in-process actor header missing")
 	}
 }
@@ -123,18 +123,18 @@ func TestAgentHeader(t *testing.T) {
 	if _, err := client.New(ts.URL, "bob", "").WithAgent("s1").Health(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got.Get("X-Fuda-Agent") != "s1" {
+	if got.Get("X-Milepost-Agent") != "s1" {
 		t.Errorf("do: headers = %v", got)
 	}
 	// The reply is not an image, so the call may fail. Only the request matters.
 	_, _, _ = client.New(ts.URL, "bob", "").WithAgent("s2").FetchAgentImage(context.Background(), "s", "i")
-	if got.Get("X-Fuda-Agent") != "s2" {
+	if got.Get("X-Milepost-Agent") != "s2" {
 		t.Errorf("doRaw: headers = %v", got)
 	}
 	if _, err := client.New(ts.URL, "bob", "").Health(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := got["X-Fuda-Agent"]; ok {
+	if _, ok := got["X-Milepost-Agent"]; ok {
 		t.Error("agent header must be omitted when empty")
 	}
 }

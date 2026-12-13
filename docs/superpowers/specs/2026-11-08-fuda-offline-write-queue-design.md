@@ -36,7 +36,7 @@ saying so.
   comments carry no precondition: a move is relative to neighbours and a
   comment is an append. A move whose anchor is gone fails with 404 or 422 and
   is shown as failed.
-- **Where the queue lives.** An IndexedDB database `fuda-offline`, object store
+- **Where the queue lives.** An IndexedDB database `milepost-offline`, object store
   `writes`, auto-increment `seq`. It survives reloads and the app being killed
   while offline. The app asks for persistent storage
   (`navigator.storage.persist()`) so the browser does not evict it.

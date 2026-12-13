@@ -774,7 +774,7 @@ func TestCLISendsAgentHeader(t *testing.T) {
 	var got string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPatch {
-			got = r.Header.Get("X-Fuda-Agent")
+			got = r.Header.Get("X-Milepost-Agent")
 		}
 		api.ServeHTTP(w, r)
 	}))
@@ -792,7 +792,7 @@ func TestCLISendsAgentHeader(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got != "sess-1" {
-		t.Errorf("X-Fuda-Agent = %q, want sess-1", got)
+		t.Errorf("X-Milepost-Agent = %q, want sess-1", got)
 	}
 }
 

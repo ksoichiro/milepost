@@ -12,19 +12,19 @@ import (
 )
 
 type createScheduleInput struct {
-	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor  string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	Body   model.CreateScheduleInput
 }
 
 type updateScheduleInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id"`
 	Body  model.UpdateScheduleInput
 }
 
 type deleteScheduleInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id"`
 }
 

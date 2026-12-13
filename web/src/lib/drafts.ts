@@ -8,7 +8,7 @@ import { storageKey } from "./base";
 export type DraftKind = "comment" | "message" | "chat";
 
 function key(kind: DraftKind, id: string): string {
-  return storageKey(`fuda.draft.${kind}.${id}`);
+  return storageKey(`milepost.draft.${kind}.${id}`);
 }
 
 // Storage can be disabled (private mode) or full. A draft is a convenience, so

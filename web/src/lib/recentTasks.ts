@@ -1,6 +1,6 @@
 import { storageKey } from "./base";
 
-const key = storageKey("fuda.recentTasks");
+const key = storageKey("milepost.recentTasks");
 export const recentTasksLimit = 5;
 
 export type RecentTask = { displayId: string; prefix: string };

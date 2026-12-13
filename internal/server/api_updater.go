@@ -58,8 +58,8 @@ type UpdaterInfo struct {
 type updaterInfoOutput struct{ Body UpdaterInfo }
 
 type updaterRequestInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is asking; an agent actor is refused"`
-	Agent string `header:"X-Fuda-Agent" doc:"Set by agent sessions; any value is refused"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is asking; an agent actor is refused"`
+	Agent string `header:"X-Milepost-Agent" doc:"Set by agent sessions; any value is refused"`
 	Body  struct {
 		SHA string `json:"sha" minLength:"7" maxLength:"64" pattern:"^[0-9a-f]+$" doc:"A commit on main, as shown by GET /api/v1/updater"`
 	}
@@ -74,8 +74,8 @@ type UpdaterCheck struct {
 }
 
 type updaterCheckInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is asking; an agent actor is refused"`
-	Agent string `header:"X-Fuda-Agent" doc:"Set by agent sessions; any value is refused"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is asking; an agent actor is refused"`
+	Agent string `header:"X-Milepost-Agent" doc:"Set by agent sessions; any value is refused"`
 }
 
 type updaterCheckOutput struct{ Body UpdaterCheck }
@@ -94,7 +94,7 @@ type updaterLogOutput struct {
 // agentActors are the actor names agents send by default. The header is
 // client-controlled, so this keeps out accidents and the agents' usual path
 // (MCP and CLI), not a determined local process. An agent session also marks
-// its requests with X-Fuda-Agent, which is refused whatever the actor says.
+// its requests with X-Milepost-Agent, which is refused whatever the actor says.
 var agentActors = map[string]bool{unknownActor: true, "agent": true, "claude-code": true, "codex": true}
 
 func isHumanActor(actor, agentHeader string) bool {

@@ -17,7 +17,7 @@ async function finishAgents(url: string, ids: string[]): Promise<void> {
       }
       const response = await fetch(`${url}/api/v1/tasks/${id}/finish`, {
         method: "POST",
-        headers: { "X-Fuda-Actor": "e2e-teardown", "Content-Type": "application/json" },
+        headers: { "X-Milepost-Actor": "e2e-teardown", "Content-Type": "application/json" },
         body: JSON.stringify({ merge: [] }),
       });
       if (!response.ok) {

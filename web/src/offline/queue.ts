@@ -13,7 +13,7 @@ const listeners = new Set<() => void>();
 const channel =
   typeof BroadcastChannel === "undefined"
     ? undefined
-    : new BroadcastChannel(storageKey("fuda-offline-queue"));
+    : new BroadcastChannel(storageKey("milepost-offline-queue"));
 
 function notify(): void {
   for (const listener of listeners) listener();

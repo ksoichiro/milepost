@@ -25,7 +25,7 @@ test("aCacheFallbackAfterANetworkFailureIsMarkedAsAnError", async () => {
     state,
   });
 
-  expect(response?.headers.get("X-Fuda-Cached")).toBe("error");
+  expect(response?.headers.get("X-Milepost-Cached")).toBe("error");
   expect(await response?.json()).toEqual([]);
   expect(postMessage).not.toHaveBeenCalled();
 });
@@ -38,7 +38,7 @@ test("aCacheFallbackAfterATimeoutIsMarkedAsSlowAndTheLateAnswerIsReported", asyn
     cachedResponse: Response.json([]),
     state,
   });
-  expect(response?.headers.get("X-Fuda-Cached")).toBe("timeout");
+  expect(response?.headers.get("X-Milepost-Cached")).toBe("timeout");
   expect(postMessage).not.toHaveBeenCalled();
 
   const late = Response.json([1]);

@@ -35,7 +35,7 @@ agent-initiated updates away (section 2.3).
 - `com.ksoichiro.fuda-backup` already runs a subcommand of the same binary
   (`fuda data backup`) as a separate agent.
 - `fuda data backup` exists. There is no restore command.
-- The actor is the `X-Fuda-Actor` header. Any client can set it to any value.
+- The actor is the `X-Milepost-Actor` header. Any client can set it to any value.
 - Code in `main` has already passed `make ci` and `make web-e2e` locally (see
   AGENTS.md), so an update does not run the full CI.
 
@@ -93,10 +93,10 @@ An agent that could start an update could put unreviewed code into production
 through a prompt injection. The update API is therefore:
 
 - **not** exposed as an MCP tool and not in the `fuda` CLI,
-- a REST endpoint that rejects the request unless `X-Fuda-Actor` is a human
+- a REST endpoint that rejects the request unless `X-Milepost-Actor` is a human
   actor: the server rejects `unknown`, the MCP default actor `agent`, the
   default actors of the agent CLIs (`claude-code`, `codex`), and any request
-  carrying an `X-Fuda-Agent` header (agent sessions set it), with 403,
+  carrying an `X-Milepost-Agent` header (agent sessions set it), with 403,
 - confirmed in the Web UI with a dialog that shows the commit to be built
   (section 2.4) and the warnings of section 2.6.
 
@@ -184,7 +184,7 @@ API change which breaks stored queue entries needs a migration of the queue or
 a version bump of its storage format. The existing `web/e2e/offline.spec.ts`
 flow is the base for that test.
 
-Checked while planning: the queue (IndexedDB `fuda-offline`, store `writes`) holds
+Checked while planning: the queue (IndexedDB `milepost-offline`, store `writes`) holds
 plain descriptions of task updates, moves, creations and comments, with no
 stored schema of the server. A refused entry becomes `failed` with the
 server's message and waits for the owner, so a changed API cannot lose it

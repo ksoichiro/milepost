@@ -1,4 +1,5 @@
-import { storageKey } from "../lib/base";
+import { basePath, storageKey } from "../lib/base";
+import { adoptLegacyOfflineQueue } from "../lib/legacyNames";
 import type { Entry } from "./types";
 
 // Thin promise wrapper over IndexedDB. The queue is small (tens of entries at
@@ -12,7 +13,7 @@ function open(): Promise<IDBDatabase> {
       reject(new Error("IndexedDB is not available"));
       return;
     }
-    const request = indexedDB.open(storageKey("fuda-offline"), 1);
+    const request = indexedDB.open(storageKey("milepost-offline"), 1);
     request.onupgradeneeded = () => {
       request.result.createObjectStore(storeName, { keyPath: "seq", autoIncrement: true });
     };
@@ -29,11 +30,16 @@ function open(): Promise<IDBDatabase> {
       resolve(request.result);
     };
     request.onerror = () => reject(request.error ?? new Error("could not open IndexedDB"));
-  }).catch((error: unknown) => {
-    // A failed open is retried by the next call instead of staying failed.
-    opening = undefined;
-    throw error;
-  });
+  })
+    .then(async (db) => {
+      await adoptLegacyOfflineQueue(db, storeName, basePath);
+      return db;
+    })
+    .catch((error: unknown) => {
+      // A failed open is retried by the next call instead of staying failed.
+      opening = undefined;
+      throw error;
+    });
   return opening;
 }
 

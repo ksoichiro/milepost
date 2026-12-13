@@ -311,7 +311,7 @@ host starts a new host that resumes the conversation (4.7).
 A session has one host at a time, even when the old host was only asleep
 and comes back. `GET .../host` returns a new random `host_token` on every
 call and stores it as the session's current token (`host_token` column).
-The host sends it as `X-Fuda-Host-Token` on its polls, event uploads, acks
+The host sends it as `X-Milepost-Host-Token` on its polls, event uploads, acks
 and fails. The server answers 409 to a token that is no longer current. On
 409 the host ends claude (reason `host_replaced`), stops recording and
 uploading events, and exits without a `host/exit` event, because the

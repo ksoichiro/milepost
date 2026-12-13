@@ -362,7 +362,7 @@ func TestLinkPullRequestStatusAndActor(t *testing.T) {
 			t.Fatal(err)
 		}
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Fuda-Actor", "claude-code")
+		req.Header.Set("X-Milepost-Actor", "claude-code")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -598,7 +598,7 @@ func TestAgentHeaderReachesStore(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+agentToken)
 		if agentID != "" {
-			req.Header.Set("X-Fuda-Agent", agentID)
+			req.Header.Set("X-Milepost-Agent", agentID)
 		}
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {

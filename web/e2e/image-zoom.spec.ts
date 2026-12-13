@@ -32,7 +32,7 @@ async function widePng(page: Page): Promise<Buffer> {
 }
 
 async function taskWithImageComment(request: APIRequestContext, image: Buffer): Promise<string> {
-  const headers = { "X-Fuda-Actor": "e2e" };
+  const headers = { "X-Milepost-Actor": "e2e" };
   const created = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
     headers,
     data: { title: `image zoom ${Date.now()}` },

@@ -234,7 +234,7 @@ test("toggleThemeCyclesThePreference", async () => {
 
   await user.click(within(dialog).getByRole("option", { name: "Toggle theme" }));
 
-  expect(JSON.parse(localStorage.getItem("fuda.preferences.v1") ?? "{}").theme).toBe("light");
+  expect(JSON.parse(localStorage.getItem("milepost.preferences.v1") ?? "{}").theme).toBe("light");
 });
 
 test("keyboardShortcutsCommandOpensTheOverlay", async () => {
@@ -307,7 +307,7 @@ test("enterBeforeDebounceDoesNotRunACommand", async () => {
 
   expect(screen.getByRole("dialog")).toBeInTheDocument();
   expect(router.state.location.pathname).toBe("/p/MOD");
-  expect(localStorage.getItem("fuda.preferences.v1")).toBeNull();
+  expect(localStorage.getItem("milepost.preferences.v1")).toBeNull();
 });
 
 function settingsWith(override: components["schemas"]["AutoStartOverride"] | null) {
@@ -622,7 +622,7 @@ test("savedAISearchCommandRunsTheAIAgain", async () => {
 
 function seedRecent(ids: string[]) {
   localStorage.setItem(
-    "fuda.recentTasks",
+    "milepost.recentTasks",
     JSON.stringify(ids.map((displayId) => ({ displayId, prefix: displayId.split("-")[0] }))),
   );
 }
@@ -665,7 +665,7 @@ test("recentTaskThatNoLongerExistsIsDropped", async () => {
   const dialog = await openPalette(user);
 
   await waitFor(() => {
-    const stored = JSON.parse(localStorage.getItem("fuda.recentTasks") ?? "[]");
+    const stored = JSON.parse(localStorage.getItem("milepost.recentTasks") ?? "[]");
     expect(stored).toEqual([{ displayId: "MOD-1", prefix: "MOD" }]);
   });
   expect(within(dialog).queryByRole("option", { name: /MOD-999/ })).not.toBeInTheDocument();
@@ -674,7 +674,7 @@ test("recentTaskThatNoLongerExistsIsDropped", async () => {
 test("openingATaskRemembersIt", async () => {
   renderApp("/p/MOD/tasks/MOD-2");
   await waitFor(() =>
-    expect(JSON.parse(localStorage.getItem("fuda.recentTasks") ?? "[]")).toEqual([
+    expect(JSON.parse(localStorage.getItem("milepost.recentTasks") ?? "[]")).toEqual([
       { displayId: "MOD-2", prefix: "MOD" },
     ]),
   );
@@ -748,7 +748,7 @@ test("modShiftKOpensThePaletteInCommandMode", async () => {
   expect(input).toHaveValue(">");
   expect(within(dialog).queryByText("Recent tasks")).not.toBeInTheDocument();
   await user.type(input, "toggle theme{Enter}");
-  expect(JSON.parse(localStorage.getItem("fuda.preferences.v1") ?? "{}").theme).toBe("light");
+  expect(JSON.parse(localStorage.getItem("milepost.preferences.v1") ?? "{}").theme).toBe("light");
 });
 
 test("modShiftKInThePaletteSwitchesTheTextToCommands", async () => {

@@ -16,7 +16,7 @@ test("move to project: the task gets a new ID and the old one still opens it", a
   // Created through the API so a retry never meets a task an earlier attempt moved.
   const title = `move flow ${Date.now()}-${testInfo.retry}`;
   const response = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
-    headers: { "X-Fuda-Actor": "e2e" },
+    headers: { "X-Milepost-Actor": "e2e" },
     data: { title },
   });
   expect(response.ok()).toBeTruthy();

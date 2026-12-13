@@ -6,7 +6,7 @@ export type MdNode = { type: string; value?: string; url?: string; children?: Md
 // code is handled separately: agents often write an ID as `DEMO-12`.
 const skipped = new Set(["link", "linkReference", "code", "inlineCode", "definition"]);
 
-export const taskLinkScheme = "fuda-task:";
+export const taskLinkScheme = "milepost-task:";
 
 // Matches the display ID shape (model.displayIDRe) for one project prefix. A
 // token glued to other letters or digits (UTF-8, XDEMO-1) is not an ID.

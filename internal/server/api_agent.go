@@ -48,7 +48,7 @@ type agentStartRequest struct {
 }
 
 type agentStartInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  agentStartRequest
 }
@@ -76,13 +76,13 @@ type chatStartRequest struct {
 }
 
 type chatStartInput struct {
-	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor  string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	Body   chatStartRequest
 }
 
 type helpChatStartInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Body  struct {
 		Prompt  string `json:"prompt" doc:"The first question; must not be blank"`
 		Model   string `json:"model,omitempty" doc:"Model to use; empty means the backend's default"`
@@ -116,7 +116,7 @@ type chatRenameInput struct {
 }
 
 type agentMessageInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	SID   string `path:"sid" doc:"Agent session ID"`
 	Body  struct {
 		Text     string   `json:"text,omitempty" doc:"The message to the agent; may be empty when image_ids is not"`
@@ -125,7 +125,7 @@ type agentMessageInput struct {
 }
 
 type agentShellInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	SID   string `path:"sid" doc:"Agent session ID"`
 	Body  struct {
 		Command string `json:"command" minLength:"1" maxLength:"4000" doc:"The shell command to run in the session's worktree"`
@@ -133,7 +133,7 @@ type agentShellInput struct {
 }
 
 type agentRewindInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	SID   string `path:"sid" doc:"Agent session ID"`
 	Body  struct {
 		Text         string   `json:"text,omitempty" doc:"The message that replaces the owner's last one; may be empty when image_ids is not"`
@@ -148,7 +148,7 @@ type agentRewindInput struct {
 const agentImageUploadLimit = 4 << 20
 
 type agentImageUploadInput struct {
-	Actor   string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor   string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	SID     string `path:"sid" doc:"Agent session ID"`
 	RawBody []byte
 }
@@ -162,7 +162,7 @@ type agentImageInfo struct {
 type agentImageUploadOutput struct{ Body agentImageInfo }
 
 type pendingImageUploadInput struct {
-	Actor   string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor   string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	Prefix  string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	RawBody []byte
 }
@@ -216,7 +216,7 @@ type finishCandidatesOutput struct {
 }
 
 type finishInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  struct {
 		Merge                     []string `json:"merge" nullable:"false" doc:"URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging"`
@@ -231,7 +231,7 @@ type finishOutput struct{ Body *model.AgentJob }
 type startAcceptedOutput struct{ Body *agent.StartAccepted }
 
 type mergeInput struct {
-	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  struct {
 		Merge                     []string `json:"merge" nullable:"false" minItems:"1" doc:"URLs of the pull requests to merge; each must be one of the finish candidates"`

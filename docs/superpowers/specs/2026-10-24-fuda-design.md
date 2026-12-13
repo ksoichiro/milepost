@@ -364,11 +364,25 @@ All records have an internal ULID primary key, `created_at`, and
 **Actor**
 
 Not a table. A free-form string carried on every write request:
-header `X-Fuda-Actor` on the API, `--actor` flag or `FUDA_ACTOR`
+header `X-Milepost-Actor` on the API, `--actor` flag or `FUDA_ACTOR`
 environment variable on the CLI, a configuration value on the MCP
 server. The web UI sends the configured owner name (default `owner`).
 Agents are expected to send something like `claude-code`. Used for
 display and filtering only.
+
+Names from before the rename to milepost, kept only until every client
+and browser has moved (then removed before the public release): the
+server still accepts `X-Fuda-Actor`, `X-Fuda-Agent` and
+`X-Fuda-Host-Token` and reads them as their `X-Milepost-*` names, the
+new name winning when a request sends both
+(`internal/server/legacyheaders.go`). The web UI moves localStorage keys
+`fuda.*` of the root base to `milepost.*` on its first start, before
+anything reads them, without overwriting a key that already exists, and
+moves the offline queue from the IndexedDB database `fuda-offline` to
+`milepost-offline` (`web/src/lib/legacyNames.ts`). The server's own
+actor names (`fuda-auto-refine`, `fuda-agent-host` and the like) are not
+renamed, neither in stored history nor for new writes, so one actor keeps
+one name in the activity log.
 
 ### 4.5 Search
 

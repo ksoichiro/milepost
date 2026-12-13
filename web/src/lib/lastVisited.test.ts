@@ -14,8 +14,8 @@ describe("lastVisited storage keys", () => {
   it("rootBaseKeepsLegacyKeys", () => {
     rememberProject("MOD");
     rememberListState("MOD", { group: "priority", done: true });
-    expect(localStorage.getItem("fuda.lastVisited.project")).toBe("MOD");
-    expect(localStorage.getItem("fuda.listState.MOD")).not.toBeNull();
+    expect(localStorage.getItem("milepost.lastVisited.project")).toBe("MOD");
+    expect(localStorage.getItem("milepost.listState.MOD")).not.toBeNull();
     expect(lastProject()).toBe("MOD");
     expect(listState("MOD")).toEqual({ group: "priority", done: true });
   });
@@ -43,7 +43,7 @@ describe("remembered AI search", () => {
 
   it("forgetsTheFilterWithoutASearch", () => {
     localStorage.setItem(
-      "fuda.listState.MOD",
+      "milepost.listState.MOD",
       JSON.stringify({ group: "priority", done: false, q: "priority:P0" }),
     );
     expect(listState("MOD")).toEqual({ group: "priority", done: false });
