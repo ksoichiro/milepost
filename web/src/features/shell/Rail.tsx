@@ -132,7 +132,7 @@ export function Rail({
       <FullRailContext.Provider value={!collapsed}>
         <aside className={styles.rail} data-collapsed={collapsed || undefined}>
           <div className={styles.brand}>
-            <span className={styles.name}>fuda</span>
+            <span className={styles.name}>milepost</span>
             <HistoryNav className={styles.history} buttonClassName={styles.hide} />
             {onToggle && (
               <button

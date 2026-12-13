@@ -173,8 +173,8 @@ export function ProjectSection({ project }: { project: Project }) {
             project.repo_managed && (
               <small className={styles.hint}>
                 {project.repo_clone_url
-                  ? `fuda cloned this repository from ${project.repo_clone_url} and clones it again if the directory goes missing.`
-                  : "fuda created this repository. It has no remote and fuda never pushes it, so back the directory up yourself."}
+                  ? `milepost cloned this repository from ${project.repo_clone_url} and clones it again if the directory goes missing.`
+                  : "milepost created this repository. It has no remote and milepost never pushes it, so back the directory up yourself."}
               </small>
             )
           ) : (
@@ -305,7 +305,7 @@ export function ProjectSection({ project }: { project: Project }) {
         />
         <small className={styles.hint}>
           Local merge finishes a task by merging its recorded branch into main in the local
-          repository. fuda never pushes.
+          repository. milepost never pushes.
         </small>
       </div>
       <div className={styles.field}>
@@ -379,7 +379,7 @@ export function ProjectSection({ project }: { project: Project }) {
           options={[
             {
               value: "command",
-              label: "Command run by fuda",
+              label: "Command run by milepost",
               description: "Runs the check command on the merge result in a throwaway worktree",
             },
             {
@@ -427,7 +427,7 @@ export function ProjectSection({ project }: { project: Project }) {
         </label>
         <small className={styles.hint}>
           Off hides the Merged view and its Unreviewed merges badge. Turn it off for a project that
-          commits to main outside fuda, where the merges need no review.
+          commits to main outside milepost, where the merges need no review.
         </small>
       </div>
       <div className={styles.field}>
@@ -532,8 +532,8 @@ export function ProjectSection({ project }: { project: Project }) {
           Weekly refine analysis
         </label>
         <small className={styles.hint}>
-          Once a week, fuda reads the recent refinements and suggests rules for the refine prompt.
-          Suggestions take effect only after you approve them on the Refine page.
+          Once a week, milepost reads the recent refinements and suggests rules for the refine
+          prompt. Suggestions take effect only after you approve them on the Refine page.
         </small>
       </div>
       <div className={styles.field}>
@@ -638,7 +638,7 @@ function CreateRepository({ prefix }: { prefix: string }) {
         </small>
       )}
       <small className={styles.hint}>
-        Or let fuda make one in its repos directory. Without a URL it creates an empty git
+        Or let milepost make one in its repos directory. Without a URL it creates an empty git
         repository for notes and results and switches the project to local merge. With an https://,
         ssh:// or user@host:path URL it clones the repository.
       </small>

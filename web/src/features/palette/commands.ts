@@ -64,7 +64,7 @@ const all: readonly Command[] = [
   { id: "ask", label: "Ask about this project", scoped: true },
   { id: "suggest-ideas", label: "Suggest ideas for this project", scoped: true },
   { id: "review", label: "Review this task's changes", scoped: true, needsReview: true },
-  { id: "help", label: "Ask about fuda", scoped: false },
+  { id: "help", label: "Ask about milepost", scoped: false },
   { id: "settings", label: "Settings", scoped: true },
   { id: "preferences", label: "Preferences", scoped: false },
   { id: "toggle-theme", label: "Toggle theme", scoped: false },

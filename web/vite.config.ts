@@ -32,8 +32,8 @@ export default defineConfig({
       injectRegister: false,
       devOptions: { enabled: false },
       manifest: {
-        name: "fuda",
-        short_name: "fuda",
+        name: "milepost",
+        short_name: "milepost",
         display: "standalone",
         start_url: ".",
         scope: ".",

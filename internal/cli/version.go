@@ -53,7 +53,7 @@ func newVersionCmd() *cobra.Command {
 		// (token_command may fail where the keychain is unavailable).
 		Annotations: map[string]string{noClientAnnotation: "true"},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			_, err := fmt.Fprintf(cmd.OutOrStdout(), "fuda %s\n", Version)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "milepost %s\n", Version)
 			return err
 		},
 	}

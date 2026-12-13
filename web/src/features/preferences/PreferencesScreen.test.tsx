@@ -37,7 +37,7 @@ test("askAboutFudaIsAButtonThatOpensANewHelpChat", async () => {
   const { router } = renderApp("/preferences");
 
   // A button (not a link) so it takes the same hover and press styles as the other buttons.
-  await user.click(await screen.findByRole("button", { name: "Ask about fuda" }));
+  await user.click(await screen.findByRole("button", { name: "Ask about milepost" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/help"));
   expect(router.state.location.search).toMatchObject({ new: true });
 });

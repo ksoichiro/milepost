@@ -71,7 +71,7 @@ export function ChatForm({
   const title =
     heading ??
     (help
-      ? "Ask about fuda"
+      ? "Ask about milepost"
       : task
         ? "Ask about this task"
         : projectName
@@ -137,8 +137,8 @@ export function ChatForm({
       )}
       {help && (
         <p className={styles.hint}>
-          Ask how to install, configure, deploy and use fuda. The answers come from the
-          documentation embedded in this version of fuda. This chat cannot see your projects or
+          Ask how to install, configure, deploy and use milepost. The answers come from the
+          documentation embedded in this version of milepost. This chat cannot see your projects or
           tasks, and cannot change anything.
         </p>
       )}
@@ -159,7 +159,7 @@ export function ChatForm({
           className={styles.prompt}
           aria-label="Question"
           placeholder={
-            help ? "Ask about fuda, for example how to set the port" : "Ask about this project"
+            help ? "Ask about milepost, for example how to set the port" : "Ask about this project"
           }
           rows={8}
           value={prompt}

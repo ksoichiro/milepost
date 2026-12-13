@@ -16,7 +16,7 @@ const checkModelHint =
   "Checks that each open question reads on its own. A small model such as haiku is enough.";
 
 const watchHint =
-  "After a pull request is recorded, fuda checks its status on GitHub every 30 seconds for this long. 0 turns watching off. Up to 240.";
+  "After a pull request is recorded, milepost checks its status on GitHub every 30 seconds for this long. 0 turns watching off. Up to 240.";
 
 const retentionHint =
   "Days after an agent session ended before its long messages, tool results and tool inputs are replaced with a short note. The conversation, tool names and results stay. 0 keeps everything. Up to 3650.";

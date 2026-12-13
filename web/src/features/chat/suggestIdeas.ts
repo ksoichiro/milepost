@@ -65,7 +65,7 @@ export function ideasPrompt(id: DirectionId, random: () => number = Math.random)
     `- Give exactly ${ideaCount} ideas, best first. For each: what to do, why it is worth doing now, and a rough size, in 1 to 3 lines.`,
     // The owner asks vaguely on purpose and the agent answers from what it read, so without
     // this line the ideas drop the context it found and say just "the list".
-    '- Open each idea by naming the screen, view, command or flow it is about by its name in the product (for example "the list in the Tasks view" or the `fuda task` command), never a bare generic word such as "the list", "the screen" or "the command". When you describe how things work now, name where in the same way. The owner reads only this chat and has not read the code, so do not leave out what you learned while looking.',
+    '- Open each idea by naming the screen, view, command or flow it is about by its name in the product (for example "the list in the Tasks view" or the `milepost task` command), never a bare generic word such as "the list", "the screen" or "the command". When you describe how things work now, name where in the same way. The owner reads only this chat and has not read the code, so do not leave out what you learned while looking.',
     `- Write all ${ideaCount} ideas out in full in your reply text first, as a numbered list. The owner reads them there. The question card is only for choosing, so it must never be the only place an idea is described.`,
     "- Do not create tasks while suggesting.",
     `- Only after that text, call AskUserQuestion once, with multiSelect: true and one option per idea (the idea's short heading, best first), asking which ideas to turn into tasks. Do not ask this in plain text.`,

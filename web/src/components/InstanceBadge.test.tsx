@@ -14,6 +14,6 @@ test("rendersLabel", () => {
 });
 
 test("titleIncludesLabel", () => {
-  expect(instanceTitle(null)).toBe("fuda");
-  expect(instanceTitle("pv")).toBe("pv · fuda");
+  expect(instanceTitle(null)).toBe("milepost");
+  expect(instanceTitle("pv")).toBe("pv · milepost");
 });

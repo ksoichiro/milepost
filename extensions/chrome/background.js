@@ -3,7 +3,7 @@ const MENU_ID = "fuda-add-selection";
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({
     id: MENU_ID,
-    title: "Add to fuda",
+    title: "Add to milepost",
     contexts: ["selection"],
   });
 });

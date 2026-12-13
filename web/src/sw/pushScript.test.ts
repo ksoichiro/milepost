@@ -184,7 +184,7 @@ test("always shows something for unparsable data", async () => {
     fire(listeners, "push", event);
     await Promise.all(waits);
     expect(self.registration.showNotification).toHaveBeenCalledTimes(1);
-    expect(self.registration.showNotification.mock.calls[0]?.[0]).toBe("fuda");
+    expect(self.registration.showNotification.mock.calls[0]?.[0]).toBe("milepost");
   }
 });
 
@@ -347,7 +347,7 @@ test("push data that is empty or not an object still shows the generic notificat
     fire(listeners, "push", event);
     await Promise.all(waits);
     expect(self.registration.showNotification).toHaveBeenCalledTimes(1);
-    expect(self.registration.showNotification.mock.calls[0]?.[0]).toBe("fuda");
+    expect(self.registration.showNotification.mock.calls[0]?.[0]).toBe("milepost");
   }
 });
 

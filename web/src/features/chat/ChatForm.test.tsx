@@ -371,7 +371,7 @@ test("helpFormStartsAHelpChatWithoutAProject", async () => {
     }),
   );
   const { router } = withRouter(renderWithProviders(<ChatForm />, { route: "/help" }));
-  expect(await screen.findByRole("heading", { name: "Ask about fuda" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Ask about milepost" })).toBeInTheDocument();
   // No repository to ask about, so nothing blocks the form, and no images.
   expect(screen.queryByText(/repository path/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /attach/i })).not.toBeInTheDocument();
@@ -420,7 +420,7 @@ test("suggestIdeasPickerStartsOpenWhenAsked", async () => {
 
 test("suggestIdeasIsNotOfferedForHelpOrTaskChats", async () => {
   withRouter(renderWithProviders(<ChatForm />, { route: "/help" }));
-  await screen.findByPlaceholderText("Ask about fuda, for example how to set the port");
+  await screen.findByPlaceholderText("Ask about milepost, for example how to set the port");
   expect(screen.queryByRole("button", { name: "Suggest ideas" })).not.toBeInTheDocument();
 });
 

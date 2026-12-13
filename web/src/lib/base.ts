@@ -20,7 +20,7 @@ export const basePath = readBase(document);
 export const instanceLabel = readInstanceLabel(document);
 
 export function instanceTitle(label: string | null): string {
-  return label === null ? "fuda" : `${label} · fuda`;
+  return label === null ? "milepost" : `${label} · milepost`;
 }
 
 // The router wants no trailing slash, except for the root itself.

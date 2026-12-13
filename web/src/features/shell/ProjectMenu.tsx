@@ -46,7 +46,7 @@ export function ProjectMenu({
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger className={styles.trigger} aria-label="Project menu">
-        <span className={styles.title}>{current ? current.name : "fuda"}</span>
+        <span className={styles.title}>{current ? current.name : "milepost"}</span>
         <ChevronDown size={16} aria-hidden />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
