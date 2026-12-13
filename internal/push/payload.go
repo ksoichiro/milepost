@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // localZone is the zone of times in a body: the owner's machine. A variable so

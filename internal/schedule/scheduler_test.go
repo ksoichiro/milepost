@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/schedule"
-	"github.com/ksoichiro/fuda/internal/store"
-	"github.com/ksoichiro/fuda/internal/store/storetest"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/schedule"
+	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 func TestMain(m *testing.M) { os.Exit(storetest.Main(m.Run)) }

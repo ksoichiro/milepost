@@ -14,9 +14,9 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/query"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/query"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // The translate call reads only the condition and the project's names; the

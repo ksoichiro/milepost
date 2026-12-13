@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // AutoMergeActor is the actor of everything the gated auto-merge writes: the

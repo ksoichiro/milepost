@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // instructionEnvAllow lets a merge through that the guard stopped because it

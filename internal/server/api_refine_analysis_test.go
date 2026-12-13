@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/refine"
-	"github.com/ksoichiro/fuda/internal/server"
-	"github.com/ksoichiro/fuda/internal/store"
-	"github.com/ksoichiro/fuda/internal/store/storetest"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/refine"
+	"github.com/ksoichiro/milepost/internal/server"
+	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 // analyzeRunner answers Analyze with fixed suggestions, or waits for release.

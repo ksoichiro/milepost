@@ -3,7 +3,7 @@ package agent_test
 import (
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func TestLocalMergeWaitsForUnmergedPrerequisite(t *testing.T) {

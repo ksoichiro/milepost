@@ -10,7 +10,7 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // analysisTimeout is fixed and separate from the refine timeout: the analysis

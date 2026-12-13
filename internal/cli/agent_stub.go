@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ksoichiro/fuda/internal/agent/stubclaude"
+	"github.com/ksoichiro/milepost/internal/agent/stubclaude"
 )
 
 // errStubExit carries a non-zero exit code of the stub out through cobra.

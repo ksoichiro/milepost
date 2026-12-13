@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func TestEvaluateAutoMergeWithoutListingOrSize(t *testing.T) {

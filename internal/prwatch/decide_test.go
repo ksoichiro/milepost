@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/prwatch"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/prwatch"
 )
 
 func rd(checks, mergeable, head string, runs ...int64) model.PRCheck {

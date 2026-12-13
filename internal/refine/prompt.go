@@ -8,7 +8,7 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 //go:embed prompt.tmpl

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // doAsAgent is doJSON with an actor header; it sends a request and returns status and body.

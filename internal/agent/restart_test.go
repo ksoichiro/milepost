@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/agent"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/agent"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // countingSpawner is hostSpawner that counts the hosts it starts.

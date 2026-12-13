@@ -10,9 +10,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/gitenv/gitenvtest"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/gitenv/gitenvtest"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // isolateGit keeps the owner's git config (signing, hooks) out of the test

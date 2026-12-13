@@ -8,7 +8,7 @@ import (
 
 	"github.com/oklog/ulid/v2"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 const aiSearchSelect = `SELECT a.id, p.prefix, a.actor, a.backend, a.text, a.query, a.judged, a.remainder,

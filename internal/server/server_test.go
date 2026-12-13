@@ -12,10 +12,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ksoichiro/fuda/internal/client"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/server"
-	"github.com/ksoichiro/fuda/internal/store/storetest"
+	"github.com/ksoichiro/milepost/internal/client"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/server"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 // newTestServer starts the real server on a temp-file store and returns it

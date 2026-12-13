@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/client"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/client"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // gitRun runs git in dir, isolated from the developer's git configuration.

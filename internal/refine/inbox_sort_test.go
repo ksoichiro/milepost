@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // sortingRunner is a fakeRunner that can also sort inbox tasks.

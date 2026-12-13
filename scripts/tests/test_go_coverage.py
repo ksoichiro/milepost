@@ -12,7 +12,7 @@ spec = importlib.util.spec_from_file_location('go_coverage', path)
 cov = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cov)
 
-MODULE = 'github.com/ksoichiro/fuda'
+MODULE = 'github.com/ksoichiro/milepost'
 
 
 class TestTotal(unittest.TestCase):

@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/client"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/refine"
-	"github.com/ksoichiro/fuda/internal/server"
-	"github.com/ksoichiro/fuda/internal/store/storetest"
+	"github.com/ksoichiro/milepost/internal/client"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/refine"
+	"github.com/ksoichiro/milepost/internal/server"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 // gateRunner blocks every run until release is closed or the run is cancelled.

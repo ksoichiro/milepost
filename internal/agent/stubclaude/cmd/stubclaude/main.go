@@ -7,7 +7,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/ksoichiro/fuda/internal/agent/stubclaude"
+	"github.com/ksoichiro/milepost/internal/agent/stubclaude"
 )
 
 func main() {

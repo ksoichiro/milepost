@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/agent/stream"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/agent/stream"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // Send delivers an owner message. A session without a host first gets one

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // Gates of the gated auto-merge, in evaluation order (design section 3 of the

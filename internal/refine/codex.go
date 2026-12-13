@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // The codex schemas are strict: OpenAI structured outputs reject an object that

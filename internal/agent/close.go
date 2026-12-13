@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // inTurn reports whether a session state means a turn is in progress, which

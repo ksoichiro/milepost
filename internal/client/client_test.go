@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/milepost/internal/client"
 )
 
 func TestAPIErrorDecoded(t *testing.T) {

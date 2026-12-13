@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // due is a cutoff later than every edit a test makes, so only the rules decide.

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/agent"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/agent"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // newCIEnv is a pull request project whose gate 7 reads GitHub CI. The check

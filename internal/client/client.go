@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // APIError is a non-2xx response decoded from RFC 9457 problem details.

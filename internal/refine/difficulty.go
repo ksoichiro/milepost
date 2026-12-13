@@ -8,7 +8,7 @@ import (
 	"os"
 	"text/template"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 const difficultySchema = `{"type":"object","properties":{"difficulty":{"type":"string","enum":["simple","design"]}},"required":["difficulty"],"additionalProperties":false}`

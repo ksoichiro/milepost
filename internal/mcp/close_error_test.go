@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/milepost/internal/client"
 )
 
 func TestExplainCloseConflict(t *testing.T) {

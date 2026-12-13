@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/gitenv"
-	"github.com/ksoichiro/fuda/internal/gitstate"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/gitenv"
+	"github.com/ksoichiro/milepost/internal/gitstate"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // BranchURLPrefix starts the URL of a finish candidate that is a recorded

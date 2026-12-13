@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 func (e *finishEnv) setState(t *testing.T, sid string, s model.AgentState) {

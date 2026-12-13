@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ksoichiro/fuda/internal/gitstate"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/gitstate"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // PutMergedReview marks a merge commit of the project's main branch, replacing

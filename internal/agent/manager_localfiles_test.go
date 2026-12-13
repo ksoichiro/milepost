@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/agent"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/agent"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // ignoreLocalFile makes the test repository ignore CLAUDE.local.md and puts

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/agent"
-	"github.com/ksoichiro/fuda/internal/client"
-	"github.com/ksoichiro/fuda/internal/server"
+	"github.com/ksoichiro/milepost/internal/agent"
+	"github.com/ksoichiro/milepost/internal/client"
+	"github.com/ksoichiro/milepost/internal/server"
 )
 
 var testPNG = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")

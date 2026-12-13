@@ -6,8 +6,8 @@ import (
 	"io/fs"
 	"strings"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/plugins"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/plugins"
 )
 
 // ProjectContext is what `fuda agent context` prints at session start: the

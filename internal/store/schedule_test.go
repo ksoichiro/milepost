@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 var scheduleNow = time.Date(2026, 11, 13, 10, 30, 0, 0, time.FixedZone("JST", 9*3600))

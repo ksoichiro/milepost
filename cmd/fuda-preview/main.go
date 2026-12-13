@@ -19,7 +19,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ksoichiro/fuda/internal/preview"
+	"github.com/ksoichiro/milepost/internal/preview"
 )
 
 func main() {

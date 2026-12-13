@@ -13,8 +13,8 @@ import (
 
 	"github.com/oklog/ulid/v2"
 
-	"github.com/ksoichiro/fuda/internal/gitstate"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/gitstate"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // reservedBranches name no feature branch, so recording one is a mistake.

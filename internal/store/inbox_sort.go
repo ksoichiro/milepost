@@ -10,7 +10,7 @@ import (
 
 	"github.com/oklog/ulid/v2"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 const inboxSortCols = `id, task_id, state, actor, backend, base_title, base_body, read_state, decision, project, candidates, reason, proposed_title, proposed_body, outcome, moved_to, rewritten, comment_id, error_kind, error_detail, created_at, finished_at`

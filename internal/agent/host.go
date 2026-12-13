@@ -5,7 +5,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // stopHost ends a host that failed to start and waits until it has exited:

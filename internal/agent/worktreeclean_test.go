@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/agent"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/agent"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // ignoredCache puts an ignored directory with a file into the worktree and

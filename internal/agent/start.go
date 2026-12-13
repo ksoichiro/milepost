@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/signin"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/signin"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // lockStart marks a start on taskID as in flight, so a double click or two

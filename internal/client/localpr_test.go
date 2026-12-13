@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/client"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/client"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func TestLocalPRFill(t *testing.T) {

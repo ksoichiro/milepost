@@ -16,8 +16,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/agent/codex"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/agent/codex"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // ErrUnavailable means the CLI is not installed where fuda looks for it.

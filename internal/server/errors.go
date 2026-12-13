@@ -7,8 +7,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/ksoichiro/fuda/internal/query"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/query"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // detail returns err's message without the "invalid: " style prefix that

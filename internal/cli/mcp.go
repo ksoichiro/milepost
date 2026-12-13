@@ -7,8 +7,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
-	"github.com/ksoichiro/fuda/internal/client"
-	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
+	"github.com/ksoichiro/milepost/internal/client"
+	fudamcp "github.com/ksoichiro/milepost/internal/mcp"
 )
 
 func newMCPCmd(a *app) *cobra.Command {

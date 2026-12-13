@@ -8,7 +8,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/milepost/internal/client"
 )
 
 const taskURIPrefix = "fuda://tasks/"

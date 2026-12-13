@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/agent/images"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/agent/images"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // File is one output file, Path relative to the export root with forward slashes.

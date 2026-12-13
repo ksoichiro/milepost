@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // OmittedNote replaces the long text of an event once the retention period of

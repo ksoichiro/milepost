@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func mustLabel(t *testing.T, s *Store, prefix, name string) *model.Label {

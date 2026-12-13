@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // The helpers below serve the CLI and the MCP tools, which attach local image

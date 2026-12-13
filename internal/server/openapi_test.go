@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/server"
+	"github.com/ksoichiro/milepost/internal/server"
 )
 
 func TestOpenAPIJSONListsAllRoutes(t *testing.T) {

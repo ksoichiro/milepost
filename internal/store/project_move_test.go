@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // moveSetup makes AAA with two tasks and BBB with three, so a task moved from

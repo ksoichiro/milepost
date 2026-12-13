@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/config"
+	"github.com/ksoichiro/milepost/internal/config"
 )
 
 func TestServerRunFlagsOverrideConfig(t *testing.T) {

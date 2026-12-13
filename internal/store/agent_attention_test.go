@@ -3,7 +3,7 @@ package store
 import (
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func agentStateOf(t *testing.T, s *Store, display string) string {

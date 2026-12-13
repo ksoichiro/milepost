@@ -18,16 +18,16 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ksoichiro/fuda/internal/agent"
-	"github.com/ksoichiro/fuda/internal/agent/images"
-	"github.com/ksoichiro/fuda/internal/binaries"
-	"github.com/ksoichiro/fuda/internal/client"
-	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/prwatch"
-	"github.com/ksoichiro/fuda/internal/refine"
-	"github.com/ksoichiro/fuda/internal/repos"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/agent"
+	"github.com/ksoichiro/milepost/internal/agent/images"
+	"github.com/ksoichiro/milepost/internal/binaries"
+	"github.com/ksoichiro/milepost/internal/client"
+	fudamcp "github.com/ksoichiro/milepost/internal/mcp"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/prwatch"
+	"github.com/ksoichiro/milepost/internal/refine"
+	"github.com/ksoichiro/milepost/internal/repos"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 const (

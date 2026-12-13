@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/query"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/query"
 )
 
 func listIDs(t *testing.T, s *Store, opts model.ListOptions) []string {

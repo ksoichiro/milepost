@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/gitenv/gitenvtest"
+	"github.com/ksoichiro/milepost/internal/gitenv/gitenvtest"
 )
 
 func gitIn(t *testing.T, dir string, args ...string) string {

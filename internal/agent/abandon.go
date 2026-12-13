@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // AbandonStart undoes an auto started session that hit the usage limit on its

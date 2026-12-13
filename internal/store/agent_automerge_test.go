@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func setAutoMergeMode(t *testing.T, s *Store, prefix, mode string) {

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/gitstate"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/gitstate"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 const mergedDateLayout = "2006-01-02"

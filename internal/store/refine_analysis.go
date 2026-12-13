@@ -10,7 +10,7 @@ import (
 
 	"github.com/oklog/ulid/v2"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 const analysisCols = `id, project_id, state, trigger, actor, backend, period_days, max_runs, refinements, blanks, error, created_at, finished_at`

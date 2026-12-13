@@ -25,12 +25,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/agent/codex"
-	"github.com/ksoichiro/fuda/internal/agent/images"
-	"github.com/ksoichiro/fuda/internal/agent/stream"
-	"github.com/ksoichiro/fuda/internal/client"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/plugins"
+	"github.com/ksoichiro/milepost/internal/agent/codex"
+	"github.com/ksoichiro/milepost/internal/agent/images"
+	"github.com/ksoichiro/milepost/internal/agent/stream"
+	"github.com/ksoichiro/milepost/internal/client"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/plugins"
 )
 
 // backoffStart is the first retry delay after a failed request. A variable so

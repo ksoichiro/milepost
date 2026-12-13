@@ -1,4 +1,4 @@
-module github.com/ksoichiro/fuda/tools
+module github.com/ksoichiro/milepost/tools
 
 go 1.26.10
 

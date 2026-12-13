@@ -10,11 +10,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ksoichiro/fuda/internal/backupprune"
-	"github.com/ksoichiro/fuda/internal/config"
-	"github.com/ksoichiro/fuda/internal/datarestore"
-	"github.com/ksoichiro/fuda/internal/export/markdown"
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/backupprune"
+	"github.com/ksoichiro/milepost/internal/config"
+	"github.com/ksoichiro/milepost/internal/datarestore"
+	"github.com/ksoichiro/milepost/internal/export/markdown"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func newDataCmd(a *app) *cobra.Command {

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }

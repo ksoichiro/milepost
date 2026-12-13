@@ -16,9 +16,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/gitenv"
-	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/milepost/internal/gitenv"
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 const (

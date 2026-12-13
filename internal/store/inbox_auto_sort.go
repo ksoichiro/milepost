@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // SortAutoStartCandidates returns the inbox tasks that automatic sorting

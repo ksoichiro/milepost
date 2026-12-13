@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // failedForSignIn makes an automatic run that failed with the auth error and is
