@@ -44,7 +44,7 @@ paragraph per feature to Status: parallel PRs that do conflict on every merge.
 
 ## Stack
 
-- Go 1.26.10 or later (pinned in `.mise.toml`), module `github.com/ksoichiro/fuda`.
+- Go 1.26.10 or later (pinned in `.mise.toml`), module `github.com/ksoichiro/milepost`.
 - SQLite via `modernc.org/sqlite` (pure Go), goose migrations, chi +
   Huma v2 (OpenAPI generated from handlers), official MCP Go SDK, cobra.
 - Web UI: React 19 + TypeScript + Vite in `web/`, embedded in the binary.
