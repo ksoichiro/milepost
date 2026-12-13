@@ -491,8 +491,8 @@ claude plugin marketplace add ksoichiro/milepost
 claude plugin install milepost@milepost
 ```
 
-While the repository is private, add a local clone instead:
-`claude plugin marketplace add /path/to/milepost`.
+To install the plugin from a local clone instead (to try a change to it, say),
+add the clone: `claude plugin marketplace add /path/to/milepost`.
 
 The plugin registers the MCP server `milepost` (stdio, actor `claude-code`), a
 SessionStart hook that tells the agent which project the current repository
@@ -594,8 +594,8 @@ codex plugin marketplace add ksoichiro/milepost
 codex plugin add milepost@milepost
 ```
 
-While the repository is private, add a local clone instead:
-`codex plugin marketplace add /path/to/fuda`.
+To install the plugin from a local clone instead (to try a change to it, say),
+add the clone: `codex plugin marketplace add /path/to/milepost`.
 
 Codex reads `plugins/milepost/.codex-plugin/plugin.json`. It registers the MCP
 server `milepost` (stdio, actor `codex`), the skill `milepost:milepost-workflow` and a

@@ -1,14 +1,36 @@
-# fuda
+# milepost
 
-fuda is a personal, agent-first issue tracker. It is one Go binary that owns a
-SQLite database and serves a JSON API, a CLI client and an MCP server. One
-person triages tasks and AI agents do most of the writing. It is meant to run
-on an always-on Mac behind Tailscale.
+milepost is a personal issue tracker that you share with your AI agents. You
+triage tasks, usually once a day, and AI agents (Claude Code or Codex) do most
+of the writing: they register follow-up work, record progress and pull
+requests, and can be started on a task from the web UI. Refine rewrites a
+vague task into one an agent can pick up, and lists what you still have to
+decide.
 
-Status: slices 1 to 3 are done (API, CLI, MCP, the web UI, drag and drop,
-Markdown export), plus Refine, per-worktree previews and agent
-sessions.
-The remaining roadmap items are tracked as backlog tasks in fuda itself.
+It is for one person who uses Claude Code or Codex on a subscription and wants
+a tracker of their own that the agents read and write too. It is not a team
+tool: there are no user accounts, and every write carries the name of the
+person or agent that made it.
+
+You need:
+
+- A Mac that stays on. milepost is one Go binary that owns a SQLite database
+  and serves a JSON API, a web UI, a CLI client and an MCP server, and it runs
+  there as a login agent.
+- Tailscale, to reach the web UI from your other devices over HTTPS. The
+  server itself listens on localhost only.
+- The Claude Code or Codex CLI, signed in on that Mac, for Refine, agent
+  sessions and Ask. Tasks, the CLI and the MCP tools work without it.
+
+## Requirements
+
+There are no prebuilt binaries: build milepost from source. The build needs:
+
+- Go 1.26.10 or later
+- Node.js 24
+- pnpm (the version in `web/package.json`, for example through Corepack)
+
+`.mise.toml` pins Go and Node, so `mise install` sets both up.
 
 ## Quickstart
 
@@ -22,10 +44,11 @@ make build
 For a throwaway trial, start it with `MILEPOST_DATA_DIR=$(mktemp -d)` so nothing
 lands in your real data directory.
 
-Environment variables start with `MILEPOST_`. The names from before the rename
-(`FUDA_URL`, `FUDA_TOKEN` and so on) are still read: the `fuda` binary turns
-each `FUDA_*` into `MILEPOST_*` at start, and `MILEPOST_*` wins when both are
-set. This is a stopgap for the move, so change the names you set yourself.
+Environment variables start with `MILEPOST_`. milepost used to be called fuda,
+and the names from before the rename (`FUDA_URL`, `FUDA_TOKEN` and so on) are
+still read: the `fuda` binary turns each `FUDA_*` into `MILEPOST_*` at start,
+and `MILEPOST_*` wins when both are set. This is a stopgap for the move, so
+change the names you set yourself.
 
 In another terminal:
 
@@ -37,6 +60,12 @@ In another terminal:
 
 Run `./bin/milepost --help` and `--help` on any subcommand for the rest. The API
 documentation is served at `http://127.0.0.1:3832/api/docs`.
+
+To use it every day, install it and let it run on its own:
+[deploy/README.md](deploy/README.md) covers `make install`
+(`~/.local/bin/milepost`), starting the server at login with launchd, nightly
+backups, HTTPS through Tailscale Serve and the server token that agent
+sessions need.
 
 ## Refine
 
@@ -103,7 +132,7 @@ with the environment variables:
 
 ## Agent sessions
 
-fuda can run Claude Code agents itself. "Start agent" in the task detail (or
+milepost can run Claude Code agents itself. "Start agent" in the task detail (or
 `Shift+A`) opens a dialog with the prompt, model and permission mode, then the
 server creates a git worktree of the project's repository and starts `claude`
 there. The server needs a token for this (see
@@ -126,16 +155,16 @@ before finishing with "Finish without merging" (or "Merge and finish" if PRs
 are still open). This is the standard flow: the owner's visual check comes
 after the merge, so a task that still needs one stays open until then.
 
-While a recorded pull request of an agent session is watched, fuda also reacts
+While a recorded pull request of an agent session is watched, milepost also reacts
 on its own. When CI fails it reruns the failed GitHub Actions jobs once per
 commit, and if they fail again it asks the session to investigate and fix. When
 CI passes it tells the session. When the pull request conflicts with its base
 branch it asks the session to merge the base branch (not rebase) and push.
 After two fix requests or two resolve requests that did not help, or when the
-session cannot be reached, fuda stops, comments on the task and shows the
+session cannot be reached, milepost stops, comments on the task and shows the
 session as Needs you with the reason "CI failing" or "Conflict", also in the
 notification. Sending a message or answering clears it. When a pull request is
-merged, fuda restarts the watch of the project's other open agent pull requests
+merged, milepost restarts the watch of the project's other open agent pull requests
 so new conflicts are noticed. Pull requests that no agent session opened are
 left alone, and the stub agent never reacts.
 
@@ -166,21 +195,21 @@ set. Keep it out of `config.toml` itself, which agents may be asked to read.
 
 | Key | Environment | Default |
 | --- | --- | --- |
-| `token_command` | | none. A shell command whose output is the token, such as `/usr/bin/security find-generic-password -s fuda -w`. Used when `MILEPOST_TOKEN` is unset. Runs on every server and CLI start, and an error or empty output stops fuda. |
-| `token_file` | | `token` next to `config.toml` (`~/.config/milepost/token`), skipped when absent. Used when neither `MILEPOST_TOKEN` nor `token_command` is set. A `token_file` that cannot be read stops fuda. |
+| `token_command` | | none. A shell command whose output is the token, such as `/usr/bin/security find-generic-password -s fuda -w`. Used when `MILEPOST_TOKEN` is unset. Runs on every server and CLI start, and an error or empty output stops milepost. |
+| `token_file` | | `token` next to `config.toml` (`~/.config/milepost/token`), skipped when absent. Used when neither `MILEPOST_TOKEN` nor `token_command` is set. A `token_file` that cannot be read stops milepost. |
 | `token` | `MILEPOST_TOKEN` | none. The environment variable wins over everything. The config key is deprecated: it is still read last, with a warning. |
 
-### Repositories fuda creates
+### Repositories milepost creates
 
 A project without a local repository path can get one from "Create
-repository" in its settings. Without a remote URL, fuda runs `git init` with
+repository" in its settings. Without a remote URL, milepost runs `git init` with
 a README commit and switches the project to local merge, which suits a project
 of notes and results with no source code. Nothing is pushed, so backing the
 directory up is up to you. With a remote URL (`https://`, `ssh://` or
-`user@host:path`), fuda clones it. In both cases the directory is
+`user@host:path`), milepost clones it. In both cases the directory is
 `<repos dir>/<prefix in lowercase>` and must not exist yet. When a cloned
-directory goes missing later (a new machine, say), fuda clones it again
-before the next agent session or chat starts. fuda never deletes the
+directory goes missing later (a new machine, say), milepost clones it again
+before the next agent session or chat starts. milepost never deletes the
 directory.
 
 | Key | Environment | Default |
@@ -216,7 +245,7 @@ run sorts from the text and the URL alone.
 
 The server sends a Web Push notification when an agent session's badge becomes
 Needs you, Your turn or Failed, and when a refine finishes ("refined", "refined
-and applied" or "refine failed"), so it arrives with every fuda tab closed. A
+and applied" or "refine failed"), so it arrives with every milepost tab closed. A
 session that stops on the Claude or Codex usage limit is announced as "Usage limit" with
 the time it resumes (a Codex session whose reset time is unknown is not resumed and gets the usual notification), and "Resumed" follows when auto resume has sent its
 message. An Ask chat's answer is announced too and counts as waiting for you
@@ -237,12 +266,12 @@ repository, with no task and no worktree. Open it from "Ask" in the Rail, the
 speech bubble button on the phone's Tasks and Milestones pages, "Ask about this
 project" in the command palette, or `Shift+Q`. The agent runs in the project's
 repository and cannot edit files (Edit, Write, NotebookEdit and MultiEdit are
-removed). The fuda tools that read or edit (list, search, get, create, update, move, comment, link, milestone changes and the label list) run without a card. Bash and the fuda tools that delete a task, comment or milestone, or restart the agent session, show approval
-cards. It reads and writes tasks through the fuda MCP tools. A Codex chat runs in a read-only sandbox and asks for nothing, so it gets the same fuda tools without a card and none of the delete or restart tools. Chats are kept in
+removed). The milepost tools that read or edit (list, search, get, create, update, move, comment, link, milestone changes and the label list) run without a card. Bash and the milepost tools that delete a task, comment or milestone, or restart the agent session, show approval
+cards. It reads and writes tasks through the milepost MCP tools. A Codex chat runs in a read-only sandbox and asks for nothing, so it gets the same milepost tools without a card and none of the delete or restart tools. Chats are kept in
 the list: you can rename or delete them, and a message to a stopped chat
 resumes it. The search box above the list narrows it as you type, matching a
 chat's title, its task ID or the text of the conversation (also on the "Ask
-about fuda" list). The conversation, approvals, usage meters and notifications work as
+about milepost" list). The conversation, approvals, usage meters and notifications work as
 in the Agent tab. It needs the same setup as agent sessions.
 
 Where the browser has speech recognition (Chrome on a Mac or Android), the question
@@ -274,7 +303,7 @@ with the task ID.
 An undertaking is work that is studied for days or weeks before code is
 written, often across several repositories: understanding the problem,
 splitting it, asking people, deciding, then handing implementation to the
-projects involved. In fuda it is one task with children, and its Ask chat is
+projects involved. In milepost it is one task with children, and its Ask chat is
 where the work happens.
 
 - **Where to keep them.** Any project works, with or without a repository.
@@ -286,7 +315,7 @@ where the work happens.
   Implementation and prototype tasks go in the project of the repository they
   change, with the undertaking (or one of its items) as parent, and follow the
   usual agent session, auto start and merge flow. Set the parent with the
-  Parent chip in the task detail, `milepost task create -p FUDA "..." --parent
+  Parent chip in the task detail, `milepost task create -p DEMO "..." --parent
   PLAN-1`, or `parent` of the `create_task` MCP tool. `blocks` links may cross
   projects too: an open prerequisite in another project keeps auto start from
   starting the dependent task, without affecting its branch.
@@ -307,13 +336,13 @@ where the work happens.
   told not to move items to In Progress (only the chat's own task is refused
   by the server): start an agent session on an implementation task for that.
 
-### Ask about fuda
+### Ask about milepost
 
-To ask how to install, configure, deploy or use fuda itself, open "Ask about
-fuda" from the Help section of Preferences or from the command palette. The
+To ask how to install, configure, deploy or use milepost itself, open "Ask about
+milepost" from the Help section of Preferences or from the command palette. The
 chat belongs to no project and has its own list. It runs in an empty directory
 of its own (`help-chat` in the data directory), so it cannot read your
-repositories. It cannot call any fuda tool except `get_usage_docs`, which
+repositories. It cannot call any milepost tool except `get_usage_docs`, which
 returns the documents embedded in the running binary, so the answers match the
 version you run. Bash and the file editing tools are removed, and no approval
 card is shown. It uses the same `[agent]` backend and model settings as Ask.
@@ -321,7 +350,7 @@ card is shown. It uses the same `[agent]` backend and model settings as Ask.
 ## Export
 
 ```sh
-./bin/milepost data export --format json --out fuda.json
+./bin/milepost data export --format json --out milepost.json
 ./bin/milepost data export --format markdown --out ./export/
 ```
 
@@ -373,7 +402,7 @@ its Merged view, Ask, Refine, Settings, Preferences) is in the
 
 ## Previews
 
-`make preview` starts a separate fuda server, with its own data, for the current git worktree
+`make preview` starts a separate milepost server, with its own data, for the current git worktree
 and prints a URL on a shared proxy (`:8443/<name>/`), so you can try a branch
 next to production. See the "Previews" section of
 [deploy/README.md](deploy/README.md) for setup.
@@ -407,33 +436,27 @@ list`) and add or remove them with `update_task` (`add_labels`,
 only labels that exist; the owner creates labels on the Labels page or with
 `milepost label create`.
 
-Agents can also answer questions about fuda itself, such as how to set a
+Agents can also answer questions about milepost itself, such as how to set a
 config key, without the repository: the MCP tool `get_usage_docs` and the
 `milepost docs` command return the documents embedded in the running binary
 (`milepost docs readme`, `milepost docs deploy`, `milepost docs webui`).
 
 See [deploy/README.md](deploy/README.md) for requirements, the manual
 `claude mcp add` alternative and migration. See [AGENTS.md](AGENTS.md) if you
-are working on fuda itself.
+are working on milepost itself.
 
 ## Documents
 
-- [Design spec](docs/superpowers/specs/2026-10-24-fuda-design.md)
-- [Slice 1 plan](docs/superpowers/plans/2026-10-24-fuda-core.md)
-- [Web UI design](docs/superpowers/specs/2026-10-24-fuda-web-design.md)
-- [Slice 2 plan](docs/superpowers/plans/2026-10-24-fuda-web.md)
-- [Polish design](docs/superpowers/specs/2026-10-25-fuda-polish-design.md)
-- [Slice 3 plan](docs/superpowers/plans/2026-10-25-fuda-polish.md)
-- [Refine design](docs/superpowers/specs/2026-10-25-fuda-refine-design.md)
-- [Refine plan](docs/superpowers/plans/2026-10-25-fuda-refine.md)
-- [Refine auto-apply design](docs/superpowers/specs/2026-11-01-fuda-refine-auto-apply-design.md)
-- [Refine auto-apply plan](docs/superpowers/plans/2026-11-01-fuda-refine-auto-apply.md)
-- [Refine auto start design](docs/superpowers/specs/2026-11-01-fuda-refine-auto-start-design.md)
-- [Refine auto start plan](docs/superpowers/plans/2026-11-01-fuda-refine-auto-start.md)
-- [Preview design](docs/superpowers/specs/2026-10-25-fuda-preview-design.md)
-- [Preview plan](docs/superpowers/plans/2026-10-25-fuda-preview.md)
-- [Agent sessions design](docs/superpowers/specs/2026-10-31-fuda-agent-sessions-design.md)
-- [Agent sessions plan](docs/superpowers/plans/2026-10-31-fuda-agent-sessions.md)
+- [Web UI guide](docs/web-ui.md): what each screen is for and how to use it.
+- [Deploy guide](deploy/README.md): install, launchd, backups, Tailscale Serve,
+  the server token, previews, remote update and the agent plugins.
+- [Design spec](docs/superpowers/specs/2026-10-24-fuda-design.md): the
+  original design and the decisions behind it.
+
+The design of each later feature is in
+[docs/superpowers/specs/](docs/superpowers/specs/) and its implementation plan
+in [docs/superpowers/plans/](docs/superpowers/plans/), with the same name.
+Their file names keep the project's former name, fuda.
 
 ## License
 
