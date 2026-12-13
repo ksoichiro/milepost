@@ -59,7 +59,7 @@ func (f *fakeRunner) Run(_ context.Context, _ string, out io.Writer, _ []string,
 	case name == "make":
 		for _, a := range args {
 			if dir, ok := strings.CutPrefix(a, "INSTALL_DIR="); ok {
-				return os.WriteFile(filepath.Join(dir, "fuda"), []byte(f.newBin), 0o755)
+				return os.WriteFile(filepath.Join(dir, "milepost"), []byte(f.newBin), 0o755)
 			}
 		}
 	case len(args) >= 2 && args[0] == "data" && args[1] == "backup":

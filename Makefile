@@ -1,4 +1,4 @@
-BINARY := bin/fuda
+BINARY := bin/milepost
 VERSION ?= $(shell git describe --tags --always --dirty)
 # Where `install` puts fuda. The remote updater stages a build elsewhere first.
 INSTALL_DIR ?= $(HOME)/.local/bin
@@ -11,13 +11,17 @@ MILEPOST_URL ?= http://127.0.0.1:3832
 MILEPOST_TEST_MAX_RUNS ?= 2
 export MILEPOST_TEST_MAX_RUNS
 
+# bin/fuda stays as a symlink: scripts, e2e and the agent permission rules still
+# call it by the old name.
 build: web
-	go build -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/fuda
+	go build -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/milepost
+	ln -sf milepost bin/fuda
 
 # The web UI is embedded at build time, so install must rebuild it too or the
 # installed binary serves whatever internal/webui/dist last held.
 install: web
-	go build -ldflags "$(LDFLAGS)" -o "$(INSTALL_DIR)/fuda" ./cmd/fuda
+	go build -ldflags "$(LDFLAGS)" -o "$(INSTALL_DIR)/milepost" ./cmd/milepost
+	ln -sf milepost "$(INSTALL_DIR)/fuda"
 
 # Check the migrations first, then back up through the running server, because
 # the new binary applies pending migrations on start. A failed check or backup
@@ -30,7 +34,7 @@ install: web
 deploy:
 	@test "$$(git branch --show-current)" = main || { echo "deploy runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
 	go test -count=1 -run TestMigrationsApplyToFreshDatabase ./internal/store/
-	go run ./cmd/fuda config check
+	go run ./cmd/milepost config check
 	"$(INSTALL_DIR)/fuda" data backup
 	$(MAKE) install
 	$(MAKE) restart
@@ -115,16 +119,17 @@ seed:
 # PREVIEW_FLAGS=--reset wipes and re-seeds the preview's data.
 # TASK=<fuda task ID> shows the task next to the preview name.
 preview: build
-	go run ./cmd/fuda-preview start $(if $(TASK),--task $(TASK)) $(PREVIEW_FLAGS)
+	go run ./cmd/milepost-preview start $(if $(TASK),--task $(TASK)) $(PREVIEW_FLAGS)
 
 preview-stop:
-	go run ./cmd/fuda-preview stop
+	go run ./cmd/milepost-preview stop
 
 install-plists:
 	python3 scripts/install-plists.py
 
 install-preview:
-	go build -o "$(INSTALL_DIR)/fuda-preview" ./cmd/fuda-preview
+	go build -o "$(INSTALL_DIR)/milepost-preview" ./cmd/milepost-preview
+	ln -sf milepost-preview "$(INSTALL_DIR)/fuda-preview"
 
 # Like deploy, only main is installed: the proxy serves every worktree's
 # preview, so it must not run a branch's unmerged code. Restarting the proxy

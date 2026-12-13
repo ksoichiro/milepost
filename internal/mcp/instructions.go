@@ -3,7 +3,7 @@ package mcp
 // Instructions is sent to MCP clients at initialization. It states facts
 // about how fuda is used so agents need no per-repository setup. Tools are
 // named by their short names because clients add their own prefixes.
-const Instructions = `fuda is a personal issue tracker. Agents write tasks during the day and one human triages them.
+const Instructions = `milepost is a personal issue tracker. Agents write tasks during the day and one human triages them.
 
 Projects: the project for the current repository is the one whose repo_path (shown by list_projects) equals the repository's main checkout. In a git worktree, that is the parent directory of "git rev-parse --git-common-dir". If no project matches, ask the user. A task with no clear project goes to the inbox project (marked in list_projects), not a guessed one. Do not create a project unasked.
 

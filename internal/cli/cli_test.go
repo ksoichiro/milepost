@@ -1106,11 +1106,11 @@ func TestTaskLabelFlags(t *testing.T) {
 		}
 	}
 	_, err := runCLI(t, srv, "task", "update", "MOD-1", "--add-label", "nope")
-	if err == nil || !strings.Contains(formatError(err), "unknown label nope") || !strings.Contains(formatError(err), "fuda label list") {
+	if err == nil || !strings.Contains(formatError(err), "unknown label nope") || !strings.Contains(formatError(err), "milepost label list") {
 		t.Errorf("unknown label: %v", err)
 	}
 	_, err = runCLI(t, srv, "task", "create", "-p", "MOD", "y", "--label", "nope")
-	if err == nil || !strings.Contains(formatError(err), "fuda label list -p MOD") {
+	if err == nil || !strings.Contains(formatError(err), "milepost label list -p MOD") {
 		t.Errorf("create unknown label: %v", err)
 	}
 }

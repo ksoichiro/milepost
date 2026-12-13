@@ -1,4 +1,4 @@
-// Package host is `fuda agent host`: the process that owns one claude
+// Package host is `milepost agent host`: the process that owns one claude
 // conversation. It runs claude with stream-json on stdio, uploads what claude
 // prints to the server as numbered events, and writes the commands it polls
 // from the server to claude's stdin (design 4.3). It talks to the server only

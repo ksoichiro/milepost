@@ -1,4 +1,4 @@
-// Command fuda-preview runs per-worktree preview servers next to production.
+// Command milepost-preview runs per-worktree preview servers next to production.
 // It is developer tooling and deliberately separate from the fuda binary.
 package main
 
@@ -37,7 +37,7 @@ func main() {
 
 func newRoot() *cobra.Command {
 	root := &cobra.Command{
-		Use:           "fuda-preview",
+		Use:           "milepost-preview",
 		Short:         "Run a fuda preview server per git worktree",
 		SilenceUsage:  true,
 		SilenceErrors: false,
@@ -192,7 +192,7 @@ func proxyCmd() *cobra.Command {
 			srv := &http.Server{Addr: listen, Handler: p, ReadHeaderTimeout: 10 * time.Second}
 			errc := make(chan error, 1)
 			go func() { errc <- srv.ListenAndServe() }()
-			slog.Info("fuda-preview proxy listening", "addr", listen)
+			slog.Info("milepost-preview proxy listening", "addr", listen)
 			select {
 			case err := <-errc:
 				return err

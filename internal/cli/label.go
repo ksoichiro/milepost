@@ -147,7 +147,7 @@ func labelNames(ls []model.TaskLabel) string {
 func explainUnknownLabel(err error, prefix string) error {
 	var ae *client.APIError
 	if errors.As(err, &ae) && ae.Status == 422 && strings.Contains(ae.Detail, "unknown label") {
-		return fmt.Errorf("%s (HTTP 422); run `fuda label list -p %s` for the label names", ae.Detail, prefix)
+		return fmt.Errorf("%s (HTTP 422); run `milepost label list -p %s` for the label names", ae.Detail, prefix)
 	}
 	return err
 }

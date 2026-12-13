@@ -77,7 +77,7 @@ func newCommentEditCmd(a *app) *cobra.Command {
 		Use:   "edit <COMMENT-ID> (-m TEXT | --file PATH) [--task ID --image PATH]...",
 		Short: "Rewrite a comment you wrote (reads stdin when none of -m, --file and --image is given)",
 		Long: "Rewrite a comment in place. Only the actor that wrote the comment may do it, " +
-			"and refine proposal comments cannot be changed. Comment IDs are shown by `fuda comment list`.\n\n" +
+			"and refine proposal comments cannot be changed. Comment IDs are shown by `milepost comment list`.\n\n" +
 			"--image adds files after the images the comment has. It needs --task, the ID of the comment's task, " +
 			"and without -m or --file the text stays as it is.",
 		Args: cobra.ExactArgs(1),

@@ -36,7 +36,7 @@ class TestTotal(unittest.TestCase):
         profile = [
             'mode: atomic',
             f'{MODULE}/internal/a/a.go:1.1,2.2 1 1',
-            f'{MODULE}/cmd/fuda/main.go:1.1,2.2 5 0',
+            f'{MODULE}/cmd/milepost/main.go:1.1,2.2 5 0',
             f'{MODULE}/internal/cmd/openapi/main.go:1.1,2.2 5 0',
             f'{MODULE}/internal/agent/stubclaude/stub.go:1.1,2.2 5 0',
         ]

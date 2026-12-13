@@ -43,7 +43,7 @@ func execute(cmd *cobra.Command) error {
 func NewRootCmd() *cobra.Command {
 	a := &app{}
 	root := &cobra.Command{
-		Use:           "fuda",
+		Use:           "milepost",
 		Short:         "A personal issue tracker",
 		SilenceUsage:  true,
 		SilenceErrors: true,
