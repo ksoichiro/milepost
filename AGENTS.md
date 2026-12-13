@@ -152,8 +152,8 @@ to get green: ask the owner instead.
   though the owner will look again after the merge. The merge
   gate is `make ci`, `make web-e2e` and the verify-change result. Do not hold
   a pull request open to wait for the owner to look at it. A change that
-  still needs the owner's eyes (`Verification: skip`, for example the Pixel 8
-  PWA, Web Push, IME or production data) stays In Progress after the merge,
+  still needs the owner's eyes (`Verification: skip`, for example the installed
+  PWA on a real phone, Web Push, IME or production data) stays In Progress after the merge,
   and the owner closes it once they have checked it, after `make deploy` when
   the check needs production. Do not move it to Done yourself.
 - When the owner should try a change, run `make preview` in your worktree
