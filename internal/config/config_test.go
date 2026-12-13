@@ -44,10 +44,10 @@ func TestConfigDefaults(t *testing.T) {
 	if c.Listen != "127.0.0.1:3832" || c.URL != "http://127.0.0.1:3832" {
 		t.Errorf("listen/url = %q %q", c.Listen, c.URL)
 	}
-	if want := filepath.Join(home, ".local", "share", "fuda"); c.DataDir != want {
+	if want := filepath.Join(home, ".local", "share", "milepost"); c.DataDir != want {
 		t.Errorf("DataDir = %q, want %q", c.DataDir, want)
 	}
-	if !strings.HasSuffix(c.DBPath(), filepath.Join("fuda", "fuda.db")) {
+	if !strings.HasSuffix(c.DBPath(), filepath.Join("milepost", "fuda.db")) {
 		t.Errorf("DBPath = %q", c.DBPath())
 	}
 }
@@ -454,7 +454,7 @@ func TestAgentDefaults(t *testing.T) {
 	if time.Duration(c.Agent.IdleTimeout) != 12*time.Hour {
 		t.Errorf("IdleTimeout = %v", time.Duration(c.Agent.IdleTimeout))
 	}
-	if want := filepath.Join(home, ".fuda", "worktrees"); c.Agent.WorktreeDir != want {
+	if want := filepath.Join(home, ".milepost", "worktrees"); c.Agent.WorktreeDir != want {
 		t.Errorf("WorktreeDir = %q, want %q", c.Agent.WorktreeDir, want)
 	}
 	if c.Agent.Stub || c.GitHub.GhPath != "" {
@@ -506,7 +506,7 @@ func TestReposDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(home, ".fuda", "repos"); c.Repos.Dir != want {
+	if want := filepath.Join(home, ".milepost", "repos"); c.Repos.Dir != want {
 		t.Errorf("default Repos.Dir = %q, want %q", c.Repos.Dir, want)
 	}
 

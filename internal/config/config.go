@@ -217,15 +217,15 @@ func Default() Config {
 		Listen: defaultListen, DataDir: defaultDataDir(), URL: defaultURL, BasePath: "/",
 		Refine: Refine{LightModel: model.DefaultLightModel, Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, AutoStartDelay: Duration(model.DefaultRefineAutoStartDelay), AutoStartLimit: model.DefaultRefineAutoStartLimit},
 		Push:   Push{Subject: "mailto:fuda@localhost"},
-		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(homeDir(), ".fuda", "worktrees"), AutoResume: true},
-		Repos:  Repos{Dir: filepath.Join(homeDir(), ".fuda", "repos")},
+		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(stateDir(), "worktrees"), AutoResume: true},
+		Repos:  Repos{Dir: filepath.Join(stateDir(), "repos")},
 		Sort:   Sort{Delay: Duration(model.DefaultSortDelay)},
 		Backup: Backup{Daily: 14, Weekly: 8, Monthly: 12, ReplacedRetention: Duration(30 * 24 * time.Hour)},
 	}
 }
 
 // DBPath is the SQLite database file inside DataDir.
-func (c Config) DBPath() string { return filepath.Join(c.DataDir, "fuda.db") }
+func (c Config) DBPath() string { return filepath.Join(c.DataDir, dbFileName) }
 
 // Load applies defaults, then the config file if present, then FUDA_* env vars.
 // Keys this build does not know are ignored with a warning on stderr: the file
@@ -533,18 +533,68 @@ func absDir(p string) (string, error) {
 	return filepath.Abs(p)
 }
 
+// The project was renamed from fuda to milepost. A directory the old build
+// created keeps being used until the owner moves it, so an updated server never
+// starts on an empty database or loses its settings. The new name applies only
+// when the old location holds nothing.
+
+// configFilePath is config.toml in the milepost config dir, or in the fuda one
+// when only that holds a config.toml or a token file: the token file sits next
+// to config.toml, so the two directories are never mixed.
 func configFilePath() string {
-	if d := os.Getenv("XDG_CONFIG_HOME"); d != "" {
-		return filepath.Join(d, "fuda", "config.toml")
+	base := os.Getenv("XDG_CONFIG_HOME")
+	if base == "" {
+		base = filepath.Join(homeDir(), ".config")
 	}
-	return filepath.Join(homeDir(), ".config", "fuda", "config.toml")
+	nu, old := filepath.Join(base, "milepost"), filepath.Join(base, "fuda")
+	if !holdsAny(nu, "config.toml", "token") && holdsAny(old, "config.toml", "token") {
+		return filepath.Join(old, "config.toml")
+	}
+	return filepath.Join(nu, "config.toml")
 }
 
-func defaultDataDir() string {
-	if d := os.Getenv("XDG_DATA_HOME"); d != "" {
-		return filepath.Join(d, "fuda")
+func holdsAny(dir string, names ...string) bool {
+	for _, n := range names {
+		if _, err := os.Stat(filepath.Join(dir, n)); err == nil {
+			return true
+		}
 	}
-	return filepath.Join(homeDir(), ".local", "share", "fuda")
+	return false
+}
+
+// dbFileName stays fuda.db: backups, restore and older dumps all use that name,
+// and renaming it would not make the data any safer.
+const dbFileName = "fuda.db"
+
+func defaultDataDir() string {
+	base := os.Getenv("XDG_DATA_HOME")
+	if base == "" {
+		base = filepath.Join(homeDir(), ".local", "share")
+	}
+	nu, old := filepath.Join(base, "milepost"), filepath.Join(base, "fuda")
+	if preferExisting(filepath.Join(nu, dbFileName), filepath.Join(old, dbFileName)) == filepath.Join(old, dbFileName) {
+		return old
+	}
+	return nu
+}
+
+// stateDir holds worktrees and clones the server creates (~/.milepost, or
+// ~/.fuda when the old build already made it).
+func stateDir() string {
+	nu, old := filepath.Join(homeDir(), ".milepost"), filepath.Join(homeDir(), ".fuda")
+	return preferExisting(nu, old)
+}
+
+// preferExisting returns nu when it exists, else old when only old exists, else
+// nu (a fresh install).
+func preferExisting(nu, old string) string {
+	if _, err := os.Stat(nu); err == nil {
+		return nu
+	}
+	if _, err := os.Stat(old); err == nil {
+		return old
+	}
+	return nu
 }
 
 func homeDir() string {

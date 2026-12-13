@@ -82,7 +82,7 @@ tail -f ~/Library/Logs/fuda.log
 The launchd `PATH` does not include `~/.local/bin`, where Claude Code usually
 lives. At startup the server looks for `claude` on `PATH`, then at
 `~/.local/bin/claude` and `/opt/homebrew/bin/claude`. If yours is elsewhere,
-set `claude_path` under `[refine]` in `~/.config/fuda/config.toml` (or
+set `claude_path` under `[refine]` in `~/.config/milepost/config.toml` (or
 `FUDA_REFINE_CLAUDE_PATH`). A launchd user agent reads the Claude Code
 subscription sign-in from the keychain without extra setup, so
 `claude setup-token` is not needed. If Claude Code is not signed in, Refine
@@ -135,7 +135,7 @@ Serve does not answer plain `http://`, and the Tailscale IP with `:3832`
 does not work because the server listens on localhost only. Point other
 devices at it with
 `FUDA_URL=https://<machine>.<tailnet>.ts.net` or `url` in
-`~/.config/fuda/config.toml`.
+`~/.config/milepost/config.toml`.
 
 ## Previews
 
@@ -197,9 +197,9 @@ the same value on the server and on every machine that runs the CLI. fuda looks
 for it in this order and uses the first it finds:
 
 1. The `FUDA_TOKEN` environment variable.
-2. `token_command` in `~/.config/fuda/config.toml`: a shell command (run with
+2. `token_command` in `~/.config/milepost/config.toml`: a shell command (run with
    `/bin/sh -c`) whose output is the token, for a keychain or password manager.
-3. A token file: `~/.config/fuda/token` (next to `config.toml`, following
+3. A token file: `~/.config/milepost/token` (next to `config.toml`, following
    `XDG_CONFIG_HOME`), or the path in `token_file`. A relative `token_file` is
    relative to the config directory.
 4. `token = "..."` in `config.toml`. Deprecated: it is still read, with a
@@ -225,9 +225,9 @@ Create the token file as a real file, not a link into your dotfiles, and keep
 it private:
 
 ```sh
-mkdir -p ~/.config/fuda
-[ -s ~/.config/fuda/token ] || openssl rand -hex 32 > ~/.config/fuda/token
-chmod 600 ~/.config/fuda/token
+mkdir -p ~/.config/milepost
+[ -s ~/.config/milepost/token ] || openssl rand -hex 32 > ~/.config/milepost/token
+chmod 600 ~/.config/milepost/token
 ```
 
 The `-s` test keeps an existing token. fuda warns when the file is readable by
@@ -270,9 +270,9 @@ Three things must be in place on the Mac that runs the server:
   `/opt/homebrew/bin/gh`. To use another binary set `gh_path` under
   `[github]` (or `FUDA_GH_PATH`).
 - The worktree root readable in the Claude Code sandbox. Agents work in
-  `~/.fuda/worktrees/<prefix>/<name>`, outside the repository. If your Claude
+  `~/.milepost/worktrees/<prefix>/<name>`, outside the repository. If your Claude
   Code settings restrict reads (a sandbox read allowlist), add
-  `~/.fuda/worktrees`, or the directory you set as `worktree_dir`.
+  `~/.milepost/worktrees`, or the directory you set as `worktree_dir`.
 
 The server starts each session as a separate `fuda agent host` process in its
 own process group, so sessions survive `make restart`. The host and `gh` run
@@ -292,7 +292,7 @@ beyond the subscription.
 [agent]
 idle_timeout = "12h"
 log_retention = "168h"
-worktree_dir = "~/.fuda/worktrees"
+worktree_dir = "~/.milepost/worktrees"
 
 [github]
 gh_path = "/opt/homebrew/bin/gh"
@@ -316,10 +316,19 @@ subject = "mailto:you@example.com"   # or FUDA_PUSH_SUBJECT, default mailto:fuda
 
 ## Data, backup and restore
 
-Data lives in `$XDG_DATA_HOME/fuda`, or `~/.local/share/fuda` when that is
-unset. Override it with `FUDA_DATA_DIR` or `data_dir` in the config file. The
-database is `fuda.db` in that directory and backups go to its `backups`
+Data lives in `$XDG_DATA_HOME/milepost`, or `~/.local/share/milepost` when that
+is unset. Override it with `FUDA_DATA_DIR` or `data_dir` in the config file. The
+database is `fuda.db` in that directory (the file name kept its old name on
+purpose, so backups and restores keep working) and backups go to its `backups`
 subdirectory.
+
+The project used to be called fuda. A server that finds a `fuda.db` in the old
+`fuda` data directory and none in the new one keeps using the old directory, so
+an update never starts on an empty database. The same fallback applies to the
+config directory (`~/.config/fuda`, when it holds `config.toml` or `token` and
+the `milepost` one holds neither) and to `~/.fuda` (worktrees and clones). To
+move to the new names, stop the server, move the directory (for example
+`mv ~/.local/share/fuda ~/.local/share/milepost`), and start it again.
 
 - `fuda data backup` writes a database backup on the server and prints its path.
   It copies the database only. Images attached to task descriptions and
@@ -395,7 +404,7 @@ make install-plists
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-updater.plist
 ```
 
-and add the main checkout to `~/.config/fuda/config.toml` (the server shows the
+and add the main checkout to `~/.config/milepost/config.toml` (the server shows the
 section only when `repo_path` is set, and the updater needs it):
 
 ```toml
@@ -490,7 +499,7 @@ registered twice. Plugin tools are named `mcp__plugin_fuda_fuda__*` instead of
 By default `/mcp` rejects requests whose `Host` header is not a loopback
 address with 403 Forbidden. This protects against DNS rebinding, but it also
 blocks requests that Tailscale Serve forwards with the public host name. To use
-`/mcp` from other devices, set this in `~/.config/fuda/config.toml` on the
+`/mcp` from other devices, set this in `~/.config/milepost/config.toml` on the
 server machine and restart the server:
 
 ```toml
