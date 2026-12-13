@@ -32,7 +32,7 @@ import { WorkingBadge } from "./WorkingBadge";
 import { HistoryNav } from "./HistoryNav";
 import { inboxFirst } from "./inboxFirst";
 import { ProjectChip } from "./ProjectChip";
-import { attentionLabel, sessionsLabel } from "./attentionLabel";
+import { attentionLabel, projectRowLabel, sessionsLabel } from "./attentionLabel";
 import styles from "./Rail.module.css";
 
 type Section =
@@ -61,7 +61,17 @@ const FullRailContext = createContext(true);
 
 // Labels are visible on a full rail; on the icon rail (768px to 1023px, or a
 // wide screen with the rail collapsed) the tooltip carries the label.
-function RailTip({ label, children }: { label: string; children: ReactElement }) {
+// `extra` keeps the tooltip on a full rail too, for a label that says more than
+// the visible text does (the counts kept out of a project row's badge).
+function RailTip({
+  label,
+  extra = false,
+  children,
+}: {
+  label: string;
+  extra?: boolean;
+  children: ReactElement;
+}) {
   const full = useContext(FullRailContext);
   return (
     <Tooltip.Root>
@@ -71,7 +81,7 @@ function RailTip({ label, children }: { label: string; children: ReactElement })
           side="right"
           sideOffset={6}
           className={styles.tooltip}
-          data-full-rail={full || undefined}
+          data-full-rail={(full && !extra) || undefined}
         >
           {label}
         </Tooltip.Content>
@@ -151,17 +161,16 @@ export function Rail({
             <ul className={styles.list}>
               {projects.map((project) => {
                 const needs = attention.get(project.prefix);
-                const needsCount =
-                  (needs?.tasks ?? 0) +
-                  (needs?.chats ?? 0) +
-                  project.pending_suggestion_count +
-                  project.unreviewed_merged_count;
+                const needsCount = (needs?.tasks ?? 0) + (needs?.chats ?? 0);
                 return (
                   <li key={project.id}>
                     <RailTip
-                      label={attentionLabel(
+                      extra={project.unreviewed_merged_count + project.pending_suggestion_count > 0}
+                      label={projectRowLabel(
                         `${project.name} (${project.open_task_count} open)`,
                         needsCount,
+                        project.unreviewed_merged_count,
+                        project.pending_suggestion_count,
                       )}
                     >
                       <Link

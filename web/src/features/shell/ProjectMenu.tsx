@@ -65,12 +65,7 @@ export function ProjectMenu({
                   <ProjectChip project={project} className={styles.prefix} />
                   <span className={styles.name}>{project.name}</span>
                   <AttentionBadge
-                    count={
-                      (needs?.tasks ?? 0) +
-                      (needs?.chats ?? 0) +
-                      project.pending_suggestion_count +
-                      project.unreviewed_merged_count
-                    }
+                    count={(needs?.tasks ?? 0) + (needs?.chats ?? 0)}
                     className={styles.attention}
                   />
                   <span className={styles.count}>{project.open_task_count}</span>

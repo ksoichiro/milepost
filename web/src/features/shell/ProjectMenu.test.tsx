@@ -100,7 +100,7 @@ test("showsPendingSuggestionsOnRefineAndOnTheProjectRow", async () => {
 
   const refine = await screen.findByRole("menuitem", { name: /^Refine/ });
   expect(await within(refine).findByLabelText("Pending suggestions: 4")).toBeInTheDocument();
-  expect(screen.getByLabelText("Needs you: 4")).toBeInTheDocument();
+  expect(screen.queryByLabelText(/^Needs you/)).toBeNull();
 });
 
 test("showsWorkingCountsOfTheCurrentProjectOnTasksAndAsk", async () => {
@@ -138,7 +138,7 @@ test("showsWorkingCountsOfTheCurrentProjectOnTasksAndAsk", async () => {
   ).toBeInTheDocument();
 });
 
-test("showsUnreviewedMergesOnMergedAndOnTheProjectRow", async () => {
+test("showsUnreviewedMergesOnMergedAndNotOnTheProjectRow", async () => {
   server.use(
     http.get("*/api/v1/projects", () =>
       HttpResponse.json(
@@ -155,5 +155,5 @@ test("showsUnreviewedMergesOnMergedAndOnTheProjectRow", async () => {
 
   const merged = await screen.findByRole("menuitem", { name: /^Merged/ });
   expect(await within(merged).findByLabelText("Unreviewed merges: 2")).toBeInTheDocument();
-  expect(screen.getByLabelText("Needs you: 2")).toBeInTheDocument();
+  expect(screen.queryByLabelText(/^Needs you/)).toBeNull();
 });

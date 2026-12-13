@@ -190,6 +190,13 @@ merges in the Merged view" in its settings (or `fuda project update --merged-rev
 The Merged entries and the Unreviewed merges badge then disappear for that
 project. Marks already written stay in the database.
 
+The badge on a project row in the Rail and the phone project menu counts only
+what blocks work: sessions that wait for you. Unreviewed merges and pending
+Refine suggestions are not added to it, because leaving them does not block
+anything. Their counts show on the Merged and Refine entries of the current
+project, and in the Rail tooltip of every project row ("Unreviewed: N",
+"Pending: N").
+
 1. Pick the days to look at: "Today", "Yesterday", "Last 7 days" (the default,
    the same period the unreviewed badge counts), or "Pick date" for one day. A range of several days is grouped under a date
    heading.
