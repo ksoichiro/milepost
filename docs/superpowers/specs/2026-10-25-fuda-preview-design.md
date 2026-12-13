@@ -150,8 +150,10 @@ With base path `/x/`:
 ### 4.4 Registry and data
 
 All preview state lives under one directory,
-`$XDG_DATA_HOME/fuda-preview/` (default `~/.local/share/fuda-preview/`),
-one subdirectory per name:
+`$XDG_DATA_HOME/milepost-preview/` (default
+`~/.local/share/milepost-preview/`), one subdirectory per name. While only
+the directory of the old name `fuda-preview/` exists, it stays in use, so
+previews started before the rename keep showing until the owner moves it:
 
 ```
 origin           optional, one line: the public origin (see 4.7)

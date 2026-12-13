@@ -43,13 +43,23 @@ type Registry struct {
 	Root string
 }
 
-// DefaultRegistry roots the registry at $XDG_DATA_HOME/fuda-preview, falling
-// back to ~/.local/share/fuda-preview.
+// DefaultRegistry roots the registry at $XDG_DATA_HOME/milepost-preview,
+// falling back to ~/.local/share/milepost-preview. The project was renamed
+// from fuda: while only the old fuda-preview directory exists it stays in use,
+// so the proxy and make preview keep seeing the same previews (and the origin
+// file) until the owner moves it.
 func DefaultRegistry() Registry {
-	if d := os.Getenv("XDG_DATA_HOME"); d != "" {
-		return Registry{Root: filepath.Join(d, "fuda-preview")}
+	base := os.Getenv("XDG_DATA_HOME")
+	if base == "" {
+		base = filepath.Join(homeDir(), ".local", "share")
 	}
-	return Registry{Root: filepath.Join(homeDir(), ".local", "share", "fuda-preview")}
+	nu, old := filepath.Join(base, "milepost-preview"), filepath.Join(base, "fuda-preview")
+	if _, err := os.Stat(nu); err != nil {
+		if _, err := os.Stat(old); err == nil {
+			return Registry{Root: old}
+		}
+	}
+	return Registry{Root: nu}
 }
 
 func homeDir() string {

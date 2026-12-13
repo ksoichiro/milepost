@@ -137,15 +137,57 @@ func TestRegistryPaths(t *testing.T) {
 }
 
 func TestDefaultRegistry(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", "/xdg")
-	if got := DefaultRegistry().Root; got != "/xdg/fuda-preview" {
-		t.Errorf("Root = %q", got)
-	}
-	t.Setenv("XDG_DATA_HOME", "")
-	t.Setenv("HOME", "/home/u")
-	if got := DefaultRegistry().Root; got != "/home/u/.local/share/fuda-preview" {
-		t.Errorf("Root = %q", got)
-	}
+	t.Run("XDG_DATA_HOME, neither exists", func(t *testing.T) {
+		xdg := t.TempDir()
+		t.Setenv("XDG_DATA_HOME", xdg)
+		if got, want := DefaultRegistry().Root, filepath.Join(xdg, "milepost-preview"); got != want {
+			t.Errorf("Root = %q, want %q", got, want)
+		}
+	})
+	t.Run("HOME, neither exists", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("XDG_DATA_HOME", "")
+		t.Setenv("HOME", home)
+		if got, want := DefaultRegistry().Root, filepath.Join(home, ".local", "share", "milepost-preview"); got != want {
+			t.Errorf("Root = %q, want %q", got, want)
+		}
+	})
+	t.Run("only the old fuda-preview exists", func(t *testing.T) {
+		xdg := t.TempDir()
+		t.Setenv("XDG_DATA_HOME", xdg)
+		old := filepath.Join(xdg, "fuda-preview")
+		if err := os.MkdirAll(old, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if got := DefaultRegistry().Root; got != old {
+			t.Errorf("Root = %q, want %q", got, old)
+		}
+	})
+	t.Run("only the new milepost-preview exists", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("XDG_DATA_HOME", "")
+		t.Setenv("HOME", home)
+		nu := filepath.Join(home, ".local", "share", "milepost-preview")
+		if err := os.MkdirAll(nu, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if got := DefaultRegistry().Root; got != nu {
+			t.Errorf("Root = %q, want %q", got, nu)
+		}
+	})
+	t.Run("both exist", func(t *testing.T) {
+		xdg := t.TempDir()
+		t.Setenv("XDG_DATA_HOME", xdg)
+		nu, old := filepath.Join(xdg, "milepost-preview"), filepath.Join(xdg, "fuda-preview")
+		for _, d := range []string{nu, old} {
+			if err := os.MkdirAll(d, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := DefaultRegistry().Root; got != nu {
+			t.Errorf("Root = %q, want %q", got, nu)
+		}
+	})
 }
 
 func TestOrigin(t *testing.T) {
