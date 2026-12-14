@@ -134,7 +134,20 @@ test("chat: the rail's Ask item shows Needs you while Tasks is open", async ({
   await page.getByRole("button", { name: "Allow", exact: true }).click();
   await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
 
+  // The answer still waits for the owner, so the badge stays until the chat is
+  // marked done. Asserting a count of 0 right after a page load would pass
+  // before the attention list had arrived, and fail once it had.
   await page.goto("/p/MOD");
+  await expect(ask.getByLabel(/^Needs you: \d+$/)).toBeVisible(timeout);
+  await ask.click();
+  await page
+    .getByRole("list", { name: "Chats" })
+    .getByRole("link", { name: new RegExp(title) })
+    .click();
+  await page
+    .getByRole("toolbar", { name: "Chat" })
+    .getByRole("button", { name: "Mark done", exact: true })
+    .click();
   await expect(ask.getByLabel(/^Needs you: \d+$/)).toHaveCount(0, timeout);
 });
 

@@ -71,10 +71,14 @@ test("a video attached to a comment becomes four frame thumbnails", async ({ pag
   const comment = page.getByRole("textbox", { name: "Comment" });
   await comment.fill("see the frames");
   await comment.press("ControlOrMeta+Enter");
-  // The comment keeps the four frames as images. Thumbnails fetch only near the
-  // viewport and the posted comment is re-rendered once the server answers, so
-  // under a loaded full run the default 5 s was not always enough.
-  await expect(page.getByRole("button", { name: "Open image" })).toHaveCount(4, {
-    timeout: 20_000,
-  });
+  // The comment keeps the four frames as images. A thumbnail fetches only when
+  // it is near the viewport, and until then it is a "Loading image…" box, not
+  // an "Open image" button. The frames can sit below the fold, so scroll each
+  // box that is still loading into view instead of waiting for it to come by.
+  const thumbnails = page.getByRole("button", { name: "Open image" });
+  await expect(async () => {
+    const loading = page.getByText("Loading image…");
+    for (const box of await loading.all()) await box.scrollIntoViewIfNeeded();
+    await expect(thumbnails).toHaveCount(4, { timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
 });
