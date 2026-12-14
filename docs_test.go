@@ -59,7 +59,7 @@ func TestWebUIGuideCoversScreens(t *testing.T) {
 	}
 	for _, screen := range []string{
 		"Tasks", "Milestones", "Labels", "Schedules", "Branches", "Merged", "Graph",
-		"Ask", "Refine", "Settings", "Preferences", "Ask about fuda",
+		"Ask", "Refine", "Settings", "Preferences", "Ask about milepost",
 		"Hide reviewed", "Problem", "Create prevention task", "Copy revert command",
 	} {
 		if !strings.Contains(d.Content, screen) {

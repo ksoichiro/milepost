@@ -1,6 +1,6 @@
-# Deploying fuda on a Mac
+# Deploying milepost on a Mac
 
-fuda runs as one process that owns the SQLite database. This guide runs it as a
+milepost runs as one process that owns the SQLite database. This guide runs it as a
 launchd user agent, exposes it to your other devices with Tailscale Serve, and
 connects Claude Code to it.
 
@@ -105,7 +105,7 @@ Command and file change approvals appear in the Agent tab, and Stop
 interrupts the running turn. Ask runs Codex in a read-only sandbox. The host
 removes `OPENAI_API_KEY` and `CODEX_API_KEY` from Codex's environment, so
 only the ChatGPT sign-in is used. Sessions run by Codex write as the actor
-`codex`. The fuda plugin (MCP tools) is a Claude Code plugin and is not
+`codex`. The milepost plugin (MCP tools) is a Claude Code plugin and is not
 loaded into Codex sessions.
 
 ## Nightly backup
@@ -116,7 +116,7 @@ asks it to write the backup. Output goes to the same log file.
 Backups are pruned after every run, see "Backup retention" below.
 For a nightly Markdown export as well, copy the backup plist under a new
 label and replace `data backup` with
-`data export --format markdown --out "$HOME/fuda-export"`
+`data export --format markdown --out "$HOME/milepost-export"`
 in its command string. Keep the full binary path and the log redirect, since
 launchd does not include the installation directory on the PATH.
 
@@ -140,10 +140,10 @@ devices at it with
 
 ## Previews
 
-`milepost-preview` runs a separate fuda server per git worktree, each with its own
+`milepost-preview` runs a separate milepost server per git worktree, each with its own
 data, so you can try a branch next to production. A preview keeps its data
 across `make preview` runs. Use `make preview PREVIEW_FLAGS=--reset` to wipe it
-and seed it again. `make preview TASK=<task ID>` shows a fuda task ID next to
+and seed it again. `make preview TASK=<task ID>` shows a milepost task ID next to
 the preview name, and later runs keep it. One proxy routes `/<name>/` to the right server and
 removes previews whose worktree was deleted, including one whose directory
 was left behind without `.git`.
@@ -194,7 +194,7 @@ will not see those previews.
 ## Optional bearer token
 
 To require a token, give the server one. Clients send it as a bearer token. Set
-the same value on the server and on every machine that runs the CLI. fuda looks
+the same value on the server and on every machine that runs the CLI. milepost looks
 for it in this order and uses the first it finds:
 
 1. The `MILEPOST_TOKEN` environment variable.
@@ -212,11 +212,11 @@ from being shown by accident. It does not stop an agent running as the same
 user from reading the token on purpose, wherever it is stored.
 
 When `token_command` is set and fails or prints nothing, or `token_file` is set
-and cannot be read, fuda stops with an error instead of trying the next source,
+and cannot be read, milepost stops with an error instead of trying the next source,
 so the server never starts without authentication by mistake. An empty token
 file is an error too. Only a missing default token file is skipped.
 
-## Starting agents from fuda
+## Starting agents from milepost
 
 The web UI can start an agent session on a task. This runs commands on the
 Mac, so the server enables it only when it has a token. Without one the button
@@ -231,7 +231,7 @@ mkdir -p ~/.config/milepost
 chmod 600 ~/.config/milepost/token
 ```
 
-The `-s` test keeps an existing token. fuda warns when the file is readable by
+The `-s` test keeps an existing token. milepost warns when the file is readable by
 other users. After you set or change the token, each browser and installed web
 app asks for it once.
 
@@ -239,11 +239,11 @@ To keep the token in the macOS keychain instead, store it once and point
 `token_command` at it:
 
 ```sh
-security add-generic-password -a "$USER" -s fuda -w "$(openssl rand -hex 32)"
+security add-generic-password -a "$USER" -s milepost -w "$(openssl rand -hex 32)"
 ```
 
 ```toml
-token_command = "/usr/bin/security find-generic-password -s fuda -w"
+token_command = "/usr/bin/security find-generic-password -s milepost -w"
 ```
 
 Use absolute paths in `token_command`: launchd starts the server with a minimal
@@ -279,9 +279,9 @@ The server starts each session as a separate `milepost agent host` process in it
 own process group, so sessions survive `make restart`. The host and `gh` run
 with the environment of your login shell (`$SHELL -l`), because launchd's
 `PATH` lacks `go`, `pnpm`, `mise` and the `gh` keychain token. Keep the tools
-agents need available in that shell's startup files. The git commands fuda runs
+agents need available in that shell's startup files. The git commands milepost runs
 itself (Create repository, worktrees, the README commit of an empty repository,
-local merges and their checks) use the same environment, so the commits fuda
+local merges and their checks) use the same environment, so the commits milepost
 makes are signed when your git config says so and `gpg` is on that shell's
 `PATH`. When the login shell cannot be read, the server logs a warning and runs
 `gh` and git with its own environment. The host removes
@@ -332,11 +332,11 @@ database point at worktrees there.
   comments are files in `task-images` under the data directory (and agent
   message images in `agent-images`), so copy those directories too when you
   restore from a backup.
-- `milepost data export --out fuda.json` writes a JSON snapshot of everything,
+- `milepost data export --out milepost.json` writes a JSON snapshot of everything,
   including the bytes of task images (base64, so the file can be large).
 - `milepost data export --format markdown --out DIR` writes the task images to
   `images/<task ID>/` next to each task file.
-- `milepost data import fuda.json` loads a snapshot into an empty database and
+- `milepost data import milepost.json` loads a snapshot into an empty database and
   writes its task images back.
 
 ### Backup retention
@@ -406,7 +406,7 @@ section only when `repo_path` is set, and the updater needs it):
 
 ```toml
 [updater]
-repo_path = "/Users/you/src/github.com/you/fuda"
+repo_path = "/Users/you/src/github.com/you/milepost"
 # plist = "~/Library/LaunchAgents/com.ksoichiro.milepost.plist" (the default)
 # path = "..."  (PATH for go, pnpm and node; the plist sets one)
 ```
@@ -448,7 +448,7 @@ belongs to and which language to write in, and the skill `milepost:milepost-work
 
 Requirements:
 
-- A running fuda server.
+- A running milepost server.
 - A `milepost` binary new enough to have `milepost agent context`. Rebuild and
   reinstall it after updating.
 - Each project's repository path set, so the agent can match a repository to
@@ -480,7 +480,7 @@ per process, so every change is attributed to `claude-code`. Other MCP clients
 can use the HTTP endpoint at `/mcp` instead. There the actor comes from the
 `X-Milepost-Actor` header, and defaults to `agent` when the header is absent.
 
-Agent sessions that fuda starts (Start agent, auto start, auto resume) do not
+Agent sessions that milepost starts (Start agent, auto start, auto resume) do not
 need the installation. The server carries the plugin and loads it into each
 task session, so those sessions have the tools, the skill and the hook whatever
 your own `claude` setup contains. A plugin you installed yourself is replaced
@@ -509,7 +509,7 @@ mcp_remote = true
 only clients holding the token can reach the API and MCP. stdio needs none of this
 because `milepost mcp stdio` talks to the server over the API.
 
-### Asking about fuda itself
+### Asking about milepost itself
 
 The MCP tool `get_usage_docs` returns the user documentation embedded in the
 running binary, so an agent can answer "how do I set this config key" without
@@ -533,7 +533,7 @@ server `milepost` (stdio, actor `codex`), the skill `milepost:milepost-workflow`
 SessionStart hook and a PreToolUse guard. The `instructions` rules arrive through
 MCP. Codex does not trust plugin hooks until you approve them with `/hooks`, so
 both hooks may stay off. Without the context hook, `list_projects` still tells
-the agent which language to write in for each project. fuda also supplies the
+the agent which language to write in for each project. milepost also supplies the
 guard as a session hook to its own Codex task sessions. Codex's hook review and
 trust requirements apply to that hook too.
 
@@ -547,7 +547,7 @@ Nothing needs to be pasted into the CLAUDE.md of tracked repositories. The MCP
 server sends usage instructions to every client, over stdio and `/mcp`. They
 say to match the project by its repository path, to write in the project's
 `refine_language`, to record pull requests with `link_pull_request` and comment commit SHAs
-on the task, to never write fuda task IDs into the repository (files, commit
+on the task, to never write milepost task IDs into the repository (files, commit
 messages including merge commits, branch names, PR titles or bodies), and to
 register follow-up work as tasks. The plugin adds the session hook and the
 `milepost:milepost-workflow` skill on top.

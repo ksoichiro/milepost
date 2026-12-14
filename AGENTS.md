@@ -1,11 +1,11 @@
 # AGENTS.md
 
 Orientation for AI coding agents (Claude Code, Codex, others) working on
-fuda. Keep this file short; details live in the linked documents.
+milepost. Keep this file short; details live in the linked documents.
 
-## What fuda is
+## What milepost is
 
-fuda is a personal, agent-first issue tracker: one Go binary that owns a
+milepost is a personal, agent-first issue tracker: one Go binary that owns a
 SQLite database and serves a JSON API, an embedded web UI, a CLI client,
 and an MCP server. One human triages tasks in the morning; AI agents are
 the main writers during the day. It runs on the owner's always-on
@@ -30,15 +30,15 @@ license, so identifiers, comments, and docs are in English.
 ## Status
 
 Slices 1 to 3 (API, CLI, MCP, export; web UI; drag and drop, Markdown export)
-are merged into `main`. There is no next slice: new work starts from a fuda
+are merged into `main`. There is no next slice: new work starts from a milepost
 task. The "later" items in spec section 5 that are not built yet (webhook
 delivery, semantic search, additional relation kinds) live
-as backlog tasks in fuda, not in a plan here.
+as backlog tasks in milepost, not in a plan here.
 
 Every feature after that has a spec at
 `docs/superpowers/specs/<date>-fuda-<name>-design.md` and a plan with the same
 name in `docs/superpowers/plans/`. `ls docs/superpowers/specs/` lists them, and
-`git log` and fuda show their state. Touch this file for a feature only when a
+`git log` and milepost show their state. Touch this file for a feature only when a
 rule or the structure changes (Stack, Layout, Commands, Rules). Do not add a
 paragraph per feature to Status: parallel PRs that do conflict on every merge.
 
@@ -157,7 +157,7 @@ to get green: ask the owner instead.
   and the owner closes it once they have checked it, after `make deploy` when
   the check needs production. Do not move it to Done yourself.
 - When the owner should try a change, run `make preview` in your worktree
-  (`make preview TASK=<task ID>` when you work on a fuda task, so the
+  (`make preview TASK=<task ID>` when you work on a milepost task, so the
   preview shows the ID next to the worktree name; later runs keep it)
   and paste the printed URL into the chat twice: as a Markdown link and in
   a code block. Some chat clients cut a bare URL at the `:8443`
@@ -179,7 +179,7 @@ to get green: ask the owner instead.
 ## Pull requests and checks while CI is off
 
 Work goes through one pull request per task, with `link_pull_request` to record
-it on the fuda task. GitHub Actions is disabled in the repository settings
+it on the milepost task. GitHub Actions is disabled in the repository settings
 because the account hit its Actions usage limit, so no jobs run on the PR. The
 local checks stand in for them.
 
@@ -223,7 +223,7 @@ reasoning.
 - Parent/child tree is separate from the undirected `related` link.
 - The task list is flat (one row per task); children appear in the
   detail view.
-- Tracker IDs are never written into the repositories fuda tracks; agents
+- Tracker IDs are never written into the repositories milepost tracks; agents
   record commit SHAs as comments and PRs with `link_pull_request` on the
   task instead.
 - TLS is terminated by `tailscale serve`; the server binds to localhost.
