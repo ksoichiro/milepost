@@ -919,7 +919,7 @@ func TestProjectUpdateRefineReviewToTodo(t *testing.T) {
 func TestDataRestoreReplacesDatabase(t *testing.T) {
 	srv := newTestServer(t)
 	dataDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dataDir, "fuda.db"), []byte("old"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dataDir, "milepost.db"), []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	backup := mustRun(t, srv, "data", "backup")
@@ -930,7 +930,7 @@ func TestDataRestoreReplacesDatabase(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dataDir, "milepost.db")); err != nil {
 		t.Errorf("restored database missing: %v", err)
 	}
-	kept, _ := filepath.Glob(filepath.Join(dataDir, "fuda.db.replaced-*"))
+	kept, _ := filepath.Glob(filepath.Join(dataDir, "milepost.db.replaced-*"))
 	if len(kept) != 1 {
 		t.Errorf("kept files = %v, want the old database", kept)
 	}
@@ -944,8 +944,8 @@ func TestDataPruneDryRunAndRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Two backups of one day: the earlier one is not kept (default policy).
-	early := filepath.Join(dir, "fuda-"+"20260101-010000.db")
-	late := filepath.Join(dir, "fuda-"+"20260101-020000.db")
+	early := filepath.Join(dir, "milepost-"+"20260101-010000.db")
+	late := filepath.Join(dir, "milepost-"+"20260101-020000.db")
 	for _, p := range []string{early, late} {
 		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)

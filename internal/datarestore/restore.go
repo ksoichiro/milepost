@@ -23,14 +23,8 @@ var ErrServerRunning = errors.New("a milepost server is running: stop it before 
 
 const dbFile = "milepost.db"
 
-// dbFiles are moved aside before the backup goes in. The fuda.db* names are
-// from before the rename: a data directory the server has not started on since
-// still holds them, and leaving them would make the next start refuse to pick
-// between fuda.db and milepost.db.
-var dbFiles = []string{
-	dbFile, dbFile + "-wal", dbFile + "-shm",
-	"fuda.db", "fuda.db-wal", "fuda.db-shm",
-}
+// dbFiles are moved aside before the backup goes in.
+var dbFiles = []string{dbFile, dbFile + "-wal", dbFile + "-shm"}
 
 // Restore replaces <dataDir>/milepost.db with backupPath. The files it replaces
 // (the database and its WAL and SHM files) are renamed to

@@ -71,7 +71,7 @@ func TestConfigEnvOverrides(t *testing.T) {
 
 func TestConfigFileThenEnv(t *testing.T) {
 	home := isolate(t)
-	dir := filepath.Join(home, "cfg", "fuda")
+	dir := filepath.Join(home, "cfg", "milepost")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestConfigFileThenEnv(t *testing.T) {
 
 func TestCheckReportsUnknownKeys(t *testing.T) {
 	home := isolate(t)
-	dir := filepath.Join(home, "cfg", "fuda")
+	dir := filepath.Join(home, "cfg", "milepost")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestConfigMCPRemote(t *testing.T) {
 	if c, err := Load(); err != nil || c.MCPRemote {
 		t.Fatalf("default MCPRemote = %v, err %v; want false", c.MCPRemote, err)
 	}
-	dir := filepath.Join(home, "cfg", "fuda")
+	dir := filepath.Join(home, "cfg", "milepost")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestLoadRefineDefaultsAndEnv(t *testing.T) {
 		t.Errorf("defaults = %+v, want %+v", c.Refine, want)
 	}
 
-	dir := filepath.Join(home, "cfg", "fuda")
+	dir := filepath.Join(home, "cfg", "milepost")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestLoadRefineDefaultsAndEnv(t *testing.T) {
 
 func TestLoadLanguagePrecedence(t *testing.T) {
 	home := isolate(t)
-	dir := filepath.Join(home, "cfg", "fuda")
+	dir := filepath.Join(home, "cfg", "milepost")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestLoadRefineInvalidIsError(t *testing.T) {
 
 func TestLoadRefineInvalidFileIsError(t *testing.T) {
 	home := isolate(t)
-	dir := filepath.Join(home, "cfg", "fuda")
+	dir := filepath.Join(home, "cfg", "milepost")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ func TestLoadRejectsInvalidBasePath(t *testing.T) {
 
 func writeConfig(t *testing.T, home, body string) {
 	t.Helper()
-	dir := filepath.Join(home, "cfg", "fuda")
+	dir := filepath.Join(home, "cfg", "milepost")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -479,7 +479,7 @@ func TestAgentEnv(t *testing.T) {
 	// A file value with ~/ is expanded; a bad duration is refused.
 	t.Setenv("MILEPOST_AGENT_WORKTREE_DIR", "")
 	t.Setenv("MILEPOST_AGENT_IDLE_TIMEOUT", "")
-	cfgDir := filepath.Join(home, "cfg", "fuda")
+	cfgDir := filepath.Join(home, "cfg", "milepost")
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -510,7 +510,7 @@ func TestReposDir(t *testing.T) {
 		t.Errorf("default Repos.Dir = %q, want %q", c.Repos.Dir, want)
 	}
 
-	cfgDir := filepath.Join(home, "cfg", "fuda")
+	cfgDir := filepath.Join(home, "cfg", "milepost")
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -556,7 +556,7 @@ func TestAgentLogRetention(t *testing.T) {
 	if time.Duration(c.Agent.LogRetention) != 7*24*time.Hour {
 		t.Errorf("default LogRetention = %v", time.Duration(c.Agent.LogRetention))
 	}
-	cfgDir := filepath.Join(home, "cfg", "fuda")
+	cfgDir := filepath.Join(home, "cfg", "milepost")
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -770,7 +770,7 @@ func TestSortSection(t *testing.T) {
 	if len(c.Sort.ReadTools) != 0 || c.Sort.CodexRead {
 		t.Errorf("default Sort = %+v, want no read step", c.Sort)
 	}
-	cfgDir := filepath.Join(home, "cfg", "fuda")
+	cfgDir := filepath.Join(home, "cfg", "milepost")
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

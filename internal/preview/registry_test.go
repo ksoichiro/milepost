@@ -137,14 +137,14 @@ func TestRegistryPaths(t *testing.T) {
 }
 
 func TestDefaultRegistry(t *testing.T) {
-	t.Run("XDG_DATA_HOME, neither exists", func(t *testing.T) {
+	t.Run("XDG_DATA_HOME", func(t *testing.T) {
 		xdg := t.TempDir()
 		t.Setenv("XDG_DATA_HOME", xdg)
 		if got, want := DefaultRegistry().Root, filepath.Join(xdg, "milepost-preview"); got != want {
 			t.Errorf("Root = %q, want %q", got, want)
 		}
 	})
-	t.Run("HOME, neither exists", func(t *testing.T) {
+	t.Run("HOME", func(t *testing.T) {
 		home := t.TempDir()
 		t.Setenv("XDG_DATA_HOME", "")
 		t.Setenv("HOME", home)
@@ -152,37 +152,23 @@ func TestDefaultRegistry(t *testing.T) {
 			t.Errorf("Root = %q, want %q", got, want)
 		}
 	})
-	t.Run("only the old fuda-preview exists", func(t *testing.T) {
+	t.Run("the pre-rename fuda-preview is ignored", func(t *testing.T) {
 		xdg := t.TempDir()
 		t.Setenv("XDG_DATA_HOME", xdg)
-		old := filepath.Join(xdg, "fuda-preview")
-		if err := os.MkdirAll(old, 0o700); err != nil {
+		if err := os.MkdirAll(filepath.Join(xdg, "fuda-preview"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if got := DefaultRegistry().Root; got != old {
-			t.Errorf("Root = %q, want %q", got, old)
+		if got, want := DefaultRegistry().Root, filepath.Join(xdg, "milepost-preview"); got != want {
+			t.Errorf("Root = %q, want %q", got, want)
 		}
 	})
-	t.Run("only the new milepost-preview exists", func(t *testing.T) {
+	t.Run("milepost-preview exists", func(t *testing.T) {
 		home := t.TempDir()
 		t.Setenv("XDG_DATA_HOME", "")
 		t.Setenv("HOME", home)
 		nu := filepath.Join(home, ".local", "share", "milepost-preview")
 		if err := os.MkdirAll(nu, 0o700); err != nil {
 			t.Fatal(err)
-		}
-		if got := DefaultRegistry().Root; got != nu {
-			t.Errorf("Root = %q, want %q", got, nu)
-		}
-	})
-	t.Run("both exist", func(t *testing.T) {
-		xdg := t.TempDir()
-		t.Setenv("XDG_DATA_HOME", xdg)
-		nu, old := filepath.Join(xdg, "milepost-preview"), filepath.Join(xdg, "fuda-preview")
-		for _, d := range []string{nu, old} {
-			if err := os.MkdirAll(d, 0o700); err != nil {
-				t.Fatal(err)
-			}
 		}
 		if got := DefaultRegistry().Root; got != nu {
 			t.Errorf("Root = %q, want %q", got, nu)

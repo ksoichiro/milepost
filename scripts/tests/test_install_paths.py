@@ -51,8 +51,16 @@ class InstallPathsTest(unittest.TestCase):
     def test_plugin_finds_local_bin_without_path(self):
         self.assert_plugin_finds(".local/bin/milepost")
 
-    def test_plugin_falls_back_to_the_old_binary_name(self):
-        self.assert_plugin_finds(".local/bin/fuda")
+    def test_plugin_ignores_the_binary_name_from_before_the_rename(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = pathlib.Path(tmp) / ".local/bin/fuda"
+            binary.parent.mkdir(parents=True)
+            binary.write_text("#!/bin/sh\nprintf 'old binary\\n'\n")
+            binary.chmod(0o755)
+            env = {"HOME": tmp, "PATH": "/usr/bin:/bin"}
+            result = subprocess.run([str(ROOT / "plugins/milepost/scripts/milepost")], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("milepost binary not found", result.stderr)
 
     def assert_plugin_finds(self, relative):
         with tempfile.TemporaryDirectory() as tmp:

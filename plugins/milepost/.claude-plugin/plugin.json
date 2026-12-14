@@ -10,7 +10,7 @@
     "milepost_path": {
       "type": "string",
       "title": "milepost binary",
-      "description": "Absolute path to the milepost binary. Leave empty to use milepost (or fuda, the name before the rename) from PATH, ~/.local/bin, $GOBIN, or ~/go/bin.",
+      "description": "Absolute path to the milepost binary. Leave empty to use milepost from PATH, ~/.local/bin, $GOBIN, or ~/go/bin.",
       "default": ""
     }
   }

@@ -1,14 +1,12 @@
 BINARY := bin/milepost
 VERSION ?= $(shell git describe --tags --always --dirty)
-# Where `install` puts fuda. The remote updater stages a build elsewhere first.
+# Where `install` puts milepost. The remote updater stages a build elsewhere first.
 INSTALL_DIR ?= $(HOME)/.local/bin
 export INSTALL_DIR
 # The launchd label of the server agent; -backup, -preview and -updater are
-# added for the others. com.ksoichiro.fuda is the label from before the rename,
-# which restart still falls back to until the agents are registered again.
+# added for the others.
 LAUNCHD_LABEL ?= com.ksoichiro.milepost
 export LAUNCHD_LABEL
-LEGACY_LABEL := com.ksoichiro.fuda
 LDFLAGS := -X github.com/ksoichiro/milepost/internal/cli.Version=$(VERSION)
 
 .PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists
@@ -17,7 +15,7 @@ MILEPOST_URL ?= http://127.0.0.1:3832
 MILEPOST_TEST_MAX_RUNS ?= 2
 export MILEPOST_TEST_MAX_RUNS
 
-# bin/fuda stays as a symlink: scripts, e2e and the agent permission rules still
+# bin/fuda stays as a symlink: the agent instructions and permission rules still
 # call it by the old name.
 build: web
 	go build -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/milepost
@@ -27,21 +25,20 @@ build: web
 # installed binary serves whatever internal/webui/dist last held.
 install: web
 	go build -ldflags "$(LDFLAGS)" -o "$(INSTALL_DIR)/milepost" ./cmd/milepost
-	ln -sf milepost "$(INSTALL_DIR)/fuda"
 
 # Check the migrations first, then back up through the running server, because
 # the new binary applies pending migrations on start. A failed check or backup
 # aborts the deploy. The migration check exists because branches merged into
 # main can clash (two migrations with one version) without any branch's CI
 # failing, and the server then dies on start. Only main is deployed, so the
-# running server never gets a change that is not merged. `fuda config check`
+# running server never gets a change that is not merged. `milepost config check`
 # also aborts the deploy when the config file has a typo (the server only warns
 # about unknown keys, so a typo would otherwise go unnoticed).
 deploy:
 	@test "$$(git branch --show-current)" = main || { echo "deploy runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
 	go test -count=1 -run TestMigrationsApplyToFreshDatabase ./internal/store/
 	go run ./cmd/milepost config check
-	"$(INSTALL_DIR)/fuda" data backup
+	"$(INSTALL_DIR)/milepost" data backup
 	$(MAKE) install
 	$(MAKE) restart
 
@@ -59,7 +56,7 @@ deploy-nobackup:
 
 # Restart the launchd-managed production server (kills it first with -k).
 restart:
-	launchctl kickstart -k gui/$$(id -u)/$(LAUNCHD_LABEL) || launchctl kickstart -k gui/$$(id -u)/$(LEGACY_LABEL)
+	launchctl kickstart -k gui/$$(id -u)/$(LAUNCHD_LABEL)
 
 test-load-check:
 	@python3 scripts/check-test-load.py
@@ -121,9 +118,9 @@ web-size: web
 seed:
 	./scripts/seed.sh $(MILEPOST_URL)
 
-# Per-worktree preview server next to production (see docs for fuda-preview).
+# Per-worktree preview server next to production (see docs for milepost-preview).
 # PREVIEW_FLAGS=--reset wipes and re-seeds the preview's data.
-# TASK=<fuda task ID> shows the task next to the preview name.
+# TASK=<milepost task ID> shows the task next to the preview name.
 preview: build
 	go run ./cmd/milepost-preview start $(if $(TASK),--task $(TASK)) $(PREVIEW_FLAGS)
 
@@ -135,7 +132,6 @@ install-plists:
 
 install-preview:
 	go build -o "$(INSTALL_DIR)/milepost-preview" ./cmd/milepost-preview
-	ln -sf milepost-preview "$(INSTALL_DIR)/fuda-preview"
 
 # Like deploy, only main is installed: the proxy serves every worktree's
 # preview, so it must not run a branch's unmerged code. Restarting the proxy
@@ -146,4 +142,4 @@ deploy-preview:
 	$(MAKE) restart-preview
 
 restart-preview:
-	launchctl kickstart -k gui/$$(id -u)/$(LAUNCHD_LABEL)-preview || launchctl kickstart -k gui/$$(id -u)/$(LEGACY_LABEL)-preview
+	launchctl kickstart -k gui/$$(id -u)/$(LAUNCHD_LABEL)-preview

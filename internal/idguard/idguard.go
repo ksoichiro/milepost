@@ -86,7 +86,5 @@ func Classify(command string) Check {
 // hook's own environment, or set inline in the command (an inline assignment
 // never reaches the hook's environment).
 func Allowed(command, env string) bool {
-	// The old name still works inline: a session started before the rename may
-	// still be told to use it.
-	return env == "1" || strings.Contains(command, EnvAllow+"=1") || strings.Contains(command, "FUDA_ALLOW_TASK_IDS=1")
+	return env == "1" || strings.Contains(command, EnvAllow+"=1")
 }

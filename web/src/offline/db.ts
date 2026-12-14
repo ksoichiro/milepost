@@ -1,5 +1,4 @@
-import { basePath, storageKey } from "../lib/base";
-import { adoptLegacyOfflineQueue } from "../lib/legacyNames";
+import { storageKey } from "../lib/base";
 import type { Entry } from "./types";
 
 // Thin promise wrapper over IndexedDB. The queue is small (tens of entries at
@@ -30,16 +29,11 @@ function open(): Promise<IDBDatabase> {
       resolve(request.result);
     };
     request.onerror = () => reject(request.error ?? new Error("could not open IndexedDB"));
-  })
-    .then(async (db) => {
-      await adoptLegacyOfflineQueue(db, storeName, basePath);
-      return db;
-    })
-    .catch((error: unknown) => {
-      // A failed open is retried by the next call instead of staying failed.
-      opening = undefined;
-      throw error;
-    });
+  }).catch((error: unknown) => {
+    // A failed open is retried by the next call instead of staying failed.
+    opening = undefined;
+    throw error;
+  });
   return opening;
 }
 

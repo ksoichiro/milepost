@@ -87,7 +87,7 @@ async function startServer(
   }
 
   const log = openSync(join(stateDir, `${name}.log`), "w");
-  const server = spawn(join(root, "bin/fuda"), ["server", "run"], {
+  const server = spawn(join(root, "bin/milepost"), ["server", "run"], {
     cwd: root,
     env: {
       ...process.env,

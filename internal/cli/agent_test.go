@@ -181,10 +181,10 @@ func TestAgentContextServerDown(t *testing.T) {
 func TestAgentContextBadConfig(t *testing.T) {
 	srv := newTestServer(t)
 	cfgHome := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(cfgHome, "fuda"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(cfgHome, "milepost"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cfgHome, "fuda", "config.toml"), []byte("url = = ["), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(cfgHome, "milepost", "config.toml"), []byte("url = = ["), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("XDG_CONFIG_HOME", cfgHome)

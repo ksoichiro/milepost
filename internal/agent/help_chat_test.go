@@ -60,8 +60,8 @@ func TestStartHelpChat(t *testing.T) {
 			t.Errorf("DisallowedTools lacks %s", n)
 		}
 	}
-	for _, prefix := range []string{"mcp__plugin_milepost_milepost__", "mcp__milepost__", "mcp__plugin_fuda_fuda__", "mcp__fuda__"} {
-		if !slices.Contains(info.AllowedTools, prefix+"get_usage_docs") || len(info.AllowedTools) != 4 {
+	for _, prefix := range []string{"mcp__plugin_milepost_milepost__", "mcp__milepost__"} {
+		if !slices.Contains(info.AllowedTools, prefix+"get_usage_docs") || len(info.AllowedTools) != 2 {
 			t.Errorf("AllowedTools = %v", info.AllowedTools)
 		}
 		for _, n := range host.AllFudaTools {

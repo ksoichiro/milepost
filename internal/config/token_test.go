@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func configDir(home string) string { return filepath.Join(home, "cfg", "fuda") }
+func configDir(home string) string { return filepath.Join(home, "cfg", "milepost") }
 
 func writeTokenFile(t *testing.T, path, text string) {
 	t.Helper()
@@ -38,7 +38,7 @@ func TestTokenNoneLeavesAuthOff(t *testing.T) {
 
 func TestTokenDefaultFile(t *testing.T) {
 	home := isolate(t)
-	writeTokenFile(t, filepath.Join(home, "cfg", "fuda", "token"), "from-file\n")
+	writeTokenFile(t, filepath.Join(home, "cfg", "milepost", "token"), "from-file\n")
 	c, warnings := loadWarnings(t)
 	if c.Token != "from-file" {
 		t.Errorf("Token = %q, want the default token file with the newline trimmed", c.Token)
@@ -51,7 +51,7 @@ func TestTokenDefaultFile(t *testing.T) {
 func TestTokenDefaultFileFollowsHomeWithoutXDG(t *testing.T) {
 	home := isolate(t)
 	t.Setenv("XDG_CONFIG_HOME", "")
-	writeTokenFile(t, filepath.Join(home, ".config", "fuda", "token"), "home-token")
+	writeTokenFile(t, filepath.Join(home, ".config", "milepost", "token"), "home-token")
 	c, _ := loadWarnings(t)
 	if c.Token != "home-token" {
 		t.Errorf("Token = %q, want ~/.config/fuda/token", c.Token)
@@ -90,7 +90,7 @@ func TestTokenFileExplicitMissingIsError(t *testing.T) {
 
 func TestTokenFileEmptyIsError(t *testing.T) {
 	home := isolate(t)
-	writeTokenFile(t, filepath.Join(home, "cfg", "fuda", "token"), "\n")
+	writeTokenFile(t, filepath.Join(home, "cfg", "milepost", "token"), "\n")
 	if _, err := Load(); err == nil {
 		t.Error("an empty token file must not start the server without a token")
 	}
@@ -98,7 +98,7 @@ func TestTokenFileEmptyIsError(t *testing.T) {
 
 func TestTokenFileReadableByOthersWarns(t *testing.T) {
 	home := isolate(t)
-	path := filepath.Join(home, "cfg", "fuda", "token")
+	path := filepath.Join(home, "cfg", "milepost", "token")
 	writeTokenFile(t, path, "tok")
 	if err := os.Chmod(path, 0o644); err != nil {
 		t.Fatal(err)
