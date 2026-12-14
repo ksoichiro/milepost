@@ -15,14 +15,14 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/agent/host"
 	"github.com/ksoichiro/milepost/internal/client"
-	fudamcp "github.com/ksoichiro/milepost/internal/mcp"
+	milepostmcp "github.com/ksoichiro/milepost/internal/mcp"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/server"
 	"github.com/ksoichiro/milepost/internal/store"
 )
 
-// newSession wires a real in-process fuda server to an MCP client session.
-func newSession(t *testing.T, actor string, opts ...fudamcp.Option) (*mcp.ClientSession, *client.Client) {
+// newSession wires a real in-process milepost server to an MCP client session.
+func newSession(t *testing.T, actor string, opts ...milepostmcp.Option) (*mcp.ClientSession, *client.Client) {
 	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
@@ -36,7 +36,7 @@ func newSession(t *testing.T, actor string, opts ...fudamcp.Option) (*mcp.Client
 	}
 
 	t1, t2 := mcp.NewInMemoryTransports()
-	ss, err := fudamcp.NewServer(c, "test", opts...).Connect(ctx, t1, nil)
+	ss, err := milepostmcp.NewServer(c, "test", opts...).Connect(ctx, t1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,22 +113,22 @@ func TestToolsListed(t *testing.T) {
 	}
 }
 
-// A help chat denies every fuda tool except get_usage_docs by name, so a tool
-// the server gains must be added to host.AllFudaTools or it would ask the owner.
-func TestAllFudaToolsCoversServerTools(t *testing.T) {
+// A help chat denies every milepost tool except get_usage_docs by name, so a tool
+// the server gains must be added to host.AllMilepostTools or it would ask the owner.
+func TestAllMilepostToolsCoversServerTools(t *testing.T) {
 	cs, _ := newSession(t, "claude-code")
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tool := range res.Tools {
-		if !slices.Contains(host.AllFudaTools, tool.Name) {
-			t.Errorf("tool %s is missing from host.AllFudaTools", tool.Name)
+		if !slices.Contains(host.AllMilepostTools, tool.Name) {
+			t.Errorf("tool %s is missing from host.AllMilepostTools", tool.Name)
 		}
 	}
-	for _, n := range host.HelpFudaTools {
-		if !slices.Contains(host.AllFudaTools, n) {
-			t.Errorf("help tool %s is missing from host.AllFudaTools", n)
+	for _, n := range host.HelpMilepostTools {
+		if !slices.Contains(host.AllMilepostTools, n) {
+			t.Errorf("help tool %s is missing from host.AllMilepostTools", n)
 		}
 	}
 }
@@ -448,7 +448,7 @@ func TestLinkPullRequestFillsLocalContext(t *testing.T) {
 		Getenv:    func(string) string { return "agent-1" },
 		GitBranch: func() (string, error) { return "feat-x", nil },
 	}
-	cs, c := newSession(t, "agent", fudamcp.WithLocalPRContext(local))
+	cs, c := newSession(t, "agent", milepostmcp.WithLocalPRContext(local))
 	if _, err := c.CreateTask(ctx, "MOD", model.CreateTaskInput{Title: "one"}); err != nil {
 		t.Fatal(err)
 	}
@@ -491,7 +491,7 @@ func TestRecordBranchFillsLocalContext(t *testing.T) {
 		GitBranch: func() (string, error) { return "feat-x", nil },
 		GitHead:   func() (string, error) { return "0123abc\n", nil },
 	}
-	cs, c := newSession(t, "agent", fudamcp.WithLocalPRContext(local))
+	cs, c := newSession(t, "agent", milepostmcp.WithLocalPRContext(local))
 	if _, err := c.CreateTask(ctx, "MOD", model.CreateTaskInput{Title: "one"}); err != nil {
 		t.Fatal(err)
 	}
@@ -543,7 +543,7 @@ func TestUpdateTaskRefusalIsReadable(t *testing.T) {
 	}
 	c := client.NewInProcess(server.New(st, server.Options{Version: "test"}), "claude-code").WithAgent(chat.ID)
 	t1, t2 := mcp.NewInMemoryTransports()
-	ss, err := fudamcp.NewServer(c, "test").Connect(ctx, t1, nil)
+	ss, err := milepostmcp.NewServer(c, "test").Connect(ctx, t1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -563,7 +563,7 @@ func TestUpdateTaskRefusalIsReadable(t *testing.T) {
 }
 
 // restartSession is newSession over a handler that records the restart call.
-func restartSession(t *testing.T, opts ...fudamcp.Option) (*mcp.ClientSession, *[]string) {
+func restartSession(t *testing.T, opts ...milepostmcp.Option) (*mcp.ClientSession, *[]string) {
 	t.Helper()
 	var calls []string
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -578,7 +578,7 @@ func restartSession(t *testing.T, opts ...fudamcp.Option) (*mcp.ClientSession, *
 		w.WriteHeader(http.StatusNoContent)
 	})
 	t1, t2 := mcp.NewInMemoryTransports()
-	ss, err := fudamcp.NewServer(client.NewInProcess(h, "agent"), "test", opts...).Connect(context.Background(), t1, nil)
+	ss, err := milepostmcp.NewServer(client.NewInProcess(h, "agent"), "test", opts...).Connect(context.Background(), t1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -610,14 +610,14 @@ func TestRestartToolOnlyOnStdioServer(t *testing.T) {
 	if hasTool(t, cs, "restart_agent_session") {
 		t.Error("the HTTP server must not offer restart_agent_session")
 	}
-	cs, _ = restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(string) string { return "" }}))
+	cs, _ = restartSession(t, milepostmcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(string) string { return "" }}))
 	if !hasTool(t, cs, "restart_agent_session") {
 		t.Error("the stdio server lacks restart_agent_session")
 	}
 }
 
 func TestRestartToolNeedsAgentSession(t *testing.T) {
-	cs, calls := restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(string) string { return "" }}))
+	cs, calls := restartSession(t, milepostmcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(string) string { return "" }}))
 	res := call(t, cs, "restart_agent_session", nil)
 	if !res.IsError || !strings.Contains(text(t, res), "MILEPOST_AGENT_ID") {
 		t.Errorf("result = %v %q", res.IsError, text(t, res))
@@ -629,7 +629,7 @@ func TestRestartToolNeedsAgentSession(t *testing.T) {
 
 func TestRestartToolRestartsOwnSessionAfterTheTurn(t *testing.T) {
 	env := map[string]string{"MILEPOST_AGENT_ID": "SESS1"}
-	cs, calls := restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(k string) string { return env[k] }}))
+	cs, calls := restartSession(t, milepostmcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(k string) string { return env[k] }}))
 	res := call(t, cs, "restart_agent_session", nil)
 	if res.IsError {
 		t.Fatalf("error: %s", text(t, res))
@@ -644,7 +644,7 @@ func TestRestartToolRestartsOwnSessionAfterTheTurn(t *testing.T) {
 
 func TestRestartToolReportsAPIError(t *testing.T) {
 	env := map[string]string{"MILEPOST_AGENT_ID": "missing"}
-	cs, _ := restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(k string) string { return env[k] }}))
+	cs, _ := restartSession(t, milepostmcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(k string) string { return env[k] }}))
 	res := call(t, cs, "restart_agent_session", nil)
 	if !res.IsError || !strings.Contains(text(t, res), "404") {
 		t.Errorf("result = %v %q", res.IsError, text(t, res))

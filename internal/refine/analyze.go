@@ -124,7 +124,7 @@ func (r ClaudeRunner) Analyze(ctx context.Context, in AnalyzeInput) ([]Suggestio
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
-	dir, err := os.MkdirTemp("", "fuda-analyze-")
+	dir, err := os.MkdirTemp("", "milepost-analyze-")
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
@@ -151,7 +151,7 @@ func (r CodexRunner) Analyze(ctx context.Context, in AnalyzeInput) ([]Suggestion
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
-	dir, err := os.MkdirTemp("", "fuda-analyze-")
+	dir, err := os.MkdirTemp("", "milepost-analyze-")
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}

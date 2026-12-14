@@ -28,7 +28,7 @@ import (
 // session ("" when none is pending).
 const (
 	// agentBadge maps the state of session a to its list badge (design 4.6).
-	// A failed session stays failed. Otherwise an attention mark (fuda gave up
+	// A failed session stays failed. Otherwise an attention mark (milepost gave up
 	// on a pull request) needs the owner whatever the session is doing.
 	agentBadge = `CASE WHEN a.state = 'failed' THEN 'failed' WHEN a.attention <> '' THEN 'needs_you'
 			ELSE CASE a.state

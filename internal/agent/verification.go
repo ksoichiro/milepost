@@ -31,7 +31,7 @@ type verdict struct {
 // verdictFor returns the newest verification line for tip that an agent of the
 // task wrote. A line counts only when its SHA is the tip, so a result is never
 // reused after the branch moved, and only when its comment was written by the
-// actor of one of the task's sessions (the owner's or fuda's own comments do
+// actor of one of the task's sessions (the owner's or milepost's own comments do
 // not count). Nothing is read from the session's Actor field: that is who
 // started the session, not the agent.
 func verdictFor(d *model.TaskDetail, tip string) verdict {

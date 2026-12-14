@@ -69,7 +69,7 @@ func (r ClaudeRunner) CheckBlanks(ctx context.Context, in CheckInput) (map[int]s
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
-	dir, err := os.MkdirTemp("", "fuda-check-")
+	dir, err := os.MkdirTemp("", "milepost-check-")
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}

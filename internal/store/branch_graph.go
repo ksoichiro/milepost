@@ -204,7 +204,7 @@ var (
 	}
 )
 
-// fillCommitTasks adds to each commit the tasks fuda knows for it: through a
+// fillCommitTasks adds to each commit the tasks milepost knows for it: through a
 // recorded pull request named as #N in its subject, through the branch its
 // merge subject names, or as the recorded merge commit of a branch. Tasks
 // already on a label of the commit are not repeated.

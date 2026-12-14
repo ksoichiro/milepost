@@ -75,7 +75,7 @@ func (sn *snapshotter) Take(ctx context.Context, repo string) Snapshot {
 	if err != nil {
 		return inPlace("no commits")
 	}
-	dir, err := os.MkdirTemp("", "fuda-refine-")
+	dir, err := os.MkdirTemp("", "milepost-refine-")
 	if err != nil {
 		return inPlace(err.Error())
 	}

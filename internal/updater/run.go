@@ -40,7 +40,7 @@ type Config struct {
 	StateDir string
 	WorkDir  string
 	RepoPath string
-	// BinaryPath is the installed fuda, replaced by the update.
+	// BinaryPath is the installed milepost, replaced by the update.
 	BinaryPath string
 	// Plist and Label identify the production launchd agent; UpdaterLabel is
 	// this agent, restarted last so the next update runs the new code.

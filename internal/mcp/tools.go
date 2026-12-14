@@ -235,11 +235,11 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 		"or set up milepost itself. Without `name` it lists the documents. It needs no server access.",
 		func(_ context.Context, _ *client.Client, in usageDocsIn) (result, error) {
 			if strings.TrimSpace(in.Name) == "" {
-				return result{data: map[string]any{"docs": fuda.Names()}, text: fuda.Index()}, nil
+				return result{data: map[string]any{"docs": milepost.Names()}, text: milepost.Index()}, nil
 			}
-			d, ok := fuda.Get(in.Name)
+			d, ok := milepost.Get(in.Name)
 			if !ok {
-				return result{}, fmt.Errorf("unknown document %q, want one of %s", in.Name, strings.Join(fuda.Names(), ", "))
+				return result{}, fmt.Errorf("unknown document %q, want one of %s", in.Name, strings.Join(milepost.Names(), ", "))
 			}
 			return result{data: map[string]any{"name": d.Name, "content": d.Content}, text: d.Content}, nil
 		})

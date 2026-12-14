@@ -599,7 +599,7 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, err
 			}
 			// Only the owner's message through the API clears the mark. Manager.Send
-			// is also used by fuda's own reactions, which must not.
+			// is also used by milepost's own reactions, which must not.
 			if err := s.st.ClearAgentAttention(ctx, in.SID); err != nil {
 				return nil, mapAgentErr(err)
 			}

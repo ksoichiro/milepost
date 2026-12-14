@@ -56,7 +56,7 @@ function project(id: string, prefix: string, name: string, openTaskCount: number
 
 export const projects: Schemas["ProjectSummary"][] = [
   project("01PROJMOD", "MOD", "Minecraft mod", 3),
-  project("01PROJFUDA", "FUDA", "fuda", 0),
+  project("01PROJFUDA", "FUDA", "milepost", 0),
 ];
 
 const statusSpecs = [

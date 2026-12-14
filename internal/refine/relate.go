@@ -112,7 +112,7 @@ func (r ClaudeRunner) Relate(ctx context.Context, in RelateInput) ([]RelatedCand
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
-	dir, err := os.MkdirTemp("", "fuda-relate-")
+	dir, err := os.MkdirTemp("", "milepost-relate-")
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
@@ -139,7 +139,7 @@ func (r CodexRunner) Relate(ctx context.Context, in RelateInput) ([]RelatedCandi
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
-	dir, err := os.MkdirTemp("", "fuda-relate-")
+	dir, err := os.MkdirTemp("", "milepost-relate-")
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}

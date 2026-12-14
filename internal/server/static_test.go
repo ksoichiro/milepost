@@ -11,7 +11,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/server"
 )
 
-const indexBody = "<!doctype html><html><head><title>fuda</title></head></html>"
+const indexBody = "<!doctype html><html><head><title>milepost</title></head></html>"
 
 func staticServer(t *testing.T, opts ...func(*server.Options)) *httptest.Server {
 	return staticServerWith(t, indexBody, opts...)
@@ -69,7 +69,7 @@ func TestStaticServesIndexForAppRoutes(t *testing.T) {
 	t.Parallel()
 	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
 		resp, body := get(t, ts.URL+prefix+"/p/MOD/tasks/MOD-1")
-		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "<title>fuda</title>") {
+		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "<title>milepost</title>") {
 			t.Fatalf("status=%d body=%q", resp.StatusCode, body)
 		}
 		if got := resp.Header.Get("Cache-Control"); got != "no-cache" {
@@ -196,9 +196,9 @@ func TestIndexInjectsBaseAndLabel(t *testing.T) {
 
 func TestIndexWithoutHead(t *testing.T) {
 	t.Parallel()
-	ts := staticServerWith(t, "<!doctype html><title>fuda</title>", func(o *server.Options) { o.Version = "" })
+	ts := staticServerWith(t, "<!doctype html><title>milepost</title>", func(o *server.Options) { o.Version = "" })
 	_, body := get(t, ts.URL+"/")
-	const want = `<base href="/"><meta name="milepost-base" content="/"><!doctype html><title>fuda</title>`
+	const want = `<base href="/"><meta name="milepost-base" content="/"><!doctype html><title>milepost</title>`
 	if body != want {
 		t.Fatalf("body = %q", body)
 	}

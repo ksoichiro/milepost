@@ -16,7 +16,7 @@ const defaultURL = "http://127.0.0.1:3832"
 
 // noClientAnnotation marks commands that must work without a reachable server
 // or a loadable client config (the client is not built for them).
-const noClientAnnotation = "fuda/no-client"
+const noClientAnnotation = "milepost/no-client"
 
 // app carries state resolved from the root flags to every subcommand.
 type app struct {
@@ -39,7 +39,7 @@ func execute(cmd *cobra.Command) error {
 	return err
 }
 
-// NewRootCmd builds the fuda root command with its persistent flags.
+// NewRootCmd builds the milepost root command with its persistent flags.
 func NewRootCmd() *cobra.Command {
 	a := &app{}
 	root := &cobra.Command{

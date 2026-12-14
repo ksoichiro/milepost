@@ -94,7 +94,7 @@ func (w Worktrees) base(ctx context.Context, repo string) (string, error) {
 // EnsureInitialCommit makes a first commit in repo when it has none, so a
 // worktree has a commit to start from. It reports whether it made one. The
 // commit holds a README.md with the project name and description, as the
-// repository fuda creates itself does. An existing README.md is left alone
+// repository milepost creates itself does. An existing README.md is left alone
 // and other files stay untracked: the commit is empty then, so nothing the
 // owner has not staged is committed for them. The owner's git config applies
 // (identity, signing).

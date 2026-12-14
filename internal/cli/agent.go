@@ -25,7 +25,7 @@ func newAgentCmd(a *app) *cobra.Command {
 	return cmd
 }
 
-// newAgentContextCmd prints what an agent needs to know about the fuda project
+// newAgentContextCmd prints what an agent needs to know about the milepost project
 // of the current repository. It runs from a SessionStart hook whose stdout
 // becomes agent context, so stdout carries only the context lines, diagnostics
 // go to stderr, and the command never fails.
@@ -70,7 +70,7 @@ func runAgentContext(cmd *cobra.Command, a *app, dir string) error {
 	p := matchProject(projects, root)
 	if p == nil {
 		if !inRepo {
-			// A session in ~ or a scratch directory has nothing to do with fuda.
+			// A session in ~ or a scratch directory has nothing to do with milepost.
 			return nil
 		}
 		_, err = fmt.Fprintln(out, "No milepost project has this repository as its repo_path. Set repo_path in the project's settings to link it.")

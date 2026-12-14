@@ -1,4 +1,4 @@
-package fuda
+package milepost
 
 import (
 	"os"

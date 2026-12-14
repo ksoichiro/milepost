@@ -166,7 +166,7 @@ const cancelledSearch = "The AI search was cancelled."
 // claudeStructured runs one confined claude call in an empty temporary
 // directory and returns its structured output.
 func (r ClaudeRunner) claudeStructured(ctx context.Context, schema, modelName, text string, timeout time.Duration) (json.RawMessage, error) {
-	dir, err := os.MkdirTemp("", "fuda-search-")
+	dir, err := os.MkdirTemp("", "milepost-search-")
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
@@ -188,7 +188,7 @@ func (r ClaudeRunner) claudeStructured(ctx context.Context, schema, modelName, t
 // codexStructured runs one codex call in an empty temporary directory and
 // returns its final message.
 func (r CodexRunner) codexStructured(ctx context.Context, schema, modelName, text string, timeout time.Duration) (json.RawMessage, error) {
-	dir, err := os.MkdirTemp("", "fuda-search-")
+	dir, err := os.MkdirTemp("", "milepost-search-")
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}

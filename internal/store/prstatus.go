@@ -75,7 +75,7 @@ func scanPullRequestStatus(r rowScanner, now time.Time) (*model.PullRequest, err
 
 // ListWatchedPullRequests returns the pull requests whose watch or hold has
 // not ended at now, oldest first. A hold keeps a pull request listed while
-// fuda waits on an agent or on CI, even after watch_until has passed;
+// milepost waits on an agent or on CI, even after watch_until has passed;
 // Watching stays derived from watch_until alone.
 func (s *Store) ListWatchedPullRequests(ctx context.Context, now time.Time) ([]model.PullRequest, error) {
 	out := []model.PullRequest{}
@@ -143,7 +143,7 @@ func (s *Store) RecordPullRequestCheck(ctx context.Context, prID string, c model
 // its branch. Without it a prerequisite task whose work sits in a pull request
 // has no head SHA until it finishes, and auto start (which needs one) cannot
 // start its dependents overnight. Only an existing row is updated: a pull
-// request opened outside a fuda session, or one recorded without a branch,
+// request opened outside a milepost session, or one recorded without a branch,
 // leaves task_branches alone. Like the check itself it writes no activity or
 // event. A new SHA clears merge_commit, which is only final for the SHA it was
 // computed from (same rule as RecordBranch).

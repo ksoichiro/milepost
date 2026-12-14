@@ -1,4 +1,4 @@
-// Package query parses the fuda filter language used by list and search.
+// Package query parses the milepost filter language used by list and search.
 package query
 
 import (

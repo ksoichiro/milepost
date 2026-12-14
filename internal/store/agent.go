@@ -635,7 +635,7 @@ func (s *Store) AgentRestartInput(ctx context.Context, sessionID string) (model.
 	return in, err
 }
 
-// SetAgentAttention marks the session as waiting for the owner because fuda
+// SetAgentAttention marks the session as waiting for the owner because milepost
 // stopped reacting to its pull request, and comments why on the task as
 // actor fuda. It does nothing when the session is marked already, so a
 // repeated poll neither comments nor notifies twice.
@@ -671,10 +671,10 @@ func (s *Store) SetAgentAttentionBy(ctx context.Context, actor, sessionID, reaso
 }
 
 // ClearAgentAttention removes the mark and resets the reaction counters of the
-// pull requests the session owns, so that fuda reacts to them afresh once the
+// pull requests the session owns, so that milepost reacts to them afresh once the
 // owner has answered. An unmarked session is left alone: the owner also
-// replies during turns fuda is waiting on (approving a tool call in a
-// resolve turn), and a reset there would make fuda ask again.
+// replies during turns milepost is waiting on (approving a tool call in a
+// resolve turn), and a reset there would make milepost ask again.
 func (s *Store) ClearAgentAttention(ctx context.Context, sessionID string) error {
 	return s.changeAttention(ctx, sessionID, func(tx *sql.Tx, a *model.AgentSession) error {
 		if a.Attention == "" {

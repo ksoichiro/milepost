@@ -1,4 +1,4 @@
-// Package idguard finds fuda task IDs in text that is about to leave for a
+// Package idguard finds milepost task IDs in text that is about to leave for a
 // tracked repository's remote (spec section 4.12).
 package idguard
 
@@ -60,7 +60,7 @@ var (
 
 // Classify reads a Bash command line. Only the git push and gh pr
 // create/edit parts are examined, so other commands that mention a task ID
-// (fuda comment add, for example) are never flagged.
+// (milepost comment add, for example) are never flagged.
 func Classify(command string) Check {
 	var c Check
 	var parts []string

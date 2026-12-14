@@ -463,7 +463,7 @@ func (m *Manager) run(ctx context.Context, rc model.RefineContext, b *backend, n
 		defer snap.Close()
 		workDir = snap.Dir
 	} else {
-		d, err := os.MkdirTemp("", "fuda-refine-")
+		d, err := os.MkdirTemp("", "milepost-refine-")
 		if err != nil {
 			m.fail(rc.RefinementID, &Error{Kind: model.RefineErrorOther, Reason: "Refine failed.", Detail: err.Error()})
 			return
@@ -1365,6 +1365,6 @@ func (m *Manager) Close() {
 	m.wg.Wait()
 }
 
-// Language is the server-wide default language, for text fuda writes without
+// Language is the server-wide default language, for text milepost writes without
 // a model in a project that sets no refine_language.
 func (m *Manager) Language() string { return m.cfg.Language }

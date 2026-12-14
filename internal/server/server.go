@@ -22,7 +22,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/agent/images"
 	"github.com/ksoichiro/milepost/internal/binaries"
 	"github.com/ksoichiro/milepost/internal/client"
-	fudamcp "github.com/ksoichiro/milepost/internal/mcp"
+	milepostmcp "github.com/ksoichiro/milepost/internal/mcp"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/prwatch"
 	"github.com/ksoichiro/milepost/internal/refine"
@@ -180,7 +180,7 @@ func New(st *store.Store, opts Options) http.Handler {
 		if actor == "" {
 			actor = defaultActor
 		}
-		return fudamcp.NewServer(client.NewInProcess(inProcess, actor), opts.Version)
+		return milepostmcp.NewServer(client.NewInProcess(inProcess, actor), opts.Version)
 	}, &mcp.StreamableHTTPOptions{
 		DisableLocalhostProtection: opts.MCPAllowRemote,
 		// Clients that vanish without DELETE would otherwise keep sessions forever.

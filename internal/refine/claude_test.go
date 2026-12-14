@@ -147,7 +147,7 @@ func TestParseResultInvalid(t *testing.T) {
 			if !errors.As(err, &e) || e.Kind != model.RefineErrorInvalidOutput {
 				t.Fatalf("got %v", err)
 			}
-			if e.Reason != "Claude returned output fuda could not read." {
+			if e.Reason != "Claude returned output milepost could not read." {
 				t.Errorf("reason %q", e.Reason)
 			}
 		})
@@ -289,7 +289,7 @@ func TestCheckModelRemovesTempDir(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(filepath.Join(stubDir, "pwd.txt"))
 	dir := strings.TrimSpace(string(raw))
-	if !strings.Contains(dir, "fuda-probe-") {
+	if !strings.Contains(dir, "milepost-probe-") {
 		t.Fatalf("probe ran in %q", dir)
 	}
 	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {

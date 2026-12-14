@@ -11,11 +11,11 @@ import (
 	"time"
 )
 
-// fakeServer is an in-process app-server: it records what fuda sends and the
+// fakeServer is an in-process app-server: it records what milepost sends and the
 // test scripts its answers.
 type fakeServer struct {
 	t     *testing.T
-	toSrv *io.PipeReader // what fuda wrote
+	toSrv *io.PipeReader // what milepost wrote
 	fromW *io.PipeWriter // what the server prints
 	lines chan map[string]any
 	// reads holds the account/rateLimits/read requests. The server answers
@@ -33,7 +33,7 @@ func newFake(t *testing.T) (*fakeServer, io.WriteCloser, io.Reader) {
 		for sc.Scan() {
 			var m map[string]any
 			if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
-				t.Errorf("fuda wrote bad json: %s", sc.Bytes())
+				t.Errorf("milepost wrote bad json: %s", sc.Bytes())
 				continue
 			}
 			if m["method"] == "account/rateLimits/read" {
@@ -49,17 +49,17 @@ func newFake(t *testing.T) (*fakeServer, io.WriteCloser, io.Reader) {
 	return f, inW, outR
 }
 
-// next waits for the next line fuda sent.
+// next waits for the next line milepost sent.
 func (f *fakeServer) next() map[string]any {
 	f.t.Helper()
 	select {
 	case m, ok := <-f.lines:
 		if !ok {
-			f.t.Fatal("fuda closed the server's stdin")
+			f.t.Fatal("milepost closed the server's stdin")
 		}
 		return m
 	case <-time.After(5 * time.Second):
-		f.t.Fatal("timed out waiting for a line from fuda")
+		f.t.Fatal("timed out waiting for a line from milepost")
 	}
 	return nil
 }

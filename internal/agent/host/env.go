@@ -89,7 +89,7 @@ func CheckpointEnv(base []string, readOnly bool) []string {
 	return append(slices.Clip(base), "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1")
 }
 
-// CodexActor is the actor of writes a Codex session makes through the fuda CLI.
+// CodexActor is the actor of writes a Codex session makes through the milepost CLI.
 const CodexActor = "codex"
 
 // CodexEnv returns base for a Codex process: without the OpenAI credentials
@@ -206,8 +206,8 @@ func CodexPnpmStore(env []string, goos string) ([]string, string) {
 	return out, store
 }
 
-// ChatFudaTools are the fuda MCP tools an Ask chat may call without an
-// approval card. Everything fuda holds can be edited back afterwards, so the
+// ChatMilepostTools are the milepost MCP tools an Ask chat may call without an
+// approval card. Everything milepost holds can be edited back afterwards, so the
 // tools that create or change tasks, comments, links, branches and milestones
 // are listed along with the ones that read. The delete tools (not undoable,
 // and a task delete takes its comments and links with it) and
@@ -215,7 +215,7 @@ func CodexPnpmStore(env []string, goos string) ([]string, string) {
 // Claude's --allowedTools and Codex's enabled_tools both take this one list.
 // Codex has no per-tool deny list and never asks, so a tool missing here is
 // unusable there.
-var ChatFudaTools = []string{
+var ChatMilepostTools = []string{
 	"list_projects", "list_tasks", "search_tasks", "get_task", "list_milestones", "list_labels", "list_statuses", "list_task_types",
 	"create_task", "update_task", "move_task", "move_task_to_project",
 	"add_comment", "update_comment",
@@ -223,16 +223,16 @@ var ChatFudaTools = []string{
 	"create_milestone", "update_milestone",
 }
 
-// HelpFudaTools are the fuda MCP tools a help chat may call: only the one that
-// returns fuda's own documentation. The chat answers questions about using
-// fuda, so it needs no task data, and it gets no approval cards.
-var HelpFudaTools = []string{"get_usage_docs"}
+// HelpMilepostTools are the milepost MCP tools a help chat may call: only the one that
+// returns milepost's own documentation. The chat answers questions about using
+// milepost, so it needs no task data, and it gets no approval cards.
+var HelpMilepostTools = []string{"get_usage_docs"}
 
-// AllFudaTools is every tool of the fuda MCP server. A help chat denies each
-// one that HelpFudaTools does not name, since Claude Code asks the owner about
+// AllMilepostTools is every tool of the milepost MCP server. A help chat denies each
+// one that HelpMilepostTools does not name, since Claude Code asks the owner about
 // a tool that is neither allowed nor denied. A test in internal/mcp fails when
 // the server gains a tool this list lacks.
-var AllFudaTools = []string{
+var AllMilepostTools = []string{
 	"get_usage_docs",
 	"list_projects", "list_tasks", "search_tasks", "get_task", "list_milestones", "list_labels", "list_statuses", "list_task_types",
 	"create_task", "update_task", "move_task", "move_task_to_project", "delete_task",
@@ -242,23 +242,23 @@ var AllFudaTools = []string{
 	"restart_agent_session",
 }
 
-// TaskFudaTools is every fuda MCP tool except restart_agent_session. An agent
+// TaskMilepostTools is every milepost MCP tool except restart_agent_session. An agent
 // does not restart its own session: it could change its instructions (CLAUDE.md,
 // hooks, the plugin) and load them at once, with nobody reviewing the change.
 // The owner restarts from the Agent tab. Claude gets the same exclusion as a
 // deny rule (internal/agent), Codex as this enabled_tools list.
-func TaskFudaTools() []string {
-	return slices.DeleteFunc(slices.Clone(AllFudaTools), func(n string) bool { return n == "restart_agent_session" })
+func TaskMilepostTools() []string {
+	return slices.DeleteFunc(slices.Clone(AllMilepostTools), func(n string) bool { return n == "restart_agent_session" })
 }
 
-// CodexMCPArgs returns the `-c` overrides that give a Codex process the fuda
+// CodexMCPArgs returns the `-c` overrides that give a Codex process the milepost
 // MCP server, run through the wrapper script that holds the server URL and
 // token (WritePlugin). Codex starts MCP servers itself, outside its shell
 // sandbox, so the server reaches 127.0.0.1 without any network setting.
-// readOnly limits the server to ChatFudaTools.
+// readOnly limits the server to ChatMilepostTools.
 func CodexMCPArgs(wrapper string, readOnly bool) []string {
 	if readOnly {
-		return CodexMCPArgsFor(wrapper, ChatFudaTools)
+		return CodexMCPArgsFor(wrapper, ChatMilepostTools)
 	}
 	return CodexMCPArgsFor(wrapper, nil)
 }

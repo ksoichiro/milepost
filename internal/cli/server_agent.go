@@ -176,7 +176,7 @@ func newGitHub(cfg config.Config, login []string) agent.GitHubClient {
 }
 
 // serverLoginEnv reads the owner's login shell environment for gh and for
-// fuda's own git commands. It holds the gh token (keychain) and the PATH that
+// milepost's own git commands. It holds the gh token (keychain) and the PATH that
 // finds gpg for signed commits, which launchd's environment lacks. Nil, with
 // a warning, means the server's own environment: the shell could not be read,
 // or the agents are stubs, whose throwaway servers must not depend on the

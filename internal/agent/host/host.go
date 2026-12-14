@@ -93,13 +93,13 @@ type Config struct {
 	// it when it fell back to its own environment.
 	EnvWarning string
 	// Binary, URL and Token go into the injected plugin's wrapper script
-	// (WritePlugin). Binary is this fuda executable.
+	// (WritePlugin). Binary is this milepost executable.
 	Binary, URL, Token string
 }
 
 // ClaudeArgs returns claude's flags for the session (design 4.4).
 //
-// pluginDir, when set, is the fuda plugin written for this session. It is
+// pluginDir, when set, is the milepost plugin written for this session. It is
 // passed on every start and resume, and replaces an installed plugin of the
 // same name, so the owner's own copy never competes with it.
 func ClaudeArgs(info client.AgentHostInfo, pluginDir string) []string {
@@ -258,7 +258,7 @@ func Run(ctx context.Context, cfg Config) error {
 	pluginDir, pluginErr := "", error(nil)
 	// A Codex session cannot load the Claude Code plugin, but it gets the same
 	// wrapper script as an MCP server (CodexMCPArgs). That includes an Ask
-	// chat, limited to ChatFudaTools.
+	// chat, limited to ChatMilepostTools.
 	if (info.InjectPlugin || (isCodex && info.ReadOnly)) && cfg.SpoolDir != "" {
 		pluginDir = filepath.Join(cfg.SpoolDir, "plugin", cfg.SessionID)
 		if pluginErr = WritePlugin(plugins.FS(), pluginDir, cfg.Binary, cfg.URL, cfg.Token, cfg.SessionID); pluginErr != nil {
@@ -280,14 +280,14 @@ func Run(ctx context.Context, cfg Config) error {
 			var tools []string
 			if info.ReadOnly {
 				// A help chat lists its own tools; a project chat gets the default.
-				tools = info.FudaTools
+				tools = info.MilepostTools
 				if len(tools) == 0 {
-					tools = ChatFudaTools
+					tools = ChatMilepostTools
 				}
 			} else {
 				// Codex has no deny list, so a task session names every tool
 				// but the one it may not call.
-				tools = TaskFudaTools()
+				tools = TaskMilepostTools()
 			}
 			argv = append(argv, CodexMCPArgsFor(filepath.Join(pluginDir, "scripts", "milepost"), tools)...)
 			if !info.ReadOnly {

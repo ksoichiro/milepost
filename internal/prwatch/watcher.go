@@ -57,7 +57,7 @@ func (w *Watcher) Run(every time.Duration) {
 }
 
 // Tick checks every watched pull request once, one after another so gh is
-// not called in parallel within a tick. A pull request fuda reacts to may
+// not called in parallel within a tick. A pull request milepost reacts to may
 // hold the tick for as long as Manager.Send waits for the agent's host to
 // acknowledge the message.
 func (w *Watcher) Tick(ctx context.Context) {

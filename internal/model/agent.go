@@ -20,7 +20,7 @@ const (
 	AgentFinished       AgentState = "finished"
 )
 
-// Why fuda stopped reacting to a pull request of a session and waits for the
+// Why milepost stopped reacting to a pull request of a session and waits for the
 // owner (AgentSession.Attention).
 const (
 	AttentionCIFailing = "CI failing"
@@ -243,9 +243,9 @@ type AgentHostInfo struct {
 	// ReadOnly is set for a chat. Claude Code is kept from writing by
 	// DisallowedTools, Codex by a read-only sandbox.
 	ReadOnly bool `json:"read_only" doc:"The session may not write (chats); a Codex host runs it in a read-only sandbox"`
-	// FudaTools limits the fuda MCP tools a read-only Codex session may call.
-	// Empty means ChatFudaTools.
-	FudaTools []string `json:"fuda_tools,omitempty" doc:"milepost MCP tools a read-only Codex session may call; empty means the default chat list"`
+	// MilepostTools limits the milepost MCP tools a read-only Codex session may call.
+	// Empty means ChatMilepostTools.
+	MilepostTools []string `json:"fuda_tools,omitempty" doc:"milepost MCP tools a read-only Codex session may call; empty means the default chat list"`
 	// Rewind is set for one host start only: the host resumes a conversation
 	// cut back to before the owner's last message.
 	Rewind *AgentRewind `json:"rewind,omitempty" doc:"Cut the resumed conversation back to before the owner's last message (claude only)"`

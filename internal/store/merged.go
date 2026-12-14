@@ -211,7 +211,7 @@ func compareBool(a, b bool) int {
 
 // classifyMergedFiles puts each file in the first class whose rule matches
 // and returns the classes present in a fixed order, with the files that match
-// the instruction globs. The rules are code, not configuration, because fuda
+// the instruction globs. The rules are code, not configuration, because milepost
 // tracks its own layout here.
 func classifyMergedFiles(instructionPatterns, files []string) (kinds, instruction []string) {
 	instruction = model.MatchInstructionPaths(instructionPatterns, files)

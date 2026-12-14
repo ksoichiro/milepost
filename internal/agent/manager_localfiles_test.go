@@ -281,7 +281,7 @@ func TestResumeFinishedOverStrayDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, ev := range evs {
-		if ev.Source == "owner" && strings.Contains(string(ev.Payload), "fuda recreated") {
+		if ev.Source == "owner" && strings.Contains(string(ev.Payload), "milepost recreated") {
 			t.Errorf("the owner event holds the note: %s", ev.Payload)
 		}
 	}

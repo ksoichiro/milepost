@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// runGuard feeds a PreToolUse hook payload to `fuda agent guard` and returns
+// runGuard feeds a PreToolUse hook payload to `milepost agent guard` and returns
 // the permission decision it prints ("" when it stays silent) and its reason.
 func runGuard(t *testing.T, srv *httptest.Server, cwd, command string) (decision, reason string) {
 	t.Helper()
@@ -63,7 +63,7 @@ func TestGuardIgnoresOtherCommands(t *testing.T) {
 	if d, _ := runGuard(t, srv, repo, "make ci"); d != "" {
 		t.Errorf("decision = %q", d)
 	}
-	if d, _ := runGuard(t, srv, repo, "fuda comment add MOD-1 -m done"); d != "" {
+	if d, _ := runGuard(t, srv, repo, "milepost comment add MOD-1 -m done"); d != "" {
 		t.Errorf("decision = %q", d)
 	}
 }

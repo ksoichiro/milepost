@@ -29,9 +29,9 @@ test("rendersProjectsWithOpenCounts", async () => {
 
   const projects = await screen.findByRole("navigation", { name: "Projects" });
   const mod = await within(projects).findByRole("link", { name: /MOD/ });
-  const fuda = within(projects).getByRole("link", { name: /FUDA/ });
+  const milepost = within(projects).getByRole("link", { name: /FUDA/ });
   expect(within(mod).getByTestId("open-count")).toHaveTextContent("3");
-  expect(within(fuda).getByTestId("open-count")).toHaveTextContent("0");
+  expect(within(milepost).getByTestId("open-count")).toHaveTextContent("0");
   expect(mod).toHaveAttribute("href", "/p/MOD");
 });
 
@@ -238,8 +238,8 @@ test("drawsNoWorkingBadgeWhenNothingWorks", async () => {
 });
 
 test("listsTheInboxFirstWithAnInboxIcon", async () => {
-  const fuda = projects.find((project) => project.prefix === "FUDA");
-  if (fuda) fuda.inbox = true;
+  const milepost = projects.find((project) => project.prefix === "FUDA");
+  if (milepost) milepost.inbox = true;
   renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
 
   const nav = await screen.findByRole("navigation", { name: "Projects" });

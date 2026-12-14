@@ -373,8 +373,8 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 		info.AppendSystemPrompt = strings.TrimRight(HelpSystemPrompt(m.cfg.DefaultLanguage), "\n") + "\n\n" + AskInstruction
 		info.DisallowedTools = helpDisallowedTools()
 		info.AllowedTools = helpAllowedTools()
-		info.FudaTools = slices.Clone(host.HelpFudaTools)
-		// The embedded plugin gives the chat the fuda MCP server under a name
+		info.MilepostTools = slices.Clone(host.HelpMilepostTools)
+		// The embedded plugin gives the chat the milepost MCP server under a name
 		// known here, so the allow and deny lists above match it. Claude Code
 		// loads it for the documentation tool only; the rest are denied.
 		info.InjectPlugin = true
@@ -491,7 +491,7 @@ func (m *Manager) FailCommand(sessionID, commandID, reason string) error {
 }
 
 // newConversationID is the ID a new session starts its conversation with.
-// Claude Code takes the ID from fuda; Codex chooses its thread ID itself, and
+// Claude Code takes the ID from milepost; Codex chooses its thread ID itself, and
 // the first init event reports it.
 func newConversationID(backend string) string {
 	if strings.TrimSpace(backend) == model.AgentBackendCodex {

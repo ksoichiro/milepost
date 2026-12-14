@@ -1,4 +1,4 @@
-// Package mcp exposes fuda to AI agents as a Model Context Protocol server.
+// Package mcp exposes milepost to AI agents as a Model Context Protocol server.
 package mcp
 
 import (
@@ -27,7 +27,7 @@ func WithLocalPRContext(l client.LocalPRContext) Option {
 	return func(o *options) { o.local = l }
 }
 
-// NewServer returns an MCP server whose tools and resources call the fuda API through c.
+// NewServer returns an MCP server whose tools and resources call the milepost API through c.
 func NewServer(c *client.Client, version string, opts ...Option) *mcp.Server {
 	var o options
 	for _, opt := range opts {

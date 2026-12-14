@@ -202,7 +202,7 @@ func TestAgentContextBadConfig(t *testing.T) {
 }
 
 func TestAgentHostConfigFromEnv(t *testing.T) {
-	t.Setenv("MILEPOST_AGENT_CLAUDE", `["/bin/fuda","agent","stub-claude"]`)
+	t.Setenv("MILEPOST_AGENT_CLAUDE", `["/bin/milepost","agent","stub-claude"]`)
 	t.Setenv("MILEPOST_AGENT_SPOOL", "/data/agents")
 	t.Setenv("MILEPOST_AGENT_IDLE_TIMEOUT", "2h")
 	t.Setenv("MILEPOST_TOKEN", "secret")
@@ -211,7 +211,7 @@ func TestAgentHostConfigFromEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(cfg.ClaudeArgv, " ") != "/bin/fuda agent stub-claude" || cfg.SpoolDir != "/data/agents" || cfg.IdleTimeout != 2*time.Hour {
+	if strings.Join(cfg.ClaudeArgv, " ") != "/bin/milepost agent stub-claude" || cfg.SpoolDir != "/data/agents" || cfg.IdleTimeout != 2*time.Hour {
 		t.Errorf("cfg = %+v", cfg)
 	}
 	// The login shell failed, so the host's own environment is used, without the token.

@@ -21,7 +21,7 @@ import {
 // Owns what starting a chat needs: whether it can start, the Backend, Model and Effort
 // choices (remembered per device apart from the task start dialog, prefilled
 // by the server-wide agent defaults), the request and the move to the chat.
-// A missing prefix starts a help chat (a question about fuda, with no project).
+// A missing prefix starts a help chat (a question about milepost, with no project).
 export function useChatStart(
   prefix: string | undefined,
   opts: {

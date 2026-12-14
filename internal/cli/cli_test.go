@@ -33,7 +33,7 @@ func newTestServer(t *testing.T) *httptest.Server {
 	return ts
 }
 
-// runCLI runs the fuda command against srv and returns its stdout.
+// runCLI runs the milepost command against srv and returns its stdout.
 func runCLI(t *testing.T, srv *httptest.Server, args ...string) (string, error) {
 	t.Helper()
 	out, _, err := runCLIErr(t, srv, args...)
@@ -62,7 +62,7 @@ func mustRun(t *testing.T, srv *httptest.Server, args ...string) string {
 	t.Helper()
 	out, err := runCLI(t, srv, args...)
 	if err != nil {
-		t.Fatalf("fuda %v: %v", args, err)
+		t.Fatalf("milepost %v: %v", args, err)
 	}
 	return out
 }

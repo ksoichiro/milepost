@@ -187,7 +187,7 @@ func (w *Watcher) rerun(ctx context.Context, pr model.PullRequest, c model.PRChe
 // request asks the agent to act and keeps the pull request watched until
 // the outcome is seen. When the message cannot be delivered it asks the
 // owner instead and reports false: the counters have advanced, and with no
-// new reading fuda would never ask again.
+// new reading milepost would never ask again.
 func (w *Watcher) request(ctx context.Context, sessionID string, pr model.PullRequest, text, reason string,
 	unreachable func(error) string, next *model.PRReaction, now time.Time) bool {
 	if err := w.sender.Send(ctx, sessionID, text, nil); err != nil {

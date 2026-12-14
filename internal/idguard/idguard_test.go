@@ -48,7 +48,7 @@ func TestClassify(t *testing.T) {
 		{"unrelated", "ls -la", false, "", nil},
 		{"push", "git push -u origin feat/x", true, "feat/x", nil},
 		{"push after other command", "make ci && git push", true, "", nil},
-		{"other command mentioning an ID is not scanned", "fuda comment add MOD-1 -m x && git push origin b", true, "origin b", nil},
+		{"other command mentioning an ID is not scanned", "milepost comment add MOD-1 -m x && git push origin b", true, "origin b", nil},
 		{"gh pr create", `gh pr create --title "t MOD-1" --body-file .pr-body.local.md`, false, "t MOD-1", []string{".pr-body.local.md"}},
 		{"gh pr edit short flag", "gh pr edit 3 -F body.md", false, "", []string{"body.md"}},
 		{"gh pr view is ignored", "gh pr view 3", false, "", nil},
@@ -64,7 +64,7 @@ func TestClassify(t *testing.T) {
 			if tt.textHas != "" && !strings.Contains(c.Text, tt.textHas) {
 				t.Errorf("Text = %q lacks %q", c.Text, tt.textHas)
 			}
-			if tt.textHas == "" && c.Text != "" && tt.command == "fuda comment add MOD-1 -m x && git push" {
+			if tt.textHas == "" && c.Text != "" && tt.command == "milepost comment add MOD-1 -m x && git push" {
 				t.Errorf("Text = %q", c.Text)
 			}
 			if !reflect.DeepEqual(c.BodyFiles, tt.bodyFiles) {
@@ -75,7 +75,7 @@ func TestClassify(t *testing.T) {
 }
 
 func TestClassifyPushTextStopsAtSeparator(t *testing.T) {
-	c := Classify("git push origin b && fuda comment add MOD-1 -m done")
+	c := Classify("git push origin b && milepost comment add MOD-1 -m done")
 	if Scan("MOD", c.Text) != nil {
 		t.Errorf("Text = %q should not include the later command", c.Text)
 	}

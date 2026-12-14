@@ -72,8 +72,8 @@ test("showsNeedsYouCountsOnTasksAndAsk", async () => {
 });
 
 test("listsTheInboxFirst", async () => {
-  const fuda = projects.find((project) => project.prefix === "FUDA");
-  if (fuda) fuda.inbox = true;
+  const milepost = projects.find((project) => project.prefix === "FUDA");
+  if (milepost) milepost.inbox = true;
   renderWithProviders(<ProjectMenu currentPrefix="MOD" />, { route: "/p/MOD" });
 
   await userEvent.click(await screen.findByRole("button", { name: "Project menu" }));

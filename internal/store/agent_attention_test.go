@@ -123,7 +123,7 @@ func TestClearAttentionResetsCounters(t *testing.T) {
 	owned, other := link(1, "b"), link(2, "elsewhere")
 	setState(t, s, a.ID, model.AgentIdle)
 	// An owner reply to an unmarked session (say, approving a tool call in a
-	// resolve turn) must not reset what fuda is waiting on.
+	// resolve turn) must not reset what milepost is waiting on.
 	if err := s.ClearAgentAttention(t.Context(), a.ID); err != nil {
 		t.Fatal(err)
 	}

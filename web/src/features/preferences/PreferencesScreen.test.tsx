@@ -32,7 +32,7 @@ afterEach(() => {
   resetSchemeCatalog();
 });
 
-test("askAboutFudaIsAButtonThatOpensANewHelpChat", async () => {
+test("askAboutMilepostIsAButtonThatOpensANewHelpChat", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/preferences");
 

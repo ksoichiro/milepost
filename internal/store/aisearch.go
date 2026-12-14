@@ -359,7 +359,7 @@ func (s *Store) AISearchCandidates(ctx context.Context, prefix, query string) ([
 }
 
 // scanTaskComments returns the newest comments of a task that a person or an
-// agent wrote, leaving out fuda's own (refine proposals, auto start notes).
+// agent wrote, leaving out milepost's own (refine proposals, auto start notes).
 func scanTaskComments(tx *sql.Tx, taskID string) ([]string, error) {
 	rows, err := tx.Query(`SELECT body FROM comments WHERE task_id = ?
 		AND actor NOT IN ('fuda-auto-start', 'fuda-auto-refine')

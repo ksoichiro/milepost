@@ -128,7 +128,7 @@ func (c MergeCheck) Run(ctx context.Context, in CheckInput) (model.BranchCheck, 
 	// signed nor run through hooks: a passphrase prompt or a hook that needs a
 	// terminal would hold the check until it times out. A fixed identity
 	// covers a server without user.name.
-	out, code, err := g.run(ctx, dir, "-c", "commit.gpgsign=false", "-c", "user.name=fuda", "-c", "user.email=fuda@localhost",
+	out, code, err := g.run(ctx, dir, "-c", "commit.gpgsign=false", "-c", "user.name=milepost", "-c", "user.email=milepost@localhost",
 		"merge", "--no-ff", "--no-edit", "--no-verify", tip)
 	if err != nil || code != 0 {
 		if cerr := ctx.Err(); cerr != nil {

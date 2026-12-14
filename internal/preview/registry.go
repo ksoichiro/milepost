@@ -23,7 +23,7 @@ type Entry struct {
 	PID       int       `json:"pid"`
 	StartedAt time.Time `json:"started_at"`
 	Commit    string    `json:"commit"`
-	// Task is the fuda task ID the preview was started for, if any. It is
+	// Task is the milepost task ID the preview was started for, if any. It is
 	// omitted when empty because the proxy is installed from main and may
 	// read entries written by older or newer branches.
 	Task string `json:"task,omitempty"`

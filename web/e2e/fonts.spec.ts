@@ -13,7 +13,7 @@ test("fonts: a stylesheet URL loads and a bad one shows the error", async ({ pag
       status: 200,
       contentType: "text/css",
       headers: { "access-control-allow-origin": "*" },
-      body: '@font-face { font-family: "FudaTest"; src: local("Arial"); }',
+      body: '@font-face { font-family: "MilepostTest"; src: local("Arial"); }',
     }),
   );
   await page.route(MISSING_URL, (route) =>

@@ -49,7 +49,7 @@ func (r ClaudeRunner) ClassifyDifficulty(ctx context.Context, in Input, checkMod
 	if err != nil {
 		return "", err
 	}
-	dir, err := os.MkdirTemp("", "fuda-difficulty-")
+	dir, err := os.MkdirTemp("", "milepost-difficulty-")
 	if err != nil {
 		return "", err
 	}
@@ -74,7 +74,7 @@ func (r CodexRunner) ClassifyDifficulty(ctx context.Context, in Input, checkMode
 	if err != nil {
 		return "", err
 	}
-	dir, err := os.MkdirTemp("", "fuda-difficulty-")
+	dir, err := os.MkdirTemp("", "milepost-difficulty-")
 	if err != nil {
 		return "", err
 	}

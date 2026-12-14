@@ -129,7 +129,7 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     // The dev server only serves the UI; API and MCP calls go to a locally
-    // running `fuda server run`, which keeps the browser on one origin.
+    // running `milepost server run`, which keeps the browser on one origin.
     proxy: {
       "/api": "http://127.0.0.1:3832",
       "/mcp": "http://127.0.0.1:3832",

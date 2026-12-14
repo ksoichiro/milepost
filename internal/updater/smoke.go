@@ -16,7 +16,7 @@ import (
 // GET /api/v1/health and returns the version it reports. The process is
 // stopped before it returns.
 func Smoke(ctx context.Context, binary string) (string, error) {
-	dataDir, err := os.MkdirTemp("", "fuda-smoke-")
+	dataDir, err := os.MkdirTemp("", "milepost-smoke-")
 	if err != nil {
 		return "", err
 	}

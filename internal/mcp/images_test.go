@@ -11,7 +11,7 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/agent/images"
 	"github.com/ksoichiro/milepost/internal/client"
-	fudamcp "github.com/ksoichiro/milepost/internal/mcp"
+	milepostmcp "github.com/ksoichiro/milepost/internal/mcp"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/server"
 	"github.com/ksoichiro/milepost/internal/store"
@@ -33,7 +33,7 @@ func newImageSession(t *testing.T) (*mcp.ClientSession, *client.Client) {
 		t.Fatal(err)
 	}
 	t1, t2 := mcp.NewInMemoryTransports()
-	ss, err := fudamcp.NewServer(c, "test").Connect(ctx, t1, nil)
+	ss, err := milepostmcp.NewServer(c, "test").Connect(ctx, t1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

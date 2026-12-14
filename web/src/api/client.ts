@@ -53,7 +53,7 @@ async function toApiError(response: Response): Promise<ApiError> {
   );
 }
 
-const fudaMiddleware: Middleware = {
+const milepostMiddleware: Middleware = {
   onRequest({ request }) {
     const { actor, token } = getPreferences();
     if (request.method !== "GET" && request.method !== "HEAD") {
@@ -96,7 +96,7 @@ export const api = createClient<paths>({
   fetch: (request) => globalThis.fetch(request),
 });
 
-api.use(fudaMiddleware);
+api.use(milepostMiddleware);
 
 // Every non-2xx response already threw ApiError in the middleware; this only
 // narrows the openapi-fetch result type for callers.

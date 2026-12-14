@@ -64,7 +64,7 @@ func TestStartHelpChat(t *testing.T) {
 		if !slices.Contains(info.AllowedTools, prefix+"get_usage_docs") || len(info.AllowedTools) != 2 {
 			t.Errorf("AllowedTools = %v", info.AllowedTools)
 		}
-		for _, n := range host.AllFudaTools {
+		for _, n := range host.AllMilepostTools {
 			denied := slices.Contains(info.DisallowedTools, prefix+n)
 			if n == "get_usage_docs" && denied {
 				t.Errorf("%s%s is denied", prefix, n)
@@ -74,8 +74,8 @@ func TestStartHelpChat(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(info.FudaTools, []string{"get_usage_docs"}) {
-		t.Errorf("FudaTools = %v", info.FudaTools)
+	if !slices.Equal(info.MilepostTools, []string{"get_usage_docs"}) {
+		t.Errorf("MilepostTools = %v", info.MilepostTools)
 	}
 }
 

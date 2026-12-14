@@ -784,7 +784,7 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		managed, cloneURL := p.RepoManaged, p.RepoCloneURL
 		if in.RepoPath != nil {
 			repoPath = nullIfEmpty(in.RepoPath)
-			// A hand-set path is no longer the directory fuda made or cloned.
+			// A hand-set path is no longer the directory milepost made or cloned.
 			if p.RepoPath == nil || *in.RepoPath != *p.RepoPath {
 				managed, cloneURL = false, ""
 			}
@@ -921,7 +921,7 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 	return out, nil
 }
 
-// SetProjectRepository records a repository fuda created (cloneURL empty) or
+// SetProjectRepository records a repository milepost created (cloneURL empty) or
 // cloned at path for the project. A project that already has a repo_path is
 // refused with ErrConflict: Create repository is only for projects without
 // one. A repository without a remote has nowhere to open pull requests, so it

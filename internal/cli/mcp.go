@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ksoichiro/milepost/internal/client"
-	fudamcp "github.com/ksoichiro/milepost/internal/mcp"
+	milepostmcp "github.com/ksoichiro/milepost/internal/mcp"
 )
 
 func newMCPCmd(a *app) *cobra.Command {
@@ -27,7 +27,7 @@ func newMCPStdioCmd(a *app) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Stdout carries the protocol, so logs go to stderr at warn level or above.
 			slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))
-			return fudamcp.NewServer(a.client, Version, fudamcp.WithLocalPRContext(client.DefaultLocalPRContext())).Run(ctx(cmd), &mcp.StdioTransport{})
+			return milepostmcp.NewServer(a.client, Version, milepostmcp.WithLocalPRContext(client.DefaultLocalPRContext())).Run(ctx(cmd), &mcp.StdioTransport{})
 		},
 	}
 }

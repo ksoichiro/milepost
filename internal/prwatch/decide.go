@@ -2,7 +2,7 @@ package prwatch
 
 import "github.com/ksoichiro/milepost/internal/model"
 
-// Action is one reaction fuda takes to a new reading of a pull request.
+// Action is one reaction milepost takes to a new reading of a pull request.
 type Action int
 
 const (
@@ -17,7 +17,7 @@ const (
 	ActAttentionCINoPush
 )
 
-// maxRequests caps how many times fuda asks an agent to fix CI or resolve a
+// maxRequests caps how many times milepost asks an agent to fix CI or resolve a
 // conflict before it gives up and asks the owner.
 const maxRequests = 2
 

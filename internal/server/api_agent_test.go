@@ -842,7 +842,7 @@ func TestCancelAgentAutoResume(t *testing.T) {
 	}
 }
 
-// markedSession is liveSession with an attention mark set by fuda.
+// markedSession is liveSession with an attention mark set by milepost.
 func (e *agentAPIEnv) markedSession(t *testing.T) *model.AgentSession {
 	t.Helper()
 	a := e.liveSession(t)
@@ -872,7 +872,7 @@ func TestSendClearsAttentionOnlyFromAPI(t *testing.T) {
 	var mgr *agent.Manager
 	e := newAgentAPI(t, func(o *server.Options) { mgr = o.Agent })
 	a := e.markedSession(t)
-	// Fuda's own reactions call Manager.Send directly. Whether the host takes
+	// Milepost's own reactions call Manager.Send directly. Whether the host takes
 	// the message does not matter here, only that the mark stays.
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()

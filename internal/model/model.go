@@ -1,4 +1,4 @@
-// Package model defines the fuda domain types shared by the store, API, CLI and MCP layers.
+// Package model defines the milepost domain types shared by the store, API, CLI and MCP layers.
 package model
 
 import (
@@ -129,7 +129,7 @@ type Project struct {
 	RefineReviewToTodo bool `json:"refine_review_to_todo" required:"false"`
 	// MergedReviewEnabled shows the Merged view and counts unreviewed merges
 	// in the badges. Off, the project's merges are neither listed nor counted
-	// (for projects that commit to main outside fuda).
+	// (for projects that commit to main outside milepost).
 	MergedReviewEnabled bool `json:"merged_review_enabled" required:"false"`
 	// AgentLocalFiles are glob patterns, relative to the repository root, of
 	// untracked files copied into an agent session's worktree. Never null.
@@ -151,10 +151,10 @@ type Project struct {
 	// automatic merge. Empty lets only documentation-only changes pass.
 	AutoMergeCheckCommand string `json:"auto_merge_check_command" required:"false"`
 	// AutoMergeCheckSource is where gate 7 of the auto-merge gets its
-	// evidence: "command" (default, fuda runs the command) or "github_ci"
+	// evidence: "command" (default, milepost runs the command) or "github_ci"
 	// (the pull request's CI result; only for integration "pr").
 	AutoMergeCheckSource string `json:"auto_merge_check_source" required:"false" enum:"command,github_ci"`
-	// RepoManaged means fuda created or cloned RepoPath under its repos
+	// RepoManaged means milepost created or cloned RepoPath under its repos
 	// directory (Create repository).
 	RepoManaged bool `json:"repo_managed" required:"false"`
 	// RepoCloneURL is the remote RepoPath was cloned from. When the directory
@@ -375,7 +375,7 @@ type PullRequest struct {
 	Reaction PRReaction `json:"-"`
 }
 
-// PRReaction is what fuda remembers about its reactions to one pull request:
+// PRReaction is what milepost remembers about its reactions to one pull request:
 // which commit it asked GitHub to rerun, how often it asked the agent to fix
 // CI or resolve conflicts, and how long to keep watching.
 type PRReaction struct {
@@ -447,7 +447,7 @@ type TaskBranch struct {
 	Merge     BranchMerge `json:"merge"`
 	// Base is where the branch was cut from; nil when git cannot tell.
 	Base *BranchBase `json:"base,omitempty"`
-	// Check is the last auto-merge check fuda ran for the branch; nil when
+	// Check is the last auto-merge check milepost ran for the branch; nil when
 	// none ran.
 	Check *BranchCheck `json:"check,omitempty"`
 }
@@ -464,7 +464,7 @@ const (
 	CheckFailed = "failed"
 )
 
-// BranchCheck is the result of the auto-merge check of one branch tip: fuda
+// BranchCheck is the result of the auto-merge check of one branch tip: milepost
 // merged the tip into main in a throwaway worktree and ran the project's
 // check command there (gated auto-merge design, section 4).
 type BranchCheck struct {
@@ -965,7 +965,7 @@ type GraphCommit struct {
 	Parents     []string  `json:"parents"`
 	Subject     string    `json:"subject"`
 	CommittedAt time.Time `json:"committed_at"`
-	// Tasks are what fuda recorded for this commit (its pull request, the
+	// Tasks are what milepost recorded for this commit (its pull request, the
 	// branch it merges, or the merge commit of a branch), except those already
 	// on a label of the commit.
 	Tasks []ProjectBranchTask `json:"tasks"`

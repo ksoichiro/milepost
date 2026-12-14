@@ -20,7 +20,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/model"
 )
 
-// ErrUnavailable means the CLI is not installed where fuda looks for it.
+// ErrUnavailable means the CLI is not installed where milepost looks for it.
 var ErrUnavailable = errors.New("cli not available")
 
 const (
@@ -85,7 +85,7 @@ func claudeArgs() []string {
 func ProbeClaude(ctx context.Context, path string) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, claudeTimeout)
 	defer cancel()
-	dir, err := os.MkdirTemp("", "fuda-usage-")
+	dir, err := os.MkdirTemp("", "milepost-usage-")
 	if err != nil {
 		return nil, err
 	}
