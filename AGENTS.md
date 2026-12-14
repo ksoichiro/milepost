@@ -150,8 +150,8 @@ to get green: ask the owner instead.
   expect its result line to be `skip`. Run it
   before you report a change to a screen, the API or the CLI as done, even
   though the owner will look again after the merge. The merge
-  gate is `make ci`, `make web-e2e` and the verify-change result. Do not hold
-  a pull request open to wait for the owner to look at it. A change that
+  gate is the CI jobs (see "Pull requests and checks") and the verify-change
+  result. Do not hold a pull request open to wait for the owner to look at it. A change that
   still needs the owner's eyes (`Verification: skip`, for example the installed
   PWA on a real phone, Web Push, IME or production data) stays In Progress after the merge,
   and the owner closes it once they have checked it, after `make deploy` when
@@ -176,31 +176,31 @@ to get green: ask the owner instead.
 - Do not start the next plan task, commit, or push without being asked,
   unless the operator has explicitly delegated a run of tasks.
 
-## Pull requests and checks while CI is off
+## Pull requests and checks
 
 Work goes through one pull request per task, with `link_pull_request` to record
-it on the milepost task. GitHub Actions is disabled in the repository settings
-because the account hit its Actions usage limit, so no jobs run on the PR. The
-local checks stand in for them.
+it on the milepost task. The jobs in `.github/workflows/ci.yml` (`go-lint`,
+`go-test`, `web`, `e2e`) run on every pull request and on pushes to `main`.
+They are the quality gate for code.
 
-- Before merging or pushing, run both `make ci` and `make web-e2e` and quote
-  the results in the PR. They replace the GitHub Actions jobs (`go-lint`,
-  `go-test`, `web`, `e2e`). Do not weaken this: it is the only quality gate
-  for code. Once Actions runs again, the jobs in `.github/workflows/ci.yml`
-  take over and this section goes away.
-- Exception: a documentation-only branch skips both. Judge it by the whole
-  diff against `main` (`git diff --name-only main...HEAD`), not the last
-  commit. It counts as documentation-only when every changed file is under
-  `docs/`, a `*.md` file at the repository root, `deploy/README.md`,
-  `.github/ISSUE_TEMPLATE/`, or `.github/PULL_REQUEST_TEMPLATE.md`.
-  Everything else (`plugins/milepost/**`, which is embedded in the binary,
-  `.github/workflows/**`, `web/openapi.json`, `scripts/**`, plists) still
-  needs both checks. When you skip, say "documentation-only change, `make ci`
-  and `make web-e2e` not run" in the report and list the changed files
-  instead of quoting results. The other rules (trailing newline, English,
-  `docs:` commits) still apply. The definition lives in
-  `model.DocPatterns` (`internal/model/changeclass.go`), which the gated
-  auto-merge also uses. A Go test keeps `paths-ignore` in
+- Run `make ci` locally before you push, and look at the jobs before you merge
+  (`gh pr checks`). Merge only when all four have passed. They are not required
+  checks in the branch protection (see the comment at the top of `ci.yml`), so
+  GitHub does not stop the merge for you. Do not weaken this. When a job fails
+  for a reason outside your change, register it as a task instead of merging
+  past it.
+- Exception: a documentation-only branch starts no jobs and skips `make ci`.
+  Judge it by the whole diff against `main` (`git diff --name-only main...HEAD`),
+  not the last commit. It counts as documentation-only when every changed file
+  is under `docs/`, a `*.md` file at the repository root, `deploy/README.md`,
+  `.github/ISSUE_TEMPLATE/`, or `.github/PULL_REQUEST_TEMPLATE.md`. Everything
+  else (`plugins/milepost/**`, which is embedded in the binary,
+  `.github/workflows/**`, `web/openapi.json`, `scripts/**`, plists) starts the
+  jobs and needs them to pass. When you skip, say "documentation-only change,
+  no checks run" in the report and list the changed files instead. The other
+  rules (trailing newline, English, `docs:` commits) still apply. The
+  definition lives in `model.DocPatterns` (`internal/model/changeclass.go`),
+  which the gated auto-merge also uses. A Go test keeps `paths-ignore` in
   `.github/workflows/ci.yml` equal to it, so change both together and update
   the list above.
 - Do not merge a branch that changes the files that tell agents what to do
@@ -208,8 +208,8 @@ local checks stand in for them.
   `.codex/**`, or the project's "Agent instruction paths"). Ask the owner and
   stop. The `milepost agent guard` hook denies the merge, and "Merge" in the web UI
   asks for a confirmation.
-- Dependabot keeps opening weekly update PRs. They get no checks. Run
-  `make ci` and `make web-e2e` on the PR branch before merging one, or close it.
+- Dependabot keeps opening weekly update PRs. The CI jobs run on them too.
+  Merge one only after its jobs have passed, or close it.
   Auto-merge never takes them: a pull request not created by the account gh is
   signed in as is left to the owner (gate 9 of the gated auto-merge design), and
   `milepost agent guard` stops an agent's `gh pr merge` of one.

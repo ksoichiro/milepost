@@ -10,7 +10,7 @@ Those documents win where this one is silent.
 ## 1. Intent
 
 Pull requests can be a cost problem when GitHub Actions runs on every one of
-them (AGENTS.md, "Pull requests and checks while CI is off"), and may stay one
+them (AGENTS.md, "Pull requests and checks"), and may stay one
 after fuda goes public. A pull request is also the
 only structured link between a task and its change, because task IDs are never
 written into the tracked repository. Without PRs, fuda loses that link.
