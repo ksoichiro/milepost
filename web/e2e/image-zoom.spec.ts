@@ -2,7 +2,7 @@ import { devices, type APIRequestContext, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "./fixtures";
-import { touchscreen } from "./touch";
+import { pinch as pinchAt, touchscreen } from "./touch";
 
 // The owner's phone is an Android one, which this preset stands for.
 test.use({ ...devices["Pixel 7"] });
@@ -64,14 +64,7 @@ test("image dialog: a pinch on the header leaves the page unzoomed and the top i
   await page.goto("/");
   const id = await taskWithImageComment(request, await widePng(page));
   await page.goto(`/p/MOD/tasks/${id}`);
-  const cdp = await page.context().newCDPSession(page);
-  const pinch = (x: number, y: number) =>
-    cdp.send("Input.synthesizePinchGesture", {
-      x,
-      y,
-      scaleFactor: 2.5,
-      gestureSourceType: "touch",
-    });
+  const pinch = (x: number, y: number) => pinchAt(page, { x, y }, 2.5);
 
   // The rest of the app stays zoomable; this also proves the gesture zooms.
   await pinch(200, 400);

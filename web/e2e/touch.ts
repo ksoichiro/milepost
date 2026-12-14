@@ -32,3 +32,23 @@ export async function touchscreen(page: Page) {
     },
   };
 }
+
+// Two fingers spread apart around a point until their distance has grown by
+// `scale`. Input.synthesizePinchGesture would be shorter, but on Linux Chromium
+// it leaves the page scale alone, while CDP touch points zoom on every platform.
+export async function pinch(page: Page, at: Point, scale: number): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  const start = 40;
+  const steps = 10;
+  const fingers = (half: number) => [
+    { x: at.x - half, y: at.y, id: 0 },
+    { x: at.x + half, y: at.y, id: 1 },
+  ];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(start) });
+  for (let i = 1; i <= steps; i++) {
+    const half = start + ((start * scale - start) * i) / steps;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(half) });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
