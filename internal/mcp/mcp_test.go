@@ -385,7 +385,7 @@ func TestGetUsageDocs(t *testing.T) {
 	if idx.IsError {
 		t.Fatal(text(t, idx))
 	}
-	for _, n := range []string{"readme", "deploy", "skill", "webui"} {
+	for _, n := range []string{"readme", "configuration", "deploy", "skill", "webui"} {
 		if !strings.Contains(text(t, idx), "- "+n+": ") {
 			t.Errorf("index lacks %q:\n%s", n, text(t, idx))
 		}

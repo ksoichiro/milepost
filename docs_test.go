@@ -10,10 +10,11 @@ import (
 // that every document equals the file the owner edits.
 func TestDocsMatchDisk(t *testing.T) {
 	files := map[string]string{
-		"readme": "README.md",
-		"deploy": "deploy/README.md",
-		"skill":  "plugins/milepost/skills/milepost-workflow/SKILL.md",
-		"webui":  "docs/web-ui.md",
+		"readme":        "README.md",
+		"configuration": "docs/configuration.md",
+		"deploy":        "deploy/README.md",
+		"skill":         "plugins/milepost/skills/milepost-workflow/SKILL.md",
+		"webui":         "docs/web-ui.md",
 	}
 	docs := Docs()
 	if len(docs) != len(files) {
@@ -37,8 +38,14 @@ func TestDocsMatchDisk(t *testing.T) {
 
 func TestGetAndIndex(t *testing.T) {
 	d, ok := Get(" README ")
-	if !ok || !strings.Contains(d.Content, "config.toml") {
+	if !ok || !strings.Contains(d.Content, "Quickstart") {
 		t.Errorf("Get(README) = %v, %v", ok, len(d.Content))
+	}
+	// The config keys moved out of the README, so an agent asking how to set
+	// one must still find them in the embedded documents.
+	c, ok := Get("configuration")
+	if !ok || !strings.Contains(c.Content, "config.toml") {
+		t.Errorf("Get(configuration) = %v, %v", ok, len(c.Content))
 	}
 	if _, ok := Get("nope"); ok {
 		t.Error("Get(nope) found a document")
