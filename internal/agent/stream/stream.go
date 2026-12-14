@@ -297,7 +297,7 @@ func UserMessageWithImages(text string, refs []ImageRef) []byte {
 		content = append(content, textBlock{"text", text})
 	}
 	for _, r := range refs {
-		content = append(content, imageBlock{"image", refSource{"fuda_ref", r.ID, r.MediaType}})
+		content = append(content, imageBlock{"image", refSource{"milepost_ref", r.ID, r.MediaType}})
 	}
 	return marshal(struct {
 		Type    string `json:"type"`
@@ -311,11 +311,11 @@ func UserMessageWithImages(text string, refs []ImageRef) []byte {
 	}{Role: "user", Content: content}})
 }
 
-// RefIDs lists the fuda_ref image ids of a user message line, in order.
+// RefIDs lists the milepost_ref image ids of a user message line, in order.
 func RefIDs(line []byte) []string {
 	var ids []string
 	_, _ = rewriteImages(line, func(block map[string]json.RawMessage) (json.RawMessage, bool, error) {
-		if sourceType(block) == "fuda_ref" {
+		if sourceType(block) == "milepost_ref" {
 			var r refSource
 			if json.Unmarshal(block["source"], &r) == nil {
 				ids = append(ids, r.ID)
@@ -326,11 +326,11 @@ func RefIDs(line []byte) []string {
 	return ids
 }
 
-// InlineImages replaces each fuda_ref block with a base64 image block, the
+// InlineImages replaces each milepost_ref block with a base64 image block, the
 // form claude reads. It returns the first load error.
 func InlineImages(line []byte, load func(id string) (data []byte, mediaType string, err error)) ([]byte, error) {
 	return rewriteImages(line, func(block map[string]json.RawMessage) (json.RawMessage, bool, error) {
-		if sourceType(block) != "fuda_ref" {
+		if sourceType(block) != "milepost_ref" {
 			return nil, false, nil
 		}
 		var r refSource
@@ -347,7 +347,7 @@ func InlineImages(line []byte, load func(id string) (data []byte, mediaType stri
 }
 
 // ExtractImages replaces each base64 image block under message.content with a
-// fuda_ref block, so the stored event stays small and Truncate never has to
+// milepost_ref block, so the stored event stays small and Truncate never has to
 // cut inside image data. A block that cannot be saved becomes a text
 // placeholder: dropping the image beats losing the event.
 func ExtractImages(line []byte, save func(data []byte) (ImageRef, error)) []byte {
@@ -368,7 +368,7 @@ func ExtractImages(line []byte, save func(data []byte) (ImageRef, error)) []byte
 		if err != nil {
 			return dropped, true, nil
 		}
-		return marshal(imageBlock{"image", refSource{"fuda_ref", ref.ID, ref.MediaType}}), true, nil
+		return marshal(imageBlock{"image", refSource{"milepost_ref", ref.ID, ref.MediaType}}), true, nil
 	})
 	if err != nil {
 		return line

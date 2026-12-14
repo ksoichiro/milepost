@@ -12,7 +12,7 @@ const tipSHA = "0123456789abcdef0123456789abcdef01234567"
 
 func taskWithComments(backend string, cs ...model.Comment) *model.TaskDetail {
 	d := &model.TaskDetail{}
-	d.AgentSessions = []model.AgentSession{{Backend: backend, Actor: "fuda-auto-start"}}
+	d.AgentSessions = []model.AgentSession{{Backend: backend, Actor: "milepost-auto-start"}}
 	d.Comments = cs
 	return d
 }

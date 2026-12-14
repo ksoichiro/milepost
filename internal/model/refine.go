@@ -10,7 +10,7 @@ const RefineActor = "claude-code"
 
 // RefineAutoActor is the actor of runs the server starts on its own and of the
 // comments that say they switched Backend.
-const RefineAutoActor = "fuda-auto-refine"
+const RefineAutoActor = "milepost-auto-refine"
 
 // RefineSwitchCommentPrefix starts the comment automatic refine writes when it
 // used another Backend. Later runs leave it out of their prompt.

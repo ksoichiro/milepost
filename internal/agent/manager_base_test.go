@@ -65,7 +65,7 @@ func TestScheduledStartBranchesFromPrerequisite(t *testing.T) {
 	e := newStartEnvWithHosts(t, 10*time.Second)
 	tip := prerequisiteBranch(t, e)
 	id := mustID(t, "MOD-1")
-	a, err := e.m.Start(t.Context(), "fuda-auto-start", id, agent.StartInput{Prompt: "x", Trigger: model.AgentTriggerSchedule})
+	a, err := e.m.Start(t.Context(), "milepost-auto-start", id, agent.StartInput{Prompt: "x", Trigger: model.AgentTriggerSchedule})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestScheduledStartWaitsForPrerequisiteBranch(t *testing.T) {
 	if err := e.st.LinkTasks(t.Context(), "tester", mustID(t, "MOD-2"), mustID(t, "MOD-1"), "blocks"); err != nil {
 		t.Fatal(err)
 	}
-	_, err := e.m.Start(t.Context(), "fuda-auto-start", mustID(t, "MOD-1"), agent.StartInput{Prompt: "x", Trigger: model.AgentTriggerSchedule})
+	_, err := e.m.Start(t.Context(), "milepost-auto-start", mustID(t, "MOD-1"), agent.StartInput{Prompt: "x", Trigger: model.AgentTriggerSchedule})
 	if !errors.Is(err, store.ErrConflict) {
 		t.Errorf("err = %v, want ErrConflict", err)
 	}

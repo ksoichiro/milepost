@@ -65,7 +65,7 @@ func trackedHostSpawner(t *testing.T, runs *hostRuns) func(serverURL func() stri
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(func() { cancel(); wg.Wait() })
 		return func(sessionID string) (agent.HostProcess, error) {
-			c := client.New(serverURL(), "fuda-agent-host", testToken)
+			c := client.New(serverURL(), "milepost-agent-host", testToken)
 			done := make(chan struct{})
 			runs.mu.Lock()
 			runs.done[sessionID] = done

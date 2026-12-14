@@ -169,7 +169,7 @@ func hostSpawner(t *testing.T) func(serverURL func() string) agent.Spawner {
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(func() { cancel(); wg.Wait() })
 		return func(sessionID string) (agent.HostProcess, error) {
-			c := client.New(serverURL(), "fuda-agent-host", testToken)
+			c := client.New(serverURL(), "milepost-agent-host", testToken)
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -384,7 +384,7 @@ func TestStartMovesTaskAndComments(t *testing.T) {
 func TestStartScheduleTriggerComment(t *testing.T) {
 	e := newStartEnvWithHosts(t, 10*time.Second)
 	id, _ := model.ParseDisplayID("MOD-1")
-	a, err := e.m.Start(t.Context(), "fuda-auto-start", id, agent.StartInput{Prompt: "x", Trigger: model.AgentTriggerSchedule})
+	a, err := e.m.Start(t.Context(), "milepost-auto-start", id, agent.StartInput{Prompt: "x", Trigger: model.AgentTriggerSchedule})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1113,7 +1113,7 @@ func TestRemoveOldFiles(t *testing.T) {
 func TestAbandonStartRemovesEverythingAndFreesTheTask(t *testing.T) {
 	e := newStartEnvWithHosts(t, 10*time.Second)
 	id, _ := model.ParseDisplayID("MOD-1")
-	a, err := e.m.Start(t.Context(), "fuda-auto-start", id, agent.StartInput{Prompt: "x", Trigger: model.AgentTriggerSchedule})
+	a, err := e.m.Start(t.Context(), "milepost-auto-start", id, agent.StartInput{Prompt: "x", Trigger: model.AgentTriggerSchedule})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1121,7 +1121,7 @@ func TestAbandonStartRemovesEverythingAndFreesTheTask(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := e.m.AbandonStart(t.Context(), "fuda-auto-start", a.ID); err != nil {
+	if err := e.m.AbandonStart(t.Context(), "milepost-auto-start", a.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(a.WorktreePath); !errors.Is(err, os.ErrNotExist) {
@@ -1138,7 +1138,7 @@ func TestAbandonStartRemovesEverythingAndFreesTheTask(t *testing.T) {
 		t.Errorf("comments = %+v, branches = %+v, sessions = %+v", d.Comments, d.Branches, d.AgentSessions)
 	}
 	// The task starts again, as the scheduler does on the next backend.
-	if _, err := e.m.Start(t.Context(), "fuda-auto-start", id, agent.StartInput{Prompt: "x", Trigger: model.AgentTriggerSchedule}); err != nil {
+	if _, err := e.m.Start(t.Context(), "milepost-auto-start", id, agent.StartInput{Prompt: "x", Trigger: model.AgentTriggerSchedule}); err != nil {
 		t.Fatalf("second start: %v", err)
 	}
 }
@@ -1149,7 +1149,7 @@ func TestAbandonStartRefusesAManualSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.AbandonStart(t.Context(), "fuda-auto-start", a.ID); !errors.Is(err, store.ErrInvalid) {
+	if err := e.m.AbandonStart(t.Context(), "milepost-auto-start", a.ID); !errors.Is(err, store.ErrInvalid) {
 		t.Errorf("err = %v, want ErrInvalid", err)
 	}
 	if _, err := os.Stat(a.WorktreePath); err != nil {

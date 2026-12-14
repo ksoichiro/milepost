@@ -181,7 +181,7 @@ test("autoStartActivityRow", () => {
         {
           id: "s",
           task_id: "01TASKMOD1",
-          actor: "fuda-auto-start",
+          actor: "milepost-auto-start",
           at: "2026-10-24T11:00:00Z",
           field: "agent_auto_start",
           old_value: null,
@@ -194,7 +194,7 @@ test("autoStartActivityRow", () => {
   );
 
   const item = within(screen.getByRole("list", { name: "Activity" })).getByRole("listitem");
-  expect(item).toHaveTextContent("fuda-auto-start auto-started an agent session");
+  expect(item).toHaveTextContent("milepost-auto-start auto-started an agent session");
 });
 
 test("refineReviewedRow", () => {

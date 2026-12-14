@@ -352,7 +352,7 @@ func (s *Store) RelationScanInput(ctx context.Context, id model.DisplayID) (*mod
 		}
 		comments := func(taskID string) ([]string, error) {
 			rows, err := tx.Query(`SELECT body FROM comments WHERE task_id = ?
-				AND actor NOT IN ('fuda-auto-start', 'fuda-auto-refine')
+				AND actor NOT IN ('milepost-auto-start', 'milepost-auto-refine')
 				AND body NOT LIKE 'Refine proposal%'
 				ORDER BY created_at DESC, id DESC LIMIT ?`, taskID, scanComments)
 			if err != nil {

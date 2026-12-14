@@ -476,7 +476,7 @@ describe("buildTimeline", () => {
   describe("images", () => {
     const ref = (id: string, mediaType: string) => ({
       type: "image",
-      source: { type: "fuda_ref", id, media_type: mediaType },
+      source: { type: "milepost_ref", id, media_type: mediaType },
     });
     const ownerBlocks = (...content: unknown[]) => ({
       type: "user",
@@ -538,7 +538,7 @@ describe("buildTimeline", () => {
       ]);
     });
 
-    it("assistant fuda_ref image block becomes an image item", () => {
+    it("assistant milepost_ref image block becomes an image item", () => {
       const items = buildTimeline(
         [
           ev(

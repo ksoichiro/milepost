@@ -640,7 +640,7 @@ func (s *Store) AgentRestartInput(ctx context.Context, sessionID string) (model.
 // actor fuda. It does nothing when the session is marked already, so a
 // repeated poll neither comments nor notifies twice.
 func (s *Store) SetAgentAttention(ctx context.Context, sessionID, reason, comment string) error {
-	return s.SetAgentAttentionBy(ctx, "fuda", sessionID, reason, comment)
+	return s.SetAgentAttentionBy(ctx, "milepost", sessionID, reason, comment)
 }
 
 // SetAgentAttentionBy is SetAgentAttention with the comment written by actor.

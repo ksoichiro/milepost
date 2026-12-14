@@ -18,7 +18,7 @@ import (
 // AutoMergeActor is the actor of everything the gated auto-merge writes: the
 // finish, its comments and the activity they leave, so a query by actor lists
 // every auto-merge (design section 8).
-const AutoMergeActor = "fuda-auto-merge"
+const AutoMergeActor = "milepost-auto-merge"
 
 // AutoMergeSweepInterval is how often the server evaluates the candidates
 // again. The gates before the checks only read git, and a candidate waiting on

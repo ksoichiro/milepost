@@ -76,7 +76,7 @@ func TestTickStartsCandidatesWithActor(t *testing.T) {
 	r := &fakeAutoRunner{}
 	a, now := newAuto(st, r)
 	a.Tick(t.Context())
-	if want := []string{"fuda-auto-refine AAA-1", "fuda-auto-refine AAA-2"}; fmt.Sprint(r.started) != fmt.Sprint(want) {
+	if want := []string{"milepost-auto-refine AAA-1", "milepost-auto-refine AAA-2"}; fmt.Sprint(r.started) != fmt.Sprint(want) {
 		t.Fatalf("started = %v, want %v", r.started, want)
 	}
 	if want := now.Add(-5 * time.Minute); !st.before.Equal(want) {

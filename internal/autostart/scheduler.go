@@ -18,7 +18,7 @@ import (
 )
 
 // Actor is the actor of everything the scheduler writes.
-const Actor = "fuda-auto-start"
+const Actor = "milepost-auto-start"
 
 // maxFailures is the backstop for a usage limit that claude reports only as
 // a failed start or a first turn ending in an error (design 3.6).

@@ -17,7 +17,7 @@ import (
 )
 
 // hostActor is the actor recorded for writes by agent hosts.
-const hostActor = "fuda-agent-host"
+const hostActor = "milepost-agent-host"
 
 // newAgentHostCmd runs one agent session's claude (design 4.3). The server
 // starts it detached and passes everything through the environment:

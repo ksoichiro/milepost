@@ -97,7 +97,7 @@ func TestCreateAgentSessionScheduleTrigger(t *testing.T) {
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
-	a, err := s.CreateAgentSession(t.Context(), "fuda-auto-start", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
+	a, err := s.CreateAgentSession(t.Context(), "milepost-auto-start", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
 		ConversationID: "c1", Trigger: model.AgentTriggerSchedule})
 	if err != nil {
 		t.Fatal(err)
@@ -1041,7 +1041,7 @@ func TestAutoStartCandidates(t *testing.T) {
 	todo("BBB", "failed manual", "P3") // BBB-3
 	setState(t, s, newSession(t, s, "BBB-3").ID, model.AgentFailed)
 	todo("BBB", "failed schedule", "P3") // BBB-4
-	sched, err := s.CreateAgentSession(t.Context(), "fuda-auto-start", mustDisplayID(t, "BBB-4"), model.NewAgentSession{
+	sched, err := s.CreateAgentSession(t.Context(), "milepost-auto-start", mustDisplayID(t, "BBB-4"), model.NewAgentSession{
 		ConversationID: "22222222-2222-2222-2222-222222222222", Trigger: model.AgentTriggerSchedule})
 	if err != nil {
 		t.Fatal(err)
