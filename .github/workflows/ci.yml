@@ -12,11 +12,15 @@ on:
       - "docs/**"
       - "*.md"
       - "deploy/README.md"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
   pull_request:
     paths-ignore:
       - "docs/**"
       - "*.md"
       - "deploy/README.md"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
 
 # The jobs together run what `make ci` runs locally, plus the bundle size check
 # and the e2e flows. They run in parallel with no `needs`: the wall time is the

@@ -14,6 +14,8 @@ func TestClassifyChange(t *testing.T) {
 	}{
 		{"empty", nil, ChangeNone},
 		{"docs only", []string{"docs/a/b.md", "README.md", "deploy/README.md"}, ChangeDocs},
+		{"github templates", []string{".github/ISSUE_TEMPLATE/bug_report.md", ".github/PULL_REQUEST_TEMPLATE.md"}, ChangeDocs},
+		{"other github file is code", []string{".github/dependabot.yml"}, ChangeCode},
 		{"tests only", []string{"internal/x/x_test.go", "web/src/a.test.tsx", "web/src/b.test.ts", "web/e2e/c.spec.ts", "internal/x/testdata/f.json"}, ChangeTests},
 		{"docs and tests", []string{"docs/a.md", "x_test.go"}, ChangeDocsTests},
 		{"code", []string{"internal/x/x.go"}, ChangeCode},
