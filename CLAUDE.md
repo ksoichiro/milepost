@@ -8,10 +8,10 @@
   `superpowers:executing-plans`; both read
   `docs/superpowers/plans/2026-10-24-fuda-web.md` and tick its checkboxes.
 - Before claiming a task is done, run `make ci` and quote the result
-  (`superpowers:verification-before-completion`). While CI is off, also run
-  `make web-e2e` (see "Pull requests and checks while CI is off" in `AGENTS.md`). A
-  documentation-only branch skips both; `AGENTS.md` defines what counts and
-  what to report instead.
+  (`superpowers:verification-before-completion`). Before merging, check that
+  the CI jobs passed (see "Pull requests and checks" in `AGENTS.md`). A
+  documentation-only branch starts no jobs and skips `make ci`; `AGENTS.md`
+  defines what counts and what to report instead.
 - Design changes go through the spec first
   (`docs/superpowers/specs/2026-10-24-fuda-design.md`), then the plan,
   then the code. For a screen, command or operation, the spec says how the

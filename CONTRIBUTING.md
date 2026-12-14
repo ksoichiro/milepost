@@ -55,14 +55,13 @@ make ci        # Go lint and test, web lint and test, openapi-check
 make web-e2e   # Playwright flows against a seeded throwaway server
 ```
 
-While GitHub Actions does not run on pull requests, run both locally and paste
-their results into the pull request. A change that touches only documentation
+The jobs run on every pull request. A change that touches only documentation
 (`docs/`, `*.md` at the repository root, `deploy/README.md`, the issue
-templates, or the pull request template) does not need
-them. See "Pull requests and checks while CI is off" in [AGENTS.md](AGENTS.md).
+templates, or the pull request template) starts no jobs and does not need the
+local checks either. See "Pull requests and checks" in [AGENTS.md](AGENTS.md).
 
 ## Dependency updates
 
 Dependabot opens weekly update pull requests for Go modules, GitHub Actions and
 the web packages (`.github/dependabot.yml`). They are never merged
-automatically. The owner runs the checks above on each one before merging it.
+automatically. The owner merges each one after its CI jobs have passed.
