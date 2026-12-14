@@ -93,7 +93,9 @@ someone's pull request, their own instructions. Define them in Preferences
 under "Work kinds" (the `review` preset reviews a pull request and reports the
 findings without posting on GitHub, `review-fix` answers the review comments a
 pull request received, `decision` is for tasks whose goal is a decision: the agent
-writes no code and records the decision in the task's comments and summary) or with
+writes no code and records the decision in the task's comments and summary, and
+automatic starts leave such tasks out, as any kind can be set to with "Leave out
+of automatic starts") or with
 `milepost work-kind add`, then check the ones a project uses in its settings
 (`milepost project update --work-kinds review`). In that project Refine may pick
 the kind as the task's label and follows the kind's refine instructions, and

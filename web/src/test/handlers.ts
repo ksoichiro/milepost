@@ -148,6 +148,15 @@ export const workKindPresets: Schemas["WorkKindPreset"][] = [
     description: "Responds to review comments on an existing pull request",
     refine_instructions: "Keep it to the comments.",
     agent_instructions: "Answer the review comments.",
+    skip_auto_start: false,
+  },
+  {
+    name: "decision",
+    color: "#8250df",
+    description: "Decides something and records it",
+    refine_instructions: "Write it as a decision.",
+    agent_instructions: "Decide with the owner.",
+    skip_auto_start: true,
   },
 ];
 
@@ -159,6 +168,7 @@ export function workKind(id: number, fields: Partial<Schemas["WorkKind"]>): Sche
     description: "",
     refine_instructions: "",
     agent_instructions: "",
+    skip_auto_start: false,
     created_at: createdAt,
     updated_at: createdAt,
     ...fields,

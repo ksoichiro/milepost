@@ -34,6 +34,7 @@ export function WorkKindsSection() {
       description: preset.description,
       refine_instructions: preset.refine_instructions,
       agent_instructions: preset.agent_instructions,
+      skip_auto_start: preset.skip_auto_start,
     });
   }
 
@@ -171,6 +172,23 @@ function WorkKindEditor({ kind }: { kind: WorkKind }) {
         />
         <span className={styles.hint}>
           Added after the Launch template for tasks with the label. Up to 4000 bytes.
+        </span>
+      </div>
+      <div className={styles.field}>
+        <label>
+          <input
+            type="checkbox"
+            checked={kind.skip_auto_start}
+            disabled={update.isPending}
+            onChange={(changed) =>
+              update.mutate({ id: kind.id, patch: { skip_auto_start: changed.target.checked } })
+            }
+          />{" "}
+          Leave out of automatic starts
+        </label>
+        <span className={styles.hint}>
+          Tasks with the label are not picked by auto start. Start agent and bulk start still take
+          them.
         </span>
       </div>
       <div>

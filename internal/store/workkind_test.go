@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"testing"
 	"time"
 
@@ -212,5 +213,67 @@ func TestWorkKindsExportImport(t *testing.T) {
 	snap.WorkKinds = nil
 	if err := newTestStore(t).Import(t.Context(), snap); !errors.Is(err, ErrInvalid) {
 		t.Errorf("import of a project naming a missing kind err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestAutoStartCandidatesSkipWorkKind(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustRepoProject(t, s, "AAA")
+	mustRepoProject(t, s, "BBB")
+	enableAgentAutoStart(t, s, "AAA", "BBB")
+	k := mustWorkKind(t, s, model.CreateWorkKindInput{Name: "decision", SkipAutoStart: true})
+	mustWorkKind(t, s, model.CreateWorkKindInput{Name: "review"})
+	// BBB defines the label but does not list the kind, so the label means nothing there.
+	useWorkKinds(t, s, "AAA", "decision", "review")
+	for _, p := range []string{"AAA", "BBB"} {
+		for _, n := range []string{"decision", "review"} {
+			if _, err := s.CreateLabel(t.Context(), "owner", p, model.CreateLabelInput{Name: n}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	add := func(prefix, title string, labels ...string) {
+		t.Helper()
+		mustTask(t, s, prefix, model.CreateTaskInput{Title: title, Status: ptr("Todo"), Labels: labels})
+	}
+	add("AAA", "decide")                      // AAA-1, no label
+	add("AAA", "decide it", "decision")       // AAA-2
+	add("AAA", "review it", "review")         // AAA-3
+	add("BBB", "not a kind here", "decision") // BBB-1
+
+	since := time.Now().Add(-time.Hour)
+	sorted := func() string {
+		got := candidateIDs(t, s, since)
+		sort.Strings(got)
+		return fmt.Sprint(got)
+	}
+	if got, want := sorted(), "[AAA-1 AAA-3 BBB-1]"; got != want {
+		t.Errorf("candidates = %v, want %s", got, want)
+	}
+	// Clearing the flag brings the task back.
+	if _, err := s.UpdateWorkKind(t.Context(), k.ID, model.UpdateWorkKindInput{SkipAutoStart: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := sorted(), "[AAA-1 AAA-2 AAA-3 BBB-1]"; got != want {
+		t.Errorf("candidates after clearing the flag = %v, want %s", got, want)
+	}
+}
+
+func TestWorkKindSkipAutoStartRoundTrip(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustWorkKind(t, s, model.CreateWorkKindInput{Name: "decision", SkipAutoStart: true})
+	snap, err := s.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), snap); err != nil {
+		t.Fatal(err)
+	}
+	ks, _ := dst.ListWorkKinds(t.Context())
+	if len(ks) != 1 || !ks[0].SkipAutoStart {
+		t.Errorf("imported kinds = %+v, want skip_auto_start set", ks)
 	}
 }

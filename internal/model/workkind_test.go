@@ -37,3 +37,11 @@ func TestDecisionPresetRecordsInFudaOnly(t *testing.T) {
 		t.Errorf("refine instructions do not rule out an implementation plan:\n%s", p.RefineInstructions)
 	}
 }
+
+func TestOnlyDecisionPresetSkipsAutoStart(t *testing.T) {
+	for _, p := range WorkKindPresets {
+		if want := p.Name == "decision"; p.SkipAutoStart != want {
+			t.Errorf("preset %s SkipAutoStart = %v, want %v", p.Name, p.SkipAutoStart, want)
+		}
+	}
+}

@@ -2688,6 +2688,9 @@
           },
           "refine_instructions": {
             "type": "string"
+          },
+          "skip_auto_start": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -8215,6 +8218,9 @@
           },
           "refine_instructions": {
             "type": "string"
+          },
+          "skip_auto_start": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -8481,6 +8487,9 @@
           "refine_instructions": {
             "type": "string"
           },
+          "skip_auto_start": {
+            "type": "boolean"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -8493,6 +8502,7 @@
           "description",
           "refine_instructions",
           "agent_instructions",
+          "skip_auto_start",
           "created_at",
           "updated_at"
         ],
@@ -8515,6 +8525,9 @@
           },
           "refine_instructions": {
             "type": "string"
+          },
+          "skip_auto_start": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -8522,7 +8535,8 @@
           "color",
           "description",
           "refine_instructions",
-          "agent_instructions"
+          "agent_instructions",
+          "skip_auto_start"
         ],
         "type": "object"
       },

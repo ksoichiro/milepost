@@ -77,6 +77,7 @@ func newWorkKindListCmd(a *app) *cobra.Command {
 
 func newWorkKindAddCmd(a *app) *cobra.Command {
 	var preset, color, description, refineInstructions, agentInstructions string
+	var skipAutoStart bool
 	cmd := &cobra.Command{
 		Use:   "add (<name> | --preset NAME)",
 		Short: "Add a work kind, or a built-in preset",
@@ -92,7 +93,7 @@ func newWorkKindAddCmd(a *app) *cobra.Command {
 				in = model.CreateWorkKindInput(p)
 			case preset == "" && len(args) == 1:
 				in = model.CreateWorkKindInput{Name: args[0], Color: color, Description: description,
-					RefineInstructions: refineInstructions, AgentInstructions: agentInstructions}
+					RefineInstructions: refineInstructions, AgentInstructions: agentInstructions, SkipAutoStart: skipAutoStart}
 			default:
 				return fmt.Errorf("give either a name or --preset")
 			}
@@ -109,11 +110,13 @@ func newWorkKindAddCmd(a *app) *cobra.Command {
 	f.StringVar(&description, "description", "", "what the kind is; refine reads it to pick the label")
 	f.StringVar(&refineInstructions, "refine-instructions", "", "instructions refine follows for this kind")
 	f.StringVar(&agentInstructions, "agent-instructions", "", "instructions added to the first prompt of an agent session")
+	f.BoolVar(&skipAutoStart, "skip-auto-start", false, "keep tasks with this label out of auto start")
 	return cmd
 }
 
 func newWorkKindUpdateCmd(a *app) *cobra.Command {
 	var name, color, description, refineInstructions, agentInstructions string
+	var skipAutoStart bool
 	cmd := &cobra.Command{
 		Use:   "update <ID or name>",
 		Short: "Update a work kind",
@@ -132,6 +135,9 @@ func newWorkKindUpdateCmd(a *app) *cobra.Command {
 					*dst = &v
 				}
 			}
+			if f.Changed("skip-auto-start") {
+				in.SkipAutoStart = &skipAutoStart
+			}
 			out, err := a.client.UpdateWorkKind(ctx(cmd), k.ID, in)
 			if err != nil {
 				return err
@@ -145,6 +151,7 @@ func newWorkKindUpdateCmd(a *app) *cobra.Command {
 	f.StringVar(&description, "description", "", "new description")
 	f.StringVar(&refineInstructions, "refine-instructions", "", "instructions refine follows (empty clears them)")
 	f.StringVar(&agentInstructions, "agent-instructions", "", "instructions for agent sessions (empty clears them)")
+	f.BoolVar(&skipAutoStart, "skip-auto-start", false, "keep tasks with this label out of auto start (=false includes them again)")
 	return cmd
 }
 

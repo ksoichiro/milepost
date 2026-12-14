@@ -77,4 +77,27 @@ decide. When done, read the summary on the task map: it is the list of decisions
 - Chat rules 4 (no file edits) and the refusal while Refine is pending stay.
 - The fuda workflow skill (`plugins/fuda/skills/fuda-workflow/SKILL.md`) is an
   agent instruction file and is changed in a separate task.
-- Whether decision tasks are left out of auto start is not decided here.
+- Whether decision tasks are left out of auto start was decided later: they
+  are (section 5).
+
+## 5. Decision tasks are left out of auto start
+
+A decision agent stops at its first question and waits for the owner, so an
+automatic start at night only leaves a worktree and an In Progress task
+behind, and "Your turn" piles up in the morning. The research it could do
+first is not worth that, and the owner can start the task by hand when they
+want it. The auto start design already accepts that a session waits for the
+owner until morning, but it does not need to be started for a decision.
+
+- A work kind has a flag `skip_auto_start` (`work_kinds.skip_auto_start`,
+  migration `00068_work_kinds_skip_auto_start.sql`). The `decision` preset sets
+  it, and the migration sets it on a `decision` kind that already exists.
+- `Store.AutoStartCandidates` leaves out a todo task that has the label of a
+  kind with the flag, when the task's project lists that kind in its
+  `work_kinds`. A project that does not use the kind keeps the task, because the
+  label means nothing there (work kinds design 2.2).
+- The flag is a setting of the kind: a checkbox "Leave out of automatic starts"
+  in Preferences, Work kinds, `milepost work-kind add|update --skip-auto-start`,
+  and `skip_auto_start` in the work kinds API and in export and import.
+- The Start agent button and bulk start are not affected: the owner picks the
+  tasks there.

@@ -104,7 +104,10 @@ Candidates are tasks that:
 - have no session in `starting`, `running`, `requires_action` or `idle`
   (the states a start is rejected for with 409),
 - have not been tried by the scheduler in the current window occurrence
-  (3.5).
+  (3.5),
+- do not carry the label of a work kind with `skip_auto_start` that the project
+  uses (decision tasks, see `2026-12-13-fuda-decision-tasks-design.md`
+  section 5). Manual and bulk starts still take them.
 
 They are taken in the order of the Priority view: P0, P1, P2, P3, then no
 priority, and within a priority by rank. Ranks of different projects
