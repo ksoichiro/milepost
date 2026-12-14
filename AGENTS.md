@@ -68,7 +68,7 @@ internal/preview/ preview state, ports, proxy and sweep
 internal/agent/ agent sessions: manager, host process, stream parser, worktrees, gh
 internal/push/ Web Push: VAPID, payload, quiet hours and sender
 internal/binaries/ claude and codex detection (path, version) shared by Refine and agents
-internal/datarestore/ database restore from a backup (offline, used by fuda data restore)
+internal/datarestore/ database restore from a backup (offline, used by milepost data restore)
 internal/updater/ remote update: state files, update steps, rollback, smoke test
 plugins/         Claude Code plugin (MCP server, hook, skill)
 .claude-plugin/  plugin marketplace manifest
@@ -79,7 +79,7 @@ docs/            specs and plans
 ## Commands
 
 ```
-make build   # bin/fuda (runs make web first)
+make build   # bin/milepost (runs make web first)
 make web     # build the web UI into internal/webui/dist
 make test    # go test -race ./... with coverage, fails below the floor
 make web-test # vitest with coverage, fails below the floors
@@ -92,8 +92,8 @@ make preview # start or refresh this worktree's preview server, print its URL
 make preview-stop # stop this worktree's preview server
 make ci      # Go lint + test, web lint + test, openapi-check; same as GitHub Actions
 pnpm --dir web dev                 # Vite on 127.0.0.1:5173, proxies /api and /mcp to :3832
-./bin/fuda server run              # local server on 127.0.0.1:3832
-MILEPOST_DATA_DIR=$(mktemp -d) ./bin/fuda server run   # throwaway database
+./bin/milepost server run          # local server on 127.0.0.1:3832
+MILEPOST_DATA_DIR=$(mktemp -d) ./bin/milepost server run   # throwaway database
 ```
 
 `make ci`, `make test`, `make web-test`, and `make web-e2e` wait up to
@@ -126,8 +126,8 @@ to get green: ask the owner instead.
 - Test first. Each plan task names its tests; write them, see them fail,
   implement, see them pass, commit. Never disable or weaken a failing
   test to get green; stop and report instead.
-- Only `fuda server run` opens the SQLite file for normal work. Everything
-  else talks HTTP. The one exception is `fuda data restore`, an offline
+- Only `milepost server run` opens the SQLite file for normal work. Everything
+  else talks HTTP. The one exception is `milepost data restore`, an offline
   maintenance command that replaces the file while the server is stopped.
   Do not add a second code path to the database.
 - Business rules live in `internal/store` inside transactions; HTTP
@@ -165,7 +165,7 @@ to get green: ask the owner instead.
   there is no need to stop it: once the worktree is removed (an agent
   session finishing, say), the proxy removes its preview within a minute. Run it like the other make targets (outside
   the sandbox in Claude Code) so the server outlives the session and can
-  write `~/.local/share/fuda-preview`. See `deploy/README.md` ("Previews").
+  write `~/.local/share/milepost-preview`. See `deploy/README.md` ("Previews").
 - A design that adds or changes a screen, command or operation has a "How the
   owner uses it" section in its spec: when and why they use it, where they
   open it (Rail, palette, a button), each step and what it does and does not
@@ -205,13 +205,13 @@ local checks stand in for them.
 - Do not merge a branch that changes the files that tell agents what to do
   (`CLAUDE.md`, `AGENTS.md`, `.claude/**`, `**/SKILL.md`, `**/hooks/**`,
   `.codex/**`, or the project's "Agent instruction paths"). Ask the owner and
-  stop. The `fuda agent guard` hook denies the merge, and "Merge" in the web UI
+  stop. The `milepost agent guard` hook denies the merge, and "Merge" in the web UI
   asks for a confirmation.
 - Dependabot keeps opening weekly update PRs. They get no checks. Run
   `make ci` and `make web-e2e` on the PR branch before merging one, or close it.
   Auto-merge never takes them: a pull request not created by the account gh is
   signed in as is left to the owner (gate 9 of the gated auto-merge design), and
-  `fuda agent guard` stops an agent's `gh pr merge` of one.
+  `milepost agent guard` stops an agent's `gh pr merge` of one.
 
 ## Decisions not to reopen
 

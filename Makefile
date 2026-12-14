@@ -15,11 +15,8 @@ MILEPOST_URL ?= http://127.0.0.1:3832
 MILEPOST_TEST_MAX_RUNS ?= 2
 export MILEPOST_TEST_MAX_RUNS
 
-# bin/fuda stays as a symlink: the agent instructions and permission rules still
-# call it by the old name.
 build: web
 	go build -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/milepost
-	ln -sf milepost bin/fuda
 
 # The web UI is embedded at build time, so install must rebuild it too or the
 # installed binary serves whatever internal/webui/dist last held.
