@@ -1,5 +1,5 @@
 // Package fuda holds the user-facing documents that ship inside the binary,
-// so an agent can answer "how do I configure fuda" without the repository.
+// so an agent can answer "how do I configure milepost" without the repository.
 // The package sits at the module root because go:embed cannot reach a parent
 // directory, and a copy elsewhere could drift from the real files.
 package fuda

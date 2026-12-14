@@ -193,7 +193,7 @@ set. Keep it out of `config.toml` itself, which agents may be asked to read.
 
 | Key | Environment | Default |
 | --- | --- | --- |
-| `token_command` | | none. A shell command whose output is the token, such as `/usr/bin/security find-generic-password -s fuda -w`. Used when `MILEPOST_TOKEN` is unset. Runs on every server and CLI start, and an error or empty output stops milepost. |
+| `token_command` | | none. A shell command whose output is the token, such as `/usr/bin/security find-generic-password -s milepost -w`. Used when `MILEPOST_TOKEN` is unset. Runs on every server and CLI start, and an error or empty output stops milepost. |
 | `token_file` | | `token` next to `config.toml` (`~/.config/milepost/token`), skipped when absent. Used when neither `MILEPOST_TOKEN` nor `token_command` is set. A `token_file` that cannot be read stops milepost. |
 | `token` | `MILEPOST_TOKEN` | none. The environment variable wins over everything. The config key is deprecated: it is still read last, with a warning. |
 
@@ -255,7 +255,7 @@ in its database.
 
 | Key | Environment | Default |
 | --- | --- | --- |
-| `[push] subject` | `MILEPOST_PUSH_SUBJECT` | `mailto:fuda@localhost`. The contact URL sent to push services with each message. |
+| `[push] subject` | `MILEPOST_PUSH_SUBJECT` | `mailto:milepost@localhost`. The contact URL sent to push services with each message. |
 
 ## Ask
 

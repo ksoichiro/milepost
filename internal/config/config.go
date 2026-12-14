@@ -227,7 +227,7 @@ func Default() Config {
 		Listen: defaultListen, DataDir: defaultDataDir(), URL: defaultURL, BasePath: "/",
 		Updater: Updater{Label: DefaultLaunchdLabel},
 		Refine:  Refine{LightModel: model.DefaultLightModel, Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, AutoStartDelay: Duration(model.DefaultRefineAutoStartDelay), AutoStartLimit: model.DefaultRefineAutoStartLimit},
-		Push:    Push{Subject: "mailto:fuda@localhost"},
+		Push:    Push{Subject: "mailto:milepost@localhost"},
 		Agent:   Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(stateDir(), "worktrees"), AutoResume: true},
 		Repos:   Repos{Dir: filepath.Join(stateDir(), "repos")},
 		Sort:    Sort{Delay: Duration(model.DefaultSortDelay)},

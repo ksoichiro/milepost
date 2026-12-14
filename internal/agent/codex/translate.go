@@ -133,7 +133,7 @@ func (t *translator) start() (out, send [][]byte) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	var b batch
-	t.request(&b, "initialize", obj{"clientInfo": obj{"name": "fuda", "title": "fuda", "version": clientVersion}},
+	t.request(&b, "initialize", obj{"clientInfo": obj{"name": "milepost", "title": "milepost", "version": clientVersion}},
 		pendingReq{kind: kindInit})
 	return b.out, b.send
 }

@@ -54,7 +54,7 @@ func readRateLimits(ctx context.Context, w io.Writer, r io.Reader) (json.RawMess
 		return err
 	}
 	if err := send(obj{"id": 1, "method": "initialize",
-		"params": obj{"clientInfo": obj{"name": "fuda", "title": "fuda", "version": clientVersion}}}); err != nil {
+		"params": obj{"clientInfo": obj{"name": "milepost", "title": "milepost", "version": clientVersion}}}); err != nil {
 		return nil, err
 	}
 	br := bufio.NewReaderSize(r, 64<<10)

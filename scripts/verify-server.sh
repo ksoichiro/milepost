@@ -69,7 +69,7 @@ start() {
       break
     fi
     if [ "$i" = 100 ]; then
-      echo "verify-server: fuda did not become healthy:" >&2
+      echo "verify-server: milepost did not become healthy:" >&2
       tail -20 "$STATE/server.log" >&2
       stop
       exit 1

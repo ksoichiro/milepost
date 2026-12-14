@@ -312,7 +312,7 @@ the push services:
 
 ```toml
 [push]
-subject = "mailto:you@example.com"   # or MILEPOST_PUSH_SUBJECT, default mailto:fuda@localhost
+subject = "mailto:you@example.com"   # or MILEPOST_PUSH_SUBJECT, default mailto:milepost@localhost
 ```
 
 ## Data, backup and restore

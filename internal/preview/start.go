@@ -87,7 +87,7 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		return Entry{}, err
 	}
 	if o.Task != nil && *o.Task != "" && !validTask(*o.Task) {
-		return Entry{}, fmt.Errorf("invalid task ID %q (want a fuda ID such as ABC-12)", *o.Task)
+		return Entry{}, fmt.Errorf("invalid task ID %q (want a milepost ID such as ABC-12)", *o.Task)
 	}
 	task := ""
 	if o.Task != nil {

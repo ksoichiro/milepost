@@ -48,7 +48,7 @@ welcome, but the defaults below are deliberate.
 - The web UI can start agent sessions, which run commands on the server
   machine. The server enables this only when a token is configured. Without
   one the button is hidden and the API answers 403. See "Starting agents from
-  fuda" in [`deploy/README.md`](deploy/README.md).
+  milepost" in [`deploy/README.md`](deploy/README.md).
 
 ### MCP endpoint
 
