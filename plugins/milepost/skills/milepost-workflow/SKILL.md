@@ -85,6 +85,19 @@ answer to a question or feedback from a user.
   name of a work kind changes the instructions agents get for the task, so
   add one only when the user asks. Filter by label with `label:` in
   `list_tasks`.
+- Recording a decision: when the goal of a task is a decision (for example
+  it carries the `decision` label), the record lives in milepost. Once the
+  owner has decided, add a comment with the decision and its reason, set a
+  one-line `summary` with `update_task` (what was decided and why), and move
+  the task to a `done` category status unless this is your own session's task
+  (see "Finishing"). Do not write the decision into a file or a pull request.
+  Then run `search_tasks` for an existing task that has to act on it
+  (children, related and blocking tasks first). If one exists, comment on it
+  and update its body. Only when none exists, create an implementation task
+  in the project of the repository it changes, related to the decision task
+  (`related_to`). State the decision in the body as
+  "Decision (source: title of the decision task)". When the decision changes
+  a design document, the pull request of that implementation task updates it.
 - MCP servers, `CLAUDE.md`, plugins and hooks are read only when the
   session starts. You cannot restart your own session: after you or the
   owner changed one of them, say so and ask the owner to press Restart in
