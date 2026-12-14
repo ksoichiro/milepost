@@ -38,3 +38,21 @@ func TestWorkKindCommands(t *testing.T) {
 		t.Errorf("show after clearing = %q", out)
 	}
 }
+
+func TestWorkKindSkipAutoStartFlag(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "work-kind", "add", "--preset", "decision")
+	mustRun(t, srv, "work-kind", "add", "spike")
+	list := func() string { return mustRun(t, srv, "--json", "work-kind", "list") }
+	if out := list(); strings.Count(out, `"skip_auto_start": true`) != 1 {
+		t.Errorf("only the decision preset skips auto start, list = %s", out)
+	}
+	mustRun(t, srv, "work-kind", "update", "decision", "--skip-auto-start=false")
+	if out := list(); strings.Contains(out, `"skip_auto_start": true`) {
+		t.Errorf("flag not cleared, list = %s", out)
+	}
+	mustRun(t, srv, "work-kind", "update", "spike", "--skip-auto-start")
+	if out := list(); strings.Count(out, `"skip_auto_start": true`) != 1 {
+		t.Errorf("flag not set, list = %s", out)
+	}
+}

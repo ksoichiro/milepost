@@ -29,9 +29,12 @@ type WorkKind struct {
 	RefineInstructions string `json:"refine_instructions"`
 	// AgentInstructions follow the Launch template in the first prompt of an
 	// agent session on a task with this label.
-	AgentInstructions string    `json:"agent_instructions"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	AgentInstructions string `json:"agent_instructions"`
+	// SkipAutoStart keeps tasks with this label out of the auto start
+	// scheduler. The Start agent button and bulk start still take them.
+	SkipAutoStart bool      `json:"skip_auto_start"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // WorkKindPreset is a built-in kind the owner can add with one click.
@@ -41,6 +44,7 @@ type WorkKindPreset struct {
 	Description        string `json:"description"`
 	RefineInstructions string `json:"refine_instructions"`
 	AgentInstructions  string `json:"agent_instructions"`
+	SkipAutoStart      bool   `json:"skip_auto_start"`
 }
 
 // WorkKindPresets are the built-in kinds.
@@ -88,6 +92,9 @@ var WorkKindPresets = []WorkKindPreset{
 			"Then run search_tasks for an existing task that must act on the decision (children, related and blocking tasks first). " +
 			"If one exists, comment on it and update its body. Only when none exists, create an implementation task in the project of the repository it changes and relate it to this task. " +
 			"Write the decision into that body as Decision (source: this task's title), and when it changes the design document, say the pull request of that task updates it.",
+		// The agent stops at its first question and waits for the owner, so a
+		// night start only leaves a worktree and an In Progress task behind.
+		SkipAutoStart: true,
 	},
 }
 
@@ -115,6 +122,7 @@ type CreateWorkKindInput struct {
 	Description        string `json:"description,omitempty" required:"false"`
 	RefineInstructions string `json:"refine_instructions,omitempty" required:"false"`
 	AgentInstructions  string `json:"agent_instructions,omitempty" required:"false"`
+	SkipAutoStart      bool   `json:"skip_auto_start,omitempty" required:"false"`
 }
 
 // UpdateWorkKindInput is the request body for updating a work kind. Omitted
@@ -125,6 +133,7 @@ type UpdateWorkKindInput struct {
 	Description        *string `json:"description,omitempty" required:"false"`
 	RefineInstructions *string `json:"refine_instructions,omitempty" required:"false"`
 	AgentInstructions  *string `json:"agent_instructions,omitempty" required:"false"`
+	SkipAutoStart      *bool   `json:"skip_auto_start,omitempty" required:"false"`
 }
 
 // NormalizeWorkKind trims the fields of a kind and checks them. The error

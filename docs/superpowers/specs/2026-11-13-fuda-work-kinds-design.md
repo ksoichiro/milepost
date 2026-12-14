@@ -35,6 +35,9 @@ enough. The owner needs to define kinds and choose which projects use them.
   JSON array (`[]` by default), in the order the owner checked them.
   `model.Project.WorkKinds` (`work_kinds`, always present) carries it, and
   create and update take it as an optional list. An unknown name is 422.
+- `skip_auto_start` (migration `00068`, boolean, default false) keeps tasks with
+  the kind's label out of auto start in projects that use the kind. It does not
+  change refine, Start agent or bulk start.
 - Renaming a kind renames it in every project's list in the same transaction.
   Deleting a kind removes it from every list. Neither touches the projects'
   labels: a label that already exists keeps its name, and the next refine
@@ -106,7 +109,8 @@ enough. The owner needs to define kinds and choose which projects use them.
 
 - `Snapshot.WorkKinds` carries the definitions and each project carries
   `work_kinds`. A snapshot without the keys imports with no kinds. A project
-  naming a kind the snapshot lacks is rejected.
+  naming a kind the snapshot lacks is rejected. A snapshot without
+  `skip_auto_start` imports it as false.
 
 ## 3. Out of scope
 
