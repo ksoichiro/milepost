@@ -200,7 +200,7 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		"MILEPOST_AGENT_HOST_URL="+hostURL,
 		"MILEPOST_AGENT_WORKTREE_DIR="+filepath.Join(data, "worktrees"),
 		// Create repository in a preview must not write into the owner's
-		// ~/.fuda/repos.
+		// ~/.milepost/repos.
 		"MILEPOST_REPOS_DIR="+filepath.Join(data, "repos"),
 	)
 	cmd.Stdout = logf

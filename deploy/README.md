@@ -322,10 +322,7 @@ is unset. Override it with `MILEPOST_DATA_DIR` or `data_dir` in the config file.
 database is `milepost.db` in that directory and backups go to its `backups`
 subdirectory.
 
-Worktrees and clones the server creates live in `~/.milepost`. An install from
-before the project was renamed from fuda keeps using `~/.fuda` while
-`~/.milepost` does not exist, because the agent sessions recorded in the
-database point at worktrees there.
+Worktrees and clones the server creates live in `~/.milepost`.
 
 - `milepost data backup` writes a database backup on the server and prints its path.
   It copies the database only. Images attached to task descriptions and
