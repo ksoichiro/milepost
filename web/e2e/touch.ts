@@ -32,3 +32,38 @@ export async function touchscreen(page: Page) {
     },
   };
 }
+
+// Two fingers spreading apart around a point, by scaleFactor. CDP's
+// Input.synthesizePinchGesture with gestureSourceType "touch" does nothing in
+// Linux Chromium (the page stays at scale 1), so the fingers are sent as touch
+// events, which zoom the page the same way on every platform. A narrow spread
+// (a final half gap near 50px) stays under Chromium's pinch slop and the page
+// does not zoom, so the fingers start wide.
+export async function pinch(
+  page: Page,
+  at: Point,
+  scaleFactor: number,
+  { startHalfGap = 40, steps = 20 } = {},
+): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: "touchStart" | "touchMove" | "touchEnd", half: number) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints:
+        type === "touchEnd"
+          ? []
+          : [
+              { x: at.x - half, y: at.y, id: 0 },
+              { x: at.x + half, y: at.y, id: 1 },
+            ],
+    });
+  const endHalfGap = startHalfGap * scaleFactor;
+  await send("touchStart", startHalfGap);
+  for (let i = 1; i <= steps; i++) {
+    await send("touchMove", startHalfGap + ((endHalfGap - startHalfGap) * i) / steps);
+    // Gives the compositor a frame to see each step, or the gesture is lost.
+    await page.waitForTimeout(16);
+  }
+  await send("touchEnd", endHalfGap);
+  await cdp.detach();
+}
