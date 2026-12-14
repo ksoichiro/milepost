@@ -256,6 +256,10 @@ const png = Buffer.from(
 );
 
 async function finishAgent(page: Page): Promise<void> {
+  // The reply text arrives before the turn ends. Finishing mid-turn makes the
+  // server stop a busy host, which can outlast the wait below on a loaded
+  // machine, so let the session settle first.
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
   // Hosts outlive the server, so end the session instead of leaving it.
   await page.getByRole("button", { name: "Finish", exact: true }).click();
   await page.getByRole("button", { name: "Finish without merging" }).click();
