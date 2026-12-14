@@ -1,6 +1,6 @@
 # TLA+ models
 
-fuda keeps a small TLA+ model for the part of the server where several loops
+milepost keeps a small TLA+ model for the part of the server where several loops
 share a limit outside any single transaction. TLC visits every reachable state,
 so it covers interleavings a unit test does not think of. This is a pilot: it
 covers one area and grows only where it pays off.

@@ -190,5 +190,5 @@ mocks, `matchMedia` and timers put back), and that is a project of its own.
 4. The three `internal/store` tests listed above are slow compared with the
    rest of that package.
 
-Follow-ups are tracked as fuda tasks, one per item. This file records the
+Follow-ups are tracked as milepost tasks, one per item. This file records the
 measurement only.

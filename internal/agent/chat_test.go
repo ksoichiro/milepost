@@ -26,7 +26,7 @@ func TestChatSystemPrompt(t *testing.T) {
 	p := &model.Project{Prefix: "MOD", Name: "Module", RefineLanguage: &lang}
 	got := agent.ChatSystemPrompt(p, "English", nil)
 	for _, want := range []string{"Module", "MOD", "Japanese", "do not implement", "task IDs", "list_tasks",
-		"search_tasks", "get_task", "list_milestones", "fuda task list -p MOD", "category todo", "TBD"} {
+		"search_tasks", "get_task", "list_milestones", "milepost task list -p MOD", "category todo", "TBD"} {
 		if !strings.Contains(strings.ToLower(got), strings.ToLower(want)) {
 			t.Errorf("prompt lacks %q:\n%s", want, got)
 		}
@@ -649,7 +649,7 @@ func TestChatSystemPromptWithSubject(t *testing.T) {
 	subject := &model.Task{DisplayID: "MOD-1", Title: "Tidy the header"}
 	got := agent.ChatSystemPrompt(p, "English", subject)
 	for _, want := range []string{"MOD-1", "Tidy the header", "get_task", "in_progress", "update_task", "start an agent session",
-		"whatever the fuda workflow skill says about starting work",
+		"whatever the milepost workflow skill says about starting work",
 		"refused because Refine is pending or running", "settles an open question blank", "Decision (source:", "do not try clear_body", "leave the result as a comment only"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, got)
@@ -692,7 +692,7 @@ func TestChatSystemPromptWithoutRepository(t *testing.T) {
 		agent.RepolessChatSystemPrompt(p, "English", nil, ""),
 		agent.RepolessChatSystemPrompt(p, "English", subject, "- IN-1 [Backlog] An idea\n"),
 	} {
-		for _, want := range []string{"has no repository", "empty directory", "fuda tasks only", "do not implement", "list_tasks", "English"} {
+		for _, want := range []string{"has no repository", "empty directory", "milepost tasks only", "do not implement", "list_tasks", "English"} {
 			if !strings.Contains(strings.ToLower(got), strings.ToLower(want)) {
 				t.Errorf("prompt lacks %q:\n%s", want, got)
 			}

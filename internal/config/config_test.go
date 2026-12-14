@@ -827,3 +827,14 @@ func TestBackupSectionInvalidIsError(t *testing.T) {
 		}
 	}
 }
+
+func TestPushSubjectDefault(t *testing.T) {
+	isolate(t)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Push.Subject != "mailto:milepost@localhost" {
+		t.Errorf("Push.Subject = %q", c.Push.Subject)
+	}
+}

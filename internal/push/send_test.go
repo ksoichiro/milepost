@@ -36,8 +36,8 @@ func TestSendWebPushSubjectTTLAndUrgency(t *testing.T) {
 	sub := model.PushSubscription{Endpoint: ts.URL + "/x", P256dh: b64(priv.PublicKey().Bytes()), Auth: b64(authKey)}
 
 	for subject, want := range map[string]string{
-		"mailto:fuda@localhost":      "mailto:fuda@localhost",
-		"https://fuda.example/owner": "https://fuda.example/owner",
+		"mailto:milepost@localhost":      "mailto:milepost@localhost",
+		"https://milepost.example/owner": "https://milepost.example/owner",
 	} {
 		n, err := New(t.Context(), newStore(t), subject)
 		if err != nil {

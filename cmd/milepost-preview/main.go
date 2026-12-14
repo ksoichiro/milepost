@@ -1,5 +1,5 @@
 // Command milepost-preview runs per-worktree preview servers next to production.
-// It is developer tooling and deliberately separate from the fuda binary.
+// It is developer tooling and deliberately separate from the milepost binary.
 package main
 
 import (
@@ -58,6 +58,15 @@ func currentWorktree() (string, error) {
 	return git("", "rev-parse", "--show-toplevel")
 }
 
+// previewBinary returns the worktree's own build, which the preview runs.
+func previewBinary(wt string) (string, error) {
+	bin := filepath.Join(wt, "bin", "milepost")
+	if _, err := os.Stat(bin); err != nil {
+		return "", fmt.Errorf("%s not found, run 'make build' first", bin)
+	}
+	return bin, nil
+}
+
 func startCmd() *cobra.Command {
 	var reset bool
 	var task string
@@ -74,9 +83,9 @@ func startCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			bin := filepath.Join(wt, "bin", "fuda")
-			if _, err := os.Stat(bin); err != nil {
-				return fmt.Errorf("%s not found, run 'make build' first", bin)
+			bin, err := previewBinary(wt)
+			if err != nil {
+				return err
 			}
 			// Only an explicit --task changes the task, so a rerun keeps it.
 			var taskOpt *string

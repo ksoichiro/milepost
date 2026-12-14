@@ -35,7 +35,7 @@ func TestHandshakeAndInit(t *testing.T) {
 	tr := newTranslator(Options{Cwd: "/w", DeveloperInstructions: "be brief"})
 	_, send := tr.start()
 	m := decode(t, send)
-	if m[0]["method"] != "initialize" || m[0]["params"].(map[string]any)["clientInfo"].(map[string]any)["name"] != "fuda" {
+	if m[0]["method"] != "initialize" || m[0]["params"].(map[string]any)["clientInfo"].(map[string]any)["name"] != "milepost" {
 		t.Fatalf("initialize: %v", m)
 	}
 	out, send := tr.fromServer([]byte(`{"id":1,"result":{}}`))
