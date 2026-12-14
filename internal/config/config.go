@@ -62,9 +62,8 @@ type Config struct {
 }
 
 // Backup is the retention of database backups (backups/milepost-*.db and the
-// milepost.db.replaced-* files that "milepost data restore" leaves, and the
-// fuda-* names of the same files from before the rename). The server prunes
-// after each backup and "milepost data prune" does it on demand.
+// milepost.db.replaced-* files that "milepost data restore" leaves). The
+// server prunes after each backup and "milepost data prune" does it on demand.
 type Backup struct {
 	// Daily, Weekly and Monthly are how many days, ISO weeks and months that
 	// have a backup keep their newest one.
