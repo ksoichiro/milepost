@@ -2,7 +2,7 @@ import type { components } from "../../api/schema";
 import type { AgentSession } from "../../api/types";
 
 // The tab labels of spec 4.6.
-// attention is the reason fuda waits for the owner after giving up on a pull
+// attention is the reason milepost waits for the owner after giving up on a pull
 // request ("CI failing", "Conflict"). It replaces the waiting labels but never
 // hides a session that has ended.
 export function stateLabel(

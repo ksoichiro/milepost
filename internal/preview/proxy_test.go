@@ -377,7 +377,7 @@ func TestSweepRemovesWorktreeLeftoverDirectory(t *testing.T) {
 	}
 }
 
-// A listener that is not a fuda server under this name must not count as the
+// A listener that is not a milepost server under this name must not count as the
 // preview, even when the pid is alive.
 func TestSweepSparesForeignListener(t *testing.T) {
 	reg := Registry{Root: t.TempDir()}

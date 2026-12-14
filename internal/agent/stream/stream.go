@@ -1,6 +1,6 @@
 // Package stream reads and writes claude's stream-json protocol: it parses
-// the lines claude prints, decides which ones fuda stores, shortens huge
-// ones, and builds the lines fuda writes to claude's stdin. It is a leaf
+// the lines claude prints, decides which ones milepost stores, shortens huge
+// ones, and builds the lines milepost writes to claude's stdin. It is a leaf
 // package so the store can use it without importing the agent host.
 package stream
 
@@ -22,7 +22,7 @@ const (
 	keepEnds     = 16 << 10
 )
 
-// Event is the part of a stdout line fuda looks at. Raw is the whole line.
+// Event is the part of a stdout line milepost looks at. Raw is the whole line.
 type Event struct {
 	Type      string
 	Subtype   string
@@ -263,7 +263,7 @@ func Interrupt(requestID string) []byte {
 	}{"interrupt"}})
 }
 
-// ImageRef points at an image file fuda stores. Stored events carry it in
+// ImageRef points at an image file milepost stores. Stored events carry it in
 // place of the base64 data so agent_events never holds image bytes.
 type ImageRef struct{ ID, MediaType string }
 

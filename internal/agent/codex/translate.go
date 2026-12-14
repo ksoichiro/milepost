@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-// Request kinds fuda tracks the response of.
+// Request kinds milepost tracks the response of.
 const (
 	kindInit      = "initialize"
 	kindThread    = "thread"
@@ -816,7 +816,7 @@ func (t *translator) itemCompleted(b *batch, it item) {
 
 // autoReview shows the verdict of Codex's own reviewer in the timeline. In
 // auto-review mode the reviewer decides inside Codex and no approval request
-// reaches fuda, so without this note a denial leaves no trace. The payload is
+// reaches milepost, so without this note a denial leaves no trace. The payload is
 // marked unstable by Codex: every field is optional and unknown ones are
 // ignored, and a payload without a status or a rationale shows nothing.
 func (t *translator) autoReview(b *batch, params json.RawMessage) {

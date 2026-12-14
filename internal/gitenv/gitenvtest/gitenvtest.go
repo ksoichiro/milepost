@@ -14,7 +14,7 @@ import (
 
 // GPGProgram is the name of the fake gpg. It is unique so the real gpg on a
 // developer's PATH is never found by mistake.
-const GPGProgram = "fuda-test-gpg"
+const GPGProgram = "milepost-test-gpg"
 
 // fakeGPG prints the status line git looks for and a dummy signature.
 const fakeGPG = `#!/bin/sh

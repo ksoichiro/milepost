@@ -26,14 +26,14 @@ import (
 // Anything else that writes, such as Bash, goes through the owner's approval.
 var ChatDisallowedTools = []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}
 
-// ChatAllowedTools returns host.ChatFudaTools under every name claude gives the
+// ChatAllowedTools returns host.ChatMilepostTools under every name claude gives the
 // server. A chat loads the owner's own Claude Code settings instead of the
 // embedded plugin, so the tools are named mcp__plugin_milepost_milepost__* when
 // milepost was installed as a plugin and mcp__milepost__* after `claude mcp add`.
 func ChatAllowedTools() []string {
-	out := make([]string, 0, len(toolPrefixes)*len(host.ChatFudaTools))
+	out := make([]string, 0, len(toolPrefixes)*len(host.ChatMilepostTools))
 	for _, prefix := range toolPrefixes {
-		for _, t := range host.ChatFudaTools {
+		for _, t := range host.ChatMilepostTools {
 			out = append(out, prefix+t)
 		}
 	}
@@ -41,15 +41,15 @@ func ChatAllowedTools() []string {
 }
 
 // helpDisallowedTools are claude's tools a help chat may not use: the file
-// writing tools and Bash, plus every fuda tool but the documentation one under
-// both names claude gives the fuda server. Bash is denied outright instead of
+// writing tools and Bash, plus every milepost tool but the documentation one under
+// both names claude gives the milepost server. Bash is denied outright instead of
 // going through an approval card: a help chat asks the owner for nothing.
 func helpDisallowedTools() []string {
 	out := slices.Clone(ChatDisallowedTools)
 	out = append(out, "Bash")
 	for _, prefix := range toolPrefixes {
-		for _, t := range host.AllFudaTools {
-			if !slices.Contains(host.HelpFudaTools, t) {
+		for _, t := range host.AllMilepostTools {
+			if !slices.Contains(host.HelpMilepostTools, t) {
 				out = append(out, prefix+t)
 			}
 		}
@@ -58,7 +58,7 @@ func helpDisallowedTools() []string {
 }
 
 // taskDisallowedTools denies restart_agent_session to a task session under both
-// names claude gives the fuda server (see host.TaskFudaTools for why).
+// names claude gives the milepost server (see host.TaskMilepostTools for why).
 func taskDisallowedTools() []string {
 	var out []string
 	for _, prefix := range toolPrefixes {
@@ -67,11 +67,11 @@ func taskDisallowedTools() []string {
 	return out
 }
 
-// helpAllowedTools is host.HelpFudaTools under both server names.
+// helpAllowedTools is host.HelpMilepostTools under both server names.
 func helpAllowedTools() []string {
 	var out []string
 	for _, prefix := range toolPrefixes {
-		for _, t := range host.HelpFudaTools {
+		for _, t := range host.HelpMilepostTools {
 			out = append(out, prefix+t)
 		}
 	}
@@ -166,7 +166,7 @@ func ChatSystemPromptWithMap(p *model.Project, defaultLanguage string, subject *
 }
 
 // RepolessChatSystemPrompt is ChatSystemPromptWithMap for a project without a
-// repository, whose chats run in an empty directory and work with fuda tasks
+// repository, whose chats run in an empty directory and work with milepost tasks
 // only (repoless chat design 3.3).
 func RepolessChatSystemPrompt(p *model.Project, defaultLanguage string, subject *model.Task, taskMap string) string {
 	return chatSystemPrompt(p, defaultLanguage, subject, taskMap, true)
@@ -239,7 +239,7 @@ func (m *Manager) chatDir(projectID string) (string, error) {
 	return dir, nil
 }
 
-// StartHelpChat records a help chat, a question about fuda itself that belongs
+// StartHelpChat records a help chat, a question about milepost itself that belongs
 // to no project, and starts its host in an empty directory. Like StartChat it
 // waits for claude's system/init and leaves a failed chat and ErrStartFailed
 // when the host does not get there. A help chat takes no images with its first

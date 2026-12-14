@@ -31,10 +31,10 @@ const DefaultProxyListen = "127.0.0.1:3833"
 type StartOptions struct {
 	Registry Registry
 	Worktree string
-	// Binary is the fuda executable to run as `<Binary> server run`.
+	// Binary is the milepost executable to run as `<Binary> server run`.
 	Binary string
 	Commit string
-	// Task is the fuda task ID to show next to the name. nil keeps the
+	// Task is the milepost task ID to show next to the name. nil keeps the
 	// previous entry's task, so a rerun need not repeat it; "" clears it.
 	Task *string
 	// Reset wipes the preview's data directory before starting.
@@ -44,7 +44,7 @@ type StartOptions struct {
 	ProxyListen string
 	// Seed fills a freshly created data directory. url is the preview's
 	// loopback URL without a trailing slash, env is the environment the
-	// fuda CLI must run with so it reads the preview's own config.
+	// milepost CLI must run with so it reads the preview's own config.
 	Seed func(ctx context.Context, url string, env []string) error
 }
 
@@ -253,7 +253,7 @@ func initDemoRepo(ctx context.Context, dir string) error {
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main"},
 		{"add", "."},
-		{"-c", "user.name=fuda", "-c", "user.email=fuda@example.invalid", "commit", "-q", "-m", "Initial commit"},
+		{"-c", "user.name=milepost", "-c", "user.email=milepost@example.invalid", "commit", "-q", "-m", "Initial commit"},
 	} {
 		c := exec.CommandContext(ctx, "git", args...)
 		c.Dir = dir

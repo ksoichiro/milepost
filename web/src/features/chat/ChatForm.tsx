@@ -32,7 +32,7 @@ export function ChatForm({
   heading,
   suggest,
 }: {
-  // Absent for a help chat: a question about fuda itself, which belongs to no
+  // Absent for a help chat: a question about milepost itself, which belongs to no
   // project and takes no images.
   prefix?: string;
   task?: { id: string; title: string };

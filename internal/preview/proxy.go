@@ -156,7 +156,7 @@ func (p *Proxy) listPage(w http.ResponseWriter) {
 		}
 		rows = append(rows, pageRow{Name: e.Name, Task: e.Task, State: state, Worktree: e.Worktree})
 	}
-	renderPage(w, http.StatusOK, pageData{Title: "fuda previews", Kind: "list", Rows: rows})
+	renderPage(w, http.StatusOK, pageData{Title: "milepost previews", Kind: "list", Rows: rows})
 }
 
 // worktreeGone reports whether path is no longer a git worktree. It checks

@@ -17,7 +17,7 @@ func TestMain(m *testing.M) {
 }
 
 func runWithTemplate(m *testing.M) int {
-	dir, err := os.MkdirTemp("", "fuda-store-template-")
+	dir, err := os.MkdirTemp("", "milepost-store-template-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

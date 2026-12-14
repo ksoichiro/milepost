@@ -1,9 +1,9 @@
-// Package gitenv holds the environment fuda's own git commands start from.
+// Package gitenv holds the environment milepost's own git commands start from.
 //
 // The server runs under launchd, whose PATH lacks Homebrew and similar
 // directories. git itself is found (/usr/bin/git), but the programs the
 // owner's git config names are not: with commit.gpgsign set, every commit
-// fuda makes (Create repository, the initial commit of an empty repository,
+// milepost makes (Create repository, the initial commit of an empty repository,
 // local merges) fails with "cannot run gpg". The server therefore sets the
 // owner's login shell environment here once at start, as it does for gh, and
 // git commands use it as their base. Unset, the base is the process

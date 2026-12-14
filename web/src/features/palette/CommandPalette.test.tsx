@@ -203,7 +203,7 @@ test("preferencesSectionEntriesAppearOnceEach", async () => {
   logged.mockRestore();
 });
 
-test("askAboutFudaNeedsNoProjectAndOpensTheHelpChats", async () => {
+test("askAboutMilepostNeedsNoProjectAndOpensTheHelpChats", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/preferences");
   await screen.findByRole("heading", { name: "Preferences" });
@@ -550,15 +550,15 @@ test("addToInboxIsOfferedOnlyWithAnInbox", async () => {
 });
 
 test("addToInboxCreatesTheTaskInTheInboxFromAnyPage", async () => {
-  const fuda = projects.find((project) => project.prefix === "FUDA");
-  if (fuda) fuda.inbox = true;
+  const milepost = projects.find((project) => project.prefix === "FUDA");
+  if (milepost) milepost.inbox = true;
   const user = userEvent.setup();
   const { router } = renderApp("/preferences");
   await screen.findByRole("heading", { name: "Preferences" });
   const dialog = await openPalette(user);
 
   await user.click(within(dialog).getByRole("option", { name: "Add to inbox" }));
-  const sheet = await screen.findByRole("dialog", { name: "New task in fuda" });
+  const sheet = await screen.findByRole("dialog", { name: "New task in milepost" });
   await user.type(within(sheet).getByLabelText("Title"), "https://example.com/thread{Enter}");
 
   await waitFor(() =>

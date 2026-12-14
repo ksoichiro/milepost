@@ -488,7 +488,7 @@ func TestHostInjectsPlugin(t *testing.T) {
 		dir := t.TempDir()
 		r := startHost(t, c, func(cfg *Config) {
 			cfg.SpoolDir = dir
-			cfg.Binary, cfg.URL, cfg.Token = "/bin/fuda", "http://srv", "tok"
+			cfg.Binary, cfg.URL, cfg.Token = "/bin/milepost", "http://srv", "tok"
 		})
 		f.waitEvent(isType("claude", "system/init"))
 		f.push("stop", nil)

@@ -1,4 +1,4 @@
-// Package config resolves fuda settings: defaults, then config.toml, then environment.
+// Package config resolves milepost settings: defaults, then config.toml, then environment.
 package config
 
 import (
@@ -64,7 +64,7 @@ type Config struct {
 // Backup is the retention of database backups (backups/milepost-*.db and the
 // milepost.db.replaced-* files that "milepost data restore" leaves, and the
 // fuda-* names of the same files from before the rename). The server prunes
-// after each backup and "fuda data prune" does it on demand.
+// after each backup and "milepost data prune" does it on demand.
 type Backup struct {
 	// Daily, Weekly and Monthly are how many days, ISO weeks and months that
 	// have a backup keep their newest one.
@@ -91,7 +91,7 @@ type Sort struct {
 	Delay Duration `toml:"delay"`
 }
 
-// Repos configures the repositories fuda creates and clones for projects
+// Repos configures the repositories milepost creates and clones for projects
 // (design: fuda-inbox, section 8).
 type Repos struct {
 	// Dir holds one directory per managed repository. A leading "~/" is
@@ -107,7 +107,7 @@ const DefaultLaunchdLabel = "com.ksoichiro.milepost"
 // server needs RepoPath to offer an update at all, and the updater agent needs
 // all three.
 type Updater struct {
-	// RepoPath is the main checkout of the fuda repository. Empty means the
+	// RepoPath is the main checkout of the milepost repository. Empty means the
 	// remote update is not set up.
 	RepoPath string `toml:"repo_path"`
 	// Label is the launchd label of the production agent. The updater agent

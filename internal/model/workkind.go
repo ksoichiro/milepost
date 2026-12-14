@@ -83,7 +83,7 @@ var WorkKindPresets = []WorkKindPreset{
 		RefineInstructions: "This task exists to decide something and record the decision; it does not build anything. " +
 			"Do not turn the body into an implementation plan. Write it as Purpose, What is known, Options with a recommendation, and What to decide. " +
 			"Leave each point the owner must settle as a blank.",
-		// Ask chats cannot write files, so the record lives in fuda and the
+		// Ask chats cannot write files, so the record lives in milepost and the
 		// implementation task carries it into the design document.
 		AgentInstructions: "This task is to decide something, not to implement it. Do not change files, commit, push or open a pull request. " +
 			"Compare the options, give a recommendation with the reason, and settle it with the owner in this conversation. " +

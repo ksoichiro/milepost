@@ -37,7 +37,7 @@ type HealthInfo struct {
 	Version string `json:"version"`
 }
 
-// Client talks to a fuda server.
+// Client talks to a milepost server.
 type Client struct {
 	base  string
 	actor string
@@ -73,7 +73,7 @@ func (c *Client) WithHostToken(token string) *Client {
 
 // NewInProcess returns a client that serves requests through h without a network.
 func NewInProcess(h http.Handler, actor string) *Client {
-	c := New("http://fuda.invalid", actor, "")
+	c := New("http://milepost.invalid", actor, "")
 	c.http = &http.Client{Transport: handlerTransport{h}}
 	return c
 }

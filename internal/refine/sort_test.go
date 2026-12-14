@@ -23,12 +23,12 @@ func sortTask() model.RefineContext {
 }
 
 func TestSortReadArgvPinned(t *testing.T) {
-	r := ClaudeRunner{GuardPath: "/opt/fu da/fuda"}
+	r := ClaudeRunner{GuardPath: "/opt/fu da/milepost"}
 	tools := []string{"mcp__slack__get_thread", "WebFetch(domain:docs.google.com)", "WebFetch(domain:example.com)"}
 	want := []string{
 		"-p", "--output-format", "json",
 		"--json-schema", sortReadSchema,
-		"--settings", `{"hooks":{"PreToolUse":[{"hooks":[{"command":"'/opt/fu da/fuda' sort-guard --allow 'mcp__slack__get_thread' --allow 'WebFetch(domain:docs.google.com)' --allow 'WebFetch(domain:example.com)'","type":"command"}],"matcher":"*"}]}}`,
+		"--settings", `{"hooks":{"PreToolUse":[{"hooks":[{"command":"'/opt/fu da/milepost' sort-guard --allow 'mcp__slack__get_thread' --allow 'WebFetch(domain:docs.google.com)' --allow 'WebFetch(domain:example.com)'","type":"command"}],"matcher":"*"}]}}`,
 		"--tools", "mcp__slack__get_thread,WebFetch",
 		"--allowedTools", "mcp__slack__get_thread,WebFetch(domain:docs.google.com),WebFetch(domain:example.com)",
 		"--permission-mode", "dontAsk", "--permission-prompts", "none",
@@ -214,7 +214,7 @@ func TestGuardDecision(t *testing.T) {
 
 func TestClaudeSortWithStub(t *testing.T) {
 	r, stubDir := stubRunner(t, "stub-sort.sh", time.Minute)
-	r.GuardPath = "/usr/local/bin/fuda"
+	r.GuardPath = "/usr/local/bin/milepost"
 	read, err := r.SortRead(context.Background(), SortReadInput{Language: "English", Task: sortTask(), Tools: []string{"Read", "WebFetch(domain:example.com)"}})
 	if err != nil {
 		t.Fatal(err)

@@ -101,7 +101,7 @@ func (s *Store) CreateAgentChat(ctx context.Context, actor, prefix string, in mo
 	return out, nil
 }
 
-// CreateHelpChat adds a help chat in the starting state: a question about fuda
+// CreateHelpChat adds a help chat in the starting state: a question about milepost
 // itself, with no project, task, worktree or branch. It writes no event row
 // because events belong to a project.
 func (s *Store) CreateHelpChat(ctx context.Context, actor string, in model.NewAgentChat) (*model.AgentSession, error) {
@@ -175,7 +175,7 @@ func (s *Store) listAgentChats(ctx context.Context, prefix, task, q string) ([]m
 	return out, err
 }
 
-// ListHelpChats returns the help chats (questions about fuda itself, which
+// ListHelpChats returns the help chats (questions about milepost itself, which
 // belong to no project), the most recently active first.
 func (s *Store) ListHelpChats(ctx context.Context) ([]model.AgentChat, error) {
 	return s.SearchHelpChats(ctx, "")

@@ -1,5 +1,5 @@
-// Package preview is preview tooling for developing fuda: per-worktree
-// preview servers that run next to production. It is not part of the fuda
+// Package preview is preview tooling for developing milepost: per-worktree
+// preview servers that run next to production. It is not part of the milepost
 // product binary and never opens the SQLite database.
 package preview
 
@@ -16,7 +16,7 @@ var nameRe = regexp.MustCompile(`^[a-z0-9-]+$`)
 
 func validName(name string) bool { return nameRe.MatchString(name) }
 
-// taskRe matches a fuda display ID: a project prefix, "-", and a number.
+// taskRe matches a milepost display ID: a project prefix, "-", and a number.
 var taskRe = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$`)
 
 func validTask(task string) bool { return taskRe.MatchString(task) }

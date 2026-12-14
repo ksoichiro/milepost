@@ -19,7 +19,7 @@ var templatePath string
 // Main builds the template database, runs run (normally m.Run) and removes the
 // template. Call it from TestMain: os.Exit(storetest.Main(m.Run)).
 func Main(run func() int) int {
-	dir, err := os.MkdirTemp("", "fuda-storetest-")
+	dir, err := os.MkdirTemp("", "milepost-storetest-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "storetest:", err)
 		return 1

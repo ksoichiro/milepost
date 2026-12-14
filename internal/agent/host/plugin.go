@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// WritePlugin writes the fuda Claude Code plugin from src to dir, replacing
+// WritePlugin writes the milepost Claude Code plugin from src to dir, replacing
 // whatever was there, so a session always runs the plugin that matches this
 // binary. scripts/milepost is replaced by a wrapper that carries the server URL,
 // the token, the session ID and the absolute path of this binary: the plugin's MCP server and

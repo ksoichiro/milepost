@@ -306,7 +306,7 @@ var scanDetails = []scanDetail{{800, 300, scanComments}, {300, 0, 0}, {0, 0, 0}}
 
 // RelationScanInput gathers what a scan of the task shows to the model: the
 // task itself, and every other task of its project (finished ones included)
-// that is not linked to it yet. Comments written by fuda itself (refine
+// that is not linked to it yet. Comments written by milepost itself (refine
 // proposals, auto start notes) are left out, because they repeat the task or
 // say nothing about it. When even the titles exceed the budget, the least
 // recently updated tasks are dropped.

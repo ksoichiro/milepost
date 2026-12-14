@@ -120,7 +120,7 @@ func TestStartChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	if info.InjectPlugin {
-		t.Error("a chat must not get the fuda plugin: its MCP tools can write tasks")
+		t.Error("a chat must not get the milepost plugin: its MCP tools can write tasks")
 	}
 	if info.Worktree != e.repo || info.PermissionMode != "manual" {
 		t.Errorf("host info = %+v", info)
@@ -910,7 +910,7 @@ func TestCancelAutoResumeRejectsChat(t *testing.T) {
 	}
 }
 
-func TestHostInfoCodexTaskSessionGetsFudaContext(t *testing.T) {
+func TestHostInfoCodexTaskSessionGetsMilepostContext(t *testing.T) {
 	e := newStartEnv(t, time.Second, nil, nil)
 	ctx := t.Context()
 	id, _ := model.ParseDisplayID("MOD-1")

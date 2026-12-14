@@ -1,4 +1,4 @@
-// Package repos creates and clones the repositories fuda owns for projects
+// Package repos creates and clones the repositories milepost owns for projects
 // (design: fuda-inbox, section 8). git runs in the server process with the
 // owner's credentials, like the fetches of agent sessions and Refine.
 package repos
@@ -203,7 +203,7 @@ func (m *Manager) initRepo(ctx context.Context, dir string, p *model.Project) er
 		return fail("add", out, err)
 	}
 	// The owner's git config applies (identity, signing), as for the merges
-	// fuda makes.
+	// milepost makes.
 	if out, err := m.run(ctx, dir, "commit", "--quiet", "-m", "Initial commit"); err != nil {
 		return fail("commit", out, err)
 	}

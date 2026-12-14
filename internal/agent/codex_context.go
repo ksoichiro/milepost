@@ -11,7 +11,7 @@ import (
 )
 
 // ProjectContext is what `milepost agent context` prints at session start: the
-// project of the repository, the language for fuda text and how to relate
+// project of the repository, the language for milepost text and how to relate
 // follow-up tasks. defaultLanguage is used when the project has none. Claude
 // Code gets it from the SessionStart hook, Codex from CodexTaskInstructions.
 func ProjectContext(p *model.Project, defaultLanguage string) string {
@@ -63,7 +63,7 @@ func codexAskInstruction() string {
 
 // CodexTaskInstructions is the developer instructions of a Codex task
 // session: the Codex ask and work rules, the project context and the
-// milepost-workflow skill. A Codex session runs without the fuda plugin, so none
+// milepost-workflow skill. A Codex session runs without the milepost plugin, so none
 // of the last two would reach it otherwise. Developer instructions rank above
 // AGENTS.md for Codex, which is why the work rules live here.
 func CodexTaskInstructions(p *model.Project, defaultLanguage string) string {

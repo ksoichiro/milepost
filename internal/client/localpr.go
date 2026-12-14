@@ -36,7 +36,7 @@ func DefaultLocalPRContext() LocalPRContext {
 }
 
 // FillTask sets the agent session of a new task from MILEPOST_AGENT_ID, so the
-// server can relate the task to the one the session works on. Only fuda
+// server can relate the task to the one the session works on. Only milepost
 // sessions count.
 func (l LocalPRContext) FillTask(in model.CreateTaskInput) model.CreateTaskInput {
 	if l.Getenv != nil {

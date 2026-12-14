@@ -31,7 +31,7 @@ async function waitHealthy(url: string): Promise<void> {
     }
     await new Promise((done) => setTimeout(done, 100));
   }
-  throw new Error(`fuda did not become healthy at ${url}`);
+  throw new Error(`milepost did not become healthy at ${url}`);
 }
 
 interface Started {
@@ -52,7 +52,7 @@ function stop(started: Started, pidPath: string): void {
 }
 
 // Starts a server with its own database and an empty XDG_CONFIG_HOME (so the
-// developer's ~/.config/fuda never applies), waits for it, and seeds it. On
+// developer's ~/.config/milepost never applies), waits for it, and seeds it. On
 // failure it stops what it started: Playwright skips globalTeardown when the
 // setup throws.
 async function startServer(
@@ -63,7 +63,7 @@ async function startServer(
   extraEnv: Record<string, string>,
 ): Promise<Started> {
   const port = await freePort();
-  const dir = mkdtempSync(join(tmpdir(), "fuda-e2e-"));
+  const dir = mkdtempSync(join(tmpdir(), "milepost-e2e-"));
   const configDir = join(dir, "config");
   // Agent sessions branch from a scratch repository with one commit.
   const demoRepo = join(dir, "demo-repo");
@@ -71,7 +71,7 @@ async function startServer(
     mkdirSync(configDir);
     mkdirSync(demoRepo);
     writeFileSync(join(demoRepo, "README.md"), "# Demo repository\n");
-    const identity = ["-c", "user.name=fuda", "-c", "user.email=fuda@example.invalid"];
+    const identity = ["-c", "user.name=milepost", "-c", "user.email=milepost@example.invalid"];
     for (const args of [
       ["init", "-q", "-b", "main"],
       ["add", "."],

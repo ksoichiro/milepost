@@ -1131,7 +1131,7 @@ test("moveToProjectMovesTheTaskAndOpensItUnderItsNewId", async () => {
     within(await screen.findByRole("listbox"))
       .getAllByRole("option")
       .map((o) => o.textContent),
-  ).toEqual(["FUDA · fuda", "TOYS · ToyBox"]);
+  ).toEqual(["FUDA · milepost", "TOYS · ToyBox"]);
   await user.keyboard("{Escape}");
   await selectOption(user, select, "TOYS");
   await user.click(within(dialog).getByRole("button", { name: "Move" }));

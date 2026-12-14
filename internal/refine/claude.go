@@ -39,7 +39,7 @@ const (
 const unknownModelMarker = "issue with the selected model"
 
 const (
-	reasonInvalidOutput = "Claude returned output fuda could not read."
+	reasonInvalidOutput = "Claude returned output milepost could not read."
 	reasonAuth          = "Claude Code is not signed in. Run `claude` on the server machine and sign in."
 	reasonOther         = "Refine failed."
 )
@@ -51,7 +51,7 @@ type ClaudeRunner struct {
 	// ProbeTimeout bounds CheckModel. Zero means defaultProbeTimeout. A field
 	// rather than a constant so tests can shorten it.
 	ProbeTimeout time.Duration
-	// GuardPath is the fuda binary whose sort-guard command the read step of
+	// GuardPath is the milepost binary whose sort-guard command the read step of
 	// an inbox sort runs as its tool guard. Empty disables the read step.
 	GuardPath string
 }
@@ -142,7 +142,7 @@ func (r ClaudeRunner) Run(ctx context.Context, in Input, workDir string) (Output
 // CheckModel runs a minimal prompt with the model in an empty temporary
 // directory. The returned error is always an *Error.
 func (r ClaudeRunner) CheckModel(ctx context.Context, name string) error {
-	dir, err := os.MkdirTemp("", "fuda-probe-")
+	dir, err := os.MkdirTemp("", "milepost-probe-")
 	if err != nil {
 		return &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}

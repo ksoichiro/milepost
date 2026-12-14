@@ -32,7 +32,7 @@ const (
 const (
 	cancelledSort        = "The sort was cancelled."
 	structuredOutputTool = "StructuredOutput"
-	// SortGuardCommand is the hidden fuda command the claude read step runs as
+	// SortGuardCommand is the hidden milepost command the claude read step runs as
 	// its PreToolUse hook.
 	SortGuardCommand = "sort-guard"
 )
@@ -311,7 +311,7 @@ func (r ClaudeRunner) SortRead(ctx context.Context, in SortReadInput) (SortReadO
 	if err != nil {
 		return SortReadOutput{}, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
-	dir, done, err := tempDir("fuda-sort-read-")
+	dir, done, err := tempDir("milepost-sort-read-")
 	if err != nil {
 		return SortReadOutput{}, err
 	}
@@ -352,7 +352,7 @@ func (r ClaudeRunner) Sort(ctx context.Context, in SortStepInput) (SortOutput, e
 		}
 		args, stdin, stdout = r.sortArgvImages(in.Model), string(line)+"\n", &resultCapture{}
 	}
-	dir, done, err := tempDir("fuda-sort-")
+	dir, done, err := tempDir("milepost-sort-")
 	if err != nil {
 		return SortOutput{}, err
 	}
@@ -380,7 +380,7 @@ func (r CodexRunner) SortRead(ctx context.Context, in SortReadInput) (SortReadOu
 	if err != nil {
 		return SortReadOutput{}, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
-	dir, done, err := tempDir("fuda-sort-read-")
+	dir, done, err := tempDir("milepost-sort-read-")
 	if err != nil {
 		return SortReadOutput{}, err
 	}
@@ -400,7 +400,7 @@ func (r CodexRunner) Sort(ctx context.Context, in SortStepInput) (SortOutput, er
 	if err != nil {
 		return SortOutput{}, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
-	dir, done, err := tempDir("fuda-sort-")
+	dir, done, err := tempDir("milepost-sort-")
 	if err != nil {
 		return SortOutput{}, err
 	}

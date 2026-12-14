@@ -3,7 +3,7 @@ import { AskScreen } from "../features/chat/AskScreen";
 
 type HelpSearch = { new?: boolean };
 
-// Questions about fuda itself. Like the project's Ask, a layout so the list
+// Questions about milepost itself. Like the project's Ask, a layout so the list
 // stays mounted while chats open and close beside it, but it belongs to no
 // project: it is reached from Preferences and the command palette.
 export const Route = createFileRoute("/help")({

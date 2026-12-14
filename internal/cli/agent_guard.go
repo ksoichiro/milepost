@@ -24,7 +24,7 @@ const idguardEnv = idguard.EnvAllow
 // (spec section 4.12). It also stops git merge and gh pr merge when the
 // merge brings in a change to the project's instruction paths (CLAUDE.md,
 // skills, hooks), which the owner must confirm. Git hooks would also catch humans and tools that are
-// not fuda agents, so the check lives in the agent plugin only. It fails open
+// not milepost agents, so the check lives in the agent plugin only. It fails open
 // on anything it cannot determine: a broken guard must not block all work.
 func newAgentGuardCmd(a *app) *cobra.Command {
 	return &cobra.Command{
@@ -161,7 +161,7 @@ func unpushedIDs(c context.Context, dir, prefix string) []string {
 		}
 	}
 	// A NUL cannot go through argv, so plain markers separate the parts.
-	const sep, diffSep = "@@fuda-commit@@", "@@fuda-diff@@"
+	const sep, diffSep = "@@milepost-commit@@", "@@milepost-diff@@"
 	log := gitOut(c, dir, "log", "HEAD", "--not", "--remotes", "-U0", "--format="+sep+"%h %B"+diffSep, "-p")
 	for _, entry := range strings.Split(log, sep) {
 		msg, diff, ok := strings.Cut(entry, diffSep)

@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// TestMain lets the test binary double as a fake `fuda server run`, so Start
+// TestMain lets the test binary double as a fake `milepost server run`, so Start
 // can be exercised without building the real server.
 func TestMain(m *testing.M) {
 	if os.Getenv("MILEPOST_PREVIEW_FAKE") == "1" {
@@ -252,7 +252,7 @@ func TestStopPreviewRejectsInvalidName(t *testing.T) {
 	}
 }
 
-// A cancelled context (Ctrl-C in fuda-preview) during the health wait must run
+// A cancelled context (Ctrl-C in milepost-preview) during the health wait must run
 // the cleanup: no live child and no fresh data dir left behind.
 func TestStartCancelledDuringHealthWaitCleansUp(t *testing.T) {
 	reg, name, _, o := startFixture(t)

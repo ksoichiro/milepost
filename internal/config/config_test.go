@@ -746,14 +746,14 @@ func TestLoadRefineBackend(t *testing.T) {
 func TestUpdaterEnv(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("MILEPOST_DATA_DIR", "/data/x")
-	t.Setenv("MILEPOST_UPDATER_REPO_PATH", "/src/fuda")
+	t.Setenv("MILEPOST_UPDATER_REPO_PATH", "/src/milepost")
 	t.Setenv("MILEPOST_UPDATER_PLIST", "/p/fuda.plist")
 	t.Setenv("MILEPOST_UPDATER_PATH", "/opt/bin:/usr/bin")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Updater.RepoPath != "/src/fuda" || c.Updater.Plist != "/p/fuda.plist" || c.Updater.Path != "/opt/bin:/usr/bin" {
+	if c.Updater.RepoPath != "/src/milepost" || c.Updater.Plist != "/p/fuda.plist" || c.Updater.Path != "/opt/bin:/usr/bin" {
 		t.Errorf("Updater = %+v", c.Updater)
 	}
 	if c.UpdaterDir() != "/data/x/updater" {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start or stop a throwaway, seeded fuda server so an agent can drive a change
+# Start or stop a throwaway, seeded milepost server so an agent can drive a change
 # it made (browser, curl or the CLI) before reporting it done.
 #
 # Usage: scripts/verify-server.sh start   (after `make build`; prints the URL)
@@ -38,7 +38,7 @@ start() {
   mkdir -p "$STATE"
 
   local dir port url
-  dir="$(mktemp -d "${TMPDIR:-/tmp}/fuda-verify.XXXXXX")"
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/milepost-verify.XXXXXX")"
   echo "$dir" >"$STATE/dir"
   mkdir "$dir/config" "$dir/demo-repo"
 
@@ -46,7 +46,7 @@ start() {
   echo "# Demo repository" >"$dir/demo-repo/README.md"
   git -C "$dir/demo-repo" init -q -b main
   git -C "$dir/demo-repo" add .
-  git -C "$dir/demo-repo" -c user.name=fuda -c user.email=fuda@example.invalid \
+  git -C "$dir/demo-repo" -c user.name=milepost -c user.email=milepost@example.invalid \
     commit -q -m "Initial commit"
 
   # Ask the kernel for a free port, then release it for the server.

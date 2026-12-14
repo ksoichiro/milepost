@@ -351,7 +351,7 @@ func (s *Store) FinishInboxSort(ctx context.Context, sortID string, res model.So
 }
 
 // sortComment is the comment that records a sort's decision. The run's
-// reason is in the output language; the rest is fuda's own wording.
+// reason is in the output language; the rest is milepost's own wording.
 func sortComment(res model.SortResult, cands []model.SortCandidate, outcome, movedTo, refusal string, autoMove, rewritten bool) string {
 	var b strings.Builder
 	switch outcome {

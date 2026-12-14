@@ -23,7 +23,7 @@ func Alive(pid int) bool {
 // Running reports whether the preview process is alive and its server answers
 // at the preview's own base path. A bare TCP dial is not enough: after a
 // reboot the recorded pid may belong to an unrelated process and any listener
-// may hold the port, but only a fuda server started with this name answers 200
+// may hold the port, but only a milepost server started with this name answers 200
 // at /<name>/api/v1/health.
 func (e Entry) Running() bool {
 	if !validName(e.Name) || !Alive(e.PID) {

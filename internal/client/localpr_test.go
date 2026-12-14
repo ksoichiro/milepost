@@ -41,7 +41,7 @@ func TestLocalPRFill(t *testing.T) {
 	}
 }
 
-func TestFillUsesFudaAgentID(t *testing.T) {
+func TestFillUsesMilepostAgentID(t *testing.T) {
 	l := client.LocalPRContext{Getenv: func(k string) string { return map[string]string{"MILEPOST_AGENT_ID": "f1"}[k] }}
 	if got := l.Fill(model.LinkPullRequestInput{URL: "u"}); got.AgentID != "f1" {
 		t.Errorf("AgentID = %q", got.AgentID)

@@ -9,7 +9,7 @@ import (
 )
 
 // Both probes shell out to ps and lsof, which is enough on macOS (the only
-// platform fuda-preview supports). They are variables so tests can fake them.
+// platform milepost-preview supports). They are variables so tests can fake them.
 var (
 	procStartTime = psStartTime
 	pidListensOn  = lsofListens

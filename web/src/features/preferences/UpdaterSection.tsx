@@ -56,7 +56,7 @@ function LogBox({ name, live }: { name: string | null; live: boolean }) {
   );
 }
 
-// "Server update": starts the updater agent (fuda updater run), which builds a
+// "Server update": starts the updater agent (milepost updater run), which builds a
 // commit of main and swaps the binary. Hidden when the server has no
 // [updater] repo_path.
 export function UpdaterSection() {

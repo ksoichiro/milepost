@@ -535,8 +535,8 @@ func TestRecordPullRequestCheckUpdatesBranchHead(t *testing.T) {
 	}
 }
 
-// A pull request without a recorded branch row (made outside a fuda session)
-// leaves task_branches alone: fuda does not invent a branch from it.
+// A pull request without a recorded branch row (made outside a milepost session)
+// leaves task_branches alone: milepost does not invent a branch from it.
 func TestRecordPullRequestCheckWithoutBranchRow(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

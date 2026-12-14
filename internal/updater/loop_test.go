@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// TestMain lets the test binary stand in for a fuda binary: Smoke starts it
+// TestMain lets the test binary stand in for a milepost binary: Smoke starts it
 // with `server run`, and it answers /api/v1/health on MILEPOST_LISTEN.
 func TestMain(m *testing.M) {
 	if os.Getenv("MILEPOST_SMOKE_HELPER") == "1" {

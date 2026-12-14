@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Seed a fresh fuda server with demo data for screenshots and the e2e flows.
+# Seed a fresh milepost server with demo data for screenshots and the e2e flows.
 #
 # Usage: scripts/seed.sh [MILEPOST_URL]   (default http://127.0.0.1:3832)
 #

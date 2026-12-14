@@ -23,7 +23,7 @@ func TestWorkKindPresetsAreValid(t *testing.T) {
 	}
 }
 
-func TestDecisionPresetRecordsInFudaOnly(t *testing.T) {
+func TestDecisionPresetRecordsInMilepostOnly(t *testing.T) {
 	p, ok := WorkKindPresetNamed("decision")
 	if !ok {
 		t.Fatal("no preset decision")

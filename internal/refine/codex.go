@@ -73,7 +73,7 @@ func (r CodexRunner) Run(ctx context.Context, in Input, workDir string) (Output,
 // CheckModel runs a minimal prompt with the model in an empty temporary
 // directory. The returned error is always an *Error.
 func (r CodexRunner) CheckModel(ctx context.Context, name string) error {
-	dir, err := os.MkdirTemp("", "fuda-probe-")
+	dir, err := os.MkdirTemp("", "milepost-probe-")
 	if err != nil {
 		return &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
@@ -94,7 +94,7 @@ func (r CodexRunner) CheckBlanks(ctx context.Context, in CheckInput) (map[int]st
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
-	dir, err := os.MkdirTemp("", "fuda-check-")
+	dir, err := os.MkdirTemp("", "milepost-check-")
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
@@ -122,7 +122,7 @@ func (r CodexRunner) readArgv(model, workDir, schemaPath, outPath string) []stri
 
 // execOpt is exec, with userConfig choosing readArgv over argv.
 func (r CodexRunner) execOpt(ctx context.Context, userConfig bool, name, workDir, schema, stdin string, timeout time.Duration, cancelReason, unknownModelReason string) (json.RawMessage, error) {
-	tmp, err := os.MkdirTemp("", "fuda-codex-")
+	tmp, err := os.MkdirTemp("", "milepost-codex-")
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
@@ -156,7 +156,7 @@ func (r CodexRunner) execOpt(ctx context.Context, userConfig bool, name, workDir
 	return json.RawMessage(bytes.TrimSpace(msg)), nil
 }
 
-const reasonCodexInvalidOutput = "Codex returned output fuda could not read."
+const reasonCodexInvalidOutput = "Codex returned output milepost could not read."
 
 // codexModelReason is the reason for a model that codex rejects while refining.
 // An empty name means codex rejected its own default.

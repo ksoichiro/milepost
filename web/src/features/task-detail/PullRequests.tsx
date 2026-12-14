@@ -32,7 +32,7 @@ export function PullRequests({ task }: { task: TaskDetail }) {
     if (hasPullRequests) refreshPullRequests(task.display_id);
   }, [task.display_id, hasPullRequests, refreshPullRequests]);
   if (pullRequests.length === 0) return null;
-  // A fuda agent records its session ID as the agent; those open the Agent tab.
+  // A milepost agent records its session ID as the agent; those open the Agent tab.
   const sessionIds = new Set((task.agent_sessions ?? []).map((session) => session.id));
 
   return (

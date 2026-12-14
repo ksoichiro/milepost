@@ -213,7 +213,7 @@ test("linksPullRequestNumbersAndListsCommitTasks", async () => {
   expect(within(merge).getByLabelText("Tasks of this commit")).toHaveTextContent(
     "MOD-4 Merged by PR",
   );
-  // Not recorded in fuda: the origin's pull request page.
+  // Not recorded in milepost: the origin's pull request page.
   const fix = screen.getByRole("listitem", { name: "Commit ccccccc" });
   expect(within(fix).getByRole("link", { name: "#7" })).toHaveAttribute(
     "href",

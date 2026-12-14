@@ -1,6 +1,6 @@
-// Package updater updates the production fuda binary from the Web UI. The
+// Package updater updates the production milepost binary from the Web UI. The
 // server only writes a request and reads a status in a shared directory; a
-// separate launchd agent (fuda updater run) does the work, because the restart
+// separate launchd agent (milepost updater run) does the work, because the restart
 // kills the server and nothing in it could judge the health check afterward.
 package updater
 

@@ -61,8 +61,8 @@ func TestTokenDefaultFileFollowsHomeWithoutXDG(t *testing.T) {
 func TestTokenFileKey(t *testing.T) {
 	home := isolate(t)
 	dir := configDir(home)
-	writeConfig(t, home, "token_file = \"~/secrets/fuda\"\n")
-	writeTokenFile(t, filepath.Join(home, "secrets", "fuda"), "custom\n")
+	writeConfig(t, home, "token_file = \"~/secrets/milepost\"\n")
+	writeTokenFile(t, filepath.Join(home, "secrets", "milepost"), "custom\n")
 	// The default file is not read once token_file names another.
 	writeTokenFile(t, filepath.Join(dir, "token"), "default")
 	c, _ := loadWarnings(t)

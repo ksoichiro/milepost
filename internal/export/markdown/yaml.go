@@ -1,4 +1,4 @@
-// Package markdown renders a fuda snapshot as a tree of Markdown files with
+// Package markdown renders a milepost snapshot as a tree of Markdown files with
 // YAML front matter. It is pure: no I/O, so the CLI decides where files go.
 package markdown
 

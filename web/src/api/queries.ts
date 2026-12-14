@@ -433,7 +433,7 @@ export function usePreventionDraft(prefix: string, sha: string, note: string) {
 }
 
 // Like the list, the graph is read fresh on every visit: git changes outside
-// fuda, so a cached picture would mislead. A larger limit reads the newer
+// milepost, so a cached picture would mislead. A larger limit reads the newer
 // commits again (the lanes need all rows), so the rows already on screen stay
 // while it loads.
 export function useBranchGraph(prefix: string, limit: number) {
@@ -803,7 +803,7 @@ export function useProjectChats(prefix: string, enabled = true) {
   });
 }
 
-// The help chats: questions about fuda itself, which belong to no project.
+// The help chats: questions about milepost itself, which belong to no project.
 export function useHelpChats(enabled = true) {
   return useQuery({
     enabled,

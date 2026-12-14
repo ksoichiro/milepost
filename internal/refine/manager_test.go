@@ -121,7 +121,7 @@ func TestMain(m *testing.M) {
 
 func migratedTemplate() (string, error) {
 	templateOnce.Do(func() {
-		templateDir, templateErr = os.MkdirTemp("", "fuda-refine-template-")
+		templateDir, templateErr = os.MkdirTemp("", "milepost-refine-template-")
 		if templateErr != nil {
 			return
 		}
@@ -420,7 +420,7 @@ func TestManagerUsesTempDirWithoutRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := f.next(t)
-	if !strings.HasPrefix(filepath.Base(c.workDir), "fuda-refine-") {
+	if !strings.HasPrefix(filepath.Base(c.workDir), "milepost-refine-") {
 		t.Errorf("workDir = %s", c.workDir)
 	}
 	if fi, err := os.Stat(c.workDir); err != nil || !fi.IsDir() {

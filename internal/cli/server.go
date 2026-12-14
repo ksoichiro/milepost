@@ -160,7 +160,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		return fmt.Errorf("set auto resume default: %w", err)
 	}
 
-	// gh and fuda's own git commands (Create repository, worktrees, local
+	// gh and milepost's own git commands (Create repository, worktrees, local
 	// merges) run in the owner's login shell environment.
 	login := serverLoginEnv(cfg)
 	gitenv.Set(login)

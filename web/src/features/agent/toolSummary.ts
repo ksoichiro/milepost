@@ -17,7 +17,7 @@ function relative(path: string, worktree: string): string {
 const pathTools = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
 // The arguments that name what an MCP call is about, most specific first (the
-// fuda tools take id for a task, title for a new one, query for a search).
+// milepost tools take id for a task, title for a new one, query for a search).
 const mcpDetailKeys = ["id", "title", "query", "name", "url", "project"];
 
 // mcp__<server>__<tool> reads as "<server> <tool words>: <detail>". A plugin's

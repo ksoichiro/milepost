@@ -10,7 +10,7 @@ import (
 // RunningWork lists what a server restart would interrupt: work that runs
 // inside the server process. Agent sessions are not in it: their host
 // processes are detached and outlive a restart (agent sessions design, goal
-// "keep agents running when the fuda server restarts"). Only a session that
+// "keep agents running when the milepost server restarts"). Only a session that
 // is still starting is, because its background start dies with the server.
 // The update dialog shows the list so the owner can decide.
 func (s *Store) RunningWork(ctx context.Context) ([]model.RunningWork, error) {

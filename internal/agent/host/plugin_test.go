@@ -21,7 +21,7 @@ func pluginFS() fstest.MapFS {
 func TestWritePluginCopiesFilesAndReplacesWrapper(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "plugin", "s1")
-	if err := WritePlugin(pluginFS(), dir, "/opt/fuda/bin/fuda", "http://127.0.0.1:3832", "tok", "S1"); err != nil {
+	if err := WritePlugin(pluginFS(), dir, "/opt/fuda/bin/milepost", "http://127.0.0.1:3832", "tok", "S1"); err != nil {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{
@@ -39,7 +39,7 @@ func TestWritePluginCopiesFilesAndReplacesWrapper(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(script)
-	for _, want := range []string{"#!/bin/sh", "MILEPOST_URL='http://127.0.0.1:3832'", "MILEPOST_TOKEN='tok'", "MILEPOST_AGENT_ID='S1'", `exec '/opt/fuda/bin/fuda' "$@"`} {
+	for _, want := range []string{"#!/bin/sh", "MILEPOST_URL='http://127.0.0.1:3832'", "MILEPOST_TOKEN='tok'", "MILEPOST_AGENT_ID='S1'", `exec '/opt/fuda/bin/milepost' "$@"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("wrapper lacks %q:\n%s", want, s)
 		}
@@ -61,7 +61,7 @@ func TestWritePluginCopiesFilesAndReplacesWrapper(t *testing.T) {
 func TestWritePluginNoToken(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if err := WritePlugin(pluginFS(), dir, "/b/fuda", "http://x", "", ""); err != nil {
+	if err := WritePlugin(pluginFS(), dir, "/b/milepost", "http://x", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	script, _ := os.ReadFile(filepath.Join(dir, "scripts", "milepost"))
@@ -76,7 +76,7 @@ func TestWritePluginRemovesStaleFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "stale"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := WritePlugin(pluginFS(), dir, "/b/fuda", "http://x", "t", ""); err != nil {
+	if err := WritePlugin(pluginFS(), dir, "/b/milepost", "http://x", "t", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "stale")); !os.IsNotExist(err) {
@@ -89,7 +89,7 @@ func TestWritePluginRemovesStaleFiles(t *testing.T) {
 func TestWritePluginQuotesValues(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
-	stub := filepath.Join(tmp, "it's fuda")
+	stub := filepath.Join(tmp, "it's milepost")
 	if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf '%s|%s|%s' \"$MILEPOST_URL\" \"$MILEPOST_TOKEN\" \"$1\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}

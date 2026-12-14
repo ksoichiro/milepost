@@ -190,7 +190,7 @@ func (g Git) MainMerge(ctx context.Context, repoPath, rev string) (string, error
 	}
 	sha := strings.TrimSpace(out)
 	// --merges keeps the walk to the commits Merged could list. The history of
-	// main is read in full, which is fast enough for the repositories fuda
+	// main is read in full, which is fast enough for the repositories milepost
 	// tracks and bounded by the git timeout.
 	out, code, err = g.run(ctx, repoPath, "rev-list", "--first-parent", "--merges", "refs/heads/"+main, "--")
 	if err != nil || code != 0 {

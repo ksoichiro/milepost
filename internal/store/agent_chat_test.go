@@ -182,7 +182,7 @@ func TestAgentAttentionIncludesHelpChat(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	c, err := s.CreateHelpChat(t.Context(), "owner", model.NewAgentChat{
-		ConversationID: "33333333-3333-3333-3333-333333333333", Prompt: "how do I use fuda?"})
+		ConversationID: "33333333-3333-3333-3333-333333333333", Prompt: "how do I use milepost?"})
 	if err != nil {
 		t.Fatal(err)
 	}

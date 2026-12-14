@@ -153,7 +153,7 @@ function TagLabel({ tag }: { tag: GraphTag }) {
   );
 }
 
-// #N in a subject links to the pull request: the URL fuda recorded, else the
+// #N in a subject links to the pull request: the URL milepost recorded, else the
 // origin's pull request page, else it stays text.
 function Subject({ commit, webUrl }: { commit: GraphCommit; webUrl: string }) {
   const parts = commit.subject.split(/(#\d+\b)/);
