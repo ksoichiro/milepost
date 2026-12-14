@@ -1,12 +1,12 @@
 ---
 name: verify-change
-description: Use after changing fuda (Web UI, API, CLI) and before reporting the work done or asking the owner to try it. Starts a throwaway seeded server from the worktree build, drives the change in a browser (desktop and phone width), curl or the CLI, and records what was checked, with screenshots, as a task comment.
+description: Use after changing milepost (Web UI, API, CLI) and before reporting the work done or asking the owner to try it. Starts a throwaway seeded server from the worktree build, drives the change in a browser (desktop and phone width), curl or the CLI, and records what was checked, with screenshots, as a task comment.
 ---
 
-# Verify a change against a running fuda
+# Verify a change against a running milepost
 
 Tests passing is not the same as the change working. Before you tell the owner
-a change is ready, run it and use it. This skill is for the fuda repository
+a change is ready, run it and use it. This skill is for the milepost repository
 only (it relies on `scripts/`, `web/e2e/` and the seed). It does not replace
 `make ci` and `make web-e2e`, which stay the merge gate.
 
@@ -99,11 +99,11 @@ Verification: pass|fail|skip <tip sha>
 ```
 
 `<tip sha>` is the full `git rev-parse HEAD` of the branch you verified, so
-commit first. Every commit after that makes the line stale and fuda ignores it:
-verify again and post a new line. fuda's gated auto-merge reads this line for
+commit first. Every commit after that makes the line stale and milepost ignores it:
+verify again and post a new line. milepost's gated auto-merge reads this line for
 code changes and takes it only from your own comment. Write:
 
-- `pass` when you operated the change and every check matched. It lets fuda
+- `pass` when you operated the change and every check matched. It lets milepost
   merge a code change without the owner's click.
 - `fail` when a check did not match. The owner is told to look at it.
 - `skip` when you could not verify, or when any item of step 3 applies to the
@@ -129,7 +129,7 @@ with `update_task` (`add_labels: ["needs-device-check"]`, or
 `milepost task update <ID> --add-label needs-device-check`), whatever the reason
 for the skip. The owner lists the tasks still waiting for their check with
 `label:needs-device-check open:true` in the task list. Add the label only,
-never create it: the owner made it in the fuda project. If the server answers
+never create it: the owner made it in the milepost project. If the server answers
 that the label does not exist, say so in the comment and go on. Do not remove
 the label later, and do not remove it when the task is closed: the `open:true` filter
 already leaves out the checked ones, and the label keeps a record of which
