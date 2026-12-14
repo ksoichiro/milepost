@@ -231,7 +231,7 @@ func TestHostInfoTaskSessionAsksWithAskUserQuestion(t *testing.T) {
 		t.Errorf("host info = %+v", info)
 	}
 	// A task session may not restart itself; the owner does it from the Agent tab.
-	if want := []string{"mcp__plugin_milepost_milepost__restart_agent_session", "mcp__milepost__restart_agent_session", "mcp__plugin_fuda_fuda__restart_agent_session", "mcp__fuda__restart_agent_session"}; !slices.Equal(info.DisallowedTools, want) {
+	if want := []string{"mcp__plugin_milepost_milepost__restart_agent_session", "mcp__milepost__restart_agent_session"}; !slices.Equal(info.DisallowedTools, want) {
 		t.Errorf("DisallowedTools = %v, want %v", info.DisallowedTools, want)
 	}
 	if info.AppendSystemPrompt != agent.AskInstruction || !strings.Contains(info.AppendSystemPrompt, "AskUserQuestion") {
@@ -299,13 +299,13 @@ func TestHostInfoChatKeepsRulesAndAsksWithAskUserQuestion(t *testing.T) {
 	if !slices.Equal(info.AllowedTools, agent.ChatAllowedTools()) {
 		t.Errorf("AllowedTools = %v", info.AllowedTools)
 	}
-	for _, n := range []string{"mcp__plugin_milepost_milepost__add_comment", "mcp__milepost__create_task", "mcp__plugin_fuda_fuda__add_comment", "mcp__fuda__create_task"} {
+	for _, n := range []string{"mcp__plugin_milepost_milepost__add_comment", "mcp__milepost__create_task"} {
 		if !slices.Contains(info.AllowedTools, n) {
 			t.Errorf("AllowedTools lacks %s", n)
 		}
 	}
 	for _, n := range []string{"delete_task", "delete_comment", "delete_milestone", "restart_agent_session"} {
-		for _, prefix := range []string{"mcp__plugin_milepost_milepost__", "mcp__milepost__", "mcp__plugin_fuda_fuda__", "mcp__fuda__"} {
+		for _, prefix := range []string{"mcp__plugin_milepost_milepost__", "mcp__milepost__"} {
 			if slices.Contains(info.AllowedTools, prefix+n) {
 				t.Errorf("AllowedTools contains %s%s", prefix, n)
 			}

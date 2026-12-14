@@ -91,7 +91,4 @@ func TestAllowed(t *testing.T) {
 	if !Allowed("MILEPOST_ALLOW_TASK_IDS=1 git push", "") {
 		t.Error("inline switch ignored")
 	}
-	if !Allowed("FUDA_ALLOW_TASK_IDS=1 git push", "") {
-		t.Error("inline switch under its old name ignored")
-	}
 }

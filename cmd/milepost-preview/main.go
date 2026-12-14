@@ -19,12 +19,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ksoichiro/milepost/internal/legacyenv"
 	"github.com/ksoichiro/milepost/internal/preview"
 )
 
 func main() {
-	legacyenv.Migrate()
 	// Cancelling on SIGINT/SIGTERM lets `start` run its cleanup (kill the
 	// child, drop a fresh data dir) instead of orphaning a setsid'd server.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

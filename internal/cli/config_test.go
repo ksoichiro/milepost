@@ -12,10 +12,10 @@ func TestConfigCheck(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	write := func(body string) {
 		t.Helper()
-		if err := os.MkdirAll(filepath.Join(dir, "fuda"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, "milepost"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "fuda", "config.toml"), []byte(body), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "milepost", "config.toml"), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

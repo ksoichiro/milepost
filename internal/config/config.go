@@ -547,33 +547,13 @@ func absDir(p string) (string, error) {
 	return filepath.Abs(p)
 }
 
-// The project was renamed from fuda to milepost. A directory the old build
-// created keeps being used until the owner moves it, so an updated server never
-// starts on an empty database or loses its settings. The new name applies only
-// when the old location holds nothing.
-
-// configFilePath is config.toml in the milepost config dir, or in the fuda one
-// when only that holds a config.toml or a token file: the token file sits next
-// to config.toml, so the two directories are never mixed.
+// configFilePath is config.toml in the milepost config dir.
 func configFilePath() string {
 	base := os.Getenv("XDG_CONFIG_HOME")
 	if base == "" {
 		base = filepath.Join(homeDir(), ".config")
 	}
-	nu, old := filepath.Join(base, "milepost"), filepath.Join(base, "fuda")
-	if !holdsAny(nu, "config.toml", "token") && holdsAny(old, "config.toml", "token") {
-		return filepath.Join(old, "config.toml")
-	}
-	return filepath.Join(nu, "config.toml")
-}
-
-func holdsAny(dir string, names ...string) bool {
-	for _, n := range names {
-		if _, err := os.Stat(filepath.Join(dir, n)); err == nil {
-			return true
-		}
-	}
-	return false
+	return filepath.Join(base, "milepost", "config.toml")
 }
 
 func defaultDataDir() string {
@@ -581,15 +561,13 @@ func defaultDataDir() string {
 	if base == "" {
 		base = filepath.Join(homeDir(), ".local", "share")
 	}
-	nu, old := filepath.Join(base, "milepost"), filepath.Join(base, "fuda")
-	if !holdsAny(nu, dbFileName, legacyDBFileName) && holdsAny(old, dbFileName, legacyDBFileName) {
-		return old
-	}
-	return nu
+	return filepath.Join(base, "milepost")
 }
 
 // stateDir holds worktrees and clones the server creates (~/.milepost, or
-// ~/.fuda when the old build already made it).
+// ~/.fuda when the build from before the rename to milepost already made it).
+// The owner's install still uses ~/.fuda: the agent sessions recorded in the
+// database point at worktrees there, so moving it is a separate step.
 func stateDir() string {
 	nu, old := filepath.Join(homeDir(), ".milepost"), filepath.Join(homeDir(), ".fuda")
 	return preferExisting(nu, old)

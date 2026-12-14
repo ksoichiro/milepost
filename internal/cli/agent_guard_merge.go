@@ -197,13 +197,13 @@ func shellFields(s string) []string {
 // instructionMergeAllowed reports whether the owner's escape hatch is on: the
 // variable in the hook's own environment, or set inline in the command.
 func instructionMergeAllowed(command, env string) bool {
-	return env == "1" || strings.Contains(command, instructionEnvAllow+"=1") || strings.Contains(command, legacyEnvName(instructionEnvAllow)+"=1")
+	return env == "1" || strings.Contains(command, instructionEnvAllow+"=1")
 }
 
 // externalPRAllowed reports whether the owner's escape hatch for pull requests
 // of other authors is on: the variable in the hook's environment, or inline.
 func externalPRAllowed(command, env string) bool {
-	return env == "1" || strings.Contains(command, externalPREnvAllow+"=1") || strings.Contains(command, legacyEnvName(externalPREnvAllow)+"=1")
+	return env == "1" || strings.Contains(command, externalPREnvAllow+"=1")
 }
 
 // externalPRReason is the denial for merging a pull request that the account
@@ -311,11 +311,4 @@ func commandOut(c context.Context, dir, name string, args ...string) (string, er
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	return strings.TrimSpace(string(out)), err
-}
-
-// legacyEnvName is the pre-rename name of a switch. An agent session started
-// before the rename may still tell the agent to write it in front of a command,
-// and the hook sees only the command text for an inline assignment.
-func legacyEnvName(name string) string {
-	return "FUDA_" + strings.TrimPrefix(name, "MILEPOST_")
 }

@@ -187,7 +187,6 @@ func New(st *store.Store, opts Options) http.Handler {
 		SessionTimeout: time.Hour,
 	})
 	root := chi.NewRouter()
-	root.Use(legacyHeaders)
 	root.Use(logRequests)
 	root.Use(tokenAuth(opts.Token))
 	root.Handle(mcpPrefix, mcpHandler)

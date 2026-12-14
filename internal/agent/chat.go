@@ -30,10 +30,9 @@ var ChatDisallowedTools = []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}
 // server. A chat loads the owner's own Claude Code settings instead of the
 // embedded plugin, so the tools are named mcp__plugin_milepost_milepost__* when
 // milepost was installed as a plugin and mcp__milepost__* after `claude mcp add`.
-// The names from before the rename (fuda) stay, for an install not updated yet.
 func ChatAllowedTools() []string {
-	out := make([]string, 0, len(fudaToolPrefixes)*len(host.ChatFudaTools))
-	for _, prefix := range fudaToolPrefixes {
+	out := make([]string, 0, len(toolPrefixes)*len(host.ChatFudaTools))
+	for _, prefix := range toolPrefixes {
 		for _, t := range host.ChatFudaTools {
 			out = append(out, prefix+t)
 		}
@@ -48,7 +47,7 @@ func ChatAllowedTools() []string {
 func helpDisallowedTools() []string {
 	out := slices.Clone(ChatDisallowedTools)
 	out = append(out, "Bash")
-	for _, prefix := range fudaToolPrefixes {
+	for _, prefix := range toolPrefixes {
 		for _, t := range host.AllFudaTools {
 			if !slices.Contains(host.HelpFudaTools, t) {
 				out = append(out, prefix+t)
@@ -62,7 +61,7 @@ func helpDisallowedTools() []string {
 // names claude gives the fuda server (see host.TaskFudaTools for why).
 func taskDisallowedTools() []string {
 	var out []string
-	for _, prefix := range fudaToolPrefixes {
+	for _, prefix := range toolPrefixes {
 		out = append(out, prefix+"restart_agent_session")
 	}
 	return out
@@ -71,7 +70,7 @@ func taskDisallowedTools() []string {
 // helpAllowedTools is host.HelpFudaTools under both server names.
 func helpAllowedTools() []string {
 	var out []string
-	for _, prefix := range fudaToolPrefixes {
+	for _, prefix := range toolPrefixes {
 		for _, t := range host.HelpFudaTools {
 			out = append(out, prefix+t)
 		}
@@ -79,9 +78,8 @@ func helpAllowedTools() []string {
 	return out
 }
 
-var fudaToolPrefixes = []string{
+var toolPrefixes = []string{
 	"mcp__plugin_milepost_milepost__", "mcp__milepost__",
-	"mcp__plugin_fuda_fuda__", "mcp__fuda__",
 }
 
 // ChatInput is what the owner chooses when starting a chat. A chat always

@@ -30,8 +30,8 @@ start() {
     echo "verify-server: already running at $(cat "$STATE/url"), run stop first" >&2
     exit 1
   fi
-  if [ ! -x bin/fuda ]; then
-    echo "verify-server: bin/fuda not found, run 'make build' first" >&2
+  if [ ! -x bin/milepost ]; then
+    echo "verify-server: bin/milepost not found, run 'make build' first" >&2
     exit 1
   fi
   rm -rf "$STATE"
@@ -60,7 +60,7 @@ start() {
     MILEPOST_AGENT_STUB=1 \
     MILEPOST_AGENT_WORKTREE_DIR="$dir/worktrees" \
     MILEPOST_REPOS_DIR="$dir/repos" \
-    bin/fuda server run </dev/null >"$STATE/server.log" 2>&1 &
+    bin/milepost server run </dev/null >"$STATE/server.log" 2>&1 &
   echo $! >"$STATE/pid"
 
   local i

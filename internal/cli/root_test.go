@@ -28,7 +28,7 @@ func TestVersionCommand(t *testing.T) {
 func TestVersionCommandIgnoresFailingTokenCommand(t *testing.T) {
 	xdg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", xdg)
-	dir := filepath.Join(xdg, "fuda")
+	dir := filepath.Join(xdg, "milepost")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -2,8 +2,6 @@ package cli
 
 import (
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -63,28 +61,5 @@ func TestServerRunCommandRejectsInvalidBasePath(t *testing.T) {
 	err := cmd.Execute()
 	if err == nil || !strings.Contains(err.Error(), "--base-path") {
 		t.Errorf("err = %v, want --base-path error", err)
-	}
-}
-
-// Both database names in the data directory: the server must refuse before
-// it opens either, so it never starts on the wrong one.
-func TestServerRunRefusesBothDatabaseNames(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, k := range []string{"MILEPOST_BASE_PATH", "MILEPOST_INSTANCE_LABEL", "MILEPOST_LISTEN", "MILEPOST_DATA_DIR"} {
-		t.Setenv(k, "")
-	}
-	dir := t.TempDir()
-	for _, name := range []string{"fuda.db", "milepost.db"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	cmd := NewRootCmd()
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"server", "run", "--data-dir", dir, "--listen", "127.0.0.1:0"})
-	err := cmd.Execute()
-	if err == nil || !strings.Contains(err.Error(), "fuda.db") {
-		t.Errorf("err = %v, want an error naming fuda.db", err)
 	}
 }

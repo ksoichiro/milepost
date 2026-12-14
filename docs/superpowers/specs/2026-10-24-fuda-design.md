@@ -157,7 +157,7 @@ Deployment: launchd user agent that runs `fuda server run`. The server binds to
 `127.0.0.1` only by default (bind address configurable). It is never
 exposed to the public internet. An optional static bearer token can be
 enabled for defense in depth. It is off by default. The token is read from, in
-order, the `FUDA_TOKEN` environment variable, the output of `token_command`
+order, the `MILEPOST_TOKEN` environment variable, the output of `token_command`
 (a shell command such as a keychain lookup), a token file (`token` next to
 `config.toml`, or `token_file`), and the deprecated `token` key of
 `config.toml`, which still works with a warning. Keeping the secret out of
@@ -364,25 +364,22 @@ All records have an internal ULID primary key, `created_at`, and
 **Actor**
 
 Not a table. A free-form string carried on every write request:
-header `X-Milepost-Actor` on the API, `--actor` flag or `FUDA_ACTOR`
+header `X-Milepost-Actor` on the API, `--actor` flag or `MILEPOST_ACTOR`
 environment variable on the CLI, a configuration value on the MCP
 server. The web UI sends the configured owner name (default `owner`).
 Agents are expected to send something like `claude-code`. Used for
 display and filtering only.
 
-Names from before the rename to milepost, kept only until every client
-and browser has moved (then removed before the public release): the
-server still accepts `X-Fuda-Actor`, `X-Fuda-Agent` and
-`X-Fuda-Host-Token` and reads them as their `X-Milepost-*` names, the
-new name winning when a request sends both
-(`internal/server/legacyheaders.go`). The web UI moves localStorage keys
-`fuda.*` of the root base to `milepost.*` on its first start, before
-anything reads them, without overwriting a key that already exists, and
-moves the offline queue from the IndexedDB database `fuda-offline` to
-`milepost-offline` (`web/src/lib/legacyNames.ts`). The server's own
+The project was renamed from fuda to milepost before the public
+release. The compatibility for the old names (`X-Fuda-*` headers,
+`fuda.*` localStorage keys, `FUDA_*` environment variables, the
+`fuda.db` file and the old directories) was removed once the owner's
+install had moved, since no other install uses them. The server's own
 actor names (`fuda-auto-refine`, `fuda-agent-host` and the like) are not
 renamed, neither in stored history nor for new writes, so one actor keeps
-one name in the activity log.
+one name in the activity log. They stay after the public release for the
+same reason: rewriting stored history would split one actor in two for
+every older entry.
 
 ### 4.5 Search
 
@@ -478,7 +475,7 @@ fuda search "portal lighting" -p MOD
 fuda data export --format markdown --out ./backup/
 ```
 
-`--json` on every command. Server address from `FUDA_URL` or config
+`--json` on every command. Server address from `MILEPOST_URL` or config
 file, default `http://127.0.0.1:<port>`.
 
 ### 4.9 Web UI
@@ -593,7 +590,7 @@ and CVE numbers never trigger it. On a hit it denies the tool call and
 lists where the IDs are. It fails open when the server, the project or
 git cannot be read. Git hooks are not used on purpose: the rule binds
 fuda's agents, not the owner's own pushes. The escape hatch is
-`FUDA_ALLOW_TASK_IDS=1`, in the hook's environment or in front of the
+`MILEPOST_ALLOW_TASK_IDS=1`, in the hook's environment or in front of the
 command, and agents use it only when the owner says so. Codex requires hook
 review and trust before non-managed hooks run. fuda also passes the guard as a
 session hook to Codex task sessions, subject to the same trust requirement.

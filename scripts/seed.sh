@@ -14,14 +14,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 URL="${1:-${MILEPOST_URL:-http://127.0.0.1:3832}}"
 export MILEPOST_URL="$URL"
-FUDA="./bin/fuda"
+MILEPOST="./bin/milepost"
 
-if [ ! -x "$FUDA" ]; then
-  echo "seed: $FUDA not found, run 'make build' first" >&2
+if [ ! -x "$MILEPOST" ]; then
+  echo "seed: $MILEPOST not found, run 'make build' first" >&2
   exit 1
 fi
 
-existing="$(MILEPOST_ACTOR=seed "$FUDA" project list --json)"
+existing="$(MILEPOST_ACTOR=seed "$MILEPOST" project list --json)"
 if [ "$existing" != "[]" ] && [ "$existing" != "null" ] && [ -n "$existing" ]; then
   echo "seed: $URL already has projects, refusing to seed a non-empty server" >&2
   exit 1
@@ -33,14 +33,14 @@ export MILEPOST_ACTOR=seed
 mk() {
   local prefix="$1" title="$2"
   shift 2
-  "$FUDA" task create -p "$prefix" "$title" "$@" | awk 'NR==1 {print $2}'
+  "$MILEPOST" task create -p "$prefix" "$title" "$@" | awk 'NR==1 {print $2}'
 }
 
-"$FUDA" project create MOD --name Emberdeep --description "A demo adventure game mod" >/dev/null
-"$FUDA" project create TOYS --name ToyBox >/dev/null
+"$MILEPOST" project create MOD --name Emberdeep --description "A demo adventure game mod" >/dev/null
+"$MILEPOST" project create TOYS --name ToyBox >/dev/null
 # Agent sessions need a repository to branch from (previews and e2e set this).
 if [ -n "${DEMO_REPO_PATH:-}" ]; then
-  "$FUDA" project update MOD --repo-path "$DEMO_REPO_PATH" >/dev/null
+  "$MILEPOST" project update MOD --repo-path "$DEMO_REPO_PATH" >/dev/null
 fi
 
 auth=()
@@ -49,8 +49,8 @@ curl -sf -X POST "$URL/api/v1/projects/MOD/task-types" \
   -H 'Content-Type: application/json' -H 'X-Milepost-Actor: seed' \
   ${auth[@]+"${auth[@]}"} -d '{"name":"Bug"}' >/dev/null
 
-"$FUDA" milestone create -p MOD v0.3 --date 2026-11-15 --description "Boss rework" >/dev/null
-"$FUDA" milestone create -p MOD v0.4 >/dev/null
+"$MILEPOST" milestone create -p MOD v0.3 --date 2026-11-15 --description "Boss rework" >/dev/null
+"$MILEPOST" milestone create -p MOD v0.4 >/dev/null
 
 short="Needs a closer look before the next release."
 medium=$'Players report this in the second dungeon.\n\n- Reproduce on a fresh world\n- Check the loot table\n- Compare with the previous build\n\nNo crash log yet.'
@@ -92,10 +92,10 @@ mk MOD "Support the legacy loader" --status Canceled --priority P2 --body "$shor
 
 # One relation and three comments from an agent.
 rel="$(mk MOD "Datapack loading order" --status Todo --priority P2)"
-"$FUDA" link add "$rel" "$d1" >/dev/null
-MILEPOST_ACTOR=claude-code "$FUDA" comment add "$p1" -m "Started on the room templates, see the child tasks." >/dev/null
-MILEPOST_ACTOR=claude-code "$FUDA" comment add "$p1" -m "Merged the corridor check in commit 1f2e3d4." >/dev/null
-MILEPOST_ACTOR=claude-code "$FUDA" comment add "$rel" -m "Related to the Gradle build, the pack format differs per version." >/dev/null
+"$MILEPOST" link add "$rel" "$d1" >/dev/null
+MILEPOST_ACTOR=claude-code "$MILEPOST" comment add "$p1" -m "Started on the room templates, see the child tasks." >/dev/null
+MILEPOST_ACTOR=claude-code "$MILEPOST" comment add "$p1" -m "Merged the corridor check in commit 1f2e3d4." >/dev/null
+MILEPOST_ACTOR=claude-code "$MILEPOST" comment add "$rel" -m "Related to the Gradle build, the pack format differs per version." >/dev/null
 
 # A few tasks in the second project.
 mk TOYS "Stacking blocks demo" --status "In Progress" --priority P1 >/dev/null
@@ -103,4 +103,4 @@ mk TOYS "Paint the wooden train" --status Todo --priority P2 --body "$short" >/d
 mk TOYS "Inventory of marbles" >/dev/null
 mk TOYS "Retire the squeaky duck" --status Done >/dev/null
 
-echo "seeded $URL: $("$FUDA" task list -p MOD --all | grep -c 'MOD-') MOD tasks"
+echo "seeded $URL: $("$MILEPOST" task list -p MOD --all | grep -c 'MOD-') MOD tasks"

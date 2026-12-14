@@ -19,8 +19,8 @@ import (
 // so a long gap does not push the older backups out.
 type Policy struct {
 	Daily, Weekly, Monthly int
-	// ReplacedRetention is how long a milepost.db.replaced-* (or legacy
-	// fuda.db.replaced-*) file left by "milepost data restore" stays. Zero
+	// ReplacedRetention is how long a milepost.db.replaced-* file left by
+	// "milepost data restore" stays. Zero
 	// keeps them forever.
 	ReplacedRetention time.Duration
 }
@@ -47,11 +47,10 @@ type Result struct {
 	Removed []string
 }
 
-// The names Store.Backup and datarestore.Restore write. Builds from before the
-// rename wrote fuda-* and fuda.db.*, and those copies are pruned the same way.
+// The names Store.Backup and datarestore.Restore write.
 var (
-	backupName   = regexp.MustCompile(`^(?:milepost|fuda)-(\d{8}-\d{6})\.db$`)
-	replacedName = regexp.MustCompile(`^(?:milepost|fuda)\.db(?:-wal|-shm)?\.replaced-(\d{8}-\d{6})$`)
+	backupName   = regexp.MustCompile(`^milepost-(\d{8}-\d{6})\.db$`)
+	replacedName = regexp.MustCompile(`^milepost\.db(?:-wal|-shm)?\.replaced-(\d{8}-\d{6})$`)
 )
 
 const stampLayout = "20060102-150405"

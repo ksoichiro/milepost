@@ -44,11 +44,7 @@ make build
 For a throwaway trial, start it with `MILEPOST_DATA_DIR=$(mktemp -d)` so nothing
 lands in your real data directory.
 
-Environment variables start with `MILEPOST_`. milepost used to be called fuda,
-and the names from before the rename (`FUDA_URL`, `FUDA_TOKEN` and so on) are
-still read: the `fuda` binary turns each `FUDA_*` into `MILEPOST_*` at start,
-and `MILEPOST_*` wins when both are set. This is a stopgap for the move, so
-change the names you set yourself.
+Environment variables start with `MILEPOST_`.
 
 In another terminal:
 

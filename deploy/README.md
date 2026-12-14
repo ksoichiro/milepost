@@ -11,9 +11,7 @@ make install
 ```
 
 This builds the web UI and installs the binary at `~/.local/bin/milepost`,
-independent of GOPATH. A symlink `~/.local/bin/fuda` (and `fuda-preview` for the
-preview proxy) points to it, so the launchd plists, hooks and shell habits that
-still use the old name keep working. Add this directory to your shell's PATH if
+independent of GOPATH. Add this directory to your shell's PATH if
 needed:
 
 ```sh
@@ -28,13 +26,6 @@ different directory, pass the same absolute `INSTALL_DIR` to `make install`,
 make install INSTALL_DIR=/absolute/path/to/bin
 make install-plists INSTALL_DIR=/absolute/path/to/bin
 ```
-
-When migrating an existing installation, unload the registered fuda, backup,
-updater and preview agents that you use with `launchctl bootout` as shown
-below. Install the binaries, regenerate the plists and bootstrap those agents
-again using the instructions in this guide. Once the new agents work, remove
-the old `~/go/bin/fuda` and `~/go/bin/fuda-preview` binaries if present, so an
-older binary on PATH does not take precedence.
 
 To update a running install, run `make deploy` on `main`. It refuses to run
 on any other branch. It first checks that the migrations apply to a fresh
@@ -86,30 +77,6 @@ add `-backup`, `-preview` and `-updater`. To use another label, set
 `make install-plists LAUNCHD_LABEL=org.example.mp`) and set `label` under
 `[updater]` in the config file (or `MILEPOST_UPDATER_LABEL`) so the updater finds
 its agents. A `*.plist` file is written as `<label><suffix>.plist`.
-
-### Agents registered before the rename
-
-The project used to be called fuda, and its agents were `com.ksoichiro.fuda`,
-`com.ksoichiro.fuda-backup`, `com.ksoichiro.fuda-preview` and
-`com.ksoichiro.fuda-updater`. They keep working after an update, because
-`make restart` and the updater fall back to the old labels while no agent of the
-new name is registered. To move to the new names (stop the preview and updater
-agents too if you use them, and repeat the lines for each):
-
-```sh
-make install
-launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda.plist
-launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-backup.plist
-make install-plists
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-backup.plist
-rm ~/Library/LaunchAgents/com.ksoichiro.fuda*.plist
-```
-
-The server is down between the `bootout` and the `bootstrap` lines, which takes a
-few seconds. The log moves from `~/Library/Logs/fuda.log` to
-`~/Library/Logs/milepost.log`. The old `fuda` and `fuda-preview` links in the
-install directory can be removed once nothing calls them.
 
 ### Refine and `claude`
 
@@ -218,21 +185,6 @@ works. Run `make preview` in a worktree to
 start its preview, then open `https://<machine>.<tailnet>.ts.net:8443/`. That
 page lists every preview, and `https://<machine>.<tailnet>.ts.net:8443/<name>/`
 opens one of them.
-
-An install from before the rename keeps its registry in
-`~/.local/share/fuda-preview`. It stays in use while
-`~/.local/share/milepost-preview` does not exist, so moving it is optional.
-To move it, stop the proxy, move the directory and start the proxy again:
-
-```sh
-launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-preview.plist
-mv ~/.local/share/fuda-preview ~/.local/share/milepost-preview
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-preview.plist
-```
-
-If your Claude Code sandbox settings allow writes to
-`~/.local/share/fuda-preview`, add `~/.local/share/milepost-preview` there
-before you move it.
 
 The proxy and `make preview` must agree on the registry location, which follows
 `XDG_DATA_HOME`. The launchd plist sets none, so leave `XDG_DATA_HOME` unset
@@ -370,21 +322,10 @@ is unset. Override it with `MILEPOST_DATA_DIR` or `data_dir` in the config file.
 database is `milepost.db` in that directory and backups go to its `backups`
 subdirectory.
 
-The project used to be called fuda. A server that finds a `fuda.db` in the old
-`fuda` data directory and none in the new one keeps using the old directory, so
-an update never starts on an empty database. The same fallback applies to the
-config directory (`~/.config/fuda`, when it holds `config.toml` or `token` and
-the `milepost` one holds neither) and to `~/.fuda` (worktrees and clones). To
-move to the new names, stop the server, move the directory (for example
-`mv ~/.local/share/fuda ~/.local/share/milepost`), and start it again.
-
-The database file used to be `fuda.db`. When the server starts and finds
-`fuda.db` but no `milepost.db` in the data directory, it renames `fuda.db` and
-its `-wal` and `-shm` files to `milepost.db*` before it opens the database. Stop
-the server before you update, so only one process does the rename. When both
-`fuda.db` (or its `-wal` or `-shm` file) and `milepost.db` are there, the
-server refuses to start, because it cannot tell which one is current. Move the
-older one out of the data directory and start again.
+Worktrees and clones the server creates live in `~/.milepost`. An install from
+before the project was renamed from fuda keeps using `~/.fuda` while
+`~/.milepost` does not exist, because the agent sessions recorded in the
+database point at worktrees there.
 
 - `milepost data backup` writes a database backup on the server and prints its path.
   It copies the database only. Images attached to task descriptions and
@@ -417,9 +358,7 @@ replaced_retention = "720h"
 
 `daily`, `weekly` and `monthly` may be 0 but not all three, and
 `milepost config check` rejects the file otherwise. Only files named
-`milepost-<YYYYMMDD-HHMMSS>.db` are pruned, together with the
-`fuda-<YYYYMMDD-HHMMSS>.db` backups and `fuda.db.replaced-*` files from before
-the rename (they count toward the same days, weeks and months). `milepost data prune --dry-run` lists what
+`milepost-<YYYYMMDD-HHMMSS>.db` are pruned. `milepost data prune --dry-run` lists what
 would go and `milepost data prune` applies the policy on demand, for example after
 you lower a number. It reads the files only, so it works while the server is
 stopped.
@@ -429,8 +368,7 @@ To restore, start a server on an empty data directory, then run
 
 To go back to a database backup instead, stop the server and run
 `milepost data restore <backup file>`. It replaces `milepost.db` and keeps the files it
-replaced next to it as `milepost.db.replaced-<time>` (a `fuda.db` left from
-before the rename is moved aside the same way, as `fuda.db.replaced-<time>`). It refuses to run while a
+replaced next to it as `milepost.db.replaced-<time>`. It refuses to run while a
 server answers at the configured URL. The remote update (below) uses it for its
 automatic rollback.
 
@@ -443,13 +381,6 @@ kills the server. It builds the `main` commit the Web UI showed in a temporary
 worktree, runs the migration test and a smoke start, backs up the database,
 swaps the binary and checks `/api/v1/health`. If the new server does not
 become healthy it restores the backup and the previous binary by itself.
-
-Install the first build that renames `fuda.db` to `milepost.db` with
-`make deploy`, not with the remote update. A rollback from it restores the
-backup as `milepost.db`, and the previous binary only looks for `fuda.db`, so it
-would start on a new, empty database. If that happens, stop the server, delete
-the new `fuda.db` (and its `-wal` and `-shm` files), and run `make deploy` from
-`main` again: the newer server then opens `milepost.db`.
 
 Set it up once, in this order, starting with the first `make deploy` that
 includes it (a binary from before the updater has no `milepost updater` command):
@@ -526,7 +457,7 @@ Requirements:
 
 The plugin finds the binary through the plugin option `milepost_path`, then
 `milepost` on `PATH`, then `~/.local/bin/milepost`, `$GOBIN/milepost`, and
-`~/go/bin/milepost`, and the same places for the old name `fuda`. Claude Code started from
+`~/go/bin/milepost`. Claude Code started from
 a GUI may not have your shell's `PATH`, so set the option when the
 binary is elsewhere:
 
@@ -560,23 +491,6 @@ by it inside those sessions.
 After installing the plugin, run `claude mcp remove milepost` so the tools are not
 registered twice. Plugin tools are named `mcp__plugin_milepost_milepost__*` instead of
 `mcp__milepost__*`, so update any permission rules that use the old prefix.
-
-### Moving from the plugin named fuda
-
-The plugin was called `fuda` (`fuda@fuda`, tools `mcp__plugin_fuda_fuda__*`)
-before the rename. Install the new one, remove the old one, and change the
-permission rules and the enabled-plugin setting that name it:
-
-```sh
-claude plugin marketplace add ksoichiro/milepost
-claude plugin install milepost@milepost
-claude plugin uninstall fuda@fuda
-claude plugin marketplace remove fuda
-```
-
-Tools of the old names are still recognised by the web UI and by the tool lists
-of chats and task sessions, so a session that is already running keeps working.
-Restart Claude Code (or the agent session) to load the new plugin.
 
 ### Remote `/mcp` through Tailscale Serve
 
@@ -624,8 +538,8 @@ guard as a session hook to its own Codex task sessions. Codex's hook review and
 trust requirements apply to that hook too.
 
 Codex plugins have no options, so the binary is found through `MILEPOST_PATH`
-(absolute path, set it in the environment Codex starts in), then `fuda` on
-`PATH`, then `~/.local/bin/fuda`, `$GOBIN/fuda`, and `~/go/bin/fuda`. The requirements above apply.
+(absolute path, set it in the environment Codex starts in), then `milepost` on
+`PATH`, then `~/.local/bin/milepost`, `$GOBIN/milepost`, and `~/go/bin/milepost`. The requirements above apply.
 
 ## Instructions for tracked repositories
 

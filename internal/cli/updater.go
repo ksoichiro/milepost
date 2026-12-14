@@ -16,14 +16,8 @@ import (
 	"github.com/ksoichiro/milepost/internal/updater"
 )
 
-// legacyLabel is the label of the server agent from before the rename to
-// milepost.
-const legacyLabel = "com.ksoichiro.fuda"
-
 // updaterAgents returns the production plist, its label and the updater's
-// label. The label is Updater.Label, except that an install whose agents are
-// still registered under the old name (a plist for legacyLabel and none for the
-// new label) keeps working until the owner registers them again.
+// label.
 func updaterAgents(home string, c config.Updater) (plist, label, updaterLabel string) {
 	label = c.Label
 	if label == "" {
@@ -31,20 +25,9 @@ func updaterAgents(home string, c config.Updater) (plist, label, updaterLabel st
 	}
 	plist = c.Plist
 	if plist == "" {
-		agents := filepath.Join(home, "Library", "LaunchAgents")
-		plist = filepath.Join(agents, label+".plist")
-		if _, err := os.Stat(plist); err != nil {
-			if old := filepath.Join(agents, legacyLabel+".plist"); fileExists(old) {
-				plist, label = old, legacyLabel
-			}
-		}
+		plist = filepath.Join(home, "Library", "LaunchAgents", label+".plist")
 	}
 	return plist, label, label + "-updater"
-}
-
-func fileExists(p string) bool {
-	_, err := os.Stat(p)
-	return err == nil
 }
 
 func newUpdaterCmd() *cobra.Command {

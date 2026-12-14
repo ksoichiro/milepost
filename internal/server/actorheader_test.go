@@ -28,7 +28,7 @@ func commentAs(t *testing.T, url string, headers map[string]string) {
 	}
 }
 
-func TestActorHeaderNewAndLegacyNames(t *testing.T) {
+func TestActorHeader(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	cases := []struct {
@@ -37,8 +37,8 @@ func TestActorHeaderNewAndLegacyNames(t *testing.T) {
 		want    string
 	}{
 		{"new name", map[string]string{"X-Milepost-Actor": "new"}, "new"},
-		{"legacy name", map[string]string{"X-Fuda-Actor": "old"}, "old"},
-		{"both, new wins", map[string]string{"X-Milepost-Actor": "new", "X-Fuda-Actor": "old"}, "new"},
+		// The header name from before the rename to milepost is not read.
+		{"pre-rename name", map[string]string{"X-Fuda-Actor": "old"}, "unknown"},
 		{"neither", map[string]string{}, "unknown"},
 	}
 	for _, tc := range cases {
