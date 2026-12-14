@@ -28,7 +28,7 @@ const (
 // single definition: the "documentation-only" list in AGENTS.md is written for
 // humans and the `paths-ignore` of .github/workflows/ci.yml is checked against
 // it by a test, since a workflow file cannot call Go.
-var DocPatterns = []string{"docs/**", "*.md", "deploy/README.md"}
+var DocPatterns = []string{"docs/**", "*.md", "deploy/README.md", ".github/ISSUE_TEMPLATE/**", ".github/PULL_REQUEST_TEMPLATE.md"}
 
 // TestPatterns are the files that only test code.
 var TestPatterns = []string{"**/*_test.go", "**/*.test.ts", "**/*.test.tsx", "web/e2e/**", "**/testdata/**"}

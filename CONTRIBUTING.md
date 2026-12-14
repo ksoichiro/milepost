@@ -57,7 +57,8 @@ make web-e2e   # Playwright flows against a seeded throwaway server
 
 While GitHub Actions does not run on pull requests, run both locally and paste
 their results into the pull request. A change that touches only documentation
-(`docs/`, `*.md` at the repository root, or `deploy/README.md`) does not need
+(`docs/`, `*.md` at the repository root, `deploy/README.md`, the issue
+templates, or the pull request template) does not need
 them. See "Pull requests and checks while CI is off" in [AGENTS.md](AGENTS.md).
 
 ## Dependency updates

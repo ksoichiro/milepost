@@ -191,7 +191,8 @@ local checks stand in for them.
 - Exception: a documentation-only branch skips both. Judge it by the whole
   diff against `main` (`git diff --name-only main...HEAD`), not the last
   commit. It counts as documentation-only when every changed file is under
-  `docs/`, a `*.md` file at the repository root, or `deploy/README.md`.
+  `docs/`, a `*.md` file at the repository root, `deploy/README.md`,
+  `.github/ISSUE_TEMPLATE/`, or `.github/PULL_REQUEST_TEMPLATE.md`.
   Everything else (`plugins/milepost/**`, which is embedded in the binary,
   `.github/workflows/**`, `web/openapi.json`, `scripts/**`, plists) still
   needs both checks. When you skip, say "documentation-only change, `make ci`
