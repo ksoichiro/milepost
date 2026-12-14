@@ -16,6 +16,9 @@ import (
 //go:embed README.md
 var readme string
 
+//go:embed docs/configuration.md
+var configurationGuide string
+
 //go:embed deploy/README.md
 var deployReadme string
 
@@ -37,7 +40,8 @@ func Docs() []Doc {
 		panic(err) // the plugin tree is embedded at build time and a test pins this path
 	}
 	return []Doc{
-		{Name: "readme", Title: "README: overview, config file keys for refine, agent, github, repos, sort and push, Web UI, Ask, export", Content: readme},
+		{Name: "readme", Title: "README: overview, requirements, quickstart, export, Web UI basics, previews, agent plugins", Content: readme},
+		{Name: "configuration", Title: "Configuration reference: Refine, agent sessions, Ask and Ask about milepost, with config file keys for refine, agent, github, repos, sort and push", Content: configurationGuide},
 		{Name: "deploy", Title: "Deployment guide: install, launchd, Tailscale, config file keys such as token, url, data_dir and [updater], previews, updates", Content: deployReadme},
 		{Name: "webui", Title: "Web UI guide: what each screen is for and how to use it (Tasks, Milestones, Labels, Schedules, Branches with its List, Graph and Merged views, Ask, Refine, Settings, Preferences, Help)", Content: webUIGuide},
 		{Name: "skill", Title: "Agent workflow skill: task lifecycle and the CLI fallback", Content: string(skill)},

@@ -2,7 +2,7 @@
 
 This guide says what each screen of the web UI is for and how to use it. It
 describes the behavior of the running version. For config file keys see the
-README, for install and deployment see the deployment guide.
+configuration reference, for install and deployment see the deployment guide.
 
 Open a screen from the Rail (the sidebar, an icon strip on narrow screens) or
 from the command palette. The palette is the search box that lists commands such
@@ -124,7 +124,32 @@ not in the list.
   others stay ticked. Waiting tasks are counted in the dialog and move to in
   progress when started.
 - Finished tasks are hidden. `h` shows or hides them.
-- The full key list is in the README ("Web UI").
+- The full key list is under "Keyboard shortcuts" below.
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `j` / `k` | Next / previous task |
+| `Enter` / `Esc` | Open / close the detail |
+| `c` | Create a task in the current group |
+| `p`, `s`, `t`, `m`, `e` | Edit priority, status, type, milestone, title |
+| `x` | Tick or untick the current row for a bulk edit. With two or more rows ticked, `p` `s` `t` `m` `l` change all of them. `Esc` clears the ticks |
+| `h` | Show or hide finished tasks |
+| `/` | Focus the filter |
+| `y` | Copy the task ID |
+| `r` | Focus the comment box of the open task |
+| `l` | Open the label picker of the open task |
+| `f` | Toggle full screen for the open task (wide screens) |
+| `Alt+↑` / `Alt+↓` | Move the task before / after its neighbor (`Alt+Shift` moves to top / bottom) |
+| `Shift+Q` | Ask about the current project (a new chat) |
+| `Cmd/Ctrl+K` | Command palette (empty, it lists your recently opened tasks) |
+| `Cmd/Ctrl+B` | Hide or show the left rail (wide screens) |
+| `?` | Show the keyboard shortcuts (also "Keyboard shortcuts" in the palette) |
+| `Shift+A` | Start an agent on the task (on every ticked task when two or more rows are ticked) |
+| `a` | Switch between the Detail and Agent tabs of the open task |
+| `q` | Switch between the Detail and Ask tabs of the open task |
+| Drag a row | Reorder, or drop into another group to change its priority, status, or milestone |
 
 ## Milestones
 
@@ -265,7 +290,7 @@ from is not forgotten. The question form and the message box (here and in a
 task's Agent tab) have a "Dictate" button next to "Attach" in browsers with
 speech recognition, such as Chrome. Press it, speak, and press it again to stop:
 the words are added to the end of the text and nothing is sent. Typing while it
-listens ends it. The language is the browser's. See the README ("Ask") for the
+listens ends it. The language is the browser's. See the configuration reference ("Ask") for the
 details.
 
 To continue a chat, or a task's Agent tab, in another tool, look at the small
@@ -278,7 +303,7 @@ has started.
 ## Refine
 
 The Refine screen is not where task proposals are reviewed (those cards appear
-in the task detail, see the README "Refine"). It analyses the blanks
+in the task detail, see the configuration reference "Refine"). It analyses the blanks
 (`**[TBD: ...]**`) that refine left in past tasks and proposes short
 instructions for the project's refine prompt, so the same question stops
 coming back. Set "Period (days)" and "Max runs" and press "Run". The results
