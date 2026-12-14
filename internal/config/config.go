@@ -564,25 +564,9 @@ func defaultDataDir() string {
 	return filepath.Join(base, "milepost")
 }
 
-// stateDir holds worktrees and clones the server creates (~/.milepost, or
-// ~/.fuda when the build from before the rename to milepost already made it).
-// The owner's install still uses ~/.fuda: the agent sessions recorded in the
-// database point at worktrees there, so moving it is a separate step.
+// stateDir holds worktrees and clones the server creates.
 func stateDir() string {
-	nu, old := filepath.Join(homeDir(), ".milepost"), filepath.Join(homeDir(), ".fuda")
-	return preferExisting(nu, old)
-}
-
-// preferExisting returns nu when it exists, else old when only old exists, else
-// nu (a fresh install).
-func preferExisting(nu, old string) string {
-	if _, err := os.Stat(nu); err == nil {
-		return nu
-	}
-	if _, err := os.Stat(old); err == nil {
-		return old
-	}
-	return nu
+	return filepath.Join(homeDir(), ".milepost")
 }
 
 func homeDir() string {

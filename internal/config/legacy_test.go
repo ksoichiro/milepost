@@ -41,20 +41,17 @@ func TestConfigFilePathIsMilepost(t *testing.T) {
 	}
 }
 
-func TestStateDirFallsBackToLegacy(t *testing.T) {
+func TestStateDirIsMilepost(t *testing.T) {
 	home := legacyEnv(t)
-	if got, want := Default().Agent.WorktreeDir, filepath.Join(home, ".milepost", "worktrees"); got != want {
-		t.Fatalf("worktree dir = %q, want %q", got, want)
-	}
 	if err := os.MkdirAll(filepath.Join(home, ".fuda", "worktrees"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	d := Default()
-	if want := filepath.Join(home, ".fuda", "worktrees"); d.Agent.WorktreeDir != want {
-		t.Fatalf("worktree dir = %q, want legacy %q", d.Agent.WorktreeDir, want)
+	if want := filepath.Join(home, ".milepost", "worktrees"); d.Agent.WorktreeDir != want {
+		t.Fatalf("worktree dir = %q, want %q", d.Agent.WorktreeDir, want)
 	}
-	if want := filepath.Join(home, ".fuda", "repos"); d.Repos.Dir != want {
-		t.Fatalf("repos dir = %q, want legacy %q", d.Repos.Dir, want)
+	if want := filepath.Join(home, ".milepost", "repos"); d.Repos.Dir != want {
+		t.Fatalf("repos dir = %q, want %q", d.Repos.Dir, want)
 	}
 }
 
