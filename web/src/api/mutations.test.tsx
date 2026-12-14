@@ -13,6 +13,7 @@ import {
   useCreateLabel,
   useCreateTask,
   useDeleteChat,
+  useSetChatDone,
   useDeleteLabel,
   useMoveTask,
   useUpdateLabel,
@@ -525,6 +526,31 @@ test("labelWritesRefreshLabelsAndTaskQueries", async () => {
   expect(keys).toContain(JSON.stringify(["tasks", "MOD"]));
   expect(keys).toContain(JSON.stringify(["task"]));
   expect(keys).toContain(JSON.stringify(["projects", "MOD", "labels"]));
+});
+
+test("markingAChatDoneOrDeletingItRefreshesTheAttentionCount", async () => {
+  server.use(
+    http.patch("*/api/v1/agent-sessions/c1", () => HttpResponse.json({ id: "c1", kind: "chat" })),
+    http.delete("*/api/v1/agent-sessions/c1", () => new HttpResponse(null, { status: 204 })),
+    http.get("*/api/v1/projects/MOD/chats", () => HttpResponse.json({ items: [] })),
+  );
+  const queryClient = createTestQueryClient();
+  const view = renderHook(() => ({ done: useSetChatDone(), remove: useDeleteChat() }), {
+    wrapper: createWrapper(queryClient),
+  });
+  const invalidated = vi.spyOn(queryClient, "invalidateQueries");
+  const attention = JSON.stringify(queryKeys.agentAttention);
+  const invalidatedKeys = () =>
+    invalidated.mock.calls.map((call) => JSON.stringify(call[0]?.queryKey));
+
+  view.result.current.done.mutate({ prefix: "MOD", sessionId: "c1", done: true });
+  await waitFor(() => expect(view.result.current.done.isSuccess).toBe(true));
+  expect(invalidatedKeys()).toContain(attention);
+
+  invalidated.mockClear();
+  view.result.current.remove.mutate({ prefix: "MOD", sessionId: "c1" });
+  await waitFor(() => expect(view.result.current.remove.isSuccess).toBe(true));
+  expect(invalidatedKeys()).toContain(attention);
 });
 
 test("deletingAChatKeepsItsSessionQueryUntilNobodyWatchesIt", async () => {

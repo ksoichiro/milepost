@@ -792,7 +792,12 @@ export function useSetChatDone() {
           body: { done },
         }),
       ),
-    (qc, { prefix, sessionId }) => settleChat(qc, prefix, sessionId),
+    (qc, { prefix, sessionId }) => {
+      settleChat(qc, prefix, sessionId);
+      // Done chats leave the Needs you count; without this the Rail badge
+      // waits for the next poll.
+      void qc.invalidateQueries({ queryKey: queryKeys.agentAttention });
+    },
   );
 }
 
@@ -820,6 +825,7 @@ export function useDeleteChat() {
     },
     (qc, { prefix, sessionId }) => {
       void qc.invalidateQueries({ queryKey: chatListKey(prefix) });
+      void qc.invalidateQueries({ queryKey: queryKeys.agentAttention });
       // A refetch would only answer 404; whoever showed the chat moves away.
       removeWhenUnobserved(qc, queryKeys.agentSession(sessionId));
     },
