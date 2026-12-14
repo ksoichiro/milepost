@@ -183,13 +183,17 @@ it on the milepost task. The jobs in `.github/workflows/ci.yml` (`go-lint`,
 `go-test`, `web`, `e2e`) run on every pull request and on pushes to `main`.
 They are the quality gate for code.
 
-- Run `make ci` locally before you push, and look at the jobs before you merge
-  (`gh pr checks`). Merge only when all four have passed. They are not required
+- Locally, run only the tests for what you changed (`go test` of the packages
+  you touched, `pnpm --dir web exec vitest run <files>`, the e2e spec of the
+  flow you changed). Leave the full `make ci` and `make web-e2e` to the jobs:
+  run them locally only to reproduce a job failure. Push, then look at the jobs
+  before you merge (`gh pr checks`) and quote their result in the report.
+  Merge only when all four have passed. They are not required
   checks in the branch protection (see the comment at the top of `ci.yml`), so
   GitHub does not stop the merge for you. Do not weaken this. When a job fails
   for a reason outside your change, register it as a task instead of merging
   past it.
-- Exception: a documentation-only branch starts no jobs and skips `make ci`.
+- Exception: a documentation-only branch starts no jobs.
   Judge it by the whole diff against `main` (`git diff --name-only main...HEAD`),
   not the last commit. It counts as documentation-only when every changed file
   is under `docs/`, a `*.md` file at the repository root, `deploy/README.md`,
