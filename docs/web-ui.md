@@ -1,4 +1,4 @@
-# fuda Web UI guide
+# milepost Web UI guide
 
 This guide says what each screen of the web UI is for and how to use it. It
 describes the behavior of the running version. For config file keys see the
@@ -7,7 +7,7 @@ README, for install and deployment see the deployment guide.
 Open a screen from the Rail (the sidebar, an icon strip on narrow screens) or
 from the command palette. The palette is the search box that lists commands such
 as "New task", "Go to Labels", "Show branch status", "Merged" and "Ask about
-fuda". Opened with nothing typed, it lists the last five tasks you opened
+milepost". Opened with nothing typed, it lists the last five tasks you opened
 (across projects) under "Recent tasks", newest first, so you can go back to one.
 Typing replaces them with task search results only. To run a command by name,
 type `>` first ("> new pro") so the palette lists only the matching commands,
@@ -183,9 +183,9 @@ reviewing every change before it merges. It lists only what you did not look at
 yourself: merges you made with "Merge" or "Merge and finish" were checked before
 they went in, so they are left out of the list and of the Unreviewed merges
 badge. What remains is auto-merged changes, merges an agent made on its own
-(outside Merge and finish), and merges made outside fuda. Open it from "Merged" in the Rail or
+(outside Merge and finish), and merges made outside milepost. Open it from "Merged" in the Rail or
 the palette, or the "Merged" button of Branches. Use it once a day.
-A project that commits to main outside fuda can turn it off: untick "Review
+A project that commits to main outside milepost can turn it off: untick "Review
 merges in the Merged view" in its settings (or `milepost project update --merged-review=false`).
 The Merged entries and the Unreviewed merges badge then disappear for that
 project. Marks already written stay in the database.
@@ -212,7 +212,7 @@ project, and in the Rail tooltip of every project row ("Unreviewed: N",
    outside Merge and finish, no task, changes agent instructions with the
    files). "Show owner-merged" lists the merges you made yourself too, with an
    "owner-merged" chip, and they still do not count as unreviewed. Merges made
-   before fuda started recording owner merges show up as outside Merge and
+   before milepost started recording owner merges show up as outside Merge and
    finish.
 3. Mark each row with "OK" or "Problem". The mark is saved per merge commit and
    can be undone. "Hide reviewed" is on when you open the view, so
@@ -227,7 +227,7 @@ project, and in the Rail tooltip of every project row ("Unreviewed: N",
      created until you save the form. The idea is to fix a problem that keeps
      happening in the environment (a lint rule, a test, an instruction), not in
      the one change.
-   - "Copy revert command" copies `git revert -m 1 <sha>`. fuda does not run it,
+   - "Copy revert command" copies `git revert -m 1 <sha>`. milepost does not run it,
      you or an agent does.
    - "Mark only" saves the mark and closes the panel. Use it for a one-off
      problem that needs no task.
@@ -306,7 +306,7 @@ todo, in progress, waiting, done, canceled), and what a status means comes from
 its category, not its name.
 
 A new project has no repository. While "Local repository path" is empty, "Create
-repository" appears under it. Leave "Remote URL to clone" empty and fuda runs `git
+repository" appears under it. Leave "Remote URL to clone" empty and milepost runs `git
 init` with a README commit in its repos directory (`<repos dir>/<lowercase
 prefix>`) and switches the project to local merge. Enter an https://, ssh:// or
 user@host:path URL and it clones that repository instead. Either way the path
@@ -326,7 +326,7 @@ Settings of this browser and of the server, opened from the Rail or the palette
 ("Preferences"). It holds your actor name, theme, palette, fonts and font size,
 the phone bar position, notification quiet hours, the auto start window and the
 server, updater and work kinds sections. Its Help section has the "Ask about
-fuda" button.
+milepost" button.
 
 "Agent output retention" (Server section, Agent history) is the number of days
 after an agent session ended (stopped, failed or finished) before its long
@@ -335,7 +335,7 @@ It is 90 by default and 0 keeps everything. The conversation, the tool names
 and whether each call succeeded stay, and the Agent tab shows "Omitted after
 the retention period" where text was dropped. The text cannot be brought back
 except from a backup. Running, waiting and recently ended sessions are not
-touched. fuda checks when the server starts and every hour.
+touched. milepost checks when the server starts and every hour.
 
 A row of links under the title lists the sections (Help, This browser, Server,
 Work kinds, Claude Code and Codex, Server update). Pressing one scrolls to that
@@ -353,10 +353,10 @@ the task list have two panes and fill the available width. On a phone every
 screen uses the full width. Buttons and inputs in one row have the same height,
 and a phone has one touch size (44px).
 
-## Help (Ask about fuda)
+## Help (Ask about milepost)
 
-"Ask about fuda" (Help section of Preferences, or the palette) opens a chat
-about using fuda itself. It belongs to no project. It can read only the
+"Ask about milepost" (Help section of Preferences, or the palette) opens a chat
+about using milepost itself. It belongs to no project. It can read only the
 documents embedded in the running binary, so its answers match the version you
 run, and it cannot read your repositories or tasks. If the documents do not
 cover a question it says so. The same documents print with `milepost docs`.
