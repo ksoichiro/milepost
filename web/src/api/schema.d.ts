@@ -2170,8 +2170,6 @@ export interface components {
             /** @description Tools claude may not use; a task session may not restart itself */
             disallowed_tools: string[] | null;
             effort: string;
-            /** @description milepost MCP tools a read-only Codex session may call; empty means the default chat list */
-            fuda_tools?: string[] | null;
             /** @description Identifies this host; send it as X-Milepost-Host-Token. A newer host's token replaces it */
             host_token: string;
             /** @description The host loads the embedded milepost plugin into claude (task sessions) */
@@ -2181,6 +2179,8 @@ export interface components {
              * @description Highest stored event seq; the host numbers new events after it
              */
             last_seq: number;
+            /** @description milepost MCP tools a read-only Codex session may call; empty means the default chat list */
+            milepost_tools?: string[] | null;
             model: string;
             permission_mode: string;
             /** @description First message of a new conversation; empty on resume */

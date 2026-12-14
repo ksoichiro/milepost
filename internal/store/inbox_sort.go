@@ -406,7 +406,7 @@ func (s *Store) FailInboxSort(ctx context.Context, sortID string, kind model.Ref
 		if err := tx.QueryRow(`SELECT t.id, t.project_id FROM inbox_sorts x JOIN tasks t ON t.id = x.task_id WHERE x.id = ?`, sortID).Scan(&taskID, &projectID); err != nil {
 			return err
 		}
-		return appendEvent(tx, "fuda", "inbox_sort.finished", projectID, &taskID, map[string]any{"state": model.ScanFailed})
+		return appendEvent(tx, "milepost", "inbox_sort.finished", projectID, &taskID, map[string]any{"state": model.ScanFailed})
 	})
 }
 

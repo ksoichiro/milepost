@@ -346,7 +346,7 @@ func TestOtherToolsSmoke(t *testing.T) {
 func TestReadTaskResource(t *testing.T) {
 	cs, _ := newSession(t, "claude-code")
 	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Resource me"})
-	res, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "fuda://tasks/MOD-1"})
+	res, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "milepost://tasks/MOD-1"})
 	if err != nil {
 		t.Fatal(err)
 	}

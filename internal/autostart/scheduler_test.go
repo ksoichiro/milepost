@@ -308,8 +308,8 @@ func TestTickStartsUpToMax(t *testing.T) {
 	c := f.starter.calls[0]
 	want := agent.StartInput{Prompt: "Work on " + firstTask + ". Reply in Japanese.", Backend: "claude", Model: "sonnet", Effort: "high",
 		PermissionMode: "acceptEdits", Trigger: model.AgentTriggerSchedule}
-	if c.actor != "fuda-auto-start" || !reflect.DeepEqual(c.in, want) {
-		t.Errorf("call = %+v, want actor fuda-auto-start and %+v", c, want)
+	if c.actor != "milepost-auto-start" || !reflect.DeepEqual(c.in, want) {
+		t.Errorf("call = %+v, want actor milepost-auto-start and %+v", c, want)
 	}
 	start := time.Date(2026, 11, 2, 1, 0, 0, 0, f.now.Location())
 	for _, s := range f.st.since {
@@ -368,7 +368,7 @@ func TestTickTriedOnce(t *testing.T) {
 	f.s.Tick(t.Context())
 	f.s.Tick(t.Context())
 	f.wantStarts("FUDA-1")
-	want := "[fuda-auto-start FUDA-1: Auto start failed: boom]"
+	want := "[milepost-auto-start FUDA-1: Auto start failed: boom]"
 	if got := fmt.Sprint(f.st.comments); got != want {
 		t.Errorf("comments = %s, want %s", got, want)
 	}
@@ -424,9 +424,9 @@ func TestTickBackstopCountsErrorFirstResult(t *testing.T) {
 	if got.State != model.AutoStartStopped || got.Reason != "3 auto starts failed in a row" {
 		t.Errorf("status = %+v", got)
 	}
-	want := "[fuda-auto-start FUDA-1: Auto start failed: usage limit FUDA-1 " +
-		"fuda-auto-start FUDA-2: Auto start failed: usage limit FUDA-2 " +
-		"fuda-auto-start FUDA-3: Auto start failed: usage limit FUDA-3]"
+	want := "[milepost-auto-start FUDA-1: Auto start failed: usage limit FUDA-1 " +
+		"milepost-auto-start FUDA-2: Auto start failed: usage limit FUDA-2 " +
+		"milepost-auto-start FUDA-3: Auto start failed: usage limit FUDA-3]"
 	if got := fmt.Sprint(f.st.comments); got != want {
 		t.Errorf("comments = %s, want %s", got, want)
 	}
@@ -666,7 +666,7 @@ func TestTickManualOnOutsideWindowAndDisabled(t *testing.T) {
 	f.add(1)
 	f.s.Tick(t.Context())
 	f.wantStarts("FUDA-1")
-	if c := f.starter.calls[0]; c.actor != "fuda-auto-start" || c.in.Trigger != model.AgentTriggerSchedule {
+	if c := f.starter.calls[0]; c.actor != "milepost-auto-start" || c.in.Trigger != model.AgentTriggerSchedule {
 		t.Errorf("call = %+v, want the scheduler's actor and trigger", c)
 	}
 	// The override span is the period: candidates and the usage limit are

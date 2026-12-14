@@ -277,3 +277,79 @@ func TestMigrationMovesAutoStartProjectIDsToProjects(t *testing.T) {
 		t.Errorf("agent_auto_start = %s, want project_ids removed and the rest kept", kept)
 	}
 }
+
+// milepostNamesMigration is the version of 00069_milepost_names.sql. Renumber
+// it together with the file when main takes the number first.
+const milepostNamesMigration = 69
+
+// TestMigrationRenamesFudaNames checks that the built-in actor names and the
+// image reference type of rows written before the rename to milepost are
+// rewritten, and that an actor the owner chose is left alone.
+func TestMigrationRenamesFudaNames(t *testing.T) {
+	t.Parallel()
+	db, err := openDB(t.Context(), filepath.Join(t.TempDir(), "milepost.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	provider, err := newMigrationProvider(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(t.Context(), milepostNamesMigration-1); err != nil {
+		t.Fatal(err)
+	}
+	const now = "2026-12-15T00:00:00.000000000Z"
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(t.Context(), q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO projects (id, prefix, name, created_at, updated_at) VALUES ('p1', 'MOD', 'MOD', ?, ?)`, now, now)
+	exec(`INSERT INTO agent_sessions (id, project_id, kind, title, conversation_id, state, actor, created_at, updated_at)
+		VALUES ('s1', 'p1', 'chat', '', 'c1', 'idle', 'fuda-auto-start', ?, ?)`, now, now)
+	exec(`INSERT INTO agent_sessions (id, project_id, kind, title, conversation_id, state, actor, created_at, updated_at)
+		VALUES ('s2', 'p1', 'chat', '', 'c2', 'idle', 'fuda-custom', ?, ?)`, now, now)
+	for i, actor := range []string{"fuda", "fuda-auto-refine", "fuda-auto-merge", "fuda-auto-resume", "fuda-agent-host", "fuda-schedule", "owner"} {
+		exec(`INSERT INTO events (id, at, type, actor, created_at, updated_at) VALUES (?, ?, 'x', ?, ?, ?)`,
+			fmt.Sprintf("e%d", i), now, actor, now, now)
+	}
+	exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES ('k', 'v', 'fuda-auto-start', ?)`, now)
+	const ref = `{"type":"image","source":{"type":"%s","id":"a1"}}`
+	exec(`INSERT INTO agent_events (id, session_id, seq, source, type, payload, created_at) VALUES ('a1', 's1', 1, 'host', 'user', ?, ?)`,
+		fmt.Sprintf(ref, "fuda_ref"), now)
+	exec(`INSERT INTO agent_events (id, session_id, seq, source, type, payload, created_at) VALUES ('a2', 's1', 2, 'host', 'user', ?, ?)`,
+		fmt.Sprintf(ref, "base64"), now)
+
+	if _, err := provider.UpTo(t.Context(), milepostNamesMigration); err != nil {
+		t.Fatal(err)
+	}
+	str := func(q string) string {
+		t.Helper()
+		var got string
+		if err := db.QueryRowContext(t.Context(), q).Scan(&got); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		return got
+	}
+	if got := str(`SELECT actor FROM agent_sessions WHERE id = 's1'`); got != "milepost-auto-start" {
+		t.Errorf("session actor = %q, want milepost-auto-start", got)
+	}
+	if got := str(`SELECT actor FROM agent_sessions WHERE id = 's2'`); got != "fuda-custom" {
+		t.Errorf("custom actor = %q, want it kept", got)
+	}
+	want := "milepost,milepost-auto-refine,milepost-auto-merge,milepost-auto-resume,milepost-agent-host,milepost-schedule,owner"
+	if got := str(`SELECT group_concat(actor) FROM (SELECT actor FROM events ORDER BY id)`); got != want {
+		t.Errorf("event actors = %q, want %q", got, want)
+	}
+	if got := str(`SELECT updated_by FROM settings WHERE key = 'k'`); got != "milepost-auto-start" {
+		t.Errorf("updated_by = %q, want milepost-auto-start", got)
+	}
+	if got := str(`SELECT payload FROM agent_events WHERE id = 'a1'`); got != fmt.Sprintf(ref, "milepost_ref") {
+		t.Errorf("payload = %q, want milepost_ref", got)
+	}
+	if got := str(`SELECT payload FROM agent_events WHERE id = 'a2'`); got != fmt.Sprintf(ref, "base64") {
+		t.Errorf("other payload = %q, want it unchanged", got)
+	}
+}

@@ -1046,7 +1046,7 @@ func TestMessageWithRefsIsInlinedForClaude(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(got), `"data":"`+pngB64+`"`) || strings.Contains(string(got), "fuda_ref") {
+	if !strings.Contains(string(got), `"data":"`+pngB64+`"`) || strings.Contains(string(got), "milepost_ref") {
 		t.Errorf("claude read %s", got)
 	}
 	var owner model.AgentEvent
@@ -1188,7 +1188,7 @@ func TestSlowImageUploadDoesNotBlockOutput(t *testing.T) {
 	// Order is kept: the image event comes first, with its reference.
 	for _, e := range f.sorted() {
 		if e.Source == "claude" {
-			if !strings.Contains(string(e.Payload), `"fuda_ref"`) {
+			if !strings.Contains(string(e.Payload), `"milepost_ref"`) {
 				t.Errorf("first claude event = %.200s, want the image line", e.Payload)
 			}
 			break
@@ -1221,7 +1221,7 @@ func TestClaudeImageBlockBecomesRefBeforeTruncate(t *testing.T) {
 			p = e.Payload
 		}
 	}
-	if !json.Valid(p) || !strings.Contains(string(p), `"fuda_ref"`) || !strings.Contains(string(p), `"id":"up1.png"`) || len(p) > 1<<10 {
+	if !json.Valid(p) || !strings.Contains(string(p), `"milepost_ref"`) || !strings.Contains(string(p), `"id":"up1.png"`) || len(p) > 1<<10 {
 		t.Errorf("payload (%d bytes) = %.300s", len(p), p)
 	}
 	if !bytes.Equal(f.images["up1.png"], big) {
@@ -1248,7 +1248,7 @@ func TestEchoedUserImageBecomesRef(t *testing.T) {
 	}
 	for _, e := range f.sorted() {
 		if e.Source == "claude" {
-			if strings.Contains(string(e.Payload), pngB64) || !strings.Contains(string(e.Payload), `"fuda_ref"`) {
+			if strings.Contains(string(e.Payload), pngB64) || !strings.Contains(string(e.Payload), `"milepost_ref"`) {
 				t.Errorf("echo = %s", e.Payload)
 			}
 		}

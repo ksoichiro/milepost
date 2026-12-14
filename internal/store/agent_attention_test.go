@@ -52,7 +52,7 @@ func TestAttentionMakesNeedsYou(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cs) != 1 || cs[0].Actor != "fuda" || cs[0].Body != "CI keeps failing" {
+	if len(cs) != 1 || cs[0].Actor != "milepost" || cs[0].Body != "CI keeps failing" {
 		t.Errorf("comments = %+v", cs)
 	}
 }

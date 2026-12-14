@@ -328,14 +328,14 @@ func TestUserMessageWithImagesShape(t *testing.T) {
 	got := string(UserMessageWithImages("look", refs))
 	want := `{"type":"user","message":{"role":"user","content":[` +
 		`{"type":"text","text":"look"},` +
-		`{"type":"image","source":{"type":"fuda_ref","id":"a1","media_type":"image/png"}},` +
-		`{"type":"image","source":{"type":"fuda_ref","id":"b2","media_type":"image/jpeg"}}]}}`
+		`{"type":"image","source":{"type":"milepost_ref","id":"a1","media_type":"image/png"}},` +
+		`{"type":"image","source":{"type":"milepost_ref","id":"b2","media_type":"image/jpeg"}}]}}`
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 	got = string(UserMessageWithImages("", refs[:1]))
 	want = `{"type":"user","message":{"role":"user","content":[` +
-		`{"type":"image","source":{"type":"fuda_ref","id":"a1","media_type":"image/png"}}]}}`
+		`{"type":"image","source":{"type":"milepost_ref","id":"a1","media_type":"image/png"}}]}}`
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
@@ -374,7 +374,7 @@ func TestInlineImagesRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(inlined), base64.StdEncoding.EncodeToString([]byte("PNGDATA"))) ||
-		strings.Contains(string(inlined), "fuda_ref") {
+		strings.Contains(string(inlined), "milepost_ref") {
 		t.Fatalf("not inlined: %s", inlined)
 	}
 	back := ExtractImages(inlined, func(d []byte) (ImageRef, error) {
@@ -464,7 +464,7 @@ func extractAs(id string) func([]byte) (ImageRef, error) {
 
 func TestExtractImagesLineShapes(t *testing.T) {
 	img := `{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + pngB64 + `"}}`
-	ref := `{"type":"image","source":{"type":"fuda_ref","id":"z9","media_type":"image/png"}}`
+	ref := `{"type":"image","source":{"type":"milepost_ref","id":"z9","media_type":"image/png"}}`
 	cases := []struct{ name, line, want string }{
 		{"string content", `{"type":"user","message":{"role":"user","content":"hi"}}`, ""},
 		{"no content", `{"type":"user","message":{"role":"user"}}`, ""},
@@ -499,7 +499,7 @@ func TestExtractImagesIgnoresEarlierIdenticalContent(t *testing.T) {
 	line := `{"type":"user","echo":{"content":` + content + `},"message":{"role":"user","content":` + content + `}}`
 	out := string(ExtractImages([]byte(line), extractAs("z9")))
 	want := `{"type":"user","echo":{"content":` + content + `},"message":{"role":"user","content":` +
-		`[{"type":"image","source":{"type":"fuda_ref","id":"z9","media_type":"image/png"}}]}}`
+		`[{"type":"image","source":{"type":"milepost_ref","id":"z9","media_type":"image/png"}}]}}`
 	if out != want {
 		t.Fatalf("got  %s\nwant %s", out, want)
 	}

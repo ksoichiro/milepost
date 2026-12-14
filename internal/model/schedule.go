@@ -7,7 +7,7 @@ import (
 )
 
 // ScheduleActor is the actor of the tasks a schedule creates.
-const ScheduleActor = "fuda-schedule"
+const ScheduleActor = "milepost-schedule"
 
 // Schedule is a cron expression that creates a task from a template task.
 // It is the stored row, used in snapshots.

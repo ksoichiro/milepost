@@ -42,7 +42,7 @@ const (
 )
 
 // AnalysisAutoActor is the actor of analyses the server starts on its own.
-const AnalysisAutoActor = "fuda-auto-refine"
+const AnalysisAutoActor = "milepost-auto-refine"
 
 // RefineAnalysis is one run that looked at past refine blanks.
 type RefineAnalysis struct {

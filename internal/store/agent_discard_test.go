@@ -11,15 +11,15 @@ import (
 // session, the branch record, the move to In Progress and the start comment.
 func startAutoSession(t *testing.T, s *Store, id string) *model.AgentSession {
 	t.Helper()
-	a, err := s.CreateAgentSession(t.Context(), "fuda-auto-start", mustDisplayID(t, id), model.NewAgentSession{
+	a, err := s.CreateAgentSession(t.Context(), "milepost-auto-start", mustDisplayID(t, id), model.NewAgentSession{
 		ConversationID: "c1", Trigger: model.AgentTriggerSchedule, Branch: "calm-fox", WorktreePath: "/tmp/wt"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RecordBranch(t.Context(), "fuda-auto-start", mustDisplayID(t, id), model.RecordBranchInput{Branch: "calm-fox", AgentID: a.ID}); err != nil {
+	if _, err := s.RecordBranch(t.Context(), "milepost-auto-start", mustDisplayID(t, id), model.RecordBranchInput{Branch: "calm-fox", AgentID: a.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RecordAgentStart(t.Context(), "fuda-auto-start", mustDisplayID(t, id), "Auto-started agent session `"+a.ID+"` (default)."); err != nil {
+	if _, err := s.RecordAgentStart(t.Context(), "milepost-auto-start", mustDisplayID(t, id), "Auto-started agent session `"+a.ID+"` (default)."); err != nil {
 		t.Fatal(err)
 	}
 	return a
@@ -36,7 +36,7 @@ func TestDiscardAutoStartUndoesTheStart(t *testing.T) {
 	}
 	a := startAutoSession(t, s, "MOD-1")
 
-	if err := s.DiscardAutoStart(t.Context(), "fuda-auto-start", a.ID); err != nil {
+	if err := s.DiscardAutoStart(t.Context(), "milepost-auto-start", a.ID); err != nil {
 		t.Fatal(err)
 	}
 	d, err := s.GetTask(t.Context(), mustDisplayID(t, "MOD-1"))
@@ -71,7 +71,7 @@ func TestDiscardAutoStartKeepsAStatusSomebodyChanged(t *testing.T) {
 	if _, err := s.UpdateTask(t.Context(), "owner", mustDisplayID(t, "MOD-1"), model.UpdateTaskInput{Status: ptr("Done")}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DiscardAutoStart(t.Context(), "fuda-auto-start", a.ID); err != nil {
+	if err := s.DiscardAutoStart(t.Context(), "milepost-auto-start", a.ID); err != nil {
 		t.Fatal(err)
 	}
 	d, _ := s.GetTask(t.Context(), mustDisplayID(t, "MOD-1"))
@@ -86,10 +86,10 @@ func TestDiscardAutoStartRefusesAManualSession(t *testing.T) {
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
 	a := newSession(t, s, "MOD-1")
-	if err := s.DiscardAutoStart(t.Context(), "fuda-auto-start", a.ID); !errors.Is(err, ErrInvalid) {
+	if err := s.DiscardAutoStart(t.Context(), "milepost-auto-start", a.ID); !errors.Is(err, ErrInvalid) {
 		t.Errorf("err = %v, want ErrInvalid", err)
 	}
-	if err := s.DiscardAutoStart(t.Context(), "fuda-auto-start", "nope"); !errors.Is(err, ErrNotFound) {
+	if err := s.DiscardAutoStart(t.Context(), "milepost-auto-start", "nope"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }

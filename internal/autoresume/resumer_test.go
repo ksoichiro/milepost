@@ -36,7 +36,7 @@ func (f *fakeStore) RestoreAgentResume(_ context.Context, id string, at time.Tim
 }
 
 func (f *fakeStore) AgentRestartInput(context.Context, string) (model.AgentRestartInput, error) {
-	return model.AgentRestartInput{Actor: "fuda-auto-start", Backend: "claude", Model: "opus", Effort: "high",
+	return model.AgentRestartInput{Actor: "milepost-auto-start", Backend: "claude", Model: "opus", Effort: "high",
 		PermissionMode: "auto", Prompt: "do it", Trigger: model.AgentTriggerSchedule}, nil
 }
 
@@ -179,7 +179,7 @@ func TestTickExhausted(t *testing.T) {
 	st.outcomes["a"] = store.ResumeExhausted
 	r.Tick(t.Context())
 	want(t, snd.ids())
-	exp := "fuda-auto-resume FUD-1: Auto resume stopped: the usage limit was hit 3 times in a row."
+	exp := "milepost-auto-resume FUD-1: Auto resume stopped: the usage limit was hit 3 times in a row."
 	if fmt.Sprint(st.comments) != fmt.Sprint([]string{exp}) {
 		t.Fatalf("comments = %v, want %q", st.comments, exp)
 	}
@@ -193,7 +193,7 @@ func TestTickSendError(t *testing.T) {
 	if len(snd.ids()) != 1 {
 		t.Fatalf("sends = %v, want one and no retry", snd.ids())
 	}
-	exp := "fuda-auto-resume FUD-1: Auto resume failed: worktree gone"
+	exp := "milepost-auto-resume FUD-1: Auto resume failed: worktree gone"
 	if fmt.Sprint(st.comments) != fmt.Sprint([]string{exp}) {
 		t.Fatalf("comments = %v, want %q", st.comments, exp)
 	}
@@ -325,7 +325,7 @@ func TestTickSignInExpired(t *testing.T) {
 	st.outcomes["a"] = store.ResumeExpired
 	r.Tick(t.Context())
 	want(t, snd.ids())
-	exp := "fuda-auto-resume FUD-1: Auto resume stopped: the sign-in was not restored within 24 hours."
+	exp := "milepost-auto-resume FUD-1: Auto resume stopped: the sign-in was not restored within 24 hours."
 	if fmt.Sprint(st.comments) != fmt.Sprint([]string{exp}) {
 		t.Fatalf("comments = %v, want %q", st.comments, exp)
 	}
@@ -362,7 +362,7 @@ func TestTickRestartsFailedStartInsteadOfSending(t *testing.T) {
 	st, snd, starter, r := restartFixture(nil)
 	r.Tick(t.Context())
 	want(t, snd.ids())
-	exp := "fuda-auto-start FUD-1 {Prompt:do it Model:opus Effort:high PermissionMode:auto Backend:claude ImageIDs:[] Trigger:schedule BaseBranch:}"
+	exp := "milepost-auto-start FUD-1 {Prompt:do it Model:opus Effort:high PermissionMode:auto Backend:claude ImageIDs:[] Trigger:schedule BaseBranch:}"
 	if fmt.Sprint(starter.calls) != fmt.Sprint([]string{exp}) {
 		t.Fatalf("starts = %v, want %q", starter.calls, exp)
 	}
@@ -382,7 +382,7 @@ func TestTickRestartStillSignedOutStaysQuiet(t *testing.T) {
 func TestTickRestartOtherFailureIsCommented(t *testing.T) {
 	st, _, _, r := restartFixture(errors.New("repository path is gone"))
 	r.Tick(t.Context())
-	exp := "fuda-auto-resume FUD-1: Auto resume failed: repository path is gone"
+	exp := "milepost-auto-resume FUD-1: Auto resume failed: repository path is gone"
 	if fmt.Sprint(st.comments) != fmt.Sprint([]string{exp}) {
 		t.Fatalf("comments = %v, want %q", st.comments, exp)
 	}

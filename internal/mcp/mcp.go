@@ -11,7 +11,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/client"
 )
 
-const taskURIPrefix = "fuda://tasks/"
+const taskURIPrefix = "milepost://tasks/"
 
 // Option configures NewServer.
 type Option func(*options)

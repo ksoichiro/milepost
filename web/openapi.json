@@ -800,16 +800,6 @@
           "effort": {
             "type": "string"
           },
-          "fuda_tools": {
-            "description": "milepost MCP tools a read-only Codex session may call; empty means the default chat list",
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
           "host_token": {
             "description": "Identifies this host; send it as X-Milepost-Host-Token. A newer host's token replaces it",
             "type": "string"
@@ -822,6 +812,16 @@
             "description": "Highest stored event seq; the host numbers new events after it",
             "format": "int64",
             "type": "integer"
+          },
+          "milepost_tools": {
+            "description": "milepost MCP tools a read-only Codex session may call; empty means the default chat list",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "model": {
             "type": "string"

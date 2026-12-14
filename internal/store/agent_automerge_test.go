@@ -93,18 +93,18 @@ func TestSetAgentAttentionByWritesActorOrNoComment(t *testing.T) {
 	a := newSession(t, s, "MOD-1")
 	b := newSession(t, s, "MOD-2")
 
-	if err := s.SetAgentAttentionBy(t.Context(), "fuda-auto-merge", a.ID, "Auto-merge checks failed", "why"); err != nil {
+	if err := s.SetAgentAttentionBy(t.Context(), "milepost-auto-merge", a.ID, "Auto-merge checks failed", "why"); err != nil {
 		t.Fatal(err)
 	}
 	cs, err := s.ListComments(t.Context(), mustDisplayID(t, "MOD-1"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cs) != 1 || cs[0].Actor != "fuda-auto-merge" || cs[0].Body != "why" {
+	if len(cs) != 1 || cs[0].Actor != "milepost-auto-merge" || cs[0].Body != "why" {
 		t.Errorf("comments = %+v", cs)
 	}
 
-	if err := s.SetAgentAttentionBy(t.Context(), "fuda-auto-merge", b.ID, "Auto-merge failed", ""); err != nil {
+	if err := s.SetAgentAttentionBy(t.Context(), "milepost-auto-merge", b.ID, "Auto-merge failed", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := sessionState(t, s, b.ID).Attention; got != "Auto-merge failed" {

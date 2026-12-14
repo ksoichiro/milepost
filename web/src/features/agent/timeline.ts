@@ -87,7 +87,7 @@ function textOf(content: unknown): string {
 function imageRef(block: Rec): ImageRef | undefined {
   if (block.type !== "image") return undefined;
   const source = rec(block.source);
-  if (source?.type !== "fuda_ref" || typeof source.id !== "string") return undefined;
+  if (source?.type !== "milepost_ref" || typeof source.id !== "string") return undefined;
   return {
     id: source.id,
     mediaType: typeof source.media_type === "string" ? source.media_type : "",

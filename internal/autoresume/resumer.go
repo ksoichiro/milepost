@@ -17,7 +17,7 @@ import (
 )
 
 // Actor is the actor of everything the resumer writes.
-const Actor = "fuda-auto-resume"
+const Actor = "milepost-auto-resume"
 
 // Message is sent to a session whose usage limit has reset. It is English on
 // purpose: Claude goes on in the conversation's language anyway.

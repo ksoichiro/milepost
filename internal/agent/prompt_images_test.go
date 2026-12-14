@@ -57,7 +57,7 @@ func TestStartChatSendsPromptImages(t *testing.T) {
 		t.Error("the image is still pending")
 	}
 	// The first message reaches the agent as one message with a reference.
-	if !e.hasEvent(t, a.ID, "What is this?") || !e.hasEvent(t, a.ID, `"fuda_ref"`) || !e.hasEvent(t, a.ID, id) {
+	if !e.hasEvent(t, a.ID, "What is this?") || !e.hasEvent(t, a.ID, `"milepost_ref"`) || !e.hasEvent(t, a.ID, id) {
 		t.Error("the first message lacks the image reference")
 	}
 }

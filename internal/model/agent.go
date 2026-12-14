@@ -245,7 +245,7 @@ type AgentHostInfo struct {
 	ReadOnly bool `json:"read_only" doc:"The session may not write (chats); a Codex host runs it in a read-only sandbox"`
 	// MilepostTools limits the milepost MCP tools a read-only Codex session may call.
 	// Empty means ChatMilepostTools.
-	MilepostTools []string `json:"fuda_tools,omitempty" doc:"milepost MCP tools a read-only Codex session may call; empty means the default chat list"`
+	MilepostTools []string `json:"milepost_tools,omitempty" doc:"milepost MCP tools a read-only Codex session may call; empty means the default chat list"`
 	// Rewind is set for one host start only: the host resumes a conversation
 	// cut back to before the owner's last message.
 	Rewind *AgentRewind `json:"rewind,omitempty" doc:"Cut the resumed conversation back to before the owner's last message (claude only)"`
