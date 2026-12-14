@@ -637,7 +637,7 @@ func (s *Store) AgentRestartInput(ctx context.Context, sessionID string) (model.
 
 // SetAgentAttention marks the session as waiting for the owner because milepost
 // stopped reacting to its pull request, and comments why on the task as
-// actor fuda. It does nothing when the session is marked already, so a
+// actor milepost. It does nothing when the session is marked already, so a
 // repeated poll neither comments nor notifies twice.
 func (s *Store) SetAgentAttention(ctx context.Context, sessionID, reason, comment string) error {
 	return s.SetAgentAttentionBy(ctx, "milepost", sessionID, reason, comment)

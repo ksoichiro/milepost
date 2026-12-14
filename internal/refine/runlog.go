@@ -130,5 +130,5 @@ func logDifficulty(ctx context.Context, backend, difficulty, model string) {
 		return
 	}
 	defer func() { _ = f.Close() }()
-	_ = json.NewEncoder(f).Encode(map[string]string{"type": "fuda.refine_model_selection", "backend": backend, "difficulty": difficulty, "model": model})
+	_ = json.NewEncoder(f).Encode(map[string]string{"type": "milepost.refine_model_selection", "backend": backend, "difficulty": difficulty, "model": model})
 }
