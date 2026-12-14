@@ -8,7 +8,7 @@ description: Use after changing milepost (Web UI, API, CLI) and before reporting
 Tests passing is not the same as the change working. Before you tell the owner
 a change is ready, run it and use it. This skill is for the milepost repository
 only (it relies on `scripts/`, `web/e2e/` and the seed). It does not replace
-`make ci` and `make web-e2e`, which stay the merge gate.
+the CI jobs, which stay the merge gate.
 
 ## 1. Start a throwaway server
 
