@@ -256,7 +256,9 @@ one task. Each row of Open questions has an "Ask" button that opens it with
 that question: the agent explains, compares options and recommends, and writes
 your answer into the blank once you decide. A task with the `decision` work kind
 (Preferences, Work kinds) gets the same behavior from Start agent: no code or pull
-request, the decision goes into a comment and the summary. When an answer arrives you are notified and the chat counts as
+request, the decision goes into a comment and the summary. Automatic starts skip
+such a task, because the agent would only wait for you. The kind's "Leave out of
+automatic starts" checkbox controls that, and Start agent still works. When an answer arrives you are notified and the chat counts as
 waiting for you (the Ask badge in the Rail, the bell list, the app icon badge)
 until you mark it done or send the next message, so a question you walked away
 from is not forgotten. The question form and the message box (here and in a

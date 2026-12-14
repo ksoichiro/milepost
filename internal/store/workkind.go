@@ -13,12 +13,12 @@ import (
 	"github.com/ksoichiro/milepost/internal/model"
 )
 
-const workKindCols = `id, name, color, description, refine_instructions, agent_instructions, created_at, updated_at`
+const workKindCols = `id, name, color, description, refine_instructions, agent_instructions, skip_auto_start, created_at, updated_at`
 
 func scanWorkKind(r rowScanner) (*model.WorkKind, error) {
 	var k model.WorkKind
 	var created, updated string
-	if err := r.Scan(&k.ID, &k.Name, &k.Color, &k.Description, &k.RefineInstructions, &k.AgentInstructions, &created, &updated); err != nil {
+	if err := r.Scan(&k.ID, &k.Name, &k.Color, &k.Description, &k.RefineInstructions, &k.AgentInstructions, &k.SkipAutoStart, &created, &updated); err != nil {
 		return nil, err
 	}
 	var err error
@@ -80,8 +80,8 @@ func (s *Store) CreateWorkKind(ctx context.Context, in model.CreateWorkKindInput
 			return err
 		}
 		id, now := ulid.Make().String(), nowString()
-		if _, err := tx.Exec(`INSERT INTO work_kinds (`+workKindCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, in.Name, in.Color, in.Description, in.RefineInstructions, in.AgentInstructions, now, now); err != nil {
+		if _, err := tx.Exec(`INSERT INTO work_kinds (`+workKindCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, in.Name, in.Color, in.Description, in.RefineInstructions, in.AgentInstructions, in.SkipAutoStart, now, now); err != nil {
 			return fmt.Errorf("insert work kind: %w", err)
 		}
 		out, err = workKindByID(tx, id)
@@ -103,12 +103,15 @@ func (s *Store) UpdateWorkKind(ctx context.Context, id string, in model.UpdateWo
 			return err
 		}
 		next := model.CreateWorkKindInput{Name: k.Name, Color: k.Color, Description: k.Description,
-			RefineInstructions: k.RefineInstructions, AgentInstructions: k.AgentInstructions}
+			RefineInstructions: k.RefineInstructions, AgentInstructions: k.AgentInstructions, SkipAutoStart: k.SkipAutoStart}
 		for dst, src := range map[*string]*string{&next.Name: in.Name, &next.Color: in.Color, &next.Description: in.Description,
 			&next.RefineInstructions: in.RefineInstructions, &next.AgentInstructions: in.AgentInstructions} {
 			if src != nil {
 				*dst = *src
 			}
+		}
+		if in.SkipAutoStart != nil {
+			next.SkipAutoStart = *in.SkipAutoStart
 		}
 		if next, err = model.NormalizeWorkKind(next); err != nil {
 			return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
@@ -116,8 +119,8 @@ func (s *Store) UpdateWorkKind(ctx context.Context, id string, in model.UpdateWo
 		if err := ensureWorkKindNameFree(tx, k.ID, next.Name); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE work_kinds SET name = ?, color = ?, description = ?, refine_instructions = ?, agent_instructions = ?, updated_at = ? WHERE id = ?`,
-			next.Name, next.Color, next.Description, next.RefineInstructions, next.AgentInstructions, nowString(), k.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE work_kinds SET name = ?, color = ?, description = ?, refine_instructions = ?, agent_instructions = ?, skip_auto_start = ?, updated_at = ? WHERE id = ?`,
+			next.Name, next.Color, next.Description, next.RefineInstructions, next.AgentInstructions, next.SkipAutoStart, nowString(), k.ID); err != nil {
 			return fmt.Errorf("update work kind: %w", err)
 		}
 		if next.Name != k.Name {

@@ -126,7 +126,7 @@ The rest of the comment:
 
 When the line is `skip`, also add the `needs-device-check` label to the task
 with `update_task` (`add_labels: ["needs-device-check"]`, or
-`fuda task update <ID> --add-label needs-device-check`), whatever the reason
+`milepost task update <ID> --add-label needs-device-check`), whatever the reason
 for the skip. The owner lists the tasks still waiting for their check with
 `label:needs-device-check open:true` in the task list. Add the label only,
 never create it: the owner made it in the fuda project. If the server answers

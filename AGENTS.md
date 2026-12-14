@@ -92,7 +92,7 @@ make preview # start or refresh this worktree's preview server, print its URL
 make preview-stop # stop this worktree's preview server
 make ci      # Go lint + test, web lint + test, openapi-check; same as GitHub Actions
 pnpm --dir web dev                 # Vite on 127.0.0.1:5173, proxies /api and /mcp to :3832
-./bin/milepost server run              # local server on 127.0.0.1:3832
+./bin/milepost server run          # local server on 127.0.0.1:3832
 MILEPOST_DATA_DIR=$(mktemp -d) ./bin/milepost server run   # throwaway database
 ```
 

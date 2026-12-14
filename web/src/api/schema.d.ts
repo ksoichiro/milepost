@@ -2824,6 +2824,7 @@ export interface components {
             description?: string;
             name: string;
             refine_instructions?: string;
+            skip_auto_start?: boolean;
         };
         CronPreviewOutputBody: {
             /**
@@ -4493,6 +4494,7 @@ export interface components {
             description?: string;
             name?: string;
             refine_instructions?: string;
+            skip_auto_start?: boolean;
         };
         UpdaterCheck: {
             /**
@@ -4587,6 +4589,7 @@ export interface components {
             id: string;
             name: string;
             refine_instructions: string;
+            skip_auto_start: boolean;
             /** Format: date-time */
             updated_at: string;
         };
@@ -4596,6 +4599,7 @@ export interface components {
             description: string;
             name: string;
             refine_instructions: string;
+            skip_auto_start: boolean;
         };
         WorkKindsResponse: {
             /**

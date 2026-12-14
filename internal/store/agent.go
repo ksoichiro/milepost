@@ -1407,7 +1407,8 @@ const openForeignBlockers = `SELECT b.id FROM relations r
 // AutoStartCandidates returns the todo tasks of the projects with
 // agent_auto_start on that the scheduler may start, in the order of the
 // Priority view. Archived projects, projects without a repo_path, tasks with
-// a live session and tasks with a scheduled session created at or after triedSince (tried in this period, also before a
+// a live session, tasks with a label of a work kind the project uses that has
+// skip_auto_start set, and tasks with a scheduled session created at or after triedSince (tried in this period, also before a
 // restart) are left out. So are tasks that must wait for a prerequisite: one
 // open prerequisite has no branch with a head SHA yet, or more than one is
 // open (a branch is cut from one base only; design 2.2 of task dependencies),
@@ -1428,6 +1429,11 @@ func (s *Store) AutoStartCandidates(ctx context.Context, triedSince time.Time) (
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id AND a.state IN `+liveStates+`)
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id
 			    AND a.start_trigger = ? AND a.created_at >= ?)
+			  AND NOT EXISTS (SELECT 1 FROM task_labels tl
+			    JOIN labels l ON l.id = tl.label_id
+			    JOIN work_kinds wk ON lower(wk.name) = lower(l.name) AND wk.skip_auto_start = 1
+			    WHERE tl.task_id = t.id
+			      AND EXISTS (SELECT 1 FROM json_each(p.work_kinds) j WHERE lower(j.value) = lower(wk.name)))
 			  AND NOT EXISTS (`+openForeignBlockers+`)
 			  AND (SELECT COUNT(*) FROM (`+openBlockers+`)) <= 1
 			  AND NOT EXISTS (SELECT 1 FROM (`+openBlockers+`) ob

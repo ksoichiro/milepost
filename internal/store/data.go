@@ -444,7 +444,7 @@ func validateSnapshot(snap *model.Snapshot) error {
 			return err
 		}
 		if _, err := model.NormalizeWorkKind(model.CreateWorkKindInput{Name: k.Name, Color: k.Color, Description: k.Description,
-			RefineInstructions: k.RefineInstructions, AgentInstructions: k.AgentInstructions}); err != nil {
+			RefineInstructions: k.RefineInstructions, AgentInstructions: k.AgentInstructions, SkipAutoStart: k.SkipAutoStart}); err != nil {
 			return invalid("%s", err.Error())
 		}
 		if kindNames[strings.ToLower(k.Name)] {
@@ -768,8 +768,8 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 		}
 	}
 	for _, k := range snap.WorkKinds {
-		if _, err := tx.Exec(`INSERT INTO work_kinds (`+workKindCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			k.ID, k.Name, k.Color, k.Description, k.RefineInstructions, k.AgentInstructions,
+		if _, err := tx.Exec(`INSERT INTO work_kinds (`+workKindCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			k.ID, k.Name, k.Color, k.Description, k.RefineInstructions, k.AgentInstructions, k.SkipAutoStart,
 			formatTime(k.CreatedAt), formatTime(k.UpdatedAt)); err != nil {
 			return fmt.Errorf("insert work kind %s: %w", k.Name, err)
 		}
