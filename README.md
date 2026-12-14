@@ -12,6 +12,12 @@ a tracker of their own that the agents read and write too. It is not a team
 tool: there are no user accounts, and every write carries the name of the
 person or agent that made it.
 
+![The milepost web UI: a task list grouped by priority, with a task open in the detail pane](docs/images/web-task-detail.png)
+
+<img src="docs/images/web-task-list-phone.png" alt="The same task list at phone width" width="240">
+
+The screenshots show the demo data from `make seed`.
+
 You need:
 
 - A Mac that stays on. milepost is one Go binary that owns a SQLite database
