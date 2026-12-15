@@ -694,7 +694,16 @@ export function useAnswerAgent(sessionId: string) {
         body: answer,
       });
     },
-    (qc) => settleAgent(qc, undefined, sessionId),
+    (qc) => {
+      settleAgent(qc, undefined, sessionId);
+      // Answers clear Needs you immediately, without waiting for the rail's poll.
+      void qc.invalidateQueries({ queryKey: queryKeys.agentAttention });
+      // The session may be a task chat, a project chat or a help chat.
+      void qc.invalidateQueries({
+        predicate: ({ queryKey }) => queryKey[0] === "projects" && queryKey[2] === "chats",
+      });
+      void qc.invalidateQueries({ queryKey: queryKeys.helpChats });
+    },
     // Someone else answered first; the card says so and the stream collapses it.
     (error) => error instanceof ApiError && error.status === 409,
   );

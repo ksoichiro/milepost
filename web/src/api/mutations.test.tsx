@@ -10,6 +10,7 @@ import { server } from "../test/server";
 import { createTestQueryClient, createWrapper } from "../test/render";
 import {
   useAddComment,
+  useAnswerAgent,
   useCreateLabel,
   useCreateTask,
   useDeleteChat,
@@ -584,4 +585,29 @@ test("deletingAChatKeepsItsSessionQueryUntilNobodyWatchesIt", async () => {
       queryClient.getQueryCache().find({ queryKey: queryKeys.agentSession("c1") }),
     ).toBeUndefined(),
   );
+});
+
+test.each([
+  { request_id: "allow", behavior: "allow" as const },
+  { request_id: "deny", behavior: "deny" as const },
+  {
+    request_id: "question",
+    behavior: "allow" as const,
+    updated_input: { answers: { Choice: "Yes" } },
+  },
+])("answering $request_id refreshes attention and task chat badges", async (answer) => {
+  server.use(
+    http.post("*/api/v1/agent-sessions/c1/answers", () => new HttpResponse(null, { status: 204 })),
+  );
+  const queryClient = createTestQueryClient();
+  const keys = [
+    queryKeys.agentAttention,
+    queryKeys.projectChats("MOD"),
+    [...queryKeys.projectChats("MOD"), "task", "MOD-1"],
+    queryKeys.helpChats,
+  ];
+  for (const key of keys) queryClient.setQueryData(key, []);
+  const view = renderHook(() => useAnswerAgent("c1"), { wrapper: createWrapper(queryClient) });
+  await view.result.current.mutateAsync(answer);
+  for (const key of keys) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
 });

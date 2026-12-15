@@ -17,6 +17,7 @@ export function ChatPage({ prefix, sessionId }: { prefix?: string; sessionId: st
   // The list's badge polls only while a chat works; a turn that ends or an
   // approval that comes up refreshes it at once.
   const refreshList = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: queryKeys.agentAttention });
     void qc.invalidateQueries({
       queryKey: prefix === undefined ? queryKeys.helpChats : queryKeys.projectChats(prefix),
     });
