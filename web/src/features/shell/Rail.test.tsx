@@ -70,6 +70,8 @@ test("marksCurrentProject", async () => {
   const { user, menu: projects } = await openProjects();
   const mod = within(projects).getByRole("menuitem", { name: /MOD/ });
   expect(mod).toHaveAttribute("aria-current", "page");
+  // The menu opens on the current project, so a long list starts scrolled to it.
+  await waitFor(() => expect(mod).toHaveFocus());
   expect(within(projects).getByRole("menuitem", { name: /FUDA/ })).not.toHaveAttribute(
     "aria-current",
   );

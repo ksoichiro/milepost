@@ -19,7 +19,14 @@ import {
   SlidersHorizontal,
   Tag,
 } from "lucide-react";
-import { createContext, Fragment, useContext, type ReactElement } from "react";
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useRef,
+  type ReactElement,
+  type RefObject,
+} from "react";
 import { useAttentionCounts, useProjects, useWorkingCounts } from "../../api/queries";
 import { InstanceBadge } from "../../components/InstanceBadge";
 import { OfflineBadge } from "../../components/OfflineBadge";
@@ -44,9 +51,16 @@ type Section =
 // The detail route lives under the list (/p/MOD/tasks/MOD-1), so anything
 // that is not milestones, labels, schedules, branches, ask, refine or settings belongs to Tasks. A chat
 // (/p/MOD/ask/<id>) belongs to Ask.
-// jsdom has no scrollIntoView, hence the optional call.
-function scrollIntoView(element: HTMLElement | null) {
-  element?.scrollIntoView?.({ block: "nearest" });
+// A long project menu opens on the current project: focusing it scrolls it
+// into view and starts the arrow keys from there. It waits a frame, until the
+// menu is mounted, has its height and has taken the focus itself.
+function focusCurrent(menu: RefObject<HTMLDivElement | null>) {
+  requestAnimationFrame(() => {
+    const current = menu.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!current) return;
+    current.focus({ preventScroll: true });
+    current.scrollIntoView?.({ block: "nearest" });
+  });
 }
 
 function sectionOf(pathname: string): Section {
@@ -133,6 +147,7 @@ export function Rail({
     "view" in search &&
     search.view === "merged";
   const section = sectionOf(pathname);
+  const projectMenu = useRef<HTMLDivElement>(null);
   // The current project's own sessions show on Tasks and Ask, so the switcher
   // counts the others. Without a current project it counts them all.
   let otherNeeds = 0;
@@ -176,7 +191,7 @@ export function Rail({
           </div>
 
           <nav aria-label="Projects" className={styles.group}>
-            <DropdownMenu.Root>
+            <DropdownMenu.Root onOpenChange={(open) => open && focusCurrent(projectMenu)}>
               <RailTip label={attentionLabel(switcherLabel, otherNeeds, needsLabel)}>
                 <DropdownMenu.Trigger className={styles.item} aria-label={switcherLabel}>
                   {currentProject ? (
@@ -200,6 +215,7 @@ export function Rail({
                   side="bottom"
                   sideOffset={4}
                   collisionPadding={8}
+                  ref={projectMenu}
                 >
                   {projects.map((project) => {
                     const needs = attention.get(project.prefix);
@@ -211,8 +227,6 @@ export function Rail({
                           to="/p/$prefix"
                           params={{ prefix: project.prefix }}
                           aria-current={here ? "page" : undefined}
-                          // A long list opens scrolled to where the owner is.
-                          ref={here ? scrollIntoView : undefined}
                         >
                           <ProjectChip project={project} className={styles.prefix} />
                           <span className={styles.menuName}>{project.name}</span>
