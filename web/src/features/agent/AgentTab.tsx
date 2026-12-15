@@ -30,6 +30,7 @@ export function AgentTab({
   const qc = useQueryClient();
   // The list badge comes from the task list; see Conversation.
   const refreshTasks = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: queryKeys.agentAttention });
     void qc.invalidateQueries({ queryKey: queryKeys.tasksAll });
     void qc.invalidateQueries({ queryKey: queryKeys.task(taskId) });
   }, [qc, taskId]);

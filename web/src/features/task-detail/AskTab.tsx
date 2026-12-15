@@ -36,6 +36,7 @@ function ChatView({
   const session = useAgentSession(sessionId);
   const qc = useQueryClient();
   const refreshList = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: queryKeys.agentAttention });
     void qc.invalidateQueries({ queryKey: queryKeys.projectChats(prefix) });
   }, [qc, prefix]);
   const data = session.data;
