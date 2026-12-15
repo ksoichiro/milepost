@@ -1,8 +1,11 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
   CalendarClock,
+  ChevronsUpDown,
   Flag,
+  FolderOpen,
   GitBranch,
   GitMerge,
   Info,
@@ -16,7 +19,14 @@ import {
   SlidersHorizontal,
   Tag,
 } from "lucide-react";
-import { createContext, useContext, type ReactElement } from "react";
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useRef,
+  type ReactElement,
+  type RefObject,
+} from "react";
 import { useAttentionCounts, useProjects, useWorkingCounts } from "../../api/queries";
 import { InstanceBadge } from "../../components/InstanceBadge";
 import { OfflineBadge } from "../../components/OfflineBadge";
@@ -41,6 +51,18 @@ type Section =
 // The detail route lives under the list (/p/MOD/tasks/MOD-1), so anything
 // that is not milestones, labels, schedules, branches, ask, refine or settings belongs to Tasks. A chat
 // (/p/MOD/ask/<id>) belongs to Ask.
+// A long project menu opens on the current project: focusing it scrolls it
+// into view and starts the arrow keys from there. It waits a frame, until the
+// menu is mounted, has its height and has taken the focus itself.
+function focusCurrent(menu: RefObject<HTMLDivElement | null>) {
+  requestAnimationFrame(() => {
+    const current = menu.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!current) return;
+    current.focus({ preventScroll: true });
+    current.scrollIntoView?.({ block: "nearest" });
+  });
+}
+
 function sectionOf(pathname: string): Section {
   const segment = pathname.split("/")[3];
   return segment === "milestones" ||
@@ -125,6 +147,17 @@ export function Rail({
     "view" in search &&
     search.view === "merged";
   const section = sectionOf(pathname);
+  const projectMenu = useRef<HTMLDivElement>(null);
+  // The current project's own sessions show on Tasks and Ask, so the switcher
+  // counts the others. Without a current project it counts them all.
+  let otherNeeds = 0;
+  for (const project of projects) {
+    if (project.prefix === currentPrefix) continue;
+    const needs = attention.get(project.prefix);
+    otherNeeds += (needs?.tasks ?? 0) + (needs?.chats ?? 0);
+  }
+  const needsLabel = currentProject ? "Needs you in other projects" : "Needs you";
+  const switcherLabel = currentProject ? `Project: ${currentProject.name}` : "Projects";
   const current = (name: Section) => (section === name ? "page" : undefined);
 
   return (
@@ -158,39 +191,75 @@ export function Rail({
           </div>
 
           <nav aria-label="Projects" className={styles.group}>
-            <ul className={styles.list}>
-              {projects.map((project) => {
-                const needs = attention.get(project.prefix);
-                const needsCount = (needs?.tasks ?? 0) + (needs?.chats ?? 0);
-                return (
-                  <li key={project.id}>
-                    <RailTip
-                      extra={project.unreviewed_merged_count + project.pending_suggestion_count > 0}
-                      label={projectRowLabel(
-                        `${project.name} (${project.open_task_count} open)`,
-                        needsCount,
-                        project.unreviewed_merged_count,
-                        project.pending_suggestion_count,
-                      )}
-                    >
-                      <Link
-                        to="/p/$prefix"
-                        params={{ prefix: project.prefix }}
-                        className={styles.item}
-                        aria-current={project.prefix === currentPrefix ? "page" : undefined}
+            <DropdownMenu.Root onOpenChange={(open) => open && focusCurrent(projectMenu)}>
+              <RailTip label={attentionLabel(switcherLabel, otherNeeds, needsLabel)}>
+                <DropdownMenu.Trigger className={styles.item} aria-label={switcherLabel}>
+                  {currentProject ? (
+                    <ProjectChip project={currentProject} className={styles.prefix} />
+                  ) : (
+                    <FolderOpen size={16} aria-hidden className={styles.icon} />
+                  )}
+                  <span className={styles.label}>{currentProject?.name ?? "Projects"}</span>
+                  <AttentionBadge
+                    count={otherNeeds}
+                    label={needsLabel}
+                    className={styles.attention}
+                  />
+                  <ChevronsUpDown size={14} aria-hidden className={styles.chevron} />
+                </DropdownMenu.Trigger>
+              </RailTip>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  className={styles.menu}
+                  align="start"
+                  side="bottom"
+                  sideOffset={4}
+                  collisionPadding={8}
+                  ref={projectMenu}
+                >
+                  {projects.map((project) => {
+                    const needs = attention.get(project.prefix);
+                    const needsCount = (needs?.tasks ?? 0) + (needs?.chats ?? 0);
+                    const here = project.prefix === currentPrefix;
+                    const row = (
+                      <DropdownMenu.Item className={styles.menuItem} asChild>
+                        <Link
+                          to="/p/$prefix"
+                          params={{ prefix: project.prefix }}
+                          aria-current={here ? "page" : undefined}
+                        >
+                          <ProjectChip project={project} className={styles.prefix} />
+                          <span className={styles.menuName}>{project.name}</span>
+                          <AttentionBadge count={needsCount} className={styles.menuAttention} />
+                          <span className={styles.menuCount} data-testid="open-count">
+                            {project.open_task_count}
+                          </span>
+                        </Link>
+                      </DropdownMenu.Item>
+                    );
+                    // The name and counts are visible in the menu, so only a row
+                    // with counts kept out of its badge needs the tooltip.
+                    return project.unreviewed_merged_count + project.pending_suggestion_count >
+                      0 ? (
+                      <RailTip
+                        key={project.id}
+                        extra
+                        label={projectRowLabel(
+                          `${project.name} (${project.open_task_count} open)`,
+                          needsCount,
+                          project.unreviewed_merged_count,
+                          project.pending_suggestion_count,
+                        )}
                       >
-                        <ProjectChip project={project} className={styles.prefix} />
-                        <span className={styles.label}>{project.name}</span>
-                        <AttentionBadge count={needsCount} className={styles.attention} />
-                        <span className={styles.count} data-testid="open-count">
-                          {project.open_task_count}
-                        </span>
-                      </Link>
-                    </RailTip>
-                  </li>
-                );
-              })}
-            </ul>
+                        {row}
+                      </RailTip>
+                    ) : (
+                      <Fragment key={project.id}>{row}</Fragment>
+                    );
+                  })}
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
           </nav>
 
           {currentPrefix !== undefined && (
