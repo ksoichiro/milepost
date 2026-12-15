@@ -24,7 +24,10 @@
   z-index: var(--z-menu);
   min-width: 220px;
   max-width: calc(100vw - 32px);
+  /* Many projects must scroll inside the menu, not run off the screen. */
+  max-height: var(--radix-dropdown-menu-content-available-height);
   padding: var(--space-2);
+  overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-raised);
