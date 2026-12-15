@@ -15,6 +15,17 @@ then press Enter. `Cmd+Shift+K` (`Ctrl+Shift+K`) opens the palette with `>`
 already typed. Most screens belong to one project: pick the project in the Rail
 first.
 
+To switch projects, click the project button at the top of the Rail (under the
+milepost name). It names the current project, and a number on it counts the
+sessions that need you in the other projects. The menu it opens lists every
+project, the inbox first, with its Needs you count and open task count. Hover a
+row for its unreviewed merges and pending Refine suggestions. Click a row, or
+use the arrow keys and Enter, to open that project's tasks. Escape closes the
+menu without switching. Because the projects sit in this menu, the sections
+under it (Tasks to Settings) and the Rail footer stay visible however many
+projects there are. On the icon rail the button shows only the project's prefix
+and the count.
+
 ## Tasks
 
 The default screen of a project. It is a flat list with one row per task,

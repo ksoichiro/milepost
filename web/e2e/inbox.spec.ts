@@ -43,9 +43,11 @@ test("inbox: flag a project, add from the palette, sort out, move back and sort"
     await expect(sheet).toBeHidden();
     await expect(page).toHaveURL(/\/p\/MOD/);
 
-    // The rail lists the inbox first.
-    const rail = page.getByRole("navigation", { name: "Projects" });
-    await expect(rail.getByRole("link").first()).toHaveAttribute("href", /\/p\/XIN$/);
+    // The rail's project menu lists the inbox first.
+    await page.getByRole("navigation", { name: "Projects" }).getByRole("button").click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem").first()).toHaveAttribute("href", /\/p\/XIN$/);
+    await page.keyboard.press("Escape");
 
     const found = await request.get(`${serverUrl()}/api/v1/search`, {
       params: { q: title },

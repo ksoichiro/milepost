@@ -104,6 +104,9 @@ On wide screens (at and above 1024px) the app is a three-pane layout:
 1. **Left rail** (about 180px): project list with each project's open
    task count, then the current project's sections (Tasks, Milestones,
    Settings), then a search affordance that opens the command palette.
+   The project list is a dropdown behind one button for the current
+   project, so the rail's height does not grow with the number of
+   projects (see `2026-12-16-fuda-rail-project-switcher-design.md`).
    The bottom of the rail shows the running server's version (the commit
    hash for untagged builds) in small muted text. The page reads it from
    `GET /api/v1/health`, not from a tag in `index.html`: the service worker

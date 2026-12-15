@@ -24,12 +24,41 @@ test("showsTheInstanceLabelInTheRailWithAFullTitle", async () => {
   expect(badge.closest("aside")).not.toBeNull();
 });
 
+// The projects sit in a menu behind one button, so the rail keeps the same
+// height however many projects there are.
+async function openProjects() {
+  const user = userEvent.setup();
+  const nav = await screen.findByRole("navigation", { name: "Projects" });
+  await user.click(await within(nav).findByRole("button", { name: /Minecraft mod|^Projects/ }));
+  return { user, menu: await screen.findByRole("menu") };
+}
+
+test("keepsTheProjectRowsInAMenuBehindOneButton", async () => {
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  const nav = await screen.findByRole("navigation", { name: "Projects" });
+  const button = await within(nav).findByRole("button", { name: "Project: Minecraft mod" });
+  expect(button).toHaveTextContent("MOD");
+  expect(within(nav).queryByRole("link")).toBeNull();
+  expect(screen.queryByRole("menu")).toBeNull();
+
+  const { menu } = await openProjects();
+  expect(within(menu).getAllByRole("menuitem")).toHaveLength(2);
+});
+
+test("readsProjectsWithoutACurrentProject", async () => {
+  renderWithProviders(<Rail />, { route: "/preferences" });
+
+  const nav = await screen.findByRole("navigation", { name: "Projects" });
+  expect(await within(nav).findByRole("button", { name: "Projects" })).toBeInTheDocument();
+});
+
 test("rendersProjectsWithOpenCounts", async () => {
   renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
 
-  const projects = await screen.findByRole("navigation", { name: "Projects" });
-  const mod = await within(projects).findByRole("link", { name: /MOD/ });
-  const milepost = within(projects).getByRole("link", { name: /FUDA/ });
+  const { menu: projects } = await openProjects();
+  const mod = within(projects).getByRole("menuitem", { name: /MOD/ });
+  const milepost = within(projects).getByRole("menuitem", { name: /FUDA/ });
   expect(within(mod).getByTestId("open-count")).toHaveTextContent("3");
   expect(within(milepost).getByTestId("open-count")).toHaveTextContent("0");
   expect(mod).toHaveAttribute("href", "/p/MOD");
@@ -38,10 +67,15 @@ test("rendersProjectsWithOpenCounts", async () => {
 test("marksCurrentProject", async () => {
   renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD/milestones" });
 
-  const projects = await screen.findByRole("navigation", { name: "Projects" });
-  const mod = await within(projects).findByRole("link", { name: /MOD/ });
+  const { user, menu: projects } = await openProjects();
+  const mod = within(projects).getByRole("menuitem", { name: /MOD/ });
   expect(mod).toHaveAttribute("aria-current", "page");
-  expect(within(projects).getByRole("link", { name: /FUDA/ })).not.toHaveAttribute("aria-current");
+  expect(within(projects).getByRole("menuitem", { name: /FUDA/ })).not.toHaveAttribute(
+    "aria-current",
+  );
+  // Escape closes the menu without switching projects.
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("menu")).toBeNull();
 
   const sections = screen.getByRole("navigation", { name: "Project sections" });
   expect(within(sections).getByRole("link", { name: /Milestones/ })).toHaveAttribute(
@@ -194,11 +228,29 @@ test("showsNeedsYouCountsOnEveryProjectRow", async () => {
   ]);
   renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
 
-  const projects = await screen.findByRole("navigation", { name: "Projects" });
-  const mod = await within(projects).findByRole("link", { name: /MOD/ });
+  // The current project's own sessions show on Tasks and Ask, so the button
+  // counts only the other projects.
+  const nav = await screen.findByRole("navigation", { name: "Projects" });
+  expect(await within(nav).findByLabelText("Needs you in other projects: 2")).toHaveTextContent(
+    "2",
+  );
+
+  const { menu: projects } = await openProjects();
+  const mod = within(projects).getByRole("menuitem", { name: /MOD/ });
   expect(await within(mod).findByLabelText("Needs you: 1")).toBeInTheDocument();
-  expect(within(projects).getByRole("link", { name: /FUDA/ })).toHaveTextContent(/2/);
+  expect(within(projects).getByRole("menuitem", { name: /FUDA/ })).toHaveTextContent(/2/);
   expect(within(projects).getByLabelText("Needs you: 2")).toBeInTheDocument();
+});
+
+test("countsEveryProjectOnTheButtonWithoutACurrentProject", async () => {
+  attention([
+    { kind: "chat", prefix: "MOD", badge: "needs_you" },
+    { kind: "task", prefix: "FUDA", badge: "needs_you" },
+  ]);
+  renderWithProviders(<Rail />, { route: "/preferences" });
+
+  const nav = await screen.findByRole("navigation", { name: "Projects" });
+  expect(await within(nav).findByLabelText("Needs you: 2")).toHaveTextContent("2");
 });
 
 test("showsWorkingButNoNeedsYouBadgeWhenOnlyWorking", async () => {
@@ -242,8 +294,8 @@ test("listsTheInboxFirstWithAnInboxIcon", async () => {
   if (milepost) milepost.inbox = true;
   renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
 
-  const nav = await screen.findByRole("navigation", { name: "Projects" });
-  const links = await within(nav).findAllByRole("link");
+  const { menu } = await openProjects();
+  const links = within(menu).getAllByRole("menuitem");
   expect(links[0]).toHaveAttribute("href", "/p/FUDA");
   expect(within(links[0]!).getByRole("img", { name: "Inbox FUDA" })).toBeInTheDocument();
   expect(within(links[0]!).getByTestId("open-count")).toHaveTextContent("0");
@@ -270,7 +322,7 @@ test("showsPendingSuggestionsOnRefineAndOnTheProjectRow", async () => {
   const sections = await screen.findByRole("navigation", { name: "Project sections" });
   const refine = within(sections).getByRole("link", { name: /^Refine/ });
   expect(await within(refine).findByLabelText("Pending suggestions: 3")).toHaveTextContent("3");
-  const rows = screen.getByRole("navigation", { name: "Projects" });
+  const { menu: rows } = await openProjects();
   expect(within(rows).queryByLabelText(/^Needs you/)).toBeNull();
 });
 
@@ -298,10 +350,9 @@ test("showsUnreviewedMergesOnMergedAndKeepsThemOutOfTheProjectRows", async () =>
   const sections = await screen.findByRole("navigation", { name: "Project sections" });
   const merged = within(sections).getByRole("link", { name: /^Merged/ });
   expect(await within(merged).findByLabelText("Unreviewed merges: 5")).toHaveTextContent("5");
-  const rows = screen.getByRole("navigation", { name: "Projects" });
+  const { user, menu: rows } = await openProjects();
   expect(within(rows).queryByLabelText(/^Needs you/)).toBeNull();
-  const user = userEvent.setup();
-  await user.hover(within(rows).getByRole("link", { name: /^MOD/ }));
+  await user.hover(within(rows).getByRole("menuitem", { name: /^MOD/ }));
   expect(await screen.findByRole("tooltip")).toHaveTextContent("Unreviewed: 5");
 });
 
