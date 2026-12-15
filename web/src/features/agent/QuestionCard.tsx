@@ -1,6 +1,8 @@
 import { useId, useState } from "react";
+import { Send } from "lucide-react";
 import { ApiError } from "../../api/client";
 import { useAnswerAgent } from "../../api/mutations";
+import { ButtonIcon } from "../../components/ButtonIcon";
 import styles from "./PromptCard.module.css";
 import { useNotifySent } from "./sentSignal";
 import type { TimelineItem } from "./timeline";
@@ -167,6 +169,7 @@ export function QuestionCard({ sessionId, item }: { sessionId: string; item: Car
           disabled={!complete || answer.isPending || answer.isSuccess}
           onClick={submit}
         >
+          <ButtonIcon icon={Send} />
           Submit
         </button>
         {conflict && <span className={styles.conflict}>Already answered</span>}

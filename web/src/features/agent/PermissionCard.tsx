@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { Check, X } from "lucide-react";
 import { ApiError } from "../../api/client";
 import { useAnswerAgent } from "../../api/mutations";
+import { ButtonIcon } from "../../components/ButtonIcon";
 import { Markdown } from "../task-detail/Markdown";
 import { lineDiff } from "./lineDiff";
 import styles from "./PromptCard.module.css";
@@ -97,6 +99,7 @@ export function PermissionCard({ sessionId, item }: { sessionId: string; item: C
             )
           }
         >
+          <ButtonIcon icon={Check} />
           Allow
         </button>
         <button
@@ -115,6 +118,7 @@ export function PermissionCard({ sessionId, item }: { sessionId: string; item: C
             )
           }
         >
+          <ButtonIcon icon={X} />
           Deny
         </button>
         {conflict && <span className={styles.conflict}>Already answered</span>}
