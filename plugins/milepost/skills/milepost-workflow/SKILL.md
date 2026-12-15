@@ -147,8 +147,9 @@ Do this before you merge a pull request or report the work as finished, not
 after. That report is the end of the session. List unfinished items: work left
 half done, deferred follow-ups, known issues, and anything your report calls
 "not done yet" or "left as is". Register each one with `create_task`
-(or a comment on an existing task), after confirming the list with the
-user if unsure. Write and set the status of each as described under
+(or a comment on an existing task). Do not ask the owner whether to
+register them: register them first (Backlog when a decision is needed), then
+report. Write and set the status of each as described under
 "During the work". Writing an item in a plan, a checklist, a PR body or a
 comment on your own task is not registering it: it needs its own task, or a
 comment on an existing task that covers it. Name the registered task IDs in
