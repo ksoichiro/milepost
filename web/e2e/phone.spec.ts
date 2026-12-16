@@ -301,3 +301,33 @@ test.describe("phone: the bar at the bottom", () => {
     expect(overflow).toBeLessThanOrEqual(1);
   });
 });
+
+test("phone: a long project list scrolls inside the project menu", async ({ page }) => {
+  // Fake extra projects in the list response instead of creating them, which
+  // would stay in the database shared by every spec.
+  await page.route("**/api/v1/projects", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const list = (await response.json()) as Array<Record<string, unknown>>;
+    const extra = Array.from({ length: 14 }, (_, i) => ({
+      ...list[0],
+      id: `fake-${i}`,
+      prefix: `FK${String.fromCharCode(65 + i)}`,
+      name: `Extra project ${i}`,
+      inbox: false,
+    }));
+    await route.fulfill({ response, json: [...list, ...extra] });
+  });
+  await openProject(page);
+  await page.getByRole("banner").first().getByRole("button", { name: "Project menu" }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  const viewport = page.viewportSize()!;
+  const box = await menu.boundingBox();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+
+  const settings = menu.getByRole("menuitem", { name: /Settings/ });
+  await settings.scrollIntoViewIfNeeded();
+  const settingsBox = await settings.boundingBox();
+  expect(settingsBox!.y + settingsBox!.height).toBeLessThanOrEqual(viewport.height);
+});
