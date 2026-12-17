@@ -300,8 +300,74 @@ test("answeredQuestionIsLabeledAnsweredNotAllowed", () => {
       sessionId="s1"
     />,
   );
-  expect(screen.getByText("answered: Blue")).toBeInTheDocument();
+  expect(screen.getByText("Blue")).toBeInTheDocument();
   expect(screen.queryByText(/allowed/)).not.toBeInTheDocument();
+});
+
+function answeredQuestion(input: unknown, text: string): Extract<TimelineItem, { kind: "card" }> {
+  return {
+    kind: "card",
+    key: "card-q",
+    seq: 1,
+    at: "2026-12-17T10:00:00Z",
+    requestId: "q",
+    toolName: "AskUserQuestion",
+    input,
+    pending: false,
+    answer: { behavior: "allow", text },
+  };
+}
+
+test("answeredQuestionReadsLikeAnOwnerMessageWithItsHeader", () => {
+  render(
+    <T
+      items={[
+        answeredQuestion(
+          {
+            questions: [
+              { header: "Color", question: "Which color?", options: [{ label: "Blue" }] },
+              { header: "Size", question: "Which size?", options: [{ label: "L" }] },
+            ],
+          },
+          "Blue, something I typed",
+        ),
+      ]}
+    />,
+  );
+  const answer = screen.getByText("Blue, something I typed");
+  const bubble = answer.closest("[data-answer]");
+  expect(bubble).not.toBeNull();
+  expect(bubble).toHaveClass(/owner/);
+  expect(screen.getByText("Color · Size")).toBeInTheDocument();
+  expect(bubble!.querySelector("time")).not.toBeNull();
+  expect(screen.queryByText("AskUserQuestion")).not.toBeInTheDocument();
+});
+
+test("answeredQuestionFallsBackToTheQuestionWithoutHeader", () => {
+  render(<T items={[answeredQuestion({ questions: [{ question: "Which color?" }] }, "Red")]} />);
+  expect(screen.getByText("Which color?")).toBeInTheDocument();
+  expect(screen.getByText("Red").closest("[data-answer]")).not.toBeNull();
+});
+
+test("answeredQuestionWithUnreadableInputShowsOnlyTheAnswer", () => {
+  render(<T items={[answeredQuestion({}, "Red")]} />);
+  const bubble = screen.getByText("Red").closest("[data-answer]");
+  expect(bubble).not.toBeNull();
+  expect(bubble!.querySelector("[data-answer-header]")).toBeNull();
+});
+
+test("deniedOrVoidQuestionStaysOneQuietLine", () => {
+  render(
+    <T
+      items={[
+        { ...answeredQuestion({}, "no"), answer: { behavior: "deny", text: "no" } },
+        { ...answeredQuestion({}, ""), key: "card-v", answer: undefined },
+      ]}
+    />,
+  );
+  expect(screen.getByText("denied: no")).toBeInTheDocument();
+  expect(screen.getByText("void")).toBeInTheDocument();
+  expect(document.querySelector("[data-answer]")).toBeNull();
 });
 
 test("showsLoadingBeforeFirstPage", () => {

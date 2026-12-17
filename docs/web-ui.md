@@ -287,7 +287,10 @@ you can rename or delete. The search box above the list narrows it as you type
 and matches a chat's title, its task ID (title and task ID also offline) or the
 text of its conversation, done chats included. A message to a stopped chat resumes it. The agent
 cannot edit files. Deleting tasks or comments and running shell commands ask
-for approval in a card. The Ask tab of a task detail (`q`) is a chat about that
+for approval in a card. In every conversation (chats, a task's Agent and Ask
+tabs), an answer you gave to an agent's question stays as your own message
+bubble with the question's header above it, so you can find what you said. An
+approval stays a quiet line next to the tool call. The Ask tab of a task detail (`q`) is a chat about that
 one task. Each row of Open questions has an "Ask" button that opens it with
 that question: the agent explains, compares options and recommends, and writes
 your answer into the blank once you decide. A task with the `decision` work kind

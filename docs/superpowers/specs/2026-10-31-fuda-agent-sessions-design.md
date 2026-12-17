@@ -691,7 +691,13 @@ only). In words:
   interrupt. After a successful answer the buttons of both cards stay
   disabled until the stream marks the card answered, so a second click
   cannot reach the server as a 409.
-- An answered card collapses to one line with the answer. A request
+- An answered card collapses to one line with the answer. An answered
+  question (`AskUserQuestion` answered with "allow" and a non-empty answer)
+  is the owner speaking, so it is shown like an owner message instead: a
+  right-aligned bubble in body size with the answer, the questions'
+  headers (the question text when a header is missing) above it in small
+  type, and the timestamp. A denied or void question and every permission
+  card keep the one line. A request
   counts as answered only by an owner `control_response` with its request
   ID and a higher seq than the request. The host numbers the request
   when claude prints it, and the answer only after the owner saw the

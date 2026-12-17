@@ -180,6 +180,25 @@ function ShellRow({ item }: { item: Extract<TimelineItem, { kind: "shell" }> }) 
   );
 }
 
+// The headers of an AskUserQuestion input (the question text when a header is
+// missing), joined. Unreadable input gives "".
+function questionHeading(input: unknown): string {
+  const questions =
+    typeof input === "object" && input !== null
+      ? (input as { questions?: unknown }).questions
+      : undefined;
+  if (!Array.isArray(questions)) return "";
+  return questions
+    .map((q: unknown) => {
+      if (typeof q !== "object" || q === null) return "";
+      const { header, question } = q as { header?: unknown; question?: unknown };
+      if (typeof header === "string" && header !== "") return header;
+      return typeof question === "string" ? question : "";
+    })
+    .filter((text) => text !== "")
+    .join(" · ");
+}
+
 function CardRow({
   item,
   sessionId,
@@ -199,7 +218,27 @@ function CardRow({
       </>
     );
   }
-  // Answered or void: one line. A question's answer is sent as an "allow"
+  // An answered question is something the owner said, so it reads like an
+  // owner message: a bubble with the answer, under the question's header.
+  if (
+    item.toolName === "AskUserQuestion" &&
+    item.answer?.behavior === "allow" &&
+    item.answer.text !== ""
+  ) {
+    const heading = questionHeading(item.input);
+    return (
+      <div className={`${styles.owner} ${styles.answer}`} data-answer>
+        {heading !== "" && (
+          <span className={styles.answerHeader} data-answer-header>
+            {heading}
+          </span>
+        )}
+        <span>{item.answer.text}</span>
+        <Stamp at={item.at} />
+      </div>
+    );
+  }
+  // Otherwise one line. A question's answer is sent as an "allow"
   // response, but it is an answer, not a permission grant, so it is not
   // labeled "allowed".
   const verb =
