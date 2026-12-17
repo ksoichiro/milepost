@@ -286,8 +286,10 @@ this project" in the palette, or `Shift+Q`. The list shows your chats, which
 you can rename or delete. The search box above the list narrows it as you type
 and matches a chat's title, its task ID (title and task ID also offline) or the
 text of its conversation, done chats included. A message to a stopped chat resumes it. The agent
-cannot edit files. Deleting tasks or comments and running shell commands ask
-for approval in a card. In every conversation (chats, a task's Agent and Ask
+cannot edit files. A Claude Code chat runs in the `auto` permission mode, so
+read-only commands run without asking you. Deleting tasks or comments, and a
+shell command that Claude Code's checker does not let through, ask for
+approval in a card. In every conversation (chats, a task's Agent and Ask
 tabs), an answer you gave to an agent's question stays as your own message
 bubble with the question's header above it, so you can find what you said. An
 approval stays a quiet line next to the tool call. The Ask tab of a task detail (`q`) is a chat about that

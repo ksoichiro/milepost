@@ -203,7 +203,7 @@ func TestCreateListRenameDeleteAgentChat(t *testing.T) {
 	newChat(t, s, "BBB", "other project")
 
 	if first.Kind != model.AgentKindChat || first.TaskID != nil || first.Title != "first question" ||
-		first.State != model.AgentStarting || first.PermissionMode != "manual" || first.WorktreePath != "" || first.ProjectID == "" {
+		first.State != model.AgentStarting || first.PermissionMode != "auto" || first.WorktreePath != "" || first.ProjectID == "" {
 		t.Errorf("chat = %+v", first)
 	}
 	list, err := s.ListAgentChats(t.Context(), "AAA", "")
@@ -346,6 +346,30 @@ func TestCreateAgentChatWithoutRepoPath(t *testing.T) {
 	}
 }
 
+// Only a Claude Code chat runs in auto: a Codex chat keeps the value it always
+// had, which its read-only sandbox ignores.
+func TestCreateAgentChatPermissionModeByBackend(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustRepoProject(t, s, "AAA")
+	codex, err := s.CreateAgentChat(t.Context(), "owner", "AAA", model.NewAgentChat{
+		Backend: model.AgentBackendCodex, ConversationID: "44444444-4444-4444-4444-444444444444", Prompt: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if codex.PermissionMode != "manual" {
+		t.Errorf("codex chat mode = %q, want manual", codex.PermissionMode)
+	}
+	help, err := s.CreateHelpChat(t.Context(), "owner", model.NewAgentChat{
+		ConversationID: "55555555-5555-5555-5555-555555555555", Prompt: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if help.PermissionMode != "manual" {
+		t.Errorf("help chat mode = %q, want manual", help.PermissionMode)
+	}
+}
+
 func TestAgentHostInfoChatUsesRepoPath(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
@@ -355,7 +379,7 @@ func TestAgentHostInfoChatUsesRepoPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Worktree != *p.RepoPath || info.PermissionMode != "manual" || info.Prompt != "hi" {
+	if info.Worktree != *p.RepoPath || info.PermissionMode != "auto" || info.Prompt != "hi" {
 		t.Errorf("info = %+v", info)
 	}
 	got, err := s.AgentChatProject(t.Context(), a.ID)

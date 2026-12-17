@@ -48,8 +48,9 @@ func chatTitle(prompt string) string {
 }
 
 // CreateAgentChat adds a chat of the project in the starting state. A chat has
-// no task, worktree or branch, runs in the manual permission mode and is never
-// finished. Its working directory is the project's repo_path, or an empty
+// no task, worktree or branch and is never finished. A Claude Code chat runs in
+// model.ChatPermissionMode. A Codex chat keeps manual, which its read-only
+// sandbox ignores. Its working directory is the project's repo_path, or an empty
 // directory the manager provides when the project has none.
 func (s *Store) CreateAgentChat(ctx context.Context, actor, prefix string, in model.NewAgentChat) (*model.AgentSession, error) {
 	if strings.TrimSpace(in.Prompt) == "" {
@@ -78,11 +79,15 @@ func (s *Store) CreateAgentChat(ctx context.Context, actor, prefix string, in mo
 		}
 		sid := ulid.Make().String()
 		now := nowString()
+		mode := "manual"
+		if backendOrClaude(in.Backend) == model.AgentBackendClaude {
+			mode = model.ChatPermissionMode
+		}
 		if _, err := tx.Exec(
 			`INSERT INTO agent_sessions (id, task_id, project_id, kind, title, conversation_id, model, effort,
 			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, subject_task_id, backend, prompt_images)
-			 VALUES (?, NULL, ?, 'chat', ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			sid, p.ID, chatTitle(in.Prompt), in.ConversationID, in.Model, in.Effort,
+			 VALUES (?, NULL, ?, 'chat', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			sid, p.ID, chatTitle(in.Prompt), in.ConversationID, in.Model, in.Effort, mode,
 			string(model.AgentStarting), actor, in.Prompt, model.AgentTriggerManual, now, now, subject, backendOrClaude(in.Backend),
 			strings.Join(in.PromptImages, ",")); err != nil {
 			return fmt.Errorf("insert agent chat: %w", err)

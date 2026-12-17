@@ -20,6 +20,12 @@ const (
 	AgentBackendCodex  = "codex"
 )
 
+// ChatPermissionMode is the Claude Code permission mode of an Ask chat (project
+// chat design 4.4). In manual, Bash commands Claude Code cannot check
+// statically (variables, loops, quoting) stopped on approval cards the owner
+// often never answered. The write tools stay denied in every mode.
+const ChatPermissionMode = "auto"
+
 // AgentBackends are the values a start request and the backend setting accept.
 var AgentBackends = []string{AgentBackendClaude, AgentBackendCodex}
 
