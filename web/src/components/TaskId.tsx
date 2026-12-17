@@ -1,8 +1,8 @@
 import styles from "./TaskId.module.css";
 
-// The ID drawn as a tag. The prefix and number are separate spans only for
-// color; the text content stays the plain ID so a selection copies it, and
-// the punch hole and edge are CSS.
+// The ID drawn as a quiet rounded box. The prefix and number are separate
+// spans only for color; the text content stays the plain ID so a selection
+// copies it, and the box edge is CSS.
 export function TaskId({
   id,
   size,

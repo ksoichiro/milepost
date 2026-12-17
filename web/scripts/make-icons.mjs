@@ -27,24 +27,38 @@ function chunk(type, data) {
   return Buffer.concat([head, data, crc]);
 }
 
-// The glyph is a tag (fuda means "tag"): a rectangle with a punched hole,
-// drawn inside a safe zone so the same shape works as a maskable icon.
+// The glyph takes the offset from the icon center and the half size of the
+// safe zone, and returns true where it (white) is drawn. The same shape works
+// as a maskable icon because it stays inside the safe zone.
+
+// A milepost: a tall stone with a round top and two bands cut across it.
+function glyph(dx, dy, half) {
+  const w = half * 0.45;
+  const top = -half * 0.9;
+  const bottom = half * 0.9;
+  if (Math.abs(dx) > w || dy > bottom) return false;
+  if (dy < top + w) {
+    const ry = dy - (top + w);
+    if (dx * dx + ry * ry > w * w) return false;
+  }
+  const band = half * 0.09;
+  for (const by of [-half * 0.12, half * 0.2]) {
+    if (Math.abs(dy - by) <= band / 2) return false;
+  }
+  return true;
+}
+
+const outDir = process.argv[2] ?? "public/icons";
+
 function render(size, safe) {
   const rows = [];
   const half = (size * safe) / 2;
   const cx = size / 2;
   const cy = size / 2;
-  const w = half * 0.62;
-  const h = half * 0.9;
-  const hole = half * 0.16;
   for (let y = 0; y < size; y++) {
     const row = Buffer.alloc(1 + size * 4);
     for (let x = 0; x < size; x++) {
-      const inTag = Math.abs(x + 0.5 - cx) <= w && Math.abs(y + 0.5 - cy) <= h;
-      const dx = x + 0.5 - cx;
-      const dy = y + 0.5 - (cy - h + hole * 2.4);
-      const inHole = dx * dx + dy * dy <= hole * hole;
-      const px = inTag && !inHole ? GLYPH : BACKGROUND;
+      const px = glyph(x + 0.5 - cx, y + 0.5 - cy, half) ? GLYPH : BACKGROUND;
       Buffer.from(px).copy(row, 1 + x * 4);
     }
     rows.push(row);
@@ -62,8 +76,8 @@ function render(size, safe) {
   ]);
 }
 
-mkdirSync("public/icons", { recursive: true });
-writeFileSync("public/icons/icon-192.png", render(192, 0.8));
-writeFileSync("public/icons/icon-512.png", render(512, 0.8));
+mkdirSync(outDir, { recursive: true });
+writeFileSync(`${outDir}/icon-192.png`, render(192, 0.8));
+writeFileSync(`${outDir}/icon-512.png`, render(512, 0.8));
 // Maskable icons may be cropped to a circle; the glyph stays within 60%.
-writeFileSync("public/icons/maskable-512.png", render(512, 0.6));
+writeFileSync(`${outDir}/maskable-512.png`, render(512, 0.6));
