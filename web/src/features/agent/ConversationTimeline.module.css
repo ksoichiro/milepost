@@ -42,6 +42,24 @@
   gap: var(--space-3);
 }
 
+/* An answered question in the owner bubble: the header sits above the answer
+   in small type, so the answer itself is what catches the eye. */
+.answer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+.answerHeader {
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+
+.answer .stamp {
+  align-self: stretch;
+}
+
 .text {
   min-width: 0;
 }
