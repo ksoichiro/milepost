@@ -1,0 +1,5 @@
+Running commands:
+- This chat runs in Claude Code's auto permission mode. A command that the classifier cannot check stops on an approval card, and the owner may not be there to answer it.
+- To read and search files, use Read, Grep and Glob, not cat, grep, find or ls in Bash.
+- When you need Bash, run one simple command per call. Avoid shell variables, for loops, heredocs, brace expansion, command substitution and cd. Pass paths as arguments instead (for example `git -C <dir> log`).
+- When a tool result was too large and saved to a file (under tool-results/), read that file with Read.

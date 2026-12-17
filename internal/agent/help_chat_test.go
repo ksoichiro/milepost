@@ -42,7 +42,8 @@ func TestStartHelpChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Worktree != help || !info.ReadOnly || !info.InjectPlugin {
+	// Bash is denied in a help chat, so it has no reason to run in auto.
+	if info.Worktree != help || !info.ReadOnly || !info.InjectPlugin || info.PermissionMode != "manual" {
 		t.Errorf("host info = %+v", info)
 	}
 	if fi, err := os.Stat(help); err != nil || !fi.IsDir() {

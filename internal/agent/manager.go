@@ -418,7 +418,14 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	if noRepo {
 		prompt = RepolessChatSystemPrompt
 	}
-	info.AppendSystemPrompt = strings.TrimRight(prompt(p, m.cfg.DefaultLanguage, subject, taskMap), "\n") + "\n\n" + AskInstruction
+	rules := strings.TrimRight(prompt(p, m.cfg.DefaultLanguage, subject, taskMap), "\n")
+	// Set here, not only in the row: a chat started while chats ran in
+	// manual must not stop on approval cards again when it resumes.
+	if info.Backend != model.AgentBackendCodex {
+		info.PermissionMode = model.ChatPermissionMode
+		rules += "\n\n" + ChatCommandInstruction
+	}
+	info.AppendSystemPrompt = rules + "\n\n" + AskInstruction
 	info.DisallowedTools = slices.Clone(ChatDisallowedTools)
 	info.AllowedTools = ChatAllowedTools()
 	info.ReadOnly = true

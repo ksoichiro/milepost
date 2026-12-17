@@ -232,12 +232,26 @@ The write tools are removed, the rest is gated by the normal approval cards:
 
 - `--disallowedTools Edit,Write,NotebookEdit,MultiEdit` (the installed
   `claude` lists MultiEdit among its file-writing tools).
-- The permission mode is the default one (`manual` in fuda's list): reading
-  with Read, Grep and Glob needs no approval, Bash and the fuda tools that
-  delete or restart go through `can_use_tool` cards unless the owner's own Claude Code
-  settings allow them already. The mode is not offered in the chat's start
-  form, and `auto` is not used, so a surprising Bash command is shown to the
-  owner before it runs.
+- A Claude Code chat runs in the `auto` permission mode
+  (`model.ChatPermissionMode`, passed as `--permission-mode auto` on every start
+  and resume). Reading with Read, Grep and Glob needs no approval. Bash runs
+  when Claude Code's classifier allows it, and a command it does not allow
+  goes through a `can_use_tool` card, as do the fuda tools that delete or
+  restart. The mode is not offered in the chat's start form. A chat whose row
+  still says `manual` (started before this change) resumes in `auto` too: the
+  host info sets the mode, not the row. A Codex chat keeps its read-only
+  sandbox and a help chat keeps `manual` (it denies Bash and asks for nothing).
+- Chats used to run in `manual`. Counting the approval requests of all chats
+  (from 2026-12-03, 133 requests) showed that most cards came from Bash
+  commands Claude Code could not check statically (variables, loops, quoting,
+  `cd` then `git`), not from missing allow rules, and 41 of them were never
+  answered: the chat sat waiting while the owner was away. Prefix allow rules
+  cannot match those commands, so the mode changed instead.
+- A Claude Code chat also gets `ChatCommandInstruction`
+  (`internal/agent/chat_command_prompt.txt`) after its rules: read and search
+  with Read, Grep and Glob, run one simple Bash command per call without
+  variables, loops, heredocs or `cd`, and read a saved large tool result with
+  Read. Those are the shapes the classifier can check.
 - The fuda tools that read or edit are passed as `--allowedTools`, so they run
   without a card: `list_projects`, `list_tasks`, `search_tasks`, `get_task`,
   `list_milestones`, `list_statuses`, `list_task_types`, `create_task`,

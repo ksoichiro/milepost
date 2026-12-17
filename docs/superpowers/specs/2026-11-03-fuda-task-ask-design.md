@@ -77,7 +77,8 @@ overwriting a task that Refine is still handling.
 
 - Everything in the chat design holds: a chat is an agent session of `kind =
   chat`, runs in the project's `repo_path`, has the write tools denied and
-  `manual` permission mode, and is never `finished`.
+  the chat's permission mode (`auto` since chat design 4.4 changed), and is
+  never `finished`.
 - Task-keyed code treats a session with a `task_id` as a task session. The
   chat design relies on chats having no `task_id`, so that every query keyed
   by task never matches a chat. A task chat must keep that property, which is
@@ -273,10 +274,10 @@ Check these against the real code and tools before relying on them:
 - How the web finds the chats of a task: a filter on the project's chat list
   (`GET /api/v1/projects/{prefix}/chats?task=<display ID>`), resolved to the
   internal ID on the server, is the expected shape.
-- Approval cards: a chat runs in `manual` mode, so `update_task` and
-  `add_comment` each show a card unless the owner's own Claude Code settings
-  allow them (chat design 4.4). That stays as it is (my call). The start
-  explanation mentions it.
+- Approval cards: a chat first ran in `manual` mode, so `update_task` and
+  `add_comment` each showed a card unless the owner's own Claude Code settings
+  allowed them. They are allowed tools now, and chats run in `auto`
+  (chat design 4.4).
 - That the stdio MCP server and the CLI inherit `FUDA_AGENT_ID` in a chat
   (the host sets it for every session), and that the plugin's MCP tools write
   through the shared client.

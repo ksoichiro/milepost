@@ -23,7 +23,8 @@ import (
 // it can read the repository but not change it (project chat design 4.4).
 // MultiEdit is listed because claude 2.1.316 still names it among its file
 // writing tools; denying a name claude no longer offers does no harm.
-// Anything else that writes, such as Bash, goes through the owner's approval.
+// Bash runs in the auto permission mode, where Claude Code's classifier decides
+// whether a command needs the owner's approval.
 var ChatDisallowedTools = []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}
 
 // ChatAllowedTools returns host.ChatMilepostTools under every name claude gives the
@@ -82,8 +83,8 @@ var toolPrefixes = []string{
 	"mcp__plugin_milepost_milepost__", "mcp__milepost__",
 }
 
-// ChatInput is what the owner chooses when starting a chat. A chat always
-// runs in the manual permission mode, so there is no mode to choose.
+// ChatInput is what the owner chooses when starting a chat. A Claude Code chat
+// always runs in model.ChatPermissionMode, so there is no mode to choose.
 type ChatInput struct {
 	Prompt, Model, Effort string
 	// Backend is model.AgentBackendClaude or model.AgentBackendCodex; empty
@@ -110,6 +111,15 @@ var AskInstruction = strings.TrimRight(askInstructionText, "\n")
 
 //go:embed ask_prompt.txt
 var askInstructionText string
+
+// ChatCommandInstruction tells a Claude Code chat how to run commands so that
+// the auto mode classifier can check them: commands with variables, loops or
+// quoting it cannot check stop on an approval card. Codex has no Read, Grep or
+// Glob tools and runs in a read-only sandbox, so its chats do not get it.
+var ChatCommandInstruction = strings.TrimRight(chatCommandText, "\n")
+
+//go:embed chat_command_prompt.txt
+var chatCommandText string
 
 // The project's name reaches the template as data, never as template source.
 var chatPrompt = template.Must(template.New("chat").Parse(chatPromptTmpl))

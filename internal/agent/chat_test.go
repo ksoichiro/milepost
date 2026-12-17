@@ -108,7 +108,7 @@ func TestStartChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Kind != model.AgentKindChat || a.TaskID != nil || a.Model != "opus" || a.PermissionMode != "manual" {
+	if a.Kind != model.AgentKindChat || a.TaskID != nil || a.Model != "opus" || a.PermissionMode != "auto" {
 		t.Errorf("session = %+v", a)
 	}
 	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
@@ -122,7 +122,7 @@ func TestStartChat(t *testing.T) {
 	if info.InjectPlugin {
 		t.Error("a chat must not get the milepost plugin: its MCP tools can write tasks")
 	}
-	if info.Worktree != e.repo || info.PermissionMode != "manual" {
+	if info.Worktree != e.repo || info.PermissionMode != "auto" {
 		t.Errorf("host info = %+v", info)
 	}
 	if !strings.Contains(info.AppendSystemPrompt, "Module") || !strings.Contains(info.AppendSystemPrompt, "English") {
@@ -907,6 +907,81 @@ func TestCancelAutoResumeRejectsChat(t *testing.T) {
 	}
 	if err := e.m.CancelAutoResume(ctx, "nope"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("CancelAutoResume on an unknown session = %v, want ErrNotFound", err)
+	}
+}
+
+// A chat started before chats ran in auto keeps manual in its row. Its resume
+// must still run in auto, or it would stop on Bash approval cards again.
+func TestHostInfoOldChatResumesInAuto(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ConversationID: newUUID("old"), Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.DB().ExecContext(ctx, `UPDATE agent_sessions SET permission_mode = 'manual' WHERE id = ?`, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	info, err := e.m.HostInfo(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.PermissionMode != "auto" {
+		t.Errorf("permission mode = %q, want auto", info.PermissionMode)
+	}
+}
+
+// A Claude Code chat is told how to run commands so the auto mode classifier
+// lets them through. Codex has no Read, Grep or Glob tools, so it is not.
+func TestHostInfoChatCommandRules(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	claude, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ConversationID: newUUID("claude"), Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	codex, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{
+		Backend: model.AgentBackendCodex, ConversationID: newUUID("codex"), Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := e.m.HostInfo(ctx, claude.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(info.AppendSystemPrompt, agent.ChatCommandInstruction) ||
+		!strings.HasSuffix(info.AppendSystemPrompt, "\n\n"+agent.AskInstruction) {
+		t.Errorf("claude chat prompt = %q", info.AppendSystemPrompt)
+	}
+	for _, want := range []string{"Read, Grep and Glob", "one simple command", "tool-results"} {
+		if !strings.Contains(agent.ChatCommandInstruction, want) {
+			t.Errorf("command rules lack %q", want)
+		}
+	}
+	info, err = e.m.HostInfo(ctx, codex.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(info.AppendSystemPrompt, agent.ChatCommandInstruction) {
+		t.Errorf("codex chat got the Claude command rules: %q", info.AppendSystemPrompt)
+	}
+}
+
+// A Codex chat runs in its read-only sandbox and is not given a Claude mode.
+func TestHostInfoCodexChatKeepsItsMode(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{
+		Backend: model.AgentBackendCodex, ConversationID: newUUID("codex"), Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := e.m.HostInfo(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.PermissionMode == "auto" {
+		t.Errorf("codex chat got permission mode %q", info.PermissionMode)
 	}
 }
 
