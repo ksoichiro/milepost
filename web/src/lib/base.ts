@@ -19,8 +19,10 @@ export function readInstanceLabel(doc: Document): string | null {
 export const basePath = readBase(document);
 export const instanceLabel = readInstanceLabel(document);
 
-export function instanceTitle(label: string | null): string {
-  return label === null ? "milepost" : `${label} · milepost`;
+// The project comes first so a window or tab list shows where the owner is,
+// and the app name is the tail instead of a duplicate of the rail.
+export function instanceTitle(label: string | null, project?: string): string {
+  return [project, label, "milepost"].filter((part) => part).join(" · ");
 }
 
 // The router wants no trailing slash, except for the root itself.

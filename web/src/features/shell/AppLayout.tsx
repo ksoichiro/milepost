@@ -1,11 +1,11 @@
 import { Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useEffect } from "react";
-import { useServerVersion } from "../../api/queries";
+import { useProjects, useServerVersion } from "../../api/queries";
 import { UpdatedNotice } from "./UpdatedNotice";
 import { InstanceBadge } from "../../components/InstanceBadge";
 import { OfflineBadge } from "../../components/OfflineBadge";
-import { instanceLabel } from "../../lib/base";
+import { instanceLabel, instanceTitle } from "../../lib/base";
 import { QueueBadge } from "../../offline/QueueBadge";
 import { useOfflineSync } from "../../offline/useOfflineSync";
 import { ShortcutOverlay } from "../../components/ShortcutOverlay";
@@ -112,6 +112,12 @@ export function AppLayout() {
   useFinishJobAlerts();
   useAgentPushAlerts();
   useAppBadge();
+
+  const { data: projects } = useProjects();
+  const projectName = projects?.find((project) => project.prefix === prefix)?.name;
+  useEffect(() => {
+    document.title = instanceTitle(instanceLabel, projectName);
+  }, [projectName]);
 
   useEffect(
     () => followTheme(theme, palette, importedPalettes),

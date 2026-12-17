@@ -162,3 +162,17 @@ test("showsTheUsageBadgeInThePhoneTopbarWithoutClicking", async () => {
   await waitFor(() => expect(badge).toHaveTextContent("42"));
   expect(within(banner).queryByTestId("usage-glance")).toBeNull();
 });
+
+test("windowTitleNamesTheSelectedProjectBeforeTheAppName", async () => {
+  renderApp("/p/MOD");
+  await waitForRows();
+  await waitFor(() => expect(document.title).toMatch(/ · milepost$/));
+  expect(document.title).not.toBe("milepost");
+});
+
+test("brandNameIsNotRepeatedInTheRail", async () => {
+  const { container } = renderApp("/p/MOD");
+  await waitForRows();
+  expect(container.querySelector("aside")).not.toHaveTextContent(/^milepost/);
+  expect(screen.queryByText("milepost", { selector: "aside span" })).toBeNull();
+});
