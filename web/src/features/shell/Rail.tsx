@@ -165,7 +165,6 @@ export function Rail({
       <FullRailContext.Provider value={!collapsed}>
         <aside className={styles.rail} data-collapsed={collapsed || undefined}>
           <div className={styles.brand}>
-            <span className={styles.name}>milepost</span>
             <HistoryNav className={styles.history} buttonClassName={styles.hide} />
             {onToggle && (
               <button
@@ -193,7 +192,10 @@ export function Rail({
           <nav aria-label="Projects" className={styles.group}>
             <DropdownMenu.Root onOpenChange={(open) => open && focusCurrent(projectMenu)}>
               <RailTip label={attentionLabel(switcherLabel, otherNeeds, needsLabel)}>
-                <DropdownMenu.Trigger className={styles.item} aria-label={switcherLabel}>
+                <DropdownMenu.Trigger
+                  className={`${styles.item} ${styles.switcher}`}
+                  aria-label={switcherLabel}
+                >
                   {currentProject ? (
                     <ProjectChip project={currentProject} className={styles.prefix} />
                   ) : (

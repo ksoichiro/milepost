@@ -17,3 +17,8 @@ test("titleIncludesLabel", () => {
   expect(instanceTitle(null)).toBe("milepost");
   expect(instanceTitle("pv")).toBe("pv · milepost");
 });
+
+test("titleStartsWithProject", () => {
+  expect(instanceTitle(null, "Alpha")).toBe("Alpha · milepost");
+  expect(instanceTitle("pv", "Alpha")).toBe("Alpha · pv · milepost");
+});

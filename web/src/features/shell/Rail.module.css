@@ -151,6 +151,16 @@
   font-weight: var(--weight-strong);
 }
 
+/* The switcher names the selected project, now that the rail no longer shows
+   the app name above it, so it reads as a heading and not as another item. */
+.switcher {
+  font-weight: var(--weight-strong);
+}
+
+.switcher .prefix {
+  color: var(--accent);
+}
+
 .item[aria-current="page"] .prefix {
   color: var(--accent);
 }
@@ -540,9 +550,4 @@
 .rail[data-collapsed] .versionButton:focus-visible {
   background: var(--bg);
   color: var(--fg);
-}
-
-/* The name is not something to operate, so the buttons get the 56px. */
-.rail[data-collapsed] .name {
-  display: none;
 }
