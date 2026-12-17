@@ -35,7 +35,7 @@ you edit the fields, read comments and linked pull requests, and use the
 Detail, Agent and Ask tabs. Children and related tasks appear in the detail,
 not in the list.
 
-- Reading a row: the task ID is drawn as a small tag with a punch hole, the
+- Reading a row: the task ID is drawn as a small rounded box, the
   project prefix muted and the number in full color. Everywhere a task ID
   appears (list, detail header, children, related tasks, search pickers, the
   palette and the indicators) it has this look, and copying it still gives the
