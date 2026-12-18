@@ -395,3 +395,9 @@ test("showsTheNextBackendFiveHourBadgeInTheCollapsedRailWithoutClicking", async 
 
   await waitFor(() => expect(screen.getByTestId("usage-badge")).toHaveTextContent("42"));
 });
+
+test("linksToTheDiskScreen", async () => {
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  expect(await screen.findByRole("link", { name: "Disk" })).toHaveAttribute("href", "/disk");
+});

@@ -616,3 +616,71 @@ func diskSize(p string) int64 {
 	})
 	return n
 }
+
+// ListLinked returns the linked worktrees that git lists for repo, without the
+// main checkout (the first entry). A worktree whose directory is gone
+// (prunable) is left out.
+func (w Worktrees) ListLinked(ctx context.Context, repo string) ([]Worktree, error) {
+	out, err := w.git(ctx, repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, err
+	}
+	var list []Worktree
+	var cur *Worktree
+	flush := func() {
+		if cur != nil && cur.Path != "" {
+			list = append(list, *cur)
+		}
+		cur = nil
+	}
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimRight(line, "\r")
+		switch {
+		case line == "":
+			flush()
+		case strings.HasPrefix(line, "worktree "):
+			flush()
+			cur = &Worktree{Path: strings.TrimPrefix(line, "worktree ")}
+		case cur != nil && strings.HasPrefix(line, "branch "):
+			cur.Branch = strings.TrimPrefix(strings.TrimPrefix(line, "branch "), "refs/heads/")
+		}
+	}
+	flush()
+	if len(list) > 0 {
+		list = list[1:]
+	}
+	linked := list[:0]
+	for _, l := range list {
+		if isDir(l.Path) {
+			linked = append(linked, l)
+		}
+	}
+	return linked, nil
+}
+
+// IgnoredSize is the size of the files git ignores in the worktree at path,
+// counted as CleanIgnored counts them but with local files included, and
+// without removing anything.
+func (w Worktrees) IgnoredSize(ctx context.Context, path string) (int64, error) {
+	out, err := w.git(ctx, path, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
+	if err != nil {
+		return 0, err
+	}
+	var n int64
+	for _, rel := range strings.Split(out, "\x00") {
+		if rel != "" {
+			n += diskSize(filepath.Join(path, rel))
+		}
+	}
+	return n, nil
+}
+
+// Dirty reports whether the worktree has uncommitted or untracked changes,
+// by the test Remove applies.
+func (w Worktrees) Dirty(ctx context.Context, path string) (bool, error) {
+	out, err := w.git(ctx, path, "status", "--porcelain", "--ignore-submodules=none")
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(out) != "", nil
+}

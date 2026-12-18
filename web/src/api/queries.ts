@@ -13,6 +13,7 @@ import type { components } from "./schema";
 type Schemas = components["schemas"];
 
 export const queryKeys = {
+  worktrees: ["worktrees"] as const,
   projects: ["projects"] as const,
   project: (prefix: string) => ["projects", prefix] as const,
   statuses: (prefix: string) => ["projects", prefix, "statuses"] as const,
@@ -901,5 +902,15 @@ export function useFinishCandidates(taskId: string, enabled: boolean) {
         }),
       ).candidates ?? [],
     enabled,
+  });
+}
+
+// Reads every worktree's size from the disk, so it is slow and never polled.
+export function useWorktrees() {
+  return useQuery({
+    queryKey: queryKeys.worktrees,
+    queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/worktrees", { signal })),
+    staleTime: 0,
+    refetchOnWindowFocus: false,
   });
 }

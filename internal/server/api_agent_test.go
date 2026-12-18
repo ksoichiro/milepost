@@ -1523,6 +1523,46 @@ func TestRestartAgentSession(t *testing.T) {
 	})
 }
 
+func TestStopAgentSessionAndWorktreeEndpoints(t *testing.T) {
+	t.Parallel()
+	e := newAgentAPIQueue(t, nil, agent.NewQueue())
+	base := "/api/v1/agent-sessions/"
+
+	t.Run("a running session conflicts", func(t *testing.T) {
+		running := e.sessionWithState(t, 1, model.AgentRunning)
+		if status, out := e.do(t, http.MethodPost, base+running.ID+"/stop", agentToken, nil); status != http.StatusConflict {
+			t.Errorf("stop = %d %v, want 409", status, out)
+		}
+	})
+	t.Run("unknown session", func(t *testing.T) {
+		if status, _ := e.do(t, http.MethodPost, base+"nope/stop", agentToken, nil); status != http.StatusNotFound {
+			t.Errorf("stop = %d, want 404", status)
+		}
+	})
+	t.Run("the worktree list needs the token", func(t *testing.T) {
+		if status, _ := e.do(t, http.MethodGet, "/api/v1/worktrees", "", nil); status != http.StatusUnauthorized && status != http.StatusForbidden {
+			t.Errorf("list without a token = %d", status)
+		}
+	})
+	t.Run("the worktree list answers", func(t *testing.T) {
+		status, out := e.do(t, http.MethodGet, "/api/v1/worktrees", agentToken, nil)
+		if status != http.StatusOK {
+			t.Fatalf("list = %d %v, want 200", status, out)
+		}
+		if _, ok := out["worktrees"].([]any); !ok {
+			t.Errorf("worktrees = %v, want an array", out["worktrees"])
+		}
+	})
+	t.Run("a path the list does not hold is 404", func(t *testing.T) {
+		body := map[string]any{"path": t.TempDir()}
+		for _, op := range []string{"clean", "remove"} {
+			if status, out := e.do(t, http.MethodPost, "/api/v1/worktrees/"+op, agentToken, body); status != http.StatusNotFound {
+				t.Errorf("%s = %d %v, want 404", op, status, out)
+			}
+		}
+	})
+}
+
 // initHost plays the host: claude's system/init arrives right after the spawn.
 func initHost(m *agent.Manager, sid string) (agent.HostProcess, error) {
 	go func() {

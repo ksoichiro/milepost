@@ -17,6 +17,7 @@ export type CommandId =
   | "open-chat"
   | "saved-filter"
   | "settings"
+  | "disk"
   | "preferences"
   | "preferences-section"
   | "toggle-theme"
@@ -66,6 +67,7 @@ const all: readonly Command[] = [
   { id: "review", label: "Review this task's changes", scoped: true, needsReview: true },
   { id: "help", label: "Ask about milepost", scoped: false },
   { id: "settings", label: "Settings", scoped: true },
+  { id: "disk", label: "Disk", scoped: false },
   { id: "preferences", label: "Preferences", scoped: false },
   { id: "toggle-theme", label: "Toggle theme", scoped: false },
   { id: "shortcuts", label: "Keyboard shortcuts", scoped: false },

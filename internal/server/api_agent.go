@@ -338,6 +338,8 @@ func (s *server) registerAgent(api huma.API) {
 		})
 	}
 
+	s.registerWorktrees(api)
+
 	huma.Register(api, huma.Operation{OperationID: "get-agent-status", Method: http.MethodGet,
 		Path: "/api/v1/agent-sessions/status", Summary: "Report whether agent sessions can be started", Tags: tags},
 		func(_ context.Context, _ *struct{}) (*agentStatusOutput, error) {
