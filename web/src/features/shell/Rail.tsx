@@ -63,8 +63,12 @@ function focusCurrent(menu: RefObject<HTMLDivElement | null>) {
   });
 }
 
-function sectionOf(pathname: string): Section {
-  const segment = pathname.split("/")[3];
+// Null outside a project (Preferences), where the rail shows the project
+// opened last but none of its sections is the current page.
+function sectionOf(pathname: string): Section | null {
+  const parts = pathname.split("/");
+  if (parts[1] !== "p") return null;
+  const segment = parts[3];
   return segment === "milestones" ||
     segment === "labels" ||
     segment === "schedules" ||

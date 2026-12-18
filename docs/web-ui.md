@@ -24,7 +24,9 @@ use the arrow keys and Enter, to open that project's tasks. Escape closes the
 menu without switching. Because the projects sit in this menu, the sections
 under it (Tasks to Settings) and the Rail footer stay visible however many
 projects there are. On the icon rail the button shows only the project's prefix
-and the count.
+and the count. Preferences belongs to no project, so while it is open the Rail
+keeps the project you opened last, with its sections, and one click on Tasks
+takes you back.
 
 ## Tasks
 
