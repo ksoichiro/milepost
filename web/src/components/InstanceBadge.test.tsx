@@ -22,3 +22,10 @@ test("titleStartsWithProject", () => {
   expect(instanceTitle(null, "Alpha")).toBe("Alpha · milepost");
   expect(instanceTitle("pv", "Alpha")).toBe("Alpha · pv · milepost");
 });
+
+test("standaloneTitleLeavesTheAppNameToTheWindow", () => {
+  expect(instanceTitle(null, "Alpha", true)).toBe("Alpha");
+  expect(instanceTitle("pv", "Alpha", true)).toBe("Alpha · pv");
+  expect(instanceTitle("pv", undefined, true)).toBe("pv");
+  expect(instanceTitle(null, undefined, true)).toBe("milepost");
+});

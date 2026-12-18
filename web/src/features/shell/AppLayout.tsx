@@ -5,7 +5,7 @@ import { useProjects, useServerVersion } from "../../api/queries";
 import { UpdatedNotice } from "./UpdatedNotice";
 import { InstanceBadge } from "../../components/InstanceBadge";
 import { OfflineBadge } from "../../components/OfflineBadge";
-import { instanceLabel, instanceTitle } from "../../lib/base";
+import { instanceLabel, instanceTitle, isStandalone } from "../../lib/base";
 import { lastProject } from "../../lib/lastVisited";
 import { QueueBadge } from "../../offline/QueueBadge";
 import { useOfflineSync } from "../../offline/useOfflineSync";
@@ -126,7 +126,7 @@ export function AppLayout() {
     projects?.find((project) => project.prefix === remembered && project.archived_at === null)
       ?.prefix;
   useEffect(() => {
-    document.title = instanceTitle(instanceLabel, projectName);
+    document.title = instanceTitle(instanceLabel, projectName, isStandalone());
   }, [projectName]);
 
   useEffect(

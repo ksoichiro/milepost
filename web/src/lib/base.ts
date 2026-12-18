@@ -19,10 +19,18 @@ export function readInstanceLabel(doc: Document): string | null {
 export const basePath = readBase(document);
 export const instanceLabel = readInstanceLabel(document);
 
-// The project comes first so a window or tab list shows where the owner is,
-// and the app name is the tail instead of a duplicate of the rail.
-export function instanceTitle(label: string | null, project?: string): string {
-  return [project, label, "milepost"].filter((part) => part).join(" · ");
+// The project comes first so a window or tab list shows where the owner is.
+// An installed PWA window already prefixes the title with the app name
+// ("milepost - <title>"), so there the name is left out of the tail, except
+// when nothing else would be left.
+export function instanceTitle(label: string | null, project?: string, standalone = false): string {
+  const parts = [project, label].filter((part) => part);
+  if (!standalone || parts.length === 0) parts.push("milepost");
+  return parts.join(" · ");
+}
+
+export function isStandalone(): boolean {
+  return window.matchMedia?.("(display-mode: standalone)").matches ?? false;
 }
 
 // The router wants no trailing slash, except for the root itself.
