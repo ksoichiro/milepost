@@ -6,6 +6,7 @@ import { UpdatedNotice } from "./UpdatedNotice";
 import { InstanceBadge } from "../../components/InstanceBadge";
 import { OfflineBadge } from "../../components/OfflineBadge";
 import { instanceLabel, instanceTitle, isStandalone } from "../../lib/base";
+import { lastProject } from "../../lib/lastVisited";
 import { QueueBadge } from "../../offline/QueueBadge";
 import { useOfflineSync } from "../../offline/useOfflineSync";
 import { ShortcutOverlay } from "../../components/ShortcutOverlay";
@@ -115,6 +116,15 @@ export function AppLayout() {
 
   const { data: projects } = useProjects();
   const projectName = projects?.find((project) => project.prefix === prefix)?.name;
+  // Screens outside a project (Preferences) keep the project opened last in
+  // the rail and the phone menu, so leaving them is one click back to its
+  // sections. Only the navigation follows it: the title and the shortcuts
+  // still see no project there.
+  const remembered = prefix === undefined ? lastProject() : null;
+  const navPrefix =
+    prefix ??
+    projects?.find((project) => project.prefix === remembered && project.archived_at === null)
+      ?.prefix;
   useEffect(() => {
     document.title = instanceTitle(instanceLabel, projectName, isStandalone());
   }, [projectName]);
@@ -141,7 +151,7 @@ export function AppLayout() {
       >
         <div className={styles.railSlot}>
           <Rail
-            currentPrefix={prefix}
+            currentPrefix={navPrefix}
             version={phone ? null : serverVersion}
             collapsed={railCollapsed && wide}
             onToggle={wide ? toggleRail : undefined}
@@ -152,7 +162,7 @@ export function AppLayout() {
             <HistoryNav className={styles.topbarHistory} buttonClassName={styles.iconButton} />
           )}
           <ProjectMenu
-            currentPrefix={prefix}
+            currentPrefix={navPrefix}
             side={barBottom ? "top" : "bottom"}
             version={serverVersion}
           />

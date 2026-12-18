@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
+import { rememberProject } from "../../lib/lastVisited";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
@@ -175,4 +176,28 @@ test("brandNameIsNotRepeatedInTheRail", async () => {
   await waitForRows();
   expect(container.querySelector("aside")).not.toHaveTextContent(/^milepost/);
   expect(screen.queryByText("milepost", { selector: "aside span" })).toBeNull();
+});
+
+// Preferences sits outside /p/<prefix>, so the rail falls back to the project
+// opened last and keeps its sections instead of reading "Projects".
+test("keepsTheLastProjectInTheRailOnPreferences", async () => {
+  rememberProject("MOD");
+  renderApp("/preferences");
+
+  const nav = await screen.findByRole("navigation", { name: "Projects" });
+  expect(
+    await within(nav).findByRole("button", { name: "Project: Minecraft mod" }),
+  ).toBeInTheDocument();
+  const sections = screen.getByRole("navigation", { name: "Project sections" });
+  expect(within(sections).getByRole("link", { name: "Tasks" })).toHaveAttribute("href", "/p/MOD");
+  expect(within(sections).getByRole("link", { name: "Tasks" })).not.toHaveAttribute("aria-current");
+});
+
+test("readsProjectsOnPreferencesWhenTheLastProjectIsGone", async () => {
+  rememberProject("GONE");
+  renderApp("/preferences");
+
+  const nav = await screen.findByRole("navigation", { name: "Projects" });
+  expect(await within(nav).findByRole("button", { name: "Projects" })).toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Project sections" })).toBeNull();
 });

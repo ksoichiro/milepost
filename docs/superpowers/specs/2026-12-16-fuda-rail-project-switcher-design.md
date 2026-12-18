@@ -18,8 +18,12 @@ The phone has its own project menu in the top bar and does not change.
 - The button shows the current project's chip and name, the number of sessions
   that need you in the other projects, and a chevron. The current project's own
   sessions already show on Tasks and Ask, so they are not counted again.
-- With no current project (Preferences, the root page) the button reads
-  "Projects" and the badge counts every project.
+- Preferences is not inside a project, so its URL names none. There the
+  Rail and the phone menu keep the project opened last (the one the root
+  page redirects to): the button names it and its sections stay, with none
+  of them marked as the current page. Only when no project was opened yet,
+  or that project is archived or deleted, the button reads "Projects", the
+  badge counts every project and the sections are hidden.
 - The dropdown lists the projects in the order of the old list (inbox first).
   Each row has the chip, the name, the Needs you badge and the open count, as
   the old rows did. The current project is marked. A row whose project has
