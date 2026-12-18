@@ -177,6 +177,17 @@ After an update, open browsers keep an old UI. The left rail already reads
 "Updated, reload" with a reload button. It never reloads by itself, so an
 unsaved edit is not lost.
 
+Pressing Reload reloads the page once, onto the new build. A plain reload
+would still be answered by the old service worker with its precached
+`index.html`, and the new worker taking control a few seconds later would
+reload the page a second time. So the button first asks the browser to check
+for a new worker. When one is installing, the button is disabled and reads
+"Loading the new version…" until the new worker takes control, then the page
+reloads. When there is no new worker (a deploy that changed only the Go side,
+or no service worker at all, as on the dev server), or the check fails, it
+reloads at once. If the new worker has not taken control after 15 seconds, it
+reloads anyway.
+
 Offline write queue (`2026-11-08-fuda-offline-write-queue-design.md`): queued
 writes replay against the new server. The plan must include a check that a
 queue written by the old UI replays against the new API, and the rule that an

@@ -23,6 +23,49 @@ export function recoverFromDeploys(page: Page, container: Container | undefined)
   });
 }
 
+type WorkerContainer = Pick<ServiceWorkerContainer, "controller" | "addEventListener"> & {
+  getRegistration: () => Promise<
+    Pick<ServiceWorkerRegistration, "installing" | "waiting" | "update"> | undefined
+  >;
+};
+
+// How long Reload waits for a new worker before reloading anyway, so a worker
+// that fails to install never leaves the button stuck.
+export const newWorkerTimeoutMs = 15_000;
+
+// Reload from the "Updated" notice. A plain reload while the old worker still
+// controls the page gets the old precached index.html, and the new worker then
+// takes over a few seconds later and reloads a second time (recoverFromDeploys).
+// So when an update check finds a new worker, wait for it to take control and
+// reload once onto the new build. Calling reload here as well as in
+// recoverFromDeploys starts the same single navigation.
+export async function reloadOntoNewBuild(
+  page: Pick<Page, "location">,
+  container: WorkerContainer | undefined,
+  timeoutMs: number,
+): Promise<void> {
+  const reload = () => page.location.reload();
+  if (container === undefined || container.controller === null) return reload();
+  try {
+    const registration = await container.getRegistration();
+    if (registration === undefined) return reload();
+    await registration.update();
+    // A deploy that changed only the Go side leaves sw.js as it was, so no new
+    // worker shows up and there is nothing to wait for.
+    if (registration.installing === null && registration.waiting === null) return reload();
+  } catch {
+    return reload();
+  }
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs);
+    container.addEventListener("controllerchange", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+  reload();
+}
+
 // The worker answers a slow read from its cache and later posts how the
 // network request ended (see src/sw/apiFallback.ts). A late success makes the
 // cached data stale, so the caller refetches.
