@@ -285,6 +285,9 @@ func (m *Manager) CleanWorktreeNow(ctx context.Context, path string) (int64, err
 	if !e.registered {
 		return 0, fmt.Errorf("%w: %s is not a git worktree", store.ErrConflict, e.path)
 	}
+	if err := m.checkRepoPath(e.repo); err != nil {
+		return 0, err
+	}
 	ws, err := m.sessionAt(ctx, e.path)
 	if err != nil {
 		return 0, err
