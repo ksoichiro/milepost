@@ -2,7 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { instanceLabel, instanceTitle } from "./lib/base";
+import { instanceLabel, instanceTitle, isStandalone } from "./lib/base";
 import { applyFonts, applyFontStylesheets } from "./lib/fonts";
 import { getPreferences } from "./lib/preferences";
 import { createQueryClient } from "./lib/queryClient";
@@ -23,7 +23,7 @@ if (!root) {
 applyTheme(getPreferences().theme, getPreferences().palette, getPreferences().importedPalettes);
 applyFonts(getPreferences());
 applyFontStylesheets(getPreferences());
-document.title = instanceTitle(instanceLabel);
+document.title = instanceTitle(instanceLabel, undefined, isStandalone());
 
 const queryClient = createQueryClient();
 const router = createAppRouter(queryClient);
