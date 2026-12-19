@@ -1658,3 +1658,38 @@ func (s *Store) AgentOpenRewind(ctx context.Context, sessionID string) (*model.A
 	}
 	return &out, nil
 }
+
+// WorktreeSessions returns, for every worktree path that a task session
+// recorded, the newest session with its task, keyed by the recorded path. The
+// disk screen uses it to say whose worktree a directory is.
+func (s *Store) WorktreeSessions(ctx context.Context) (map[string]model.WorktreeSession, error) {
+	out := map[string]model.WorktreeSession{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		// Oldest first, so a path reused by a later session ends up with it.
+		rows, err := tx.Query(`SELECT a.worktree_path, a.id, t.id, p.prefix, t.number, t.title, st.name, a.state
+			FROM agent_sessions a
+			JOIN tasks t ON t.id = a.task_id
+			JOIN projects p ON p.id = t.project_id
+			JOIN statuses st ON st.id = t.status_id
+			WHERE a.kind = 'task' AND a.worktree_path <> ''
+			ORDER BY a.created_at, a.id`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var w model.WorktreeSession
+			var prefix string
+			var number int64
+			var state string
+			if err := rows.Scan(&w.WorktreePath, &w.SessionID, &w.TaskID, &prefix, &number, &w.TaskTitle, &w.TaskStatus, &state); err != nil {
+				return err
+			}
+			w.TaskDisplayID = model.DisplayID{Prefix: prefix, Number: number}.String()
+			w.State = model.AgentState(state)
+			out[w.WorktreePath] = w
+		}
+		return rows.Err()
+	})
+	return out, err
+}

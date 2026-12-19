@@ -211,6 +211,8 @@ function PaletteBody({
       // unmounts with the palette.
       clearOverride.mutateAsync().catch((error: Error) => toast.error(error.message));
       closePalette();
+    } else if (command.id === "disk") {
+      go(() => navigate({ to: "/disk" }));
     } else if (command.id === "preferences") {
       go(() => navigate({ to: "/preferences" }));
     } else if (command.id === "preferences-section") {

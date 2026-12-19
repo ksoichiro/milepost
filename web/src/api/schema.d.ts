@@ -458,6 +458,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-sessions/{sid}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the agent's host and keep the worktree
+         * @description Ends the host of an idle session. The session is stopped afterwards and Continue resumes it. Answers 409 unless the session is idle.
+         */
+        post: operations["stop-agent-session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai-searches/{id}": {
         parameters: {
             query?: never;
@@ -1907,6 +1927,66 @@ export interface paths {
         patch: operations["update-work-kind"];
         trace?: never;
     };
+    "/api/v1/worktrees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the worktrees of every project by size
+         * @description Every linked worktree git lists for the repositories of the projects, plus directories under the worktree root that git does not list, largest first, with the free space of the volume. It reads the disk, so it can take a few seconds.
+         */
+        get: operations["list-worktrees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worktrees/clean": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete the ignored files of a worktree
+         * @description Removes the files git ignores (caches, build output) and keeps the worktree, its branch and every other file. The idle session that owns the worktree is stopped first. Answers 409 while its agent works.
+         */
+        post: operations["clean-worktree"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worktrees/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a worktree that no agent session owns
+         * @description Removes a worktree without uncommitted changes (its branch stays), or an empty directory that git does not list. Answers 409 for a worktree with changes and for one a session owns: finish its task instead.
+         */
+        post: operations["remove-worktree"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2637,6 +2717,16 @@ export interface components {
             /** @description Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task */
             task?: string;
         };
+        CleanWorktreeOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CleanWorktreeOutputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            freed_bytes: number;
+        };
         Comment: {
             /**
              * Format: uri
@@ -2844,6 +2934,46 @@ export interface components {
              */
             readonly $schema?: string;
             kept_worktrees: string[] | null;
+        };
+        DiskReport: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/DiskReport.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Free space of the volume that holds the worktree root
+             */
+            free_bytes: number;
+            /** Format: int64 */
+            total_bytes: number;
+            /** @description Largest first */
+            worktrees: components["schemas"]["DiskWorktree"][];
+        };
+        DiskWorktree: {
+            /** @description Why an operation is not offered; empty when both are */
+            blocked_reason: string;
+            branch: string;
+            can_clean: boolean;
+            can_remove: boolean;
+            /** @description Uncommitted or untracked changes */
+            dirty: boolean;
+            /**
+             * Format: int64
+             * @description The part of size_bytes that git ignores (caches, build output)
+             */
+            ignored_bytes: number;
+            path: string;
+            /** @description Empty for a directory that no project's repository lists */
+            project_prefix: string;
+            /** @description False for a directory under the worktree root that git does not list */
+            registered: boolean;
+            /** @description The agent session that owns the worktree, left out for none */
+            session?: components["schemas"]["WorktreeSession"];
+            /** Format: int64 */
+            size_bytes: number;
         };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -4611,6 +4741,24 @@ export interface components {
             presets: components["schemas"]["WorkKindPreset"][] | null;
             work_kinds: components["schemas"]["WorkKind"][] | null;
         };
+        WorktreePathInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/WorktreePathInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The worktree path, as GET /api/v1/worktrees lists it */
+            path: string;
+        };
+        WorktreeSession: {
+            id: string;
+            state: string;
+            /** @description Empty for a chat */
+            task_display_id: string;
+            task_status: string;
+            task_title: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -5712,6 +5860,63 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "stop-agent-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
             };
             /** @description Unprocessable Entity */
             422: {
@@ -9798,6 +10003,180 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-worktrees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskReport"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "clean-worktree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorktreePathInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanWorktreeOutputBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "remove-worktree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorktreePathInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

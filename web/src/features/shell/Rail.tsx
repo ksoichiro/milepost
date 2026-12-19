@@ -17,6 +17,7 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
+  HardDrive,
   Tag,
 } from "lucide-react";
 import {
@@ -425,6 +426,12 @@ export function Rail({
                 <span className={styles.label}>Search</span>
                 <kbd className={styles.kbd}>⌘K</kbd>
               </button>
+            </RailTip>
+            <RailTip label="Disk">
+              <Link to="/disk" className={styles.item}>
+                <HardDrive size={16} aria-hidden className={styles.icon} />
+                <span className={styles.label}>Disk</span>
+              </Link>
             </RailTip>
             <RailTip label="Preferences">
               <Link to="/preferences" className={styles.item}>

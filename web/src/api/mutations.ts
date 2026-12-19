@@ -979,3 +979,28 @@ export function useDeleteMergedReview(prefix: string) {
     () => {},
   );
 }
+
+// Deletes the ignored files of a worktree. The sizes on the disk screen change
+// and an idle session turns stopped, so both lists are read again.
+export function useCleanWorktree() {
+  return useReportedMutation(
+    async (path: string) =>
+      expectData(await api.POST("/api/v1/worktrees/clean", { body: { path } })),
+    (qc) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.worktrees });
+      void qc.invalidateQueries({ queryKey: queryKeys.agentAttention });
+    },
+  );
+}
+
+// Removes a worktree no session owns, or an empty leftover directory.
+export function useRemoveWorktree() {
+  return useReportedMutation(
+    async (path: string) => {
+      await api.POST("/api/v1/worktrees/remove", { body: { path } });
+    },
+    (qc) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.worktrees });
+    },
+  );
+}

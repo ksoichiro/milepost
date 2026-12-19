@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DiskRouteImport } from './routes/disk'
 import { Route as HelpRouteImport } from './routes/help'
 import { Route as PreferencesRouteImport } from './routes/preferences'
 import { Route as HelpSessionIdRouteImport } from './routes/help.$sessionId'
@@ -29,6 +30,11 @@ import { Route as PPrefixTasksTasksIdRouteImport } from './routes/p.$prefix._tas
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DiskRoute = DiskRouteImport.update({
+  id: '/disk',
+  path: '/disk',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HelpRoute = HelpRouteImport.update({
@@ -108,6 +114,7 @@ const PPrefixTasksTasksIdRoute = PPrefixTasksTasksIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/disk': typeof DiskRoute
   '/help': typeof HelpRouteWithChildren
   '/preferences': typeof PreferencesRoute
   '/help/$sessionId': typeof HelpSessionIdRoute
@@ -125,6 +132,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/disk': typeof DiskRoute
   '/help': typeof HelpRouteWithChildren
   '/preferences': typeof PreferencesRoute
   '/help/$sessionId': typeof HelpSessionIdRoute
@@ -142,6 +150,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/disk': typeof DiskRoute
   '/help': typeof HelpRouteWithChildren
   '/preferences': typeof PreferencesRoute
   '/help/$sessionId': typeof HelpSessionIdRoute
@@ -162,6 +171,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/disk'
     | '/help'
     | '/preferences'
     | '/help/$sessionId'
@@ -179,6 +189,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/disk'
     | '/help'
     | '/preferences'
     | '/help/$sessionId'
@@ -195,6 +206,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/disk'
     | '/help'
     | '/preferences'
     | '/help/$sessionId'
@@ -214,6 +226,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DiskRoute: typeof DiskRoute
   HelpRoute: typeof HelpRouteWithChildren
   PreferencesRoute: typeof PreferencesRoute
   PPrefixRoute: typeof PPrefixRouteWithChildren
@@ -226,6 +239,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/disk': {
+      id: '/disk'
+      path: '/disk'
+      fullPath: '/disk'
+      preLoaderRoute: typeof DiskRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/help': {
@@ -399,6 +419,7 @@ const PPrefixRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DiskRoute: DiskRoute,
   HelpRoute: HelpRouteWithChildren,
   PreferencesRoute: PreferencesRoute,
   PPrefixRoute: PPrefixRouteWithChildren,

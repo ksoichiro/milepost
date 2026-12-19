@@ -389,11 +389,40 @@ section can be bookmarked. Moving between sections does not trigger the
 unsaved-changes warning. The palette has a "Preferences: <section>" entry for
 each one, which opens Preferences at that section.
 
+## Disk
+
+The worktrees of every project, largest first, with the free space of the
+disk. Open it from the Rail (Disk, above Preferences) or the palette ("Disk"),
+when the disk is low. It belongs to no project, like Preferences.
+
+Each row shows the path, the size, how much of it is ignored files (caches and
+build output), the project and branch, "Uncommitted changes" when there are
+any, and, when an agent session owns the worktree, the task ID, the task status
+and the session state. It lists the worktrees git knows for each project's
+repository (also the ones made by hand), not the main checkout. A directory
+under the worktree root that git does not list shows as "Not registered with
+git". The list reads the disk and can take a few seconds.
+
+- **Clean cache** deletes only the files git ignores. The branch, commits,
+  tracked files and uncommitted changes stay, and local files are copied in
+  again. On an idle session it first ends the agent's host: the session shows
+  stopped until you send a message (Continue), and the next build starts cold.
+  A toast tells how much was freed.
+- **Remove worktree** asks for a confirmation that names the path, then deletes
+  the directory. For a task's worktree it finishes the task's agent sessions
+  without merging (like Finish in the Agent tab, but the task keeps its status).
+  The branch stays. A worktree with uncommitted changes is not removed: commit
+  or discard them in the worktree first. An empty directory that git does not
+  list is removed without asking.
+
+Both buttons are disabled with the reason while the agent works (running,
+waiting for you, or starting). The screen never changes a running agent's files.
+
 ## Page layout
 
 A screen with one column is centered at one of two widths. Settings and
 Preferences are forms and use the narrower one (640px). Milestones, Labels,
-Schedules, Branches and Refine are lists and use the wider one (880px). Ask and
+Schedules, Branches, Refine and Disk are lists and use the wider one (880px). Ask and
 the task list have two panes and fill the available width. On a phone every
 screen uses the full width. Buttons and inputs in one row have the same height,
 and a phone has one touch size (44px).
