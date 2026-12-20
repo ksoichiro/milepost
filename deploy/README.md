@@ -555,3 +555,42 @@ body contain an ID of the repository's project. Run `make deploy` and restart
 the agent session to pick it up. Codex skips the guard until its hook is
 trusted, and hook failures can allow the command to run. To let a command
 through on purpose, put `MILEPOST_ALLOW_TASK_IDS=1` in front of it.
+
+### Scoped OAuth for remote MCP
+
+OAuth is optional. Keep the listener on loopback and the HTTPS proxy on
+the trusted tailnet; do not use Funnel or otherwise publish this service.
+Use the root URL rather than a proxy path prefix. Keep the existing owner
+token configured. Then opt in on the server:
+
+```toml
+mcp_remote = true
+mcp_oauth_origin = "https://your-server.your-tailnet.ts.net"
+```
+
+Restart milepost after changing configuration. In your local Codex
+configuration, add a Streamable HTTP server pointing to the exact
+`<mcp_oauth_origin>/mcp` URL. Do not configure the owner token as a bearer
+token for that client.
+
+```sh
+codex mcp add milepost-remote --url https://your-server.your-tailnet.ts.net/mcp
+codex mcp login milepost-remote --scopes tasks:read,tasks:write
+```
+
+Allow the native client to use a local loopback callback. In the browser,
+check the OAuth consent page's host, client label and callback. Enter the
+owner token only on that page and enter only the project prefixes the
+client needs. Tick the write box only when it should create or update
+tasks, edit its own comments, reorder tasks, manage links between granted tasks,
+or record pull requests and branches. Try the first connection with a disposable project.
+The resulting access token is for MCP only and lasts at most one hour.
+The grant lasts thirty days; refresh tokens rotate. Using a spent refresh
+token again for its original client revokes that grant.
+
+The owner can list grants with `GET /oauth/grants` and revoke an individual
+grant with `DELETE /oauth/grants/<ID>`, authenticated with the existing
+owner credential. Supply its bearer header from a local secret manager or
+stdin; do not put the token in a URL, command history, or MCP configuration.
+Revoking a grant blocks its future MCP calls and its refresh token. It does
+not change the legacy CLI, stdio, Web UI, or the owner's bearer credential.

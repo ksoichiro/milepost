@@ -23,6 +23,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/binaries"
 	"github.com/ksoichiro/milepost/internal/client"
 	milepostmcp "github.com/ksoichiro/milepost/internal/mcp"
+	"github.com/ksoichiro/milepost/internal/mcpoauth"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/prwatch"
 	"github.com/ksoichiro/milepost/internal/refine"
@@ -64,6 +65,8 @@ type Options struct {
 	// loopback. A reverse proxy such as Tailscale Serve forwards the public
 	// host name, so remote MCP clients need this. Pair it with Token.
 	MCPAllowRemote bool
+	// MCPOAuth adds a separate grant-scoped protocol surface when configured.
+	MCPOAuth *mcpoauth.Server
 	// Refine runs claude to refine tasks. When nil the refine endpoints answer
 	// 503, so callers that never refine (most tests) need no manager.
 	Refine *refine.Manager
@@ -188,10 +191,25 @@ func New(st *store.Store, opts Options) http.Handler {
 	})
 	root := chi.NewRouter()
 	root.Use(logRequests)
-	root.Use(tokenAuth(opts.Token))
-	root.Handle(mcpPrefix, mcpHandler)
-	root.Handle(mcpPrefix+"/*", mcpHandler)
-	root.Handle("/*", r)
+	legacy := tokenAuth(opts.Token)(mcpHandler)
+	mounted := legacy
+	if opts.MCPOAuth != nil && opts.Token != "" && opts.MCPAllowRemote {
+		opts.MCPOAuth.Mount(root)
+		scoped := milepostmcp.NewScopedServer(opts.Version)
+		protected := opts.MCPOAuth.Protect(mcp.NewStreamableHTTPHandler(func(_ *http.Request) *mcp.Server {
+			return scoped
+		}, &mcp.StreamableHTTPOptions{DisableLocalhostProtection: true, SessionTimeout: time.Hour}))
+		mounted = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+opts.Token)) == 1 {
+				legacy.ServeHTTP(w, r)
+			} else {
+				protected.ServeHTTP(w, r)
+			}
+		})
+	}
+	root.Handle(mcpPrefix, mounted)
+	root.Handle(mcpPrefix+"/*", legacy)
+	root.Handle("/*", tokenAuth(opts.Token)(r))
 
 	r.NotFound(notFoundHandler(opts.Static, opts))
 	if opts.Static == nil {

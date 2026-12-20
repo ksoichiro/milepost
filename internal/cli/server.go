@@ -24,6 +24,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/binaries"
 	"github.com/ksoichiro/milepost/internal/config"
 	"github.com/ksoichiro/milepost/internal/gitenv"
+	"github.com/ksoichiro/milepost/internal/mcpoauth"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/prwatch"
 	"github.com/ksoichiro/milepost/internal/push"
@@ -134,6 +135,22 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	}
 	defer func() { _ = st.Close() }()
 
+	var oauthServer *mcpoauth.Server
+	if cfg.MCPOAuthOrigin != "" {
+		if !cfg.MCPRemote || (cfg.BasePath != "" && cfg.BasePath != "/") {
+			return fmt.Errorf("MCP OAuth requires mcp_remote and a root base path")
+		}
+		host, _, splitErr := net.SplitHostPort(cfg.Listen)
+		ip := net.ParseIP(host)
+		if splitErr != nil || (host != "localhost" && (ip == nil || !ip.IsLoopback())) {
+			return fmt.Errorf("MCP OAuth requires a loopback listener behind the HTTPS proxy")
+		}
+		oauthServer, err = mcpoauth.New(st, cfg.MCPOAuthOrigin, cfg.Token)
+		if err != nil {
+			return err
+		}
+	}
+
 	// The notifier must exist before any agent session can raise attention, and
 	// its keys must be stored before the server hands out the public key.
 	notifier, err := push.New(sigCtx, st, cfg.Push.Subject)
@@ -238,6 +255,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 			return err
 		},
 		MCPAllowRemote:  cfg.MCPRemote,
+		MCPOAuth:        oauthServer,
 		Refine:          manager,
 		Agent:           agentMgr,
 		AgentReasonFunc: agentReason,

@@ -67,7 +67,7 @@ func (s *Store) LinkPullRequest(ctx context.Context, actor string, id model.Disp
 	}
 	var created bool
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
-		t, err := taskByDisplayID(tx, id)
+		t, err := mcpWriteTask(ctx, tx, id)
 		if err != nil {
 			return err
 		}

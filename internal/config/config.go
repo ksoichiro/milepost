@@ -41,6 +41,8 @@ type Config struct {
 	// MCPRemote lets /mcp answer requests forwarded with a non-loopback Host,
 	// as Tailscale Serve does. Off by default (DNS rebinding protection).
 	MCPRemote bool `toml:"mcp_remote"`
+	// MCPOAuthOrigin opts in to OAuth on a configured HTTPS origin.
+	MCPOAuthOrigin string `toml:"mcp_oauth_origin"`
 	// BasePath is the URL prefix the server lives under behind a proxy. Load
 	// normalizes it to start and end with "/"; "/" means no prefix.
 	BasePath string `toml:"base_path"`
@@ -337,6 +339,9 @@ func loadInto(n *loadNotes) (Config, error) {
 		if v, ok := os.LookupEnv(env); ok {
 			*dst = v
 		}
+	}
+	if v, ok := os.LookupEnv("MILEPOST_MCP_OAUTH_ORIGIN"); ok {
+		c.MCPOAuthOrigin = v
 	}
 	if v := os.Getenv("MILEPOST_MCP_REMOTE"); v != "" {
 		b, err := strconv.ParseBool(v)

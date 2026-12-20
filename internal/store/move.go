@@ -150,9 +150,18 @@ func (s *Store) MoveTask(ctx context.Context, actor string, id model.DisplayID, 
 	}
 	var out *model.Task
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
-		t, err := taskByDisplayID(tx, id)
+		t, err := mcpWriteTask(ctx, tx, id)
 		if err != nil {
 			return err
+		}
+		if _, scoped := ctx.Value(mcpScopeKey{}).(*MCPTasks); scoped && target.anchor != "" {
+			anchor, err := scopedDisplayID(target.anchor)
+			if err != nil {
+				return err
+			}
+			if _, err := mcpWriteTask(ctx, tx, anchor); err != nil {
+				return err
+			}
 		}
 		if err := applyTaskMove(tx, actor, t, target); err != nil {
 			return err

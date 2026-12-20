@@ -58,3 +58,12 @@ welcome, but the defaults below are deliberate.
   `/mcp` through Tailscale Serve. Set a token whenever you enable it. See
   "Remote `/mcp` through Tailscale Serve" in
   [`deploy/README.md`](deploy/README.md).
+- When explicitly enabled, OAuth adds a separate scoped MCP credential.
+  The server requires an HTTPS origin behind the trusted proxy and a
+  loopback listener. It pins audience to that origin's `/mcp` and uses
+  authorization code plus S256 PKCE with registered loopback callbacks.
+- Approvals bind a native client to specific project IDs, read/write scope
+  and an audit actor. OAuth credentials do not authenticate the regular
+  API and cannot manage grants, delete tasks, or start agents. Access
+  tokens are short-lived; token and code digests, not raw bearer secrets,
+  are persisted. Rotate or revoke a grant if its credential is exposed.
