@@ -47,3 +47,70 @@
 .status {
   color: var(--fg);
 }
+
+/* URL, branch and buttons share one line on a wide screen and wrap on a
+   phone, where the URL alone fills the width. */
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.input {
+  min-width: 0;
+  height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-md);
+}
+
+.input:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.url {
+  flex: 3 1 20rem;
+}
+
+.branchInput {
+  flex: 1 1 10rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.formActions {
+  display: flex;
+  flex: none;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+.primary,
+.secondary {
+  height: var(--control-sm);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
