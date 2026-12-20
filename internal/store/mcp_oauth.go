@@ -104,7 +104,7 @@ func (q *OAuthQueries) Grants() ([]OAuthGrant, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []OAuthGrant{}
 	for rows.Next() {
 		var g OAuthGrant

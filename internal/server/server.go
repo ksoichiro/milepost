@@ -192,7 +192,7 @@ func New(st *store.Store, opts Options) http.Handler {
 	root := chi.NewRouter()
 	root.Use(logRequests)
 	legacy := tokenAuth(opts.Token)(mcpHandler)
-	var mounted http.Handler = legacy
+	mounted := legacy
 	if opts.MCPOAuth != nil && opts.Token != "" && opts.MCPAllowRemote {
 		opts.MCPOAuth.Mount(root)
 		scoped := milepostmcp.NewScopedServer(opts.Version)

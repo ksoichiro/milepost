@@ -137,7 +137,7 @@ func (m *MCPTasks) List(ctx context.Context, prefix, search string, limit, offse
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			t, err := scanTask(rows)
 			if err != nil {
@@ -166,7 +166,7 @@ func (m *MCPTasks) Get(ctx context.Context, display string) (*MCPTaskDetail, err
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var c MCPComment
 			if err := rows.Scan(&c.Actor, &c.Body); err != nil {
