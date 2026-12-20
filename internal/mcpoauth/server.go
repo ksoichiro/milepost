@@ -189,6 +189,19 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.Method == http.MethodGet {
+		if !localCallback(c.RedirectURI) {
+			invalid(w, "invalid_request")
+			return
+		}
+		// Chromium applies form-action to the redirect too. Allow only this
+		// client's registered loopback origin in addition to the form's origin.
+		callback, _ := url.Parse(c.RedirectURI) // Validated by localCallback.
+		callbackOrigin := "http://" + net.JoinHostPort(callback.Hostname(), callback.Port())
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' "+callbackOrigin)
+		// no-referrer serializes Origin as null on the browser's form POST.
+		// Keep the expected Origin without sending a referrer to other sites.
+		// The POST response still uses no-referrer for the client redirect.
+		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = consent.Execute(w, struct{ Client store.OAuthClient }{c})
 		return
