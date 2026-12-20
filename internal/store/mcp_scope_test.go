@@ -67,3 +67,77 @@ func TestScopedMCPTasks(t *testing.T) {
 		t.Fatalf("detail: %+v, %v", detail, err)
 	}
 }
+
+func TestScopedMCPWriteback(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	mustProject(t, s, "OWN")
+	mustProject(t, s, "OTHER")
+	a := mustTask(t, s, "OWN", model.CreateTaskInput{Title: "a"})
+	b := mustTask(t, s, "OWN", model.CreateTaskInput{Title: "b"})
+	c := mustTask(t, s, "OTHER", model.CreateTaskInput{Title: "c"})
+	rw := s.MCPTasks([]string{a.ProjectID}, true, "mcp:client")
+	ro := s.MCPTasks([]string{a.ProjectID}, false, "mcp:read")
+	if values, err := rw.Names(ctx, "OWN", "statuses"); err != nil || len(values) == 0 {
+		t.Fatalf("statuses: %v, %v", values, err)
+	}
+	if _, err := rw.Names(ctx, "OTHER", "labels"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ungranted metadata: %v", err)
+	}
+	if err := ro.Link(ctx, a.DisplayID, b.DisplayID, "related", false); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("read-only link: %v", err)
+	}
+	if err := rw.Link(ctx, a.DisplayID, c.DisplayID, "related", false); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("scope on linked task: %v", err)
+	}
+	if err := rw.Link(ctx, a.DisplayID, b.DisplayID, "related", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := rw.Link(ctx, a.DisplayID, b.DisplayID, "related", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rw.Move(ctx, a.DisplayID, model.MoveInput{After: ptr(c.DisplayID)}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ungranted rank anchor: %v", err)
+	}
+	if _, err := rw.Move(ctx, a.DisplayID, model.MoveInput{After: ptr(b.DisplayID)}); err != nil {
+		t.Fatal(err)
+	}
+	ordered, err := rw.List(ctx, "OWN", "", 0, 0)
+	if err != nil || len(ordered) != 2 || ordered[0].ID != b.DisplayID || ordered[1].ID != a.DisplayID {
+		t.Fatalf("list after move: %+v, %v", ordered, err)
+	}
+	if _, err := rw.RecordPR(ctx, c.DisplayID, "https://github.com/example/repo/pull/1", ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ungranted PR: %v", err)
+	}
+	if _, err := rw.RecordPR(ctx, a.DisplayID, "https://github.com/example/repo/pull/1", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rw.RecordBranch(ctx, c.DisplayID, "work", ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ungranted branch: %v", err)
+	}
+	if _, err := rw.RecordBranch(ctx, a.DisplayID, "work", ""); err != nil {
+		t.Fatal(err)
+	}
+	own, err := rw.Comment(ctx, a.DisplayID, "before")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rw.Edit(ctx, own.ID, "after"); err != nil {
+		t.Fatal(err)
+	}
+	foreign, err := s.AddComment(ctx, "owner", mustDisplayID(t, a.DisplayID), model.CreateCommentInput{Body: "not yours"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rw.Edit(ctx, foreign.ID, "blocked"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("someone else's comment: %v", err)
+	}
+	other, err := s.AddComment(ctx, "mcp:client", mustDisplayID(t, c.DisplayID), model.CreateCommentInput{Body: "not in scope"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rw.Edit(ctx, other.ID, "blocked"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("owned comment outside grant: %v", err)
+	}
+}

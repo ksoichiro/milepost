@@ -185,7 +185,7 @@ func (s *Store) RecordBranch(ctx context.Context, actor string, id model.Display
 	}
 	var created bool
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
-		t, err := taskByDisplayID(tx, id)
+		t, err := mcpWriteTask(ctx, tx, id)
 		if err != nil {
 			return err
 		}

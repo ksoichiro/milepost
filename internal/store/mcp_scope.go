@@ -31,6 +31,7 @@ type MCPTask struct {
 }
 
 type MCPComment struct {
+	ID    string `json:"id"`
 	Actor string `json:"actor"`
 	Body  string `json:"body"`
 }
@@ -130,10 +131,10 @@ func (m *MCPTasks) List(ctx context.Context, prefix, search string, limit, offse
 			markers = append(markers, "?")
 			args = append(args, id)
 		}
-		args = append(args, search, search, limit, offset)
+		args = append(args, search, search, search, limit, offset)
 		rows, err := tx.QueryContext(ctx, taskSelect+` WHERE p.archived_at IS NULL AND t.project_id IN (`+strings.Join(markers, ",")+`)
-			AND (instr(lower(t.title),lower(?))>0 OR instr(lower(coalesce(t.body,'')),lower(?))>0)
-			ORDER BY p.prefix,t.number LIMIT ? OFFSET ?`, args...)
+			AND (instr(lower(t.title),lower(?))>0 OR instr(lower(coalesce(t.body,'')),lower(?))>0 OR EXISTS (SELECT 1 FROM comments WHERE task_id=t.id AND instr(lower(body),lower(?))>0))
+			ORDER BY p.prefix,t.rank,t.number LIMIT ? OFFSET ?`, args...)
 		if err != nil {
 			return err
 		}
@@ -162,14 +163,14 @@ func (m *MCPTasks) Get(ctx context.Context, display string) (*MCPTaskDetail, err
 			return err
 		}
 		out = &MCPTaskDetail{Task: mcpTask(t), Comments: []MCPComment{}}
-		rows, err := tx.QueryContext(ctx, `SELECT actor,body FROM comments WHERE task_id = ? ORDER BY created_at,id LIMIT 100`, t.ID)
+		rows, err := tx.QueryContext(ctx, `SELECT id,actor,body FROM comments WHERE task_id = ? ORDER BY created_at,id LIMIT 100`, t.ID)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var c MCPComment
-			if err := rows.Scan(&c.Actor, &c.Body); err != nil {
+			if err := rows.Scan(&c.ID, &c.Actor, &c.Body); err != nil {
 				return err
 			}
 			out.Comments = append(out.Comments, c)
@@ -285,16 +286,180 @@ func (m *MCPTasks) Comment(ctx context.Context, display, body string) (*MCPComme
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
+	var cid string
 	err = m.store.withTx(ctx, func(tx *sql.Tx) error {
 		t, err := m.task(tx, id)
 		if err != nil {
 			return err
 		}
-		_, err = insertComment(tx, t, m.actor, body, nil)
+		cid, err = insertComment(tx, t, m.actor, body, nil)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &MCPComment{Actor: m.actor, Body: body}, nil
+	return &MCPComment{ID: cid, Actor: m.actor, Body: body}, nil
+}
+
+// mcpScopeKey lets existing write operations reuse their validation and event
+// handling while checking ownership in the same transaction as the write.
+type mcpScopeKey struct{}
+
+func (m *MCPTasks) writeContext(ctx context.Context) context.Context {
+	return context.WithValue(ctx, mcpScopeKey{}, m)
+}
+
+func mcpWriteTask(ctx context.Context, tx *sql.Tx, id model.DisplayID) (*model.Task, error) {
+	if m, ok := ctx.Value(mcpScopeKey{}).(*MCPTasks); ok {
+		if !m.write {
+			return nil, ErrForbidden
+		}
+		return m.task(tx, id)
+	}
+	return taskByDisplayID(tx, id)
+}
+
+func mcpCheckEndpoints(ctx context.Context, tx *sql.Tx, a, b model.DisplayID) error {
+	if _, ok := ctx.Value(mcpScopeKey{}).(*MCPTasks); !ok {
+		return nil
+	}
+	if _, err := mcpWriteTask(ctx, tx, a); err != nil {
+		return err
+	}
+	_, err := mcpWriteTask(ctx, tx, b)
+	return err
+}
+
+func mcpCheckComment(ctx context.Context, tx *sql.Tx, id string) error {
+	m, ok := ctx.Value(mcpScopeKey{}).(*MCPTasks)
+	if !ok {
+		return nil
+	}
+	if !m.write {
+		return ErrForbidden
+	}
+	var taskID string
+	if err := tx.QueryRowContext(ctx, `SELECT task_id FROM comments WHERE id = ?`, id).Scan(&taskID); err != nil {
+		return notFoundIfNoRows(err, "comment")
+	}
+	t, err := taskByID(tx, taskID)
+	if err != nil {
+		return err
+	}
+	_, err = m.project(tx, t.Prefix)
+	return err
+}
+
+func scopedDisplayID(value string) (model.DisplayID, error) {
+	id, err := model.ParseDisplayID(value)
+	if err != nil {
+		return id, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	return id, nil
+}
+
+func (m *MCPTasks) Move(ctx context.Context, display string, in model.MoveInput) (*MCPTask, error) {
+	if !m.write {
+		return nil, ErrForbidden
+	}
+	id, err := scopedDisplayID(display)
+	if err != nil {
+		return nil, err
+	}
+	t, err := m.store.MoveTask(m.writeContext(ctx), m.actor, id, in)
+	if err != nil {
+		return nil, err
+	}
+	out := mcpTask(t)
+	return &out, nil
+}
+
+func (m *MCPTasks) Link(ctx context.Context, first, second, kind string, remove bool) error {
+	if !m.write {
+		return ErrForbidden
+	}
+	a, err := scopedDisplayID(first)
+	if err != nil {
+		return err
+	}
+	b, err := scopedDisplayID(second)
+	if err != nil {
+		return err
+	}
+	ctx = m.writeContext(ctx)
+	if remove {
+		return m.store.UnlinkTasks(ctx, m.actor, a, b, kind)
+	}
+	return m.store.LinkTasks(ctx, m.actor, a, b, kind)
+}
+
+func (m *MCPTasks) RecordPR(ctx context.Context, display, url, branch string) (bool, error) {
+	if !m.write {
+		return false, ErrForbidden
+	}
+	id, err := scopedDisplayID(display)
+	if err != nil {
+		return false, err
+	}
+	return m.store.LinkPullRequest(m.writeContext(ctx), m.actor, id, model.LinkPullRequestInput{URL: url, Branch: branch})
+}
+
+func (m *MCPTasks) RecordBranch(ctx context.Context, display, branch, head string) (bool, error) {
+	if !m.write {
+		return false, ErrForbidden
+	}
+	id, err := scopedDisplayID(display)
+	if err != nil {
+		return false, err
+	}
+	return m.store.RecordBranch(m.writeContext(ctx), m.actor, id, model.RecordBranchInput{Branch: branch, HeadSHA: head})
+}
+
+func (m *MCPTasks) Edit(ctx context.Context, commentID, body string) (*MCPComment, error) {
+	if !m.write {
+		return nil, ErrForbidden
+	}
+	c, err := m.store.UpdateComment(m.writeContext(ctx), m.actor, commentID, body)
+	if err != nil {
+		return nil, err
+	}
+	return &MCPComment{ID: c.ID, Actor: c.Actor, Body: c.Body}, nil
+}
+
+// Names returns project metadata without reading data from other projects.
+func (m *MCPTasks) Names(ctx context.Context, prefix, kind string) ([]string, error) {
+	var statement string
+	switch kind {
+	case "milestones":
+		statement = `SELECT name FROM milestones WHERE project_id = ? ORDER BY rank`
+	case "labels":
+		statement = `SELECT name FROM labels WHERE project_id = ? ORDER BY name`
+	case "statuses":
+		statement = `SELECT name FROM statuses WHERE project_id = ? ORDER BY rank`
+	case "task_types":
+		statement = `SELECT name FROM task_types WHERE project_id = ? ORDER BY rank`
+	default:
+		return nil, ErrInvalid
+	}
+	out := []string{}
+	err := m.store.readTx(ctx, func(tx *sql.Tx) error {
+		p, err := m.project(tx, prefix)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, statement, p.ID)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				return err
+			}
+			out = append(out, name)
+		}
+		return rows.Err()
+	})
+	return out, err
 }

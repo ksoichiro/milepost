@@ -151,7 +151,7 @@ func TestRemoteOAuthMCP(t *testing.T) {
 	}
 	roSession := connect(ro.Access)
 	result, err := roSession.ListTools(ctx, nil)
-	if err != nil || len(result.Tools) != 6 {
+	if err != nil || len(result.Tools) != 18 {
 		t.Fatalf("scoped catalog: %v", err)
 	}
 	invoke := func(s *mcp.ClientSession, name string, args map[string]any, fail bool) string {
@@ -167,6 +167,9 @@ func TestRemoteOAuthMCP(t *testing.T) {
 		t.Fatal("task list was not grant-scoped")
 	}
 	invoke(roSession, "get_task", map[string]any{"id": "SECRET-1"}, true)
+	invoke(roSession, "list_milestones", map[string]any{"project": "SECRET"}, true)
+	invoke(roSession, "record_branch", map[string]any{"id": "OWNER-1", "branch": "blocked"}, true)
+	invoke(roSession, "list_statuses", map[string]any{"project": "OWNER"}, false)
 	invoke(roSession, "create_task", map[string]any{"project": "OWNER", "title": "unapproved"}, true)
 
 	form.Set("code", authorize(true))
@@ -178,6 +181,13 @@ func TestRemoteOAuthMCP(t *testing.T) {
 	}
 	invoke(rwSession, "update_task", map[string]any{"id": "OWNER-2", "body": "progress"}, false)
 	invoke(rwSession, "add_comment", map[string]any{"id": "OWNER-2", "body": "verified"}, false)
+	invoke(rwSession, "link_tasks", map[string]any{"a": "OWNER-1", "b": "SECRET-1", "kind": "related"}, true)
+	invoke(rwSession, "link_tasks", map[string]any{"a": "OWNER-1", "b": "OWNER-2", "kind": "related"}, false)
+	invoke(rwSession, "unlink_tasks", map[string]any{"a": "OWNER-1", "b": "OWNER-2", "kind": "related"}, false)
+	invoke(rwSession, "link_pull_request", map[string]any{"id": "OWNER-2", "url": "https://github.com/example/repo/pull/1"}, false)
+	invoke(rwSession, "record_branch", map[string]any{"id": "OWNER-2", "branch": "work"}, false)
+	invoke(rwSession, "move_task", map[string]any{"id": "OWNER-2", "before": "OWNER-1"}, false)
+	invoke(rwSession, "search_tasks", map[string]any{"query": "verified"}, false)
 	if got := invoke(rwSession, "get_task", map[string]any{"id": "OWNER-2"}, false); !strings.Contains(got, "progress") || !strings.Contains(got, "verified") {
 		t.Fatal("write results not visible")
 	}

@@ -213,7 +213,12 @@ func linkNewTask(tx *sql.Tx, actor string, p *model.Project, id string, in model
 
 // LinkTasks links two tasks. Linking an existing pair again is a no-op.
 func (s *Store) LinkTasks(ctx context.Context, actor string, a, b model.DisplayID, kind string) error {
-	return s.withTx(ctx, func(tx *sql.Tx) error { return linkTx(tx, actor, a, b, kind) })
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := mcpCheckEndpoints(ctx, tx, a, b); err != nil {
+			return err
+		}
+		return linkTx(tx, actor, a, b, kind)
+	})
 }
 
 // linkTx is LinkTasks inside a transaction the caller owns.
@@ -249,6 +254,9 @@ func linkTx(tx *sql.Tx, actor string, a, b model.DisplayID, kind string) error {
 // UnlinkTasks removes a link. A missing link is ErrNotFound.
 func (s *Store) UnlinkTasks(ctx context.Context, actor string, a, b model.DisplayID, kind string) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := mcpCheckEndpoints(ctx, tx, a, b); err != nil {
+			return err
+		}
 		lo, hi, kind, err := relationTasks(tx, a, b, kind)
 		if err != nil {
 			return err

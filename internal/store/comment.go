@@ -158,6 +158,9 @@ func (s *Store) UpdateComment(ctx context.Context, actor, commentID, body string
 func (s *Store) EditComment(ctx context.Context, actor, commentID string, in model.UpdateCommentInput) (*model.Comment, error) {
 	var out *model.Comment
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := mcpCheckComment(ctx, tx, commentID); err != nil {
+			return err
+		}
 		c, err := requireEditableComment(tx, actor, commentID)
 		if err != nil {
 			return err

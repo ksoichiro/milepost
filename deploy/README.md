@@ -582,7 +582,8 @@ Allow the native client to use a local loopback callback. In the browser,
 check the OAuth consent page's host, client label and callback. Enter the
 owner token only on that page and enter only the project prefixes the
 client needs. Tick the write box only when it should create or update
-tasks or add comments. Try the first connection with a disposable project.
+tasks, edit its own comments, reorder tasks, manage links between granted tasks,
+or record pull requests and branches. Try the first connection with a disposable project.
 The resulting access token is for MCP only and lasts at most one hour.
 The grant lasts thirty days; refresh tokens rotate. Using a spent refresh
 token again for its original client revokes that grant.

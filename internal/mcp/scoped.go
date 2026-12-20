@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/ksoichiro/milepost/internal/mcpoauth"
+	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/store"
 )
 
@@ -57,11 +59,71 @@ func NewScopedServer(version string) *mcp.Server {
 	addScoped(s, "add_comment", "Add a comment to a granted task (requires write).", func(ctx context.Context, t *store.MCPTasks, in commentInput) (*store.MCPComment, error) {
 		return t.Comment(ctx, in.ID, in.Body)
 	})
+
+	addScoped(s, "get_usage_docs", "Read the available operations for remote OAuth grants.", func(_ context.Context, _ *store.MCPTasks, _ struct{}) (map[string]string, error) {
+		return map[string]string{"usage": "Use list_projects, list_tasks or search_tasks to find a task, then get_task. A write-enabled grant can create or update tasks, edit its own comments, reorder tasks, link or unlink allowed tasks, and record pull requests and branches. No delete, project management, or agent operation is available."}, nil
+	})
+	addScoped(s, "search_tasks", "Search granted tasks by title, body or comment text.", func(ctx context.Context, t *store.MCPTasks, in listInput) ([]store.MCPTask, error) {
+		return t.List(ctx, in.Project, in.Query, in.Limit, in.Offset)
+	})
+	type projectInput struct {
+		Project string `json:"project"`
+	}
+	for _, kind := range []string{"milestones", "labels", "statuses", "task_types"} {
+		addScoped(s, "list_"+kind, "List "+kind+" in a granted project.", func(ctx context.Context, t *store.MCPTasks, in projectInput) ([]string, error) {
+			return t.Names(ctx, in.Project, kind)
+		})
+	}
+	type editInput struct {
+		CommentID string `json:"comment_id"`
+		Body      string `json:"body"`
+	}
+	addScoped(s, "update_comment", "Edit a comment made by this OAuth client (requires write).", func(ctx context.Context, t *store.MCPTasks, in editInput) (*store.MCPComment, error) {
+		return t.Edit(ctx, in.CommentID, in.Body)
+	})
+	type moveInput struct {
+		ID       string  `json:"id"`
+		After    *string `json:"after,omitempty"`
+		Before   *string `json:"before,omitempty"`
+		Position *string `json:"position,omitempty"`
+	}
+	addScoped(s, "move_task", "Reorder a task within its project (requires write).", func(ctx context.Context, t *store.MCPTasks, in moveInput) (*store.MCPTask, error) {
+		return t.Move(ctx, in.ID, model.MoveInput{After: in.After, Before: in.Before, Position: in.Position})
+	})
+	type relationInput struct {
+		A    string `json:"a"`
+		B    string `json:"b"`
+		Kind string `json:"kind"`
+	}
+	for _, name := range []string{"link_tasks", "unlink_tasks"} {
+		addScoped(s, name, "Change a relationship between two granted tasks (requires write).", func(ctx context.Context, t *store.MCPTasks, in relationInput) (map[string]bool, error) {
+			err := t.Link(ctx, in.A, in.B, in.Kind, name == "unlink_tasks")
+			return map[string]bool{"ok": err == nil}, err
+		})
+	}
+	type prInput struct {
+		ID     string `json:"id"`
+		URL    string `json:"url"`
+		Branch string `json:"branch,omitempty"`
+	}
+	addScoped(s, "link_pull_request", "Record a GitHub pull request on a granted task (requires write).", func(ctx context.Context, t *store.MCPTasks, in prInput) (map[string]bool, error) {
+		created, err := t.RecordPR(ctx, in.ID, in.URL, in.Branch)
+		return map[string]bool{"created": created}, err
+	})
+	type branchInput struct {
+		ID     string `json:"id"`
+		Branch string `json:"branch"`
+		Head   string `json:"head_sha,omitempty"`
+	}
+	addScoped(s, "record_branch", "Record a Git branch on a granted task (requires write).", func(ctx context.Context, t *store.MCPTasks, in branchInput) (map[string]bool, error) {
+		created, err := t.RecordBranch(ctx, in.ID, in.Branch, in.Head)
+		return map[string]bool{"created": created}, err
+	})
 	return s
 }
 
 func addScoped[In, Out any](s *mcp.Server, name, desc string, f func(context.Context, *store.MCPTasks, In) (Out, error)) {
-	readOnly := name == "list_projects" || name == "list_tasks" || name == "get_task"
+	readOnly := strings.HasPrefix(name, "list_") || name == "get_task" || name == "get_usage_docs" || name == "search_tasks"
 	mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly}}, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 		t := mcpoauth.ScopedTasks(ctx)
 		if t == nil {

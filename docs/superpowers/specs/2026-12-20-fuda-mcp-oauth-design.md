@@ -10,7 +10,7 @@ Embed the authorization server in milepost using a maintained OAuth library. Use
 
 ## Operation boundary
 
-Separate read and write capabilities; a write grant must explicitly include read to browse. Start with project/task list, text search and detail; task creation, title/body/status updates and new comments. Never expose deletion, project management, cross-project moves, scheduling, pull request writes, refine or agent starts through a scoped grant. Use a separate MCP tool catalog for scoped clients. Check the owning project within the same transaction as mutations. Filter lists before pagination and return narrow projections that omit cross-project relations, linked sessions and administrative state.
+Separate read and write capabilities; a write grant must explicitly include read to browse. The read catalog covers usage guidance, scoped projects, task listing/search/detail and project metadata (milestones, labels, statuses and task types). Write access adds creation, title/body/status updates, comment creation and editing of comments from the same client, in-project reorder, linking/unlinking tasks that are both granted, and recording pull requests/branches. Never expose deletion, project management, cross-project moves, scheduling, refine or agent starts through a scoped grant. Use a separate MCP tool catalog for scoped clients. Check the owning project within the same transaction as mutations. Filter lists before pagination and return narrow projections that omit cross-project relations, linked sessions and administrative state.
 
 ## How the owner uses it
 
