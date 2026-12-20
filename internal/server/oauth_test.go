@@ -198,6 +198,21 @@ func TestRemoteOAuthMCP(t *testing.T) {
 		t.Fatal("owner authentication regressed")
 	}
 
+	form.Set("code", authorize(false))
+	revocable := exchange(form, 200)
+	revoke := url.Values{"client_id": {otherID}, "token": {revocable.Refresh}, "token_type_hint": {"refresh_token"}}
+	if w := call("POST", "/oauth/revoke", revoke.Encode(), "application/x-www-form-urlencoded", ""); w.Code != 200 {
+		t.Fatalf("revocation response = %d", w.Code)
+	}
+	connect(revocable.Access)
+	revoke.Set("client_id", clientID)
+	if w := call("POST", "/oauth/revoke", revoke.Encode(), "application/x-www-form-urlencoded", ""); w.Code != 200 {
+		t.Fatalf("revocation response = %d", w.Code)
+	}
+	if w := call("GET", "/mcp", "", "", revocable.Access); w.Code != 401 {
+		t.Fatalf("revoked grant accepted: %d", w.Code)
+	}
+
 	// Expiration and administrative revocation are checked on subsequent
 	// MCP requests, not just at session initialization.
 	form.Set("code", authorize(false))

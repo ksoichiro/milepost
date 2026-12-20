@@ -86,7 +86,7 @@ func (s *Server) Mount(r chi.Router) {
 	r.Get(issuerMetadata, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"issuer": s.issuer, "authorization_endpoint": s.issuer + "/oauth/authorize", "token_endpoint": s.issuer + "/oauth/token",
-			"registration_endpoint": s.issuer + "/oauth/register", "response_types_supported": []string{"code"},
+			"registration_endpoint": s.issuer + "/oauth/register", "revocation_endpoint": s.issuer + "/oauth/revoke", "revocation_endpoint_auth_methods_supported": []string{"none"}, "response_types_supported": []string{"code"},
 			"grant_types_supported": []string{"authorization_code", "refresh_token"}, "code_challenge_methods_supported": []string{"S256"},
 			"token_endpoint_auth_methods_supported": []string{"none"}, "scopes_supported": []string{readScope, writeScope},
 		})
@@ -95,6 +95,7 @@ func (s *Server) Mount(r chi.Router) {
 	r.Post("/oauth/authorize", s.authorize)
 	r.Post("/oauth/token", s.exchange)
 	r.Post("/oauth/register", s.register)
+	r.Post("/oauth/revoke", s.revoke)
 	r.Get("/oauth/grants", s.grants)
 	r.Delete("/oauth/grants/{id}", s.grants)
 }
@@ -364,6 +365,47 @@ func copyResponse(w http.ResponseWriter, out *bufferedResponse) {
 	}
 	w.WriteHeader(out.code)
 	_, _ = w.Write(out.body.Bytes())
+}
+
+// revoke accepts a public client's own token. As with RFC 7009, the
+// response does not disclose whether a token exists or belonged to the client.
+func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	if err := r.ParseForm(); err != nil || r.URL.RawQuery != "" {
+		invalid(w, "invalid_request")
+		return
+	}
+	token, clientID := r.PostForm.Get("token"), r.PostForm.Get("client_id")
+	if token == "" || len(token) > 256 || clientID == "" {
+		invalid(w, "invalid_request")
+		return
+	}
+	err := s.store.OAuthWrite(r.Context(), func(q *store.OAuthQueries) error {
+		sum := digest(token)
+		for _, kind := range []string{"refresh", "access"} {
+			record, err := q.Token(kind, sum)
+			if errors.Is(err, store.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			grant, err := q.Grant(record.GrantID)
+			if err != nil {
+				return err
+			}
+			if grant.ClientID == clientID && grant.Resource == s.resource {
+				return q.Revoke(grant.ID)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		http.Error(w, "Revocation unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
 }
 
 func (s *Server) grants(w http.ResponseWriter, r *http.Request) {
