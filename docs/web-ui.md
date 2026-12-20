@@ -462,3 +462,13 @@ and `(min-width: 1024px)` for wide screens. `web/src/styles/tokens.test.ts`
 counts the literals and fails when one is added, and it lists the few that stay
 by design. The scales and the reasons are in
 `docs/superpowers/specs/2026-12-01-fuda-design-tokens-design.md`.
+
+### Approve a remote MCP client
+
+On a server with scoped OAuth enabled, start the login from your local MCP
+client. The browser opens a separate Milepost consent page. Confirm the
+client and loopback callback, enter the owner token on that page, and
+enter the project prefixes to grant. Select the write option only if the
+client needs to create or edit tasks or add comments. After Authorize, the
+browser returns to the client. This is separate from Web UI authentication;
+it does not give the client the owner's credential.
