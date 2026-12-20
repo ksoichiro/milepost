@@ -69,7 +69,7 @@ export default defineConfig({
         // <base>/index.html. The denylist is unanchored because the base
         // prefix is unknown at build time.
         navigateFallback: "index.html",
-        navigateFallbackDenylist: [/\/api\//, /\/mcp(\/|$)/],
+        navigateFallbackDenylist: [/\/api\//, /\/mcp(\/|$)/, /\/oauth\//, /\/\.well-known\/oauth-/],
         // Reads stay available offline (last list renders); writes are never
         // cached and fail fast in the UI. Network-first, not
         // stale-while-revalidate: the refetch after a write must see fresh
