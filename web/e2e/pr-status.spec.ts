@@ -51,3 +51,27 @@ test("pr status: the list and the detail show what GitHub reports", async ({
   const passing = section.getByRole("listitem").filter({ hasText: "#41" });
   await expect(passing).toContainText("Watching, checked", timeout);
 });
+
+test("pr status: a pull request linked from the detail shows its status", async ({
+  page,
+  request,
+}, testInfo) => {
+  const id = await createTask(request, `pr add ${Date.now()}-${testInfo.retry}`);
+
+  await page.goto(`/p/MOD/tasks/${id}`);
+  const section = page.getByRole("region", { name: "Pull requests" });
+  await section.getByRole("button", { name: "Add" }).click();
+  await section.getByRole("textbox", { name: "Pull request URL" }).fill("https://github.com/o/r");
+  await section.getByRole("button", { name: "Link" }).click();
+  await expect(page.getByText(/not a pull request URL/)).toBeVisible();
+
+  await section
+    .getByRole("textbox", { name: "Pull request URL" })
+    .fill("https://github.com/o/pr-add-e2e/pull/46");
+  await section.getByRole("button", { name: "Link" }).click();
+
+  await expect(section.getByRole("textbox", { name: "Pull request URL" })).toHaveCount(0);
+  const merged = section.getByRole("listitem").filter({ hasText: "#46" });
+  await expect(merged).toContainText("Merged", { timeout: 20_000 });
+  await expect(merged).toContainText("checked");
+});

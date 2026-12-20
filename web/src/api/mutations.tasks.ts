@@ -744,6 +744,21 @@ export function useUpdateRelationCandidate(id: string) {
 
 export { useReportedMutation };
 
+// Linking a URL already on the task updates it (200), so a resend is not an
+// error. The server starts the GitHub status check itself.
+export function useLinkPullRequest() {
+  return useReportedMutation(
+    async ({ id, url, branch }: { id: string; url: string; branch?: string }) =>
+      expectData(
+        await api.POST("/api/v1/tasks/{id}/pull-requests", {
+          params: { path: { id } },
+          body: { url, ...(branch !== undefined && branch !== "" && { branch }) },
+        }),
+      ),
+    (qc, { id }) => void qc.invalidateQueries({ queryKey: queryKeys.task(id) }),
+  );
+}
+
 export function useUnlinkPullRequest() {
   return useReportedMutation(
     async ({ id, prId }: { id: string; prId: string }) => {

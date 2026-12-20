@@ -192,8 +192,7 @@ typed client are regenerated as usual.
 
 ### 3.8 Web UI
 
-The task detail gets a "Pull requests" section, shown only when the task
-has any. Placement is next to the related tasks. Each row shows:
+The task detail gets a "Pull requests" section. Placement is next to the related tasks. Each row shows:
 
 - `#<number>` linked to the URL (new tab), with `owner/repo` beside it.
 - the branch in monospace.
@@ -204,7 +203,27 @@ has any. Placement is next to the related tasks. Each row shows:
   stays visible and copyable so it can be found in Paseo's history.
 - a remove button, which asks for confirmation.
 
-No form to add a PR from the web. Agents add them.
+Agents add most PRs. The section also has an "Add" action in its header,
+like Related, for a PR an agent forgot to link or one made by hand, so the
+section is shown with no PRs too (the header and Add only). This replaces
+the first decision of no form on the web.
+
+How the owner uses it:
+
+1. Open the task detail and find "Pull requests". Press Add at the right
+   of its header.
+2. An inline form opens under the header: the PR URL (required, focused)
+   and the branch (optional, like `--branch` of `milepost pr add`). The web
+   has no working directory or agent to fill these in from, so the agent
+   ID stays empty.
+3. Press Link or Enter. It calls `POST /api/v1/tasks/{id}/pull-requests`.
+   On success the form closes and the PR appears in the list. The server
+   starts the GitHub status check itself, so the status and "checked …"
+   follow a moment later. A URL already on the task is updated, not
+   refused.
+4. A URL that is not `.../pull/<n>` is refused (422). The reason is shown
+   as a toast like any failed write, and the form keeps what was typed.
+5. Cancel or Escape closes the form without linking anything.
 
 The activity list renders the new activity as "linked PR #33" and
 "unlinked PR #33".

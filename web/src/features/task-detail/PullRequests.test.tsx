@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
+import { toast } from "../../components/Toast";
 import { tasks } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
@@ -56,9 +57,111 @@ function detail(pull_requests: Schemas["PullRequest"][]): Schemas["TaskDetail"] 
   };
 }
 
-test("rendersNothingWithoutPullRequests", () => {
+test("showsTheAddActionWithoutPullRequests", () => {
   renderWithProviders(<PullRequests task={detail([])} />);
-  expect(screen.queryByText("Pull requests")).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Pull requests" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add" })).toBeInTheDocument();
+  expect(screen.queryByRole("list")).not.toBeInTheDocument();
+});
+
+test("addLinksThePullRequestAndCloses", async () => {
+  const user = userEvent.setup();
+  let body: unknown = null;
+  server.use(
+    http.post("*/api/v1/tasks/:id/pull-requests", async ({ request, params }) => {
+      expect(params.id).toBe("MOD-1");
+      body = await request.json();
+      return HttpResponse.json(detail([pullRequest()]), { status: 201 });
+    }),
+  );
+  renderWithProviders(<PullRequests task={detail([])} />);
+
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  const url = screen.getByRole("textbox", { name: "Pull request URL" });
+  expect(url).toHaveFocus();
+  await user.type(url, "  https://github.com/o/r/pull/33  ");
+  await user.type(screen.getByRole("textbox", { name: "Branch (optional)" }), "feat/x");
+  await user.click(screen.getByRole("button", { name: "Link" }));
+
+  await waitFor(() =>
+    expect(body).toEqual({ url: "https://github.com/o/r/pull/33", branch: "feat/x" }),
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole("textbox", { name: "Pull request URL" })).not.toBeInTheDocument(),
+  );
+});
+
+test("addWithoutBranchSendsOnlyTheUrl", async () => {
+  const user = userEvent.setup();
+  let body: unknown = null;
+  server.use(
+    http.post("*/api/v1/tasks/:id/pull-requests", async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json(detail([pullRequest()]));
+    }),
+  );
+  renderWithProviders(<PullRequests task={detail([])} />);
+
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  await user.type(
+    screen.getByRole("textbox", { name: "Pull request URL" }),
+    "https://github.com/o/r/pull/33{Enter}",
+  );
+
+  await waitFor(() => expect(body).toEqual({ url: "https://github.com/o/r/pull/33" }));
+});
+
+test("addRefusedKeepsTheFormAndShowsTheReason", async () => {
+  const user = userEvent.setup();
+  const toastError = vi.spyOn(toast, "error");
+  server.use(
+    http.post("*/api/v1/tasks/:id/pull-requests", () =>
+      HttpResponse.json(
+        { title: "Unprocessable Entity", status: 422, detail: "not a pull request URL" },
+        { status: 422, headers: { "Content-Type": "application/problem+json" } },
+      ),
+    ),
+  );
+  renderWithProviders(<PullRequests task={detail([])} />);
+
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  await user.type(
+    screen.getByRole("textbox", { name: "Pull request URL" }),
+    "https://github.com/o/r{Enter}",
+  );
+
+  await waitFor(() =>
+    expect(toastError).toHaveBeenCalledWith(
+      expect.stringContaining("not a pull request URL"),
+      expect.anything(),
+    ),
+  );
+  expect(screen.getByRole("textbox", { name: "Pull request URL" })).toHaveValue(
+    "https://github.com/o/r",
+  );
+});
+
+test("addIsDisabledUntilAUrlIsTyped", async () => {
+  const user = userEvent.setup();
+  renderWithProviders(<PullRequests task={detail([])} />);
+
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  expect(screen.getByRole("button", { name: "Link" })).toBeDisabled();
+  await user.type(screen.getByRole("textbox", { name: "Pull request URL" }), "   ");
+  expect(screen.getByRole("button", { name: "Link" })).toBeDisabled();
+});
+
+test("escapeAndCancelCloseTheForm", async () => {
+  const user = userEvent.setup();
+  renderWithProviders(<PullRequests task={detail([])} />);
+
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("textbox", { name: "Pull request URL" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("textbox", { name: "Pull request URL" })).not.toBeInTheDocument();
 });
 
 test("showsPullRequestDetails", () => {

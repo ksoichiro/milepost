@@ -100,6 +100,14 @@ not in the list.
   Prerequisite, Dependent or Original. Search for a task and select it to link
   it. Cancel closes the search. Find duplicates starts a separate scan for
   possible duplicates and is unavailable while a scan is running.
+- Pull requests: agents link their PRs themselves. To link one by hand (an
+  agent forgot, or you made the PR yourself), choose Add in Pull requests in
+  the task detail. Paste the PR URL (it must end in `/pull/<number>`), type
+  the branch if you want it shown, and press Link or Enter. The PR appears in
+  the list and its GitHub status follows a moment later. A URL that is not a
+  pull request is refused with a toast and the form keeps what you typed.
+  Cancel or `Esc` closes the form. The × on a row removes a PR after a
+  confirmation.
 - Create: `c`, or "New task" in the palette.
 - Keyboard shortcuts: `?`, or "Keyboard shortcuts" in the palette, opens the
   list of every key. `Esc` closes it.
