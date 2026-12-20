@@ -17,6 +17,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/client"
 	milepostmcp "github.com/ksoichiro/milepost/internal/mcp"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/repos"
 	"github.com/ksoichiro/milepost/internal/server"
 	"github.com/ksoichiro/milepost/internal/store"
 )
@@ -97,6 +98,7 @@ func TestToolsListed(t *testing.T) {
 		"list_projects", "list_tasks", "search_tasks", "get_task", "create_task", "update_task",
 		"move_task", "move_task_to_project", "delete_task", "add_comment", "update_comment", "delete_comment", "link_tasks", "unlink_tasks", "link_pull_request", "record_branch", "list_milestones", "list_labels",
 		"create_milestone", "update_milestone", "delete_milestone", "list_statuses", "list_task_types", "get_usage_docs",
+		"create_project",
 	}
 	for _, n := range want {
 		if _, ok := got[n]; !ok {
@@ -769,5 +771,86 @@ func TestLabelTools(t *testing.T) {
 	res = call(t, cs, "update_task", map[string]any{"id": "MOD-1", "labels": []string{"bug"}, "clear_labels": true})
 	if !res.IsError {
 		t.Errorf("labels with clear_labels: %q", text(t, res))
+	}
+}
+
+// newSessionWithServer is newSession with the given server options, for tools
+// that need more than the store (create_project needs a repos directory).
+func newSessionWithServer(t *testing.T, opts server.Options) (*mcp.ClientSession, *client.Client) {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	opts.Version = "test"
+	c := client.NewInProcess(server.New(st, opts), "claude-code")
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Module"}); err != nil {
+		t.Fatal(err)
+	}
+	t1, t2 := mcp.NewInMemoryTransports()
+	ss, err := milepostmcp.NewServer(c, "test").Connect(ctx, t1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ss.Close() })
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx, t2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	return cs, c
+}
+
+func TestCreateProjectToolMakesARepositoryAndTurnsOnAutoStarts(t *testing.T) {
+	root := t.TempDir()
+	cs, c := newSessionWithServer(t, server.Options{Repos: repos.New(root)})
+	res := call(t, cs, "create_project", map[string]any{
+		"prefix": "IDEA", "name": "Idea", "description": "A new idea", "refine_language": "Japanese",
+	})
+	if res.IsError {
+		t.Fatalf("create_project: %s", text(t, res))
+	}
+	out := text(t, res)
+	for _, want := range []string{"IDEA", filepath.Join(root, "idea"), "Refine auto start", "Agent auto start"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("text %q lacks %q", out, want)
+		}
+	}
+	p, err := c.GetProject(context.Background(), "IDEA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.RepoPath == nil || *p.RepoPath != filepath.Join(root, "idea") || !p.RepoManaged {
+		t.Errorf("repo_path = %v, managed = %v", p.RepoPath, p.RepoManaged)
+	}
+	if !p.RefineAutoStart || !p.AgentAutoStart {
+		t.Errorf("refine_auto_start = %v, agent_auto_start = %v", p.RefineAutoStart, p.AgentAutoStart)
+	}
+	if p.Description != "A new idea" || p.RefineLanguage == nil || *p.RefineLanguage != "Japanese" {
+		t.Errorf("description = %q, refine_language = %v", p.Description, p.RefineLanguage)
+	}
+}
+
+func TestCreateProjectToolSaysWhenTheRepositoryFailed(t *testing.T) {
+	cs, c := newSessionWithServer(t, server.Options{})
+	res := call(t, cs, "create_project", map[string]any{"prefix": "IDEA", "name": "Idea"})
+	if !res.IsError {
+		t.Fatalf("create_project without a repos directory succeeded: %s", text(t, res))
+	}
+	if out := text(t, res); !strings.Contains(out, "IDEA was created without a repository") || !strings.Contains(out, "Create repository") {
+		t.Errorf("text = %q", out)
+	}
+	if _, err := c.GetProject(context.Background(), "IDEA"); err != nil {
+		t.Errorf("project not kept: %v", err)
+	}
+}
+
+func TestCreateProjectToolRefusesAPrefixInUse(t *testing.T) {
+	cs, _ := newSessionWithServer(t, server.Options{Repos: repos.New(t.TempDir())})
+	res := call(t, cs, "create_project", map[string]any{"prefix": "MOD", "name": "Again"})
+	if !res.IsError {
+		t.Fatalf("create_project with a prefix in use succeeded: %s", text(t, res))
 	}
 }

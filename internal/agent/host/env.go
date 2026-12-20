@@ -212,6 +212,9 @@ func CodexPnpmStore(env []string, goos string) ([]string, string) {
 // are listed along with the ones that read. The delete tools (not undoable,
 // and a task delete takes its comments and links with it) and
 // restart_agent_session (affects the running session) are left out on purpose.
+// create_project is listed because a project can be archived and its new
+// repository directory does no harm; the launch flow confirms with the owner
+// before calling it (project launch design 4).
 // Claude's --allowedTools and Codex's enabled_tools both take this one list.
 // Codex has no per-tool deny list and never asks, so a tool missing here is
 // unusable there.
@@ -221,6 +224,7 @@ var ChatMilepostTools = []string{
 	"add_comment", "update_comment",
 	"link_tasks", "unlink_tasks", "link_pull_request", "record_branch",
 	"create_milestone", "update_milestone",
+	"create_project",
 }
 
 // HelpMilepostTools are the milepost MCP tools a help chat may call: only the one that
@@ -239,6 +243,7 @@ var AllMilepostTools = []string{
 	"add_comment", "update_comment", "delete_comment",
 	"link_tasks", "unlink_tasks", "link_pull_request", "record_branch",
 	"create_milestone", "update_milestone", "delete_milestone",
+	"create_project",
 	"restart_agent_session",
 }
 
