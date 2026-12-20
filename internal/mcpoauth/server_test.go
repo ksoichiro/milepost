@@ -111,6 +111,9 @@ func authorization(client string) url.Values {
 func (f fixture) authorize(t *testing.T, params, form url.Values) string {
 	t.Helper()
 	w := f.call(t, "POST", "/oauth/authorize?"+params.Encode(), form.Encode(), formType, "", origin, 302)
+	if w.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatal("authorization redirect must not disclose a referrer")
+	}
 	loc, err := url.Parse(w.Header().Get("Location"))
 	if err != nil || !strings.HasPrefix(loc.String(), callback+"?") || loc.Query().Get("state") != "test-state" || loc.Query().Get("code") == "" {
 		t.Fatal("unexpected authorization redirect")
@@ -163,8 +166,11 @@ func TestOAuthGrantLifecycle(t *testing.T) {
 	params := authorization(client)
 
 	w := f.call(t, "GET", "/oauth/authorize?"+params.Encode(), "", "", "", "", 200)
-	if !strings.Contains(w.Body.String(), "Native MCP client") || w.Header().Get("Referrer-Policy") != "no-referrer" {
+	if !strings.Contains(w.Body.String(), "Native MCP client") || w.Header().Get("Referrer-Policy") != "same-origin" {
 		t.Fatal("incorrect consent page")
+	}
+	if got := w.Header().Get("Content-Security-Policy"); !strings.HasSuffix(got, "form-action 'self' http://127.0.0.1:49152") {
+		t.Fatalf("consent form-action does not allow only the registered loopback origin: %q", got)
 	}
 	approval := url.Values{"owner": {owner}, "projects": {"demo, DEMO"}, "write": {"yes"}}
 	code := f.authorize(t, params, approval)
