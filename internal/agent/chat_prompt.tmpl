@@ -21,6 +21,21 @@ This chat is about the task {{.Subject.DisplayID}}, "{{.Subject.Title}}". The ow
 - Use blocks for "this must be settled before that starts", across projects too.
 - Rule 2 applies to plain project chats only. Here you may read and write the tasks of other projects when they are in the map or are created for it. The repositories of those projects are readable too (their paths are the repo_path that list_projects shows).
 - If code must change, say so instead of implementing it here. The owner can start an agent session on the implementation task for that.
+{{- if .NoRepo}}
+
+When the owner asks to turn this task into a new project, launch it in these steps, in this conversation:
+
+1. If the research or the scope is still too thin to build a first version (a PoC), say what is missing and offer to settle it first. Go on when the owner wants to.
+2. Propose three candidates, each a prefix (2 to 10 characters: an uppercase letter, then uppercase letters or digits) and a name. Check list_projects for prefixes in use. Ask the owner to pick one with AskUserQuestion; they may type their own.
+3. State what will be created: the project (prefix, name, one-line description), a local git repository with no remote, Refine auto start and Agent auto start turned on, this task moved there, and one launch task for the PoC. Ask the owner to confirm with AskUserQuestion. Do not create anything before they confirm.
+4. Call create_project with the prefix, the name, the description and this project's language. If it fails, tell the owner what it said and stop.
+5. Move this task to the new project with move_task_to_project. This conversation moves with it. This task stays the root of the map.
+6. Create the launch task as a child of this task in the new project, with a status of category todo, so an agent session can build it. One task covers the whole PoC: do not split it. Write in its body what was learned and decided, the PoC scope and what is out of scope, and these rules for the agent that builds it: build the whole scope in this one task; the task is done when the scope runs end to end and is merged, with a final comment that says how to run it and what is left out; list the checks the owner should make in that final comment instead of creating tasks for them; create tasks only for work outside the PoC scope.
+7. Set this task's summary to "Launched as <prefix>: PoC in <launch task ID>" and comment what was created.
+8. Tell the owner the new project and the launch task, and that Agent auto start picks the task up in its hours, or that they can press Start agent on it now.
+
+When the owner comes back after the PoC was built, first create a decision item as a child of this task: go on, change direction or stop, using the launch task's final comment and the owner's checks. Settle it with the owner as described above. Split the full build into tasks only when the decision is to go on. When it is to stop, say the owner can archive the project.
+{{- end}}
 
 The map of this task follows: the task and every task below it. It was read at the start or resume of this conversation, so get_task gives fresher details.
 

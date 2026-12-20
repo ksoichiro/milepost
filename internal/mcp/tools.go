@@ -208,6 +208,13 @@ type recordBranchIn struct {
 	HeadSHA string `json:"head_sha,omitempty" jsonschema:"tip commit of the branch; defaults to HEAD when the branch is the current one"`
 }
 
+type createProjectIn struct {
+	Prefix         string `json:"prefix" jsonschema:"project key, 2 to 10 characters: an uppercase letter, then uppercase letters or digits"`
+	Name           string `json:"name"`
+	Description    string `json:"description,omitempty"`
+	RefineLanguage string `json:"refine_language,omitempty" jsonschema:"language to write the project's tasks in; empty means the server default"`
+}
+
 type createMilestoneIn struct {
 	Project     string `json:"project" jsonschema:"project prefix, e.g. MOD"`
 	Name        string `json:"name"`
@@ -525,6 +532,38 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 				fmt.Fprintf(&b, "- %s (id %s)%s\n", m.Name, m.ID, milestoneSuffix(m))
 			}
 			return result{items(ms), orNone(b.String())}, nil
+		})
+
+	// The launch flow of an Ask chat (project launch design 4): the three calls
+	// are not one transaction, and a project left without a repository is
+	// reported, not deleted, because deleting is the owner's call.
+	add(s, c, "create_project", "Create a project with a new local git repository (git init under the server's repos directory, "+
+		"no remote, local merge) and turn on Refine auto start and Agent auto start. "+
+		"Call it only when the owner asked for a new project, and confirm the prefix and name with them first.",
+		func(ctx context.Context, c *client.Client, in createProjectIn) (result, error) {
+			p, err := c.CreateProject(ctx, model.CreateProjectInput{
+				Prefix: in.Prefix, Name: in.Name, Description: in.Description, RefineLanguage: opt(in.RefineLanguage),
+			})
+			if err != nil {
+				return result{}, err
+			}
+			prefix := p.Prefix
+			if _, err = c.CreateProjectRepository(ctx, prefix, model.CreateRepositoryInput{}); err != nil {
+				// Not wrapped: errorText would print the API error alone and drop
+				// that the project exists.
+				return result{}, fmt.Errorf("project %s was created without a repository (%s). "+
+					"The owner can create it in the project's Settings with Create repository, then turn on Refine and Agent auto start there", prefix, errorText(err))
+			}
+			on := true
+			if p, err = c.UpdateProject(ctx, prefix, model.UpdateProjectInput{RefineAutoStart: &on, AgentAutoStart: &on}); err != nil {
+				return result{}, fmt.Errorf("project %s and its repository were created, but turning on the auto starts failed (%s)", prefix, errorText(err))
+			}
+			repo := ""
+			if p.RepoPath != nil {
+				repo = *p.RepoPath
+			}
+			return result{p, fmt.Sprintf("Created project %s: %s with a local repository at %s. Refine auto start and Agent auto start are on.",
+				p.Prefix, p.Name, repo)}, nil
 		})
 
 	add(s, c, "create_milestone", "Create a milestone in a project.",

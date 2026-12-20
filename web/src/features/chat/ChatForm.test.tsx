@@ -136,6 +136,25 @@ test("projectWithoutRepositorySaysSoAndKeepsTheFormEnabled", async () => {
   await waitFor(() => expect(screen.getByPlaceholderText("Ask about this project")).toBeEnabled());
 });
 
+test("aTaskOfAProjectWithoutRepositoryOffersToLaunchAProject", async () => {
+  server.use(http.get("*/api/v1/projects", () => HttpResponse.json(projects)));
+  renderWithProviders(<ChatForm prefix="MOD" task={{ id: "MOD-1", title: "An idea" }} />, {
+    route: "/",
+  });
+  expect(
+    await screen.findByText(/Ask the agent to turn this task into a new project/),
+  ).toBeInTheDocument();
+});
+
+test("aTaskOfAProjectWithRepositoryDoesNotOfferToLaunchAProject", async () => {
+  withRepository();
+  renderWithProviders(<ChatForm prefix="MOD" task={{ id: "MOD-1", title: "Fix it" }} />, {
+    route: "/",
+  });
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Question" })).toBeEnabled());
+  expect(screen.queryByText(/turn this task into a new project/)).not.toBeInTheDocument();
+});
+
 test("unavailableAgentSessionsShowTheReason", async () => {
   server.use(
     http.get("*/api/v1/agent-sessions/status", () =>

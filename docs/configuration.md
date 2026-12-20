@@ -203,7 +203,7 @@ repository, with no task and no worktree. Open it from "Ask" in the Rail, the
 speech bubble button on the phone's Tasks and Milestones pages, "Ask about this
 project" in the command palette, or `Shift+Q`. The agent runs in the project's
 repository and cannot edit files (Edit, Write, NotebookEdit and MultiEdit are
-removed). The milepost tools that read or edit (list, search, get, create, update, move, comment, link, milestone changes and the label list) run without a card. Bash and the milepost tools that delete a task, comment or milestone, or restart the agent session, show approval
+removed). The milepost tools that read or edit (list, search, get, create, update, move, comment, link, milestone changes, the label list and `create_project`) run without a card. Bash and the milepost tools that delete a task, comment or milestone, or restart the agent session, show approval
 cards. It reads and writes tasks through the milepost MCP tools. A Codex chat runs in a read-only sandbox and asks for nothing, so it gets the same milepost tools without a card and none of the delete or restart tools. Chats are kept in
 the list: you can rename or delete them, and a message to a stopped chat
 resumes it. The search box above the list narrows it as you type, matching a
@@ -272,6 +272,34 @@ where the work happens.
   decisions as above, and links dependencies as the conversation goes. It is
   told not to move items to In Progress (only the chat's own task is refused
   by the server): start an agent session on an implementation task for that.
+
+### Launching a project from an idea
+
+An idea filed in the inbox (or any project without a repository) can become a
+project of its own in the same Ask chat, with one task that builds a first
+version (PoC). The form of such a task's Ask tab says so.
+
+1. Talk the idea through in the task's Ask tab until the scope of a first
+   version is clear.
+2. Ask the agent to make it a project. It proposes three names (prefix and
+   name) and asks you to pick one, then lists what it will create and asks you
+   to confirm.
+3. It calls the `create_project` MCP tool: a new project with a local git
+   repository (`git init` in the repos directory, no remote, local merge) and
+   Refine auto start and Agent auto start turned on. It moves the idea task
+   there (the chat moves with it) and creates one launch task in Todo as its
+   child. The launch task holds what was learned, the PoC scope and its done
+   condition: the scope runs end to end and is merged, and the final comment
+   says how to run it and lists what you should check. No check tasks are
+   created. The idea task's summary names the project and the launch task.
+4. Press Start agent on the launch task, or let Agent auto start pick it up in
+   its hours.
+5. Once the PoC runs, tell the idea task's Ask chat. It first asks whether to go
+   on, change direction or stop, records your decision, and splits the full
+   build into tasks only when you go on.
+
+No GitHub repository is created: add a remote yourself when you want one. Agents
+call `create_project` only when you ask for a project.
 
 ### Ask about milepost
 

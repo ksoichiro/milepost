@@ -711,6 +711,30 @@ func TestChatSystemPromptWithoutRepository(t *testing.T) {
 	}
 }
 
+// The launch steps (project launch design 5) go to chats about a task in a
+// project without a repository only: elsewhere the work already has a place.
+func TestChatSystemPromptLaunchStepsOnlyForRepolessTaskChats(t *testing.T) {
+	t.Parallel()
+	p := &model.Project{Prefix: "IN", Name: "Inbox"}
+	subject := &model.Task{DisplayID: "IN-1", Title: "An idea"}
+	launch := agent.RepolessChatSystemPrompt(p, "English", subject, "- IN-1 [Backlog] An idea\n")
+	for _, want := range []string{"create_project", "three candidates", "AskUserQuestion", "move_task_to_project",
+		"launch task", "category todo", "final comment", "go on, change direction or stop"} {
+		if !strings.Contains(launch, want) {
+			t.Errorf("repoless task chat lacks %q:\n%s", want, launch)
+		}
+	}
+	for name, got := range map[string]string{
+		"plain repoless chat":    agent.RepolessChatSystemPrompt(p, "English", nil, ""),
+		"task chat with a repo":  agent.ChatSystemPromptWithMap(p, "English", subject, ""),
+		"plain chat with a repo": agent.ChatSystemPrompt(p, "English", nil),
+	} {
+		if strings.Contains(got, "create_project") {
+			t.Errorf("%s has the launch steps:\n%s", name, got)
+		}
+	}
+}
+
 // gitLog is a Worktrees.Git stub that records "git <args>" and "spawn" in
 // order, so a test can tell what happened before the host started.
 type gitLog struct {
