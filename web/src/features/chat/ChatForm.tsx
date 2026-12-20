@@ -145,8 +145,13 @@ export function ChatForm({
       {prefix !== undefined && noRepository && (
         <p className={styles.hint}>
           This project has no repository. The agent reads and writes its tasks only.
-          {task &&
-            " Ask the agent to turn this task into a new project when you are ready: it names it with you, creates the project with a local repository, moves this task there and registers one task that builds a first version."}
+        </p>
+      )}
+      {task && noRepository && (
+        <p className={styles.hint}>
+          Ask the agent to turn this task into a new project when you are ready: it names it with
+          you, creates the project with a local repository, moves this task there and registers one
+          task that builds a first version.
         </p>
       )}
       {blocked !== null && <p className={styles.hint}>{blocked}</p>}

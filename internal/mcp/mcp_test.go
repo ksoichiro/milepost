@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -804,6 +805,14 @@ func newSessionWithServer(t *testing.T, opts server.Options) (*mcp.ClientSession
 }
 
 func TestCreateProjectToolMakesARepositoryAndTurnsOnAutoStarts(t *testing.T) {
+	// git init commits a README: CI runners have no identity, and the owner's
+	// global config may sign commits.
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	t.Setenv("GIT_AUTHOR_NAME", "t")
+	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "t")
+	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
 	root := t.TempDir()
 	cs, c := newSessionWithServer(t, server.Options{Repos: repos.New(root)})
 	res := call(t, cs, "create_project", map[string]any{
