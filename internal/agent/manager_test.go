@@ -400,6 +400,24 @@ func TestStartScheduleTriggerComment(t *testing.T) {
 	}
 }
 
+// A start outside the auto start hours says which prerequisite caused it.
+func TestStartReleasedByComment(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	id, _ := model.ParseDisplayID("MOD-1")
+	if _, err := e.m.Start(t.Context(), "milepost-auto-start", id, agent.StartInput{
+		Prompt: "x", Trigger: model.AgentTriggerSchedule, ReleasedBy: "MOD-9"}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := e.st.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := " Started outside the auto start hours because its prerequisite MOD-9 was closed."
+	if len(d.Comments) != 1 || !strings.HasSuffix(d.Comments[0].Body, want) {
+		t.Errorf("comments = %+v, want the suffix %q", d.Comments, want)
+	}
+}
+
 func taskID(t *testing.T, e *startEnv) string {
 	t.Helper()
 	id, _ := model.ParseDisplayID("MOD-1")

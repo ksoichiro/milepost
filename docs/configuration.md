@@ -255,7 +255,10 @@ where the work happens.
   Parent chip in the task detail, `milepost task create -p DEMO "..." --parent
   PLAN-1`, or `parent` of the `create_task` MCP tool. `blocks` links may cross
   projects too: an open prerequisite in another project keeps auto start from
-  starting the dependent task, without affecting its branch.
+  starting the dependent task, without affecting its branch. Once the last
+  open prerequisite is closed, the dependent task starts in the next auto start
+  window, or right away when its project has "Also start a task outside the auto
+  start hours when its prerequisite is finished" on.
 - **The map.** The Children section of the task detail lists every task below
   the task, indented, with the status, the full ID and the one-line summary,
   and counts by status category next to the heading. Rows open in their own

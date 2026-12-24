@@ -370,6 +370,17 @@ settings, and git runs with the environment of your login shell, so a `gpg` that
 your shell finds also signs it under launchd. Set the path by
 hand instead to use a repository you already have.
 
+"Start agents on Todo tasks automatically" lets auto start take this project's
+Todo tasks during the hours set in Preferences (Agent auto start). Under it,
+"Also start a task outside the auto start hours when its prerequisite is
+finished" (off by default) keeps a chain of `blocks` links going during the day:
+when you close or merge a prerequisite, the Todo task that waited only for it
+starts within about a minute, or once an agent slot is free. The start comment
+names the prerequisite. Todo tasks that waited for nothing still wait for the
+hours, a manual "off" of auto start still stops everything, and a start that
+failed is tried again only in the next hours. The box can be ticked only while
+the one above it is on. Untick it to go back to the hours only.
+
 "Review merges in the Merged view" (on by default) shows or hides the Merged
 view and its Unreviewed merges badge for the project.
 

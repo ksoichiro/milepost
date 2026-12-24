@@ -1404,40 +1404,51 @@ const openForeignBlockers = `SELECT b.id FROM relations r
 	WHERE r.kind = 'blocks' AND r.task_b_id = t.id AND b.project_id <> t.project_id
 	  AND bs.category NOT IN ('done', 'canceled')`
 
-// AutoStartCandidates returns the todo tasks of the projects with
-// agent_auto_start on that the scheduler may start, in the order of the
-// Priority view. Archived projects, projects without a repo_path, tasks with
-// a live session, tasks with a label of a work kind the project uses that has
-// skip_auto_start set, and tasks with a scheduled session created at or after triedSince (tried in this period, also before a
-// restart) are left out. So are tasks that must wait for a prerequisite: one
-// open prerequisite has no branch with a head SHA yet, or more than one is
+// autoStartCond is what every auto start needs, whatever the time: a todo task
+// of an unarchived project with agent_auto_start on and a repo_path, without a
+// live session and without a label of a work kind the project uses that has
+// skip_auto_start set. A task that must wait for a prerequisite is left out:
+// one open prerequisite has no branch with a head SHA yet, or more than one is
 // open (a branch is cut from one base only; design 2.2 of task dependencies),
-// or one in another project is open (cross-project tree design 2.3).
-func (s *Store) AutoStartCandidates(ctx context.Context, triedSince time.Time) ([]model.AutoStartCandidate, error) {
-	out := []model.AutoStartCandidate{}
-	args := []any{model.AgentTriggerSchedule, formatTime(triedSince)}
-	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT p.prefix, t.number, t.title, p.repo_path, p.launch_template, COALESCE(p.refine_language, ''), t.id, p.work_kinds
-			FROM tasks t
-			JOIN projects p ON p.id = t.project_id
-			JOIN statuses st ON st.id = t.status_id
-			WHERE p.agent_auto_start = 1
-			  AND `+scheduleTemplateCond+`
+// or one in another project is open (cross-project tree design 2.3). It needs
+// tasks as t, projects as p and statuses as st.
+const autoStartCond = `p.agent_auto_start = 1
+			  AND ` + scheduleTemplateCond + `
 			  AND p.repo_path IS NOT NULL
 			  AND p.archived_at IS NULL
 			  AND st.category = 'todo'
-			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id AND a.state IN `+liveStates+`)
-			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id
-			    AND a.start_trigger = ? AND a.created_at >= ?)
+			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id AND a.state IN ` + liveStates + `)
 			  AND NOT EXISTS (SELECT 1 FROM task_labels tl
 			    JOIN labels l ON l.id = tl.label_id
 			    JOIN work_kinds wk ON lower(wk.name) = lower(l.name) AND wk.skip_auto_start = 1
 			    WHERE tl.task_id = t.id
 			      AND EXISTS (SELECT 1 FROM json_each(p.work_kinds) j WHERE lower(j.value) = lower(wk.name)))
-			  AND NOT EXISTS (`+openForeignBlockers+`)
-			  AND (SELECT COUNT(*) FROM (`+openBlockers+`)) <= 1
-			  AND NOT EXISTS (SELECT 1 FROM (`+openBlockers+`) ob
-			    WHERE NOT EXISTS (SELECT 1 FROM task_branches tb WHERE tb.task_id = ob.id AND tb.head_sha <> ''))
+			  AND NOT EXISTS (` + openForeignBlockers + `)
+			  AND (SELECT COUNT(*) FROM (` + openBlockers + `)) <= 1
+			  AND NOT EXISTS (SELECT 1 FROM (` + openBlockers + `) ob
+			    WHERE NOT EXISTS (SELECT 1 FROM task_branches tb WHERE tb.task_id = ob.id AND tb.head_sha <> ''))`
+
+// AutoStartCandidates returns the tasks that meet autoStartCond, in the order
+// of the Priority view. Tasks with a scheduled session created at or after
+// triedSince (tried in this period, also before a restart) are left out.
+func (s *Store) AutoStartCandidates(ctx context.Context, triedSince time.Time) ([]model.AutoStartCandidate, error) {
+	return s.autoStartCandidates(ctx, `''`, ``, `NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id
+			    AND a.start_trigger = ? AND a.created_at >= ?)`, model.AgentTriggerSchedule, formatTime(triedSince))
+}
+
+// autoStartCandidates lists the tasks that meet autoStartCond and cond.
+// releasedBy is the SQL expression for ReleasedBy, and join adds the tables it
+// and cond need.
+func (s *Store) autoStartCandidates(ctx context.Context, releasedBy, join, cond string, args ...any) ([]model.AutoStartCandidate, error) {
+	out := []model.AutoStartCandidate{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT p.prefix, t.number, t.title, p.repo_path, p.launch_template, COALESCE(p.refine_language, ''), t.id, p.work_kinds, `+releasedBy+`
+			FROM tasks t
+			JOIN projects p ON p.id = t.project_id
+			JOIN statuses st ON st.id = t.status_id
+			`+join+`
+			WHERE `+autoStartCond+`
+			  AND `+cond+`
 			ORDER BY `+priorityViewOrder, args...)
 		if err != nil {
 			return fmt.Errorf("auto start candidates: %w", err)
@@ -1446,7 +1457,7 @@ func (s *Store) AutoStartCandidates(ctx context.Context, triedSince time.Time) (
 		for rows.Next() {
 			var c model.AutoStartCandidate
 			var taskID, kinds string
-			if err := rows.Scan(&c.Prefix, &c.DisplayID.Number, &c.Title, &c.RepoPath, &c.LaunchTemplate, &c.Language, &taskID, &kinds); err != nil {
+			if err := rows.Scan(&c.Prefix, &c.DisplayID.Number, &c.Title, &c.RepoPath, &c.LaunchTemplate, &c.Language, &taskID, &kinds, &c.ReleasedBy); err != nil {
 				_ = rows.Close()
 				return err
 			}

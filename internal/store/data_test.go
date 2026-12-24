@@ -504,7 +504,7 @@ func TestExportImportKeepsAgentAutoStart(t *testing.T) {
 	t.Parallel()
 	src := newTestStore(t)
 	if _, err := src.CreateProject(t.Context(), "me", model.CreateProjectInput{
-		Prefix: "AAA", Name: "a", RepoPath: ptr(t.TempDir()), AgentAutoStart: ptr(true),
+		Prefix: "AAA", Name: "a", RepoPath: ptr(t.TempDir()), AgentAutoStart: ptr(true), AgentAutoStartUnblocked: ptr(true),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -530,6 +530,9 @@ func TestExportImportKeepsAgentAutoStart(t *testing.T) {
 	}
 	if !p.AgentAutoStart {
 		t.Fatal("imported AgentAutoStart = false, want true")
+	}
+	if !p.AgentAutoStartUnblocked {
+		t.Fatal("imported AgentAutoStartUnblocked = false, want true")
 	}
 }
 

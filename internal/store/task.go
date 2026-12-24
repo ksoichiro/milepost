@@ -649,6 +649,7 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 	priority := string(derefPriority(cur.Priority))
 	parentID, milestoneID := cur.ParentID, cur.MilestoneID
 	completed := cur.CompletedAt != nil
+	category := cur.StatusCategory
 	priorityChanged := false
 
 	if in.Title != nil && strings.TrimSpace(*in.Title) != cur.Title {
@@ -693,6 +694,7 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 			changes = append(changes, fieldChange{"status", &cur.StatusName, &st.Name})
 			statusID = st.ID
 			completed = st.Category.IsFinished()
+			category = st.Category
 		}
 	}
 	if in.Priority != nil || in.ClearPriority {
@@ -780,6 +782,9 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 			                  milestone_id = ?, completed_at = ?, updated_at = ? WHERE id = ?`,
 			title, summary, body, typeID, statusID, priority, parentID, milestoneID, completedAt, now, cur.ID); err != nil {
 			return nil, fmt.Errorf("update task: %w", err)
+		}
+		if err := updateReleasesTx(tx, cur.ID, cur.StatusCategory, category); err != nil {
+			return nil, err
 		}
 		fields := make([]string, 0, len(changes))
 		for _, c := range changes {

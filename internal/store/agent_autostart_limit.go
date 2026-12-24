@@ -75,6 +75,13 @@ func (s *Store) DiscardAutoStart(ctx context.Context, actor, sessionID string) e
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		// Going back to todo drops the release, but this is the same start going on
+		// with another backend.
+		var blocker, released string
+		err = tx.QueryRow(`SELECT blocker_id, created_at FROM auto_start_releases WHERE task_id = ?`, taskID).Scan(&blocker, &released)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		if from != "" {
 			t, err := taskByID(tx, taskID)
 			if err != nil {
@@ -88,6 +95,12 @@ func (s *Store) DiscardAutoStart(ctx context.Context, actor, sessionID string) e
 				if _, err := updateTaskTx(tx, actor, id, model.UpdateTaskInput{Status: &from}, "", false, moveTarget{}); err != nil {
 					return err
 				}
+			}
+		}
+		if blocker != "" {
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO auto_start_releases (task_id, blocker_id, created_at) VALUES (?, ?, ?)`,
+				taskID, blocker, released); err != nil {
+				return err
 			}
 		}
 		if _, err := tx.Exec(`DELETE FROM comments WHERE task_id = ? AND actor = ? AND instr(body, ?) > 0`,

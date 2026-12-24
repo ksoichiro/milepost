@@ -265,8 +265,15 @@ func (m *MCPTasks) Update(ctx context.Context, display string, title, body, stat
 		if err := guardChatEdit(ctx, tx, id, in); err != nil {
 			return err
 		}
-		out, err = updateTaskTx(tx, m.actor, id, in, "", false, moveTarget{})
-		return err
+		if out, err = updateTaskTx(tx, m.actor, id, in, "", false, moveTarget{}); err != nil {
+			return err
+		}
+		if out.StatusCategory.IsFinished() && !task.StatusCategory.IsFinished() {
+			// Scoped clients may not queue an agent, so the tasks this one blocked
+			// wait for the auto start window.
+			return dropReleasesByTx(tx, task.ID)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

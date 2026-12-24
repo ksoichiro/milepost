@@ -92,3 +92,20 @@ func NextStart(windows []model.AutoStartWindow, now time.Time) (time.Time, bool)
 	}
 	return time.Time{}, false
 }
+
+// gapPeriod returns the period outside every window that contains now. It is
+// also cut at midnight, so that a stop or a tried mark lasts a day at most
+// when no window is near.
+func gapPeriod(windows []model.AutoStartWindow, now time.Time) (start, end time.Time) {
+	start = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	end = time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
+	for _, p := range periods(windows, now) {
+		if !p.end.After(now) && p.end.After(start) {
+			start = p.end
+		}
+		if p.start.After(now) && p.start.Before(end) {
+			end = p.start
+		}
+	}
+	return start, end
+}

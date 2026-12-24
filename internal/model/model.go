@@ -173,6 +173,10 @@ type Project struct {
 	// project's todo tasks. It needs RepoPath. The schedule and limits are
 	// server-wide (AutoStartSettings).
 	AgentAutoStart bool `json:"agent_auto_start" required:"false"`
+	// AgentAutoStartUnblocked lets the scheduler also start a todo task outside
+	// the auto start windows right after its prerequisite is finished. It has no
+	// effect without AgentAutoStart.
+	AgentAutoStartUnblocked bool `json:"agent_auto_start_unblocked" required:"false"`
 }
 
 // MovedOutTask is a task moved out of a project, for the inbox's "Sorted

@@ -501,6 +501,28 @@ export function ProjectSection({ project }: { project: Project }) {
         </small>
       </div>
       <div className={styles.field}>
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
+            checked={project.agent_auto_start_unblocked ?? false}
+            // It extends the setting above, so it can be ticked only with that
+            // one on. A project that has it on can still turn it off.
+            disabled={
+              update.isPending || (!project.agent_auto_start && !project.agent_auto_start_unblocked)
+            }
+            onChange={(changed) =>
+              update.mutate({ agent_auto_start_unblocked: changed.target.checked })
+            }
+          />
+          Also start a task outside the auto start hours when its prerequisite is finished
+        </label>
+        <small className={styles.hint}>
+          When a task that blocks others is closed, the Todo tasks that waited only for it start
+          within a minute or as soon as an agent slot is free. Other Todo tasks still wait for the
+          hours set in Preferences.
+        </small>
+      </div>
+      <div className={styles.field}>
         <label htmlFor="project-refine-auto-backend">Automatic refine runs on</label>
         <Select
           id="project-refine-auto-backend"
