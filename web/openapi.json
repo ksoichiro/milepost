@@ -2367,6 +2367,9 @@
           "agent_auto_start": {
             "type": "boolean"
           },
+          "agent_auto_start_unblocked": {
+            "type": "boolean"
+          },
           "agent_local_files": {
             "items": {
               "type": "string"
@@ -4376,6 +4379,9 @@
           "agent_auto_start": {
             "type": "boolean"
           },
+          "agent_auto_start_unblocked": {
+            "type": "boolean"
+          },
           "agent_local_files": {
             "items": {
               "type": "string"
@@ -4645,6 +4651,9 @@
           "agent_auto_start": {
             "type": "boolean"
           },
+          "agent_auto_start_unblocked": {
+            "type": "boolean"
+          },
           "agent_local_files": {
             "items": {
               "type": "string"
@@ -4907,6 +4916,9 @@
         "additionalProperties": false,
         "properties": {
           "agent_auto_start": {
+            "type": "boolean"
+          },
+          "agent_auto_start_unblocked": {
             "type": "boolean"
           },
           "agent_local_files": {
@@ -7863,6 +7875,9 @@
             "type": "string"
           },
           "agent_auto_start": {
+            "type": "boolean"
+          },
+          "agent_auto_start_unblocked": {
             "type": "boolean"
           },
           "agent_local_files": {

@@ -2786,6 +2786,7 @@ export interface components {
              */
             readonly $schema?: string;
             agent_auto_start?: boolean;
+            agent_auto_start_unblocked?: boolean;
             agent_local_files?: string[];
             auto_merge?: string;
             auto_merge_check_command?: string;
@@ -3485,6 +3486,7 @@ export interface components {
              */
             readonly $schema?: string;
             agent_auto_start?: boolean;
+            agent_auto_start_unblocked?: boolean;
             agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
@@ -3555,6 +3557,7 @@ export interface components {
         };
         ProjectSnapshot: {
             agent_auto_start?: boolean;
+            agent_auto_start_unblocked?: boolean;
             agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
@@ -3607,6 +3610,7 @@ export interface components {
         };
         ProjectSummary: {
             agent_auto_start?: boolean;
+            agent_auto_start_unblocked?: boolean;
             agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
@@ -4430,6 +4434,7 @@ export interface components {
              */
             readonly $schema?: string;
             agent_auto_start?: boolean;
+            agent_auto_start_unblocked?: boolean;
             agent_local_files?: string[];
             archived?: boolean;
             auto_merge?: string;

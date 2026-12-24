@@ -195,6 +195,9 @@ type AutoStartCandidate struct {
 	// WorkKindInstructions are the agent instructions of the task's work
 	// kinds, added after the rendered template. Empty when none apply.
 	WorkKindInstructions string
+	// ReleasedBy is the display ID of the prerequisite whose finish lets the
+	// task start outside the windows. Empty for a start inside a window.
+	ReleasedBy string
 }
 
 // Auto start states for the status line.

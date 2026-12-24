@@ -453,31 +453,37 @@ func setStringTx(tx *sql.Tx, actor, key, value string) error {
 // when none is saved. A project_ids key left by older versions is ignored:
 // the target projects are projects.agent_auto_start.
 func (s *Store) AutoStartSettings(ctx context.Context) (model.AutoStartSettings, error) {
-	out := model.DefaultAutoStartSettings()
-	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		var value string
-		err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingAutoStart).Scan(&value)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		// Unmarshal over the defaults so fields missing from older values
-		// keep their default.
-		if err := json.Unmarshal([]byte(value), &out); err != nil {
-			return fmt.Errorf("parse %s: %w", settingAutoStart, err)
-		}
-		if out.Windows == nil {
-			out.Windows = []model.AutoStartWindow{}
-		}
-		if out.Fallbacks == nil {
-			out.Fallbacks = []model.AutoStartBackend{}
-		}
-		return nil
+	var out model.AutoStartSettings
+	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
+		out, err = autoStartSettingsTx(tx)
+		return err
 	})
 	if err != nil {
 		return model.AutoStartSettings{}, fmt.Errorf("read agent auto start: %w", err)
+	}
+	return out, nil
+}
+
+func autoStartSettingsTx(tx *sql.Tx) (model.AutoStartSettings, error) {
+	out := model.DefaultAutoStartSettings()
+	var value string
+	err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingAutoStart).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	// Unmarshal over the defaults so fields missing from older values
+	// keep their default.
+	if err := json.Unmarshal([]byte(value), &out); err != nil {
+		return out, fmt.Errorf("parse %s: %w", settingAutoStart, err)
+	}
+	if out.Windows == nil {
+		out.Windows = []model.AutoStartWindow{}
+	}
+	if out.Fallbacks == nil {
+		out.Fallbacks = []model.AutoStartBackend{}
 	}
 	return out, nil
 }
@@ -495,6 +501,12 @@ func (s *Store) SetAutoStartSettings(ctx context.Context, actor string, in model
 		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
 			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
 			settingAutoStart, string(raw), actor, nowString())
+		if err != nil || in.Enabled {
+			return err
+		}
+		// Turning auto start on again later must not start what was finished
+		// before or meanwhile.
+		_, err = tx.Exec(`DELETE FROM auto_start_releases`)
 		return err
 	})
 }

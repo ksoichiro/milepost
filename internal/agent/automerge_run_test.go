@@ -124,6 +124,42 @@ func TestAutoMergeMergesAndRecords(t *testing.T) {
 	}
 }
 
+// The finish of an auto-merge releases the task that waited for it.
+func TestAutoMergeReleasesDependent(t *testing.T) {
+	e, _ := newAutoMergeEnv(t, "true")
+	on, todo := true, "Todo"
+	if _, err := e.st.UpdateProject(t.Context(), "tester", "MOD", model.UpdateProjectInput{
+		AgentAutoStart: &on, AgentAutoStartUnblocked: &on}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := e.st.AutoStartSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Enabled = true
+	if err := e.st.SetAutoStartSettings(t.Context(), "tester", cfg); err != nil {
+		t.Fatal(err)
+	}
+	dep, err := e.st.CreateTask(t.Context(), "tester", "MOD", model.CreateTaskInput{Title: "next", Status: &todo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	depID, err := model.ParseDisplayID(dep.DisplayID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.LinkTasks(t.Context(), "tester", e.id, depID, "blocks"); err != nil {
+		t.Fatal(err)
+	}
+	if res := e.autoMerge(t); res.Outcome != agent.AutoMergeMerged {
+		t.Fatalf("outcome = %+v", res)
+	}
+	got, err := e.st.ReleasedAutoStartCandidates(t.Context())
+	if err != nil || len(got) != 1 || got[0].DisplayID != depID || got[0].ReleasedBy != e.id.String() {
+		t.Errorf("released = %+v, %v, want %s by %s", got, err, depID, e.id)
+	}
+}
+
 func TestAutoMergeLeavesOutOfScopeWork(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

@@ -39,6 +39,8 @@ type Store interface {
 	WorkingAgentSessions(ctx context.Context) (int, error)
 	DueAgentResumes(ctx context.Context, now time.Time) ([]model.AgentResumeCandidate, error)
 	AutoStartCandidates(ctx context.Context, triedSince time.Time) ([]model.AutoStartCandidate, error)
+	ReleasedAutoStartCandidates(ctx context.Context) ([]model.AutoStartCandidate, error)
+	DropAutoStartRelease(ctx context.Context, id model.DisplayID) error
 	AgentRateLimitRejectedUntil(ctx context.Context, since time.Time, backend string) (bool, time.Time, error)
 	LatestAgentRateLimit(ctx context.Context, backend string) (model.AgentRateLimit, error)
 	AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error)
@@ -212,6 +214,7 @@ func (s *Scheduler) governing(ctx context.Context, cfg model.AutoStartSettings, 
 // turn that ends at once (a usage limit reported as a failed turn) frees its
 // slot right away, and starting on in the same tick would drain the Todo
 // list before that failure is seen. Failed starts do not end the tick.
+// Outside the periods only the tasks released by a finished prerequisite start.
 func (s *Scheduler) Tick(ctx context.Context) {
 	s.tick.Lock()
 	defer s.tick.Unlock()
@@ -227,10 +230,18 @@ func (s *Scheduler) Tick(ctx context.Context) {
 			slog.Error("auto start: read settings", "err", err)
 			return
 		}
-		start, end, ok, _, err := s.governing(ctx, cfg, s.now(), true)
+		start, end, ok, over, err := s.governing(ctx, cfg, s.now(), true)
 		if err != nil {
 			slog.Error("auto start: read override", "err", err)
 			return
+		}
+		outside := !ok && over == nil && cfg.Enabled
+		if outside {
+			start, end = gapPeriod(cfg.Windows, s.now())
+			if ok, err = s.gapWork(ctx, start); err != nil {
+				slog.Error("auto start: list released tasks", "err", err)
+				return
+			}
 		}
 		if !ok || s.unavailable() != "" || s.enter(start) != "" {
 			return
@@ -272,7 +283,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		if pick = firstFree(chain, lim); pick < 0 {
 			return
 		}
-		c, ok := s.next(ctx, cfg, start)
+		c, ok := s.next(ctx, start, outside)
 		if !ok {
 			return
 		}
@@ -513,6 +524,7 @@ func (s *Scheduler) fail(ctx context.Context, id model.DisplayID, reason string)
 		Body: "Auto start failed: " + reason}); err != nil {
 		slog.Error("auto start: add failure comment", "task", id.String(), "err", err)
 	}
+	s.dropRelease(ctx, id)
 	s.mu.Lock()
 	s.failures++
 	n := s.failures
@@ -524,10 +536,38 @@ func (s *Scheduler) fail(ctx context.Context, id model.DisplayID, reason string)
 	return false
 }
 
+// gapWork reports whether there is anything to do outside the windows: a
+// released task, or a start of this period whose first turn is not judged yet.
+// Without either the state of the last period is left alone.
+func (s *Scheduler) gapWork(ctx context.Context, start time.Time) (bool, error) {
+	s.mu.Lock()
+	pending := s.last != nil && s.period.Equal(start)
+	s.mu.Unlock()
+	if pending {
+		return true, nil
+	}
+	cands, err := s.st.ReleasedAutoStartCandidates(ctx)
+	return len(cands) > 0, err
+}
+
+// dropRelease keeps a task whose start did not work out from being started
+// again outside the windows, also after a restart.
+func (s *Scheduler) dropRelease(ctx context.Context, id model.DisplayID) {
+	if err := s.st.DropAutoStartRelease(context.WithoutCancel(ctx), id); err != nil {
+		slog.Error("auto start: drop release", "task", id.String(), "err", err)
+	}
+}
+
 // next returns the first candidate not tried in this period whose
-// repository exists.
-func (s *Scheduler) next(ctx context.Context, cfg model.AutoStartSettings, start time.Time) (model.AutoStartCandidate, bool) {
-	cands, err := s.st.AutoStartCandidates(ctx, start)
+// repository exists. Outside the windows only released tasks are candidates.
+func (s *Scheduler) next(ctx context.Context, start time.Time, outside bool) (model.AutoStartCandidate, bool) {
+	var cands []model.AutoStartCandidate
+	var err error
+	if outside {
+		cands, err = s.st.ReleasedAutoStartCandidates(ctx)
+	} else {
+		cands, err = s.st.AutoStartCandidates(ctx, start)
+	}
 	if err != nil {
 		slog.Error("auto start: list candidates", "err", err)
 		return model.AutoStartCandidate{}, false
@@ -576,6 +616,7 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 		Effort:         b.Effort,
 		PermissionMode: b.PermissionMode,
 		Trigger:        model.AgentTriggerSchedule,
+		ReleasedBy:     c.ReleasedBy,
 	}
 	sess, err := s.starter.Start(ctx, Actor, c.DisplayID, in)
 	switch {
@@ -583,7 +624,7 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 		s.mu.Lock()
 		s.last = &started{sessionID: sess.ID, task: c.DisplayID, backend: b.Backend}
 		s.mu.Unlock()
-		slog.Info("auto start: started agent session", "task", c.DisplayID.String(), "session", sess.ID, "backend", b.Backend)
+		slog.Info("auto start: started agent session", "task", c.DisplayID.String(), "session", sess.ID, "backend", b.Backend, "released_by", c.ReleasedBy)
 		if pick > 0 {
 			s.mu.Lock()
 			signedOut := s.signedOut[chain[0].Backend]
@@ -597,6 +638,7 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 	case errors.Is(err, store.ErrConflict):
 		// The owner started it by hand meanwhile; it stays marked tried.
 		slog.Info("auto start: skip task, a session is already being started", "task", c.DisplayID.String(), "err", err)
+		s.dropRelease(ctx, c.DisplayID)
 	default:
 		slog.Info("auto start: start failed", "task", c.DisplayID.String(), "err", err)
 		if signin.Failure(err.Error()) {

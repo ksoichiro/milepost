@@ -46,7 +46,9 @@ check applies to `related` only (migration rebuilds the table). Rules:
 For the tasks that auto start considers (todo, no live session, not tried in
 this period):
 
-- No open prerequisite: unchanged, the task starts from `origin/HEAD`.
+- No open prerequisite: unchanged, the task starts from `origin/HEAD`. A
+  project can also let the finish of the last prerequisite start it outside the
+  windows (`2026-12-24-milepost-auto-start-unblocked-design.md`).
 - Otherwise the task is left out of the candidates for now when
   - any open prerequisite has no recorded branch with a head SHA (the SHA is
     set when the agent calls `record_branch` after committing, when the

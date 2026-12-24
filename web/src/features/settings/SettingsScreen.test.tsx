@@ -527,6 +527,56 @@ test("agentAutoStartCheckboxSavesTheProject", async () => {
   );
 });
 
+test.each([
+  { autoStart: false, unblocked: false, enabled: false, saved: undefined },
+  { autoStart: true, unblocked: false, enabled: true, saved: true },
+  { autoStart: false, unblocked: true, enabled: true, saved: false },
+])("startAfterPrerequisiteCheckbox %o", async ({ autoStart, unblocked, enabled, saved }) => {
+  server.use(
+    http.get("*/api/v1/projects", () =>
+      HttpResponse.json([
+        {
+          id: "01PROJMOD",
+          prefix: "MOD",
+          name: "Minecraft mod",
+          description: "",
+          next_task_number: 4,
+          open_task_count: 3,
+          archived_at: null,
+          repo_path: "/work/mod",
+          refine_language: null,
+          refine_auto_apply: true,
+          agent_auto_start: autoStart,
+          agent_auto_start_unblocked: unblocked,
+          created_at: "2026-01-01T00:00:00Z",
+          updated_at: "2026-01-01T00:00:00Z",
+        },
+      ]),
+    ),
+  );
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  // The box above it is enabled once the project with its repository is loaded.
+  await waitFor(() =>
+    expect(screen.getByLabelText("Start agents on Todo tasks automatically")).toBeEnabled(),
+  );
+  const box = screen.getByLabelText(/^Also start a task outside the auto start hours/);
+  if (!enabled) {
+    expect(box).toBeDisabled();
+    return;
+  }
+  expect(box).toBeEnabled();
+  await user.click(box);
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { agent_auto_start_unblocked: saved },
+    }),
+  );
+});
+
 test("everySectionSaysHowItSaves", async () => {
   renderApp("/p/MOD/settings");
 

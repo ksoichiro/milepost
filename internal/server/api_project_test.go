@@ -362,3 +362,21 @@ func TestProjectInboxAndMovedOut(t *testing.T) {
 		t.Fatalf("days out of range: err = %v, want 422", err)
 	}
 }
+
+func TestProjectAgentAutoStartUnblockedOverHTTP(t *testing.T) {
+	t.Parallel()
+	_, c := newTestServer(t)
+	p, err := c.CreateProject(t.Context(), model.CreateProjectInput{Prefix: "MOD", Name: "Mod"})
+	if err != nil || p.AgentAutoStartUnblocked {
+		t.Fatalf("created = %+v, %v, want the setting off", p, err)
+	}
+	for _, on := range []bool{true, false} {
+		if _, err := c.UpdateProject(t.Context(), "MOD", model.UpdateProjectInput{AgentAutoStartUnblocked: &on}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := c.GetProject(t.Context(), "MOD")
+		if err != nil || got.AgentAutoStartUnblocked != on {
+			t.Errorf("AgentAutoStartUnblocked = %+v, %v, want %v", got.AgentAutoStartUnblocked, err, on)
+		}
+	}
+}

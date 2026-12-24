@@ -805,9 +805,9 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 		}
 		autoMerge, _ := normalizeAutoMerge(p.AutoMerge)
 		checkSource, _ := normalizeCheckSource(p.AutoMergeCheckSource)
-		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			p.ID, p.Prefix, p.Name, p.Description, p.NextTaskNumber, optTime(p.ArchivedAt),
-			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, p.RefineReviewToTodo, p.MergedReviewEnabled, string(localFiles), string(instructionPaths), integration, p.MergeMethod, p.LaunchTemplate, p.RepoManaged, p.RepoCloneURL, p.Inbox, p.InboxAutoMove, p.InboxAutoSort, p.AgentAutoStart, string(workKinds), autoMerge, p.AutoMergeCheckCommand, checkSource); err != nil {
+			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, p.RefineReviewToTodo, p.MergedReviewEnabled, string(localFiles), string(instructionPaths), integration, p.MergeMethod, p.LaunchTemplate, p.RepoManaged, p.RepoCloneURL, p.Inbox, p.InboxAutoMove, p.InboxAutoSort, p.AgentAutoStart, string(workKinds), autoMerge, p.AutoMergeCheckCommand, checkSource, p.AgentAutoStartUnblocked); err != nil {
 			return fmt.Errorf("insert project %s: %w", p.Prefix, err)
 		}
 		for _, x := range p.TaskTypes {

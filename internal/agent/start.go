@@ -246,6 +246,9 @@ func (m *Manager) bringUp(ctx context.Context, actor string, id model.DisplayID,
 	if base != nil {
 		comment += fmt.Sprintf(" Branched from `%s` (%s).", base.Branch, base.Task)
 	}
+	if in.ReleasedBy != "" {
+		comment += fmt.Sprintf(" Started outside the auto start hours because its prerequisite %s was closed.", in.ReleasedBy)
+	}
 	if _, err := m.st.RecordAgentStart(bg, actor, id, comment); err != nil {
 		// The session is running; only the bookkeeping failed.
 		slog.Error("record agent start", "task", display, "session", a.ID, "err", err)

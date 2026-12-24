@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -28,7 +29,11 @@ type fakeStore struct {
 	working    int
 	resumes    []model.AgentResumeCandidate
 	candidates []model.AutoStartCandidate
-	rejected   bool
+	// released are the candidates outside the windows, dropped the display IDs
+	// whose release was given up.
+	released []model.AutoStartCandidate
+	dropped  []string
+	rejected bool
 	// rejectedUntil makes a backend rejected until that time; rejected does it
 	// for every backend, with no reset time.
 	rejectedUntil map[string]time.Time
@@ -132,6 +137,25 @@ func (f *fakeStore) AutoStartCandidates(_ context.Context, triedSince time.Time)
 	return append([]model.AutoStartCandidate(nil), f.candidates...), nil
 }
 
+func (f *fakeStore) ReleasedAutoStartCandidates(context.Context) ([]model.AutoStartCandidate, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]model.AutoStartCandidate(nil), f.released...), nil
+}
+
+func (f *fakeStore) DropAutoStartRelease(_ context.Context, id model.DisplayID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.dropped = append(f.dropped, id.String())
+	f.removeReleased(id)
+	return nil
+}
+
+// removeReleased needs the lock.
+func (f *fakeStore) removeReleased(id model.DisplayID) {
+	f.released = slices.DeleteFunc(f.released, func(c model.AutoStartCandidate) bool { return c.DisplayID == id })
+}
+
 func (f *fakeStore) AgentRateLimitRejectedUntil(_ context.Context, since time.Time, backend string) (bool, time.Time, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -190,6 +214,7 @@ func (f *fakeStarter) Start(_ context.Context, actor string, id model.DisplayID,
 	f.st.mu.Lock()
 	defer f.st.mu.Unlock()
 	f.st.working++
+	f.st.removeReleased(id)
 	for i, c := range f.st.candidates {
 		if c.DisplayID == id {
 			f.st.candidates = append(f.st.candidates[:i], f.st.candidates[i+1:]...)

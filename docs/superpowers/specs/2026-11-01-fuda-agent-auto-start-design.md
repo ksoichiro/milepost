@@ -75,7 +75,9 @@ its end. Windows that cover every hour of every day make one period over
 the days the scheduler looks at (yesterday to a week ahead), so its start
 moves at each midnight and "tried" lasts a day there.
 
-Outside every window the scheduler starts nothing. Sessions already
+Outside every window the scheduler starts nothing, except a task whose
+prerequisite was just finished in a project that asks for it
+(`2026-12-24-milepost-auto-start-unblocked-design.md`). Sessions already
 running keep running; nothing is stopped when a window ends.
 
 ### 3.2 What is working, and the limit N

@@ -68,6 +68,9 @@ type StartInput struct {
 	// start from. Empty means origin/HEAD, except that a scheduled start
 	// picks the branch of its open prerequisite by itself.
 	BaseBranch string
+	// ReleasedBy is the display ID of the prerequisite whose finish made the
+	// scheduler start the task outside its windows. Only the start comment uses it.
+	ReleasedBy string
 }
 
 // startBase is where a new session's branch is cut from another task's
