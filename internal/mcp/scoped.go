@@ -16,7 +16,7 @@ import (
 // NewScopedServer deliberately registers no unscoped tool or resource.
 func NewScopedServer(version string) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "milepost", Version: version}, nil)
-	addScoped(s, "list_projects", "List granted Milepost projects.", func(ctx context.Context, t *store.MCPTasks, _ struct{}) ([]store.MCPProject, error) {
+	addScoped(s, "list_projects", "List granted Milepost projects. repo_url is the project's GitHub repository, empty when unknown.", func(ctx context.Context, t *store.MCPTasks, _ struct{}) ([]store.MCPProject, error) {
 		return t.Projects(ctx)
 	})
 	type listInput struct {
@@ -61,7 +61,7 @@ func NewScopedServer(version string) *mcp.Server {
 	})
 
 	addScoped(s, "get_usage_docs", "Read the available operations for remote OAuth grants.", func(_ context.Context, _ *store.MCPTasks, _ struct{}) (map[string]string, error) {
-		return map[string]string{"usage": "Use list_projects, list_tasks or search_tasks to find a task, then get_task. A write-enabled grant can create or update tasks, edit its own comments, reorder tasks, link or unlink allowed tasks, and record pull requests and branches. No delete, project management, or agent operation is available."}, nil
+		return map[string]string{"usage": "Use list_projects, list_tasks or search_tasks to find a task, then get_task. The prefix of a task ID (MOD in MOD-42) names its project, and that project's repo_url in list_projects is the GitHub repository to work in; it grants no access to GitHub. A write-enabled grant can create or update tasks, edit its own comments, reorder tasks, link or unlink allowed tasks, and record pull requests and branches. No delete, project management, or agent operation is available."}, nil
 	})
 	addScoped(s, "search_tasks", "Search granted tasks by title, body or comment text.", func(ctx context.Context, t *store.MCPTasks, in listInput) ([]store.MCPTask, error) {
 		return t.List(ctx, in.Project, in.Query, in.Limit, in.Offset)

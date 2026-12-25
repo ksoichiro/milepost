@@ -7,10 +7,12 @@ import (
 	"strings"
 
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/repourl"
 )
 
 // MCPTasks is the task surface available to a scoped remote MCP grant.
 // It never returns task relations, agent sessions, or local repository paths.
+// It does return the GitHub URL of a granted project's repository.
 type MCPTasks struct {
 	store    *Store
 	projects map[string]struct{}
@@ -21,6 +23,9 @@ type MCPTasks struct {
 type MCPProject struct {
 	Prefix string `json:"prefix"`
 	Name   string `json:"name"`
+	// RepoURL is the GitHub URL of the origin remote, or empty when it cannot
+	// be determined. A remote client finds the repository with it.
+	RepoURL string `json:"repo_url"`
 }
 
 type MCPTask struct {
@@ -93,7 +98,11 @@ func (m *MCPTasks) Projects(ctx context.Context) ([]MCPProject, error) {
 	out := []MCPProject{}
 	for _, p := range all {
 		if m.allows(p.ID) {
-			out = append(out, MCPProject{Prefix: p.Prefix, Name: p.Name})
+			item := MCPProject{Prefix: p.Prefix, Name: p.Name}
+			if p.RepoPath != nil {
+				item.RepoURL = repourl.Origin(ctx, *p.RepoPath)
+			}
+			out = append(out, item)
 		}
 	}
 	return out, err
