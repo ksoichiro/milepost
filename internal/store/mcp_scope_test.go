@@ -1,7 +1,10 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/ksoichiro/milepost/internal/model"
@@ -65,6 +68,66 @@ func TestScopedMCPTasks(t *testing.T) {
 	detail, err := ro.Get(ctx, item.ID)
 	if err != nil || detail.Task.Title != "updated" || len(detail.Comments) != 1 || detail.Comments[0].Body != "verified" {
 		t.Fatalf("detail: %+v, %v", detail, err)
+	}
+}
+
+func TestScopedMCPProjectsRepoURL(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	repo := func(origin string) *string {
+		t.Helper()
+		dir := t.TempDir()
+		cmds := [][]string{{"init", "-q"}}
+		if origin != "" {
+			cmds = append(cmds, []string{"remote", "add", "origin", origin})
+		}
+		for _, args := range cmds {
+			if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, out)
+			}
+		}
+		return &dir
+	}
+	var granted []string
+	for _, p := range []struct {
+		prefix string
+		path   *string
+		grant  bool
+	}{
+		{"GHP", repo("https://user:token@github.com/o/r.git"), true},
+		{"LOC", repo("/srv/git/repo.git"), true},
+		{"NOR", repo(""), true},
+		{"NOP", nil, true},
+		{"OTHER", repo("git@github.com:o/hidden.git"), false},
+	} {
+		got, err := s.CreateProject(ctx, "owner", model.CreateProjectInput{Prefix: p.prefix, Name: p.prefix, RepoPath: p.path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.grant {
+			granted = append(granted, got.ID)
+		}
+	}
+	projects, err := s.MCPTasks(granted, false, "mcp:client").Projects(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	urls := map[string]string{}
+	for _, p := range projects {
+		urls[p.Prefix] = p.RepoURL
+	}
+	if len(urls) != 4 || urls["GHP"] != "https://github.com/o/r" || urls["LOC"] != "" || urls["NOR"] != "" || urls["NOP"] != "" {
+		t.Fatalf("repo urls = %v", urls)
+	}
+	b, err := json.Marshal(projects)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, leak := range []string{"user", "token", "hidden", "/srv/git", "repo_path"} {
+		if strings.Contains(string(b), leak) {
+			t.Errorf("projects leak %q: %s", leak, b)
+		}
 	}
 }
 

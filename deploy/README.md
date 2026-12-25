@@ -585,6 +585,12 @@ client needs. Tick the write box only when it should create or update
 tasks, edit its own comments, reorder tasks, manage links between granted tasks,
 or record pull requests and branches. Try the first connection with a disposable project.
 The resulting access token is for MCP only and lasts at most one hour.
+The client can read the tasks of the granted projects and the URL of each
+project's GitHub repository, so that it knows which one to work in. The URL
+names the owner and the repository even when it is private, but gives no access to
+GitHub. If a project shows no URL, check that its settings have a repository
+path and that `git remote get-url origin` there names a github.com repository;
+a corrected remote shows up within a minute.
 The grant lasts thirty days; refresh tokens rotate. Using a spent refresh
 token again for its original client revokes that grant.
 

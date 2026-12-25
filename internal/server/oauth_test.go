@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -35,6 +36,15 @@ func TestRemoteOAuthMCP(t *testing.T) {
 		if _, err := st.CreateTask(ctx, "owner", p, model.CreateTaskInput{Title: p + " example"}); err != nil {
 			t.Fatal(err)
 		}
+	}
+	repoDir := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "git@github.com:o/r.git"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repoDir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if _, err := st.UpdateProject(ctx, "owner", "OWNER", model.UpdateProjectInput{RepoPath: &repoDir}); err != nil {
+		t.Fatal(err)
 	}
 	const origin = "https://milepost.example"
 	const resource = origin + "/mcp"
@@ -165,6 +175,19 @@ func TestRemoteOAuthMCP(t *testing.T) {
 	}
 	if got := invoke(roSession, "list_tasks", nil, false); !strings.Contains(got, "OWNER example") || strings.Contains(got, "SECRET example") {
 		t.Fatal("task list was not grant-scoped")
+	}
+	// A remote client cannot use the server's paths, only the repository URL.
+	if got := invoke(roSession, "list_projects", nil, false); !strings.Contains(got, "repo_url") || !strings.Contains(got, "https://github.com/o/r") ||
+		strings.Contains(got, "repo_path") || strings.Contains(got, repoDir) || strings.Contains(got, "SECRET") {
+		t.Fatalf("scoped projects = %s", got)
+	}
+	for _, tool := range result.Tools {
+		if tool.Name == "list_projects" && !strings.Contains(tool.Description, "repo_url") {
+			t.Errorf("list_projects description lacks repo_url: %q", tool.Description)
+		}
+	}
+	if got := invoke(roSession, "get_usage_docs", nil, false); !strings.Contains(got, "repo_url") {
+		t.Errorf("scoped usage docs lack repo_url: %s", got)
 	}
 	invoke(roSession, "get_task", map[string]any{"id": "SECRET-1"}, true)
 	invoke(roSession, "list_milestones", map[string]any{"project": "SECRET"}, true)
