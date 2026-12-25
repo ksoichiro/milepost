@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -405,7 +406,7 @@ func TestGetUsageDocs(t *testing.T) {
 func TestServerAdvertisesInstructions(t *testing.T) {
 	cs, _ := newSession(t, "agent")
 	got := cs.InitializeResult().Instructions
-	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks", "call link_pull_request", "related_to", "inbox", "get_usage_docs", "category todo", "TBD", "shown alone"} {
+	for _, want := range []string{"repo_path", "repo_url", "refine_language", "commit", "task IDs", "search_tasks", "call link_pull_request", "related_to", "inbox", "get_usage_docs", "category todo", "TBD", "shown alone"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("instructions missing %q:\n%s", want, got)
 		}
@@ -442,6 +443,57 @@ func TestListProjectsTextShowsRepoPath(t *testing.T) {
 	out = text(t, call(t, cs, "list_projects", nil))
 	if !strings.HasPrefix(out, "- BARE: Bare [inbox]\n") {
 		t.Errorf("list_projects should list the inbox first and mark it: %q", out)
+	}
+}
+
+func TestListProjectsShowsRepoURL(t *testing.T) {
+	cs, c := newSession(t, "agent")
+	ctx := context.Background()
+	dir, noOrigin := t.TempDir(), t.TempDir()
+	for _, args := range [][]string{
+		{"-C", dir, "init", "-q"},
+		{"-C", dir, "remote", "add", "origin", "https://user:token@github.com/o/r.git"},
+		{"-C", noOrigin, "init", "-q"},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if _, err := c.UpdateProject(ctx, "MOD", model.UpdateProjectInput{RepoPath: &dir}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "NOR", Name: "NoRemote", RepoPath: &noOrigin}); err != nil {
+		t.Fatal(err)
+	}
+	res := call(t, cs, "list_projects", nil)
+	out := text(t, res)
+	if !strings.Contains(out, "- MOD: Module ("+dir+") [repo: https://github.com/o/r]\n") {
+		t.Errorf("text lacks the repository URL: %q", out)
+	}
+	if !strings.Contains(out, "- NOR: NoRemote ("+noOrigin+")\n") {
+		t.Errorf("a project without an origin should show no URL: %q", out)
+	}
+	urls := map[string]any{}
+	list, _ := structured(t, res)["items"].([]any)
+	for _, it := range list {
+		p := it.(map[string]any)
+		urls[p["prefix"].(string)] = p["repo_url"]
+		if _, ok := p["repo_path"]; !ok {
+			t.Errorf("item lost the project fields: %v", p)
+		}
+		if _, ok := p["open_task_count"]; ok {
+			t.Errorf("item carries the web UI counts: %v", p)
+		}
+	}
+	if len(urls) != 2 || urls["MOD"] != "https://github.com/o/r" || urls["NOR"] != "" {
+		t.Errorf("repo_url = %v", urls)
+	}
+	raw, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "user:") || strings.Contains(string(raw), "token@") {
+		t.Errorf("result leaks the remote's credentials: %s", raw)
 	}
 }
 
