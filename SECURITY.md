@@ -21,6 +21,11 @@ such as a Tailscale tailnet. It is not designed to be exposed to the internet
 directly. Reports that assume a deployment outside this model are still
 welcome, but the defaults below are deliberate.
 
+Running agents on other machines than the server is designed but not built. The
+planned trust model is in sections 8.1 to 8.4 of
+[the remote runner design](docs/superpowers/specs/2026-12-27-milepost-remote-runner-design.md).
+Everything below describes the current single-machine setup.
+
 ### Network
 
 - The server binds to `127.0.0.1:3832` and does not speak TLS. TLS is expected
