@@ -5,7 +5,7 @@ package mcp
 // named by their short names because clients add their own prefixes.
 const Instructions = `milepost is a personal issue tracker. Agents write tasks during the day and one human triages them.
 
-Projects: the project for the current repository is the one whose repo_path (shown by list_projects) equals the repository's main checkout. In a git worktree, that is the parent directory of "git rev-parse --git-common-dir". If no project matches, ask the user. A task with no clear project goes to the inbox project (marked in list_projects), not a guessed one. Create projects only when the owner asks.
+Projects: the current repository's project is the one whose repo_path (see list_projects) equals its main checkout (in a git worktree, the parent of "git rev-parse --git-common-dir"). On another machine, match repo_url to origin. If none matches, ask the user. A task with no clear project goes to the inbox project (marked in list_projects), not a guessed one. Create projects only when the owner asks.
 
 Language: write task titles, descriptions and comments in the project's refine_language, or in the server's default language when it is unset (list_projects shows it).
 

@@ -480,6 +480,7 @@ On a server with scoped OAuth enabled, start the login from your local MCP
 client. The browser opens a separate Milepost consent page. Confirm the
 client and loopback callback, enter the owner token on that page, and
 enter the project prefixes to grant. Select the write option only if the
-client needs to manage tasks and comments or record related work such as a pull request. After Authorize, the
+client needs to manage tasks and comments or record related work such as a pull request. The client also
+sees the GitHub repository URL of each granted project. After Authorize, the
 browser returns to the client. This is separate from Web UI authentication;
 it does not give the client the owner's credential.
