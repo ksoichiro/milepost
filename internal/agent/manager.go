@@ -77,6 +77,9 @@ type StartInput struct {
 	// ReleasedBy is the display ID of the prerequisite whose finish made the
 	// scheduler start the task outside its windows. Only the start comment uses it.
 	ReleasedBy string
+	// Runner names a runner of the project's list to start on. Empty means the
+	// first one that is there.
+	Runner string
 }
 
 // startBase is where a new session's branch is cut from another task's
@@ -618,9 +621,50 @@ func (m *Manager) Session(ctx context.Context, sessionID string) (*model.AgentSe
 	if err != nil {
 		return nil, err
 	}
-	// A chat has no worktree, and an empty path must not match a preview.
-	if a.Kind != model.AgentKindChat {
-		a.PreviewURL = m.PreviewURL(a.WorktreePath)
+	if a.RunnerID == model.LocalRunnerID {
+		a.Runner = model.LocalRunnerID
+		// A chat has no worktree, and an empty path must not match a preview.
+		if a.Kind != model.AgentKindChat {
+			a.PreviewURL = m.PreviewURL(a.WorktreePath)
+		}
+		return a, nil
+	}
+	if a.RunnerID == "" {
+		a.RunnerWait, err = m.startWait(ctx, a)
+		return a, err
+	}
+	r, err := m.st.RunnerByID(ctx, a.RunnerID)
+	if err != nil {
+		return nil, err
+	}
+	a.Runner = r.Name
+	if !r.Online {
+		// A revoked runner has ended the session, which says so itself.
+		if a.State != model.AgentFinished && r.RevokedAt == nil {
+			a.RunnerWait = &model.RunnerWait{Runner: r.Name, Status: r.Status, Reason: "Runner " + r.Name + " is offline", Since: r.LastSeenAt}
+		}
+		return a, nil
+	}
+	for _, p := range r.Previews {
+		if a.WorktreePath != "" && p.Worktree == a.WorktreePath {
+			a.PreviewURL = &p.URL
+		}
 	}
 	return a, nil
+}
+
+// startWait says what a start waits for that no runner has taken yet, or nil
+// when one is about to.
+func (m *Manager) startWait(ctx context.Context, a *model.AgentSession) (*model.RunnerWait, error) {
+	if a.State != model.AgentStarting {
+		return nil, nil
+	}
+	m.mu.Lock()
+	pl := m.provisioning[a.ID]
+	m.mu.Unlock()
+	chosen := ""
+	if pl != nil && pl.remote() {
+		chosen = pl.q.runner()
+	}
+	return m.st.RunnerWait(ctx, a.ProjectID, chosen, a.Backend, model.RunnerJobWorktreeCreate)
 }

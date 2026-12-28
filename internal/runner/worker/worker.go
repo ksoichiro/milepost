@@ -43,6 +43,12 @@ type SessionLister interface {
 	Sessions() ([]string, bool)
 }
 
+// PreviewLister is an Executor on a machine that serves previews of worktrees.
+// Previews returns those that run and can be opened from another machine.
+type PreviewLister interface {
+	Previews() []model.RunnerPreview
+}
+
 // FileKeeper is an Executor that leaves files of agent sessions on the machine.
 // KeepFiles is called after every heartbeat with how long they stay, and does
 // not wait for their removal.
@@ -293,6 +299,9 @@ func (w *Worker) beat(ctx context.Context, starting bool) (*model.RunnerHeartbea
 		if live, known := e.Sessions(); known {
 			in.Sessions = &live
 		}
+	}
+	if e, ok := w.o.Exec.(PreviewLister); ok {
+		in.Previews = e.Previews()
 	}
 	sent := wallNow()
 	out, err := w.o.API.Heartbeat(ctx, in)

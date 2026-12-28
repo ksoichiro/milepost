@@ -1429,9 +1429,17 @@
             ],
             "type": "string"
           },
+          "runner": {
+            "description": "Name of that runner",
+            "type": "string"
+          },
           "runner_id": {
             "description": "The runner the session is on: local for the server's own machine, empty while the start waits for a runner",
             "type": "string"
+          },
+          "runner_wait": {
+            "$ref": "#/components/schemas/RunnerWait",
+            "description": "Set while the start waits for a runner, or while the runner of a session that is not finished cannot be reached"
           },
           "state": {
             "type": "string"
@@ -1574,6 +1582,10 @@
           },
           "prompt": {
             "description": "First message to the agent; must not be blank",
+            "type": "string"
+          },
+          "runner": {
+            "description": "Name of a runner of the project's list to start on, even while it is offline; empty means the first one that is online",
             "type": "string"
           }
         },
@@ -4814,6 +4826,10 @@
           "check": {
             "$ref": "#/components/schemas/RunnerPathCheck"
           },
+          "last_seen_at": {
+            "format": "date-time",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -6323,6 +6339,16 @@
             "format": "date-time",
             "type": "string"
           },
+          "sessions": {
+            "description": "Live agent sessions on it, in the list of runners only",
+            "items": {
+              "$ref": "#/components/schemas/RunnerSession"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "status": {
             "enum": [
               "not_connected",
@@ -6708,6 +6734,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "display_id": {
+            "description": "The task the job is for, when it is for one",
+            "type": "string"
+          },
           "error": {
             "type": "string"
           },
@@ -6739,6 +6769,10 @@
             "description": "Name of the runner that claimed it last",
             "type": "string"
           },
+          "session_id": {
+            "description": "The agent session the job is for, when it is for one",
+            "type": "string"
+          },
           "state": {
             "enum": [
               "waiting",
@@ -6748,6 +6782,10 @@
               "canceled"
             ],
             "type": "string"
+          },
+          "wait": {
+            "$ref": "#/components/schemas/RunnerWait",
+            "description": "What a waiting job waits for"
           }
         },
         "required": [
@@ -7007,6 +7045,44 @@
         ],
         "type": "object"
       },
+      "RunnerSession": {
+        "additionalProperties": false,
+        "properties": {
+          "display_id": {
+            "description": "The task it works on or asks about; empty for a chat about no task",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "task",
+              "chat"
+            ],
+            "type": "string"
+          },
+          "project_prefix": {
+            "description": "Empty for a help chat",
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "kind",
+          "display_id",
+          "project_prefix",
+          "title",
+          "state"
+        ],
+        "type": "object"
+      },
       "RunnerTool": {
         "additionalProperties": false,
         "properties": {
@@ -7025,6 +7101,43 @@
         ],
         "type": "object"
       },
+      "RunnerWait": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "description": "Why it cannot be done now, without a period; empty when the runner is online and takes it when it has room",
+            "type": "string"
+          },
+          "runner": {
+            "description": "Name of the runner it waits for; empty when no runner could do it",
+            "type": "string"
+          },
+          "since": {
+            "description": "When the runner was last seen, while it is offline",
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "not_connected",
+              "online",
+              "offline",
+              "disabled",
+              "revoked",
+              "needs_update",
+              "server_older",
+              ""
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "runner",
+          "status",
+          "reason"
+        ],
+        "type": "object"
+      },
       "RunningRefinement": {
         "additionalProperties": false,
         "properties": {
@@ -7039,6 +7152,10 @@
           },
           "refinement_id": {
             "type": "string"
+          },
+          "runner_wait": {
+            "$ref": "#/components/schemas/RunnerWait",
+            "description": "What the run waits for, when that is a runner"
           },
           "started_at": {
             "format": "date-time",

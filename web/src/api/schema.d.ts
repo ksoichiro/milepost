@@ -2809,8 +2809,12 @@ export interface components {
              * @enum {string}
              */
             resume_kind?: "usage_limit" | "sign_in" | "";
+            /** @description Name of that runner */
+            runner?: string;
             /** @description The runner the session is on: local for the server's own machine, empty while the start waits for a runner */
             runner_id?: string;
+            /** @description Set while the start waits for a runner, or while the runner of a session that is not finished cannot be reached */
+            runner_wait?: components["schemas"]["RunnerWait"];
             state: string;
             state_detail: string;
             /** @description The task a chat asks about; null for a task session and for a plain project chat */
@@ -2859,6 +2863,8 @@ export interface components {
             permission_mode?: string;
             /** @description First message to the agent; must not be blank */
             prompt: string;
+            /** @description Name of a runner of the project's list to start on, even while it is offline; empty means the first one that is online */
+            runner?: string;
         };
         AgentStatus: {
             /**
@@ -3947,6 +3953,8 @@ export interface components {
         };
         ProjectRunner: {
             check?: components["schemas"]["RunnerPathCheck"];
+            /** Format: date-time */
+            last_seen_at?: string;
             name: string;
             /** @description The project's main checkout on that machine */
             repo_path: string;
@@ -4376,6 +4384,8 @@ export interface components {
             protocol: number;
             /** Format: date-time */
             revoked_at?: string;
+            /** @description Live agent sessions on it, in the list of runners only */
+            sessions?: components["schemas"]["RunnerSession"][] | null;
             /** @enum {string} */
             status: "not_connected" | "online" | "offline" | "disabled" | "revoked" | "needs_update" | "server_older";
             version: string;
@@ -4503,6 +4513,8 @@ export interface components {
             class: "ai" | "ops";
             /** Format: date-time */
             created_at: string;
+            /** @description The task the job is for, when it is for one */
+            display_id?: string;
             error?: string;
             /** Format: date-time */
             finished_at?: string;
@@ -4516,8 +4528,12 @@ export interface components {
             result?: unknown;
             /** @description Name of the runner that claimed it last */
             runner?: string;
+            /** @description The agent session the job is for, when it is for one */
+            session_id?: string;
             /** @enum {string} */
             state: "waiting" | "running" | "succeeded" | "failed" | "canceled";
+            /** @description What a waiting job waits for */
+            wait?: components["schemas"]["RunnerWait"];
         };
         RunnerJobLog: {
             /**
@@ -4611,16 +4627,42 @@ export interface components {
             runner_id: string;
             token: string;
         };
+        RunnerSession: {
+            /** @description The task it works on or asks about; empty for a chat about no task */
+            display_id: string;
+            /** @enum {string} */
+            kind: "task" | "chat";
+            /** @description Empty for a help chat */
+            project_prefix: string;
+            session_id: string;
+            state: string;
+            title: string;
+        };
         RunnerTool: {
             found: boolean;
             signed_in?: boolean;
             version?: string;
+        };
+        RunnerWait: {
+            /** @description Why it cannot be done now, without a period; empty when the runner is online and takes it when it has room */
+            reason: string;
+            /** @description Name of the runner it waits for; empty when no runner could do it */
+            runner: string;
+            /**
+             * Format: date-time
+             * @description When the runner was last seen, while it is offline
+             */
+            since?: string;
+            /** @enum {string} */
+            status: "not_connected" | "online" | "offline" | "disabled" | "revoked" | "needs_update" | "server_older" | "";
         };
         RunningRefinement: {
             display_id: string;
             project_prefix: string;
             queued: boolean;
             refinement_id: string;
+            /** @description What the run waits for, when that is a runner */
+            runner_wait?: components["schemas"]["RunnerWait"];
             /** Format: date-time */
             started_at: string;
             title: string;

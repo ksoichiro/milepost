@@ -79,7 +79,7 @@ func (m *Manager) prepareStart(ctx context.Context, id model.DisplayID, in Start
 	if _, err = m.checkPendingImages(d.ProjectID, in.ImageIDs); err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
-	if pl, err = m.projectPlace(ctx, p, cmp.Or(in.Backend, model.AgentBackendClaude)); err != nil {
+	if pl, err = m.startPlace(ctx, p, cmp.Or(in.Backend, model.AgentBackendClaude), in.Runner); err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
 	if !pl.remote() {
@@ -318,7 +318,7 @@ func (m *Manager) startInBackground(ctx context.Context, actor string, id model.
 		return nil, err
 	}
 	if pl.remote() {
-		if err := m.st.SaveAgentJobPlan(bg, job.ID, startPlan{Base: base, ReleasedBy: in.ReleasedBy}); err != nil {
+		if err := m.st.SaveAgentJobPlan(bg, job.ID, startPlan{Base: base, ReleasedBy: in.ReleasedBy, Runner: pl.q.runner()}); err != nil {
 			slog.Error("save start plan", "job", job.ID, "err", err)
 		}
 	}

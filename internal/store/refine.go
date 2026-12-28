@@ -574,7 +574,19 @@ func (s *Store) ListRunningRefinements(ctx context.Context) ([]model.RunningRefi
 			}
 			out = append(out, x)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil || len(out) == 0 {
+			return err
+		}
+		runners, err := s.runnersTx(tx)
+		if err != nil {
+			return err
+		}
+		for i := range out {
+			if out[i].RunnerWait, err = s.refinementWaitTx(tx, runners, out[i].RefinementID); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

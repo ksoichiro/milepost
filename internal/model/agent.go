@@ -80,6 +80,9 @@ type AgentSession struct {
 	Attention      string     `json:"attention" doc:"Why milepost stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise"`
 	// RunnerID is empty while a start waits for a runner to take it.
 	RunnerID string `json:"runner_id" required:"false" doc:"The runner the session is on: local for the server's own machine, empty while the start waits for a runner"`
+	// Runner and RunnerWait are filled by the server when one session is read.
+	Runner     string      `json:"runner,omitempty" required:"false" doc:"Name of that runner"`
+	RunnerWait *RunnerWait `json:"runner_wait,omitempty" required:"false" doc:"Set while the start waits for a runner, or while the runner of a session that is not finished cannot be reached"`
 	// RunnerRepoPath is where the repository is on a Remote Runner.
 	RunnerRepoPath string `json:"-"`
 	// HostMissed counts the heartbeats in a row of the session's Remote Runner

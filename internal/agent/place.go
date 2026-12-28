@@ -77,6 +77,27 @@ func (m *Manager) projectPlace(ctx context.Context, p *model.Project, tool strin
 	return m.here(*p.RepoPath), nil
 }
 
+// startPlace is projectPlace for a start on a runner the owner may have named.
+// The path is left to the job, which takes it from the project's list.
+func (m *Manager) startPlace(ctx context.Context, p *model.Project, tool, runner string) (*place, error) {
+	if runner == "" {
+		return m.projectPlace(ctx, p, tool)
+	}
+	if !m.cfg.RemoteSessions && runner != model.LocalRunnerID {
+		return nil, fmt.Errorf("%w: this server does not start agents on runners", store.ErrInvalid)
+	}
+	c, err := m.st.ChooseNamedRunner(ctx, p.ID, runner, tool, model.RunnerJobWorktreeCreate)
+	if err != nil {
+		return nil, err
+	}
+	if !c.Queued {
+		return m.projectPlace(ctx, p, tool)
+	}
+	pl := m.there(p.ID, c.RunnerID, "")
+	pl.q.tool = tool
+	return pl, nil
+}
+
 // sourcePlace is where the work on a project's repository itself is done, apart
 // from its sessions: merges, checks and pull requests. Its repo is empty when
 // the project has no checkout there.

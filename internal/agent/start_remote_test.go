@@ -2,8 +2,10 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -412,4 +414,82 @@ func TestServerWithoutTools(t *testing.T) {
 	}
 	m.cfg.RemoteSessions = false
 	unavailable(why)
+}
+
+// addRunner adds a runner that has never connected to the project's list.
+func (r *remoteRig) addRunner(name, path string, first bool) {
+	r.Helper()
+	en, err := r.st.AddRunner(r.Context(), name)
+	r.must(err)
+	_, err = r.st.RegisterRunner(r.Context(), en.Code)
+	r.must(err)
+	list := []model.ProjectRunnerInput{{Runner: "studio", RepoPath: r.repo}, {Runner: name, RepoPath: path}}
+	if first {
+		slices.Reverse(list)
+	}
+	_, err = r.st.SetProjectRunners(r.Context(), "test", "RUN", list)
+	r.must(err)
+}
+
+func TestRemoteStartOnAChosenRunner(t *testing.T) {
+	t.Parallel()
+	r, m, h := sessionRig(t)
+	r.addRunner("attic", "/attic", false)
+	r.start()
+	_, err := m.StartAsync(t.Context(), "test", run1(), StartInput{Prompt: "go", Runner: "cellar"})
+	if !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("a runner outside the list: %v", err)
+	}
+	acc, err := m.StartAsync(t.Context(), "test", run1(), StartInput{Prompt: "go", Runner: "attic"})
+	r.must(err)
+	eventually(t, "the job for attic", func() bool {
+		jobs, err := r.st.ListRunnerJobs(t.Context(), model.RunnerJobWaiting, "attic")
+		r.must(err)
+		return len(jobs) == 1
+	})
+	a, err := m.Session(t.Context(), acc.Session.ID)
+	r.must(err)
+	if w := a.RunnerWait; a.Runner != "" || w == nil || w.Runner != "attic" || w.Status != model.RunnerNotConnected {
+		t.Fatalf("session on %q waits for %+v", a.Runner, w)
+	}
+	// studio is there, and still leaves it alone.
+	if n := r.count(model.RunnerJobWorktreeCreate); n != 0 {
+		t.Fatalf("studio made %d worktrees", n)
+	}
+
+	// The choice outlives the server.
+	jobs, err := r.st.PlannedAgentJobs(t.Context())
+	r.must(err)
+	var plan startPlan
+	r.must(json.Unmarshal(jobs[0].Plan, &plan))
+	if plan.Runner == "" || plan.Runner == r.runnerID {
+		t.Fatalf("the plan names runner %q", plan.Runner)
+	}
+	m.Stop(acc.Session.ID)
+	r.wantNothing(h)
+}
+
+func TestRemoteStartOnTheSecondRunner(t *testing.T) {
+	t.Parallel()
+	r, m, h := sessionRig(t)
+	r.addRunner("attic", "/attic", true)
+	acc, err := m.StartAsync(t.Context(), "test", run1(), StartInput{Prompt: "go", Runner: "studio"})
+	r.must(err)
+	r.start()
+	r.wantStarted(h)
+
+	preview := "https://studio.example.ts.net/x/"
+	a, err := m.Session(t.Context(), acc.Session.ID)
+	r.must(err)
+	if a.Runner != "studio" || a.RunnerWait != nil || a.PreviewURL != nil {
+		t.Fatalf("session = %+v", a)
+	}
+	_, err = r.st.HeartbeatRunner(t.Context(), r.runnerID, model.RunnerHeartbeat{InstanceID: r.instance, Protocol: model.RunnerProtocol,
+		Previews: []model.RunnerPreview{{Worktree: a.WorktreePath, URL: preview}}})
+	r.must(err)
+	a, err = m.Session(t.Context(), a.ID)
+	r.must(err)
+	if a.PreviewURL == nil || *a.PreviewURL != preview {
+		t.Fatalf("preview = %v", a.PreviewURL)
+	}
 }

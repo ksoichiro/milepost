@@ -145,48 +145,14 @@ func (s *Store) RemoteRunnerListed(ctx context.Context) (bool, error) {
 	return found, err
 }
 
-// RunnerUnavailable says why no runner would take a job of the kind now, or
-// "" when one would. pinnedID names the only runner that may run it.
+// RunnerUnavailable says why no runner would take a job of the kind now, or ""
+// when one would. A pinned runner is the only one that counts.
 func (s *Store) RunnerUnavailable(ctx context.Context, projectID, pinnedID, kind string) (string, error) {
-	k, ok := model.RunnerJobKinds[kind]
-	if !ok {
-		return "", fmt.Errorf("%w: unknown runner job kind %q", ErrInvalid, kind)
+	w, err := s.RunnerWait(ctx, projectID, pinnedID, "", kind)
+	if err != nil || w == nil {
+		return "", err
 	}
-	var reason string
-	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		runners, err := s.runnersTx(tx)
-		if err != nil {
-			return err
-		}
-		// A pinned job names its path itself.
-		list, of := []projectRunnerRow{{runnerID: pinnedID, path: "-"}}, "this job"
-		if pinnedID == "" {
-			of = runnerListOwner(projectID)
-			if list, err = runnerListTx(tx, projectID); err != nil {
-				return err
-			}
-		}
-		c := chooseRunner(list, runners, k.Tool, k.NeedsPath, k.MinProtocol, of)
-		if c.Online {
-			return nil
-		}
-		if reason = c.Reason; reason != "" {
-			return nil
-		}
-		r := runners[c.RunnerID]
-		switch r.Status {
-		case model.RunnerDisabled:
-			reason = "Runner " + r.Name + " is disabled"
-		case model.RunnerNotConnected:
-			reason = "Runner " + r.Name + " has not connected yet"
-		case model.RunnerOffline:
-			reason = "Runner " + r.Name + " is offline"
-		default:
-			reason = "Runner " + r.Name + " needs a newer milepost for this"
-		}
-		return nil
-	})
-	return reason, err
+	return w.Reason, nil
 }
 
 // AwaitRunnerJob waits until the job has ended and returns it with its result.
@@ -234,15 +200,8 @@ func (s *Store) strandedTx(tx *sql.Tx, id string) (*runnerJobRow, string, error)
 	if err != nil {
 		return nil, "", err
 	}
-	// A pinned job names its path itself.
-	list, of := []projectRunnerRow{{runnerID: j.pinnedID, path: "-"}}, "this job"
-	if j.pinnedID == "" {
-		of = runnerListOwner(j.projectID)
-		if list, err = runnerListTx(tx, j.projectID); err != nil {
-			return nil, "", err
-		}
-	}
-	return j, chooseRunner(list, runners, j.tool, j.needsPath, j.minProtocol(), of).Reason, nil
+	c, err := choiceOfTx(tx, runners, j.projectID, j.pinnedID, j.tool, j.needsPath, j.minProtocol())
+	return j, c.Reason, err
 }
 
 // failStrandedRunnerJob ends a waiting job that nobody is left to run, for
