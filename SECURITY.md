@@ -21,10 +21,13 @@ such as a Tailscale tailnet. It is not designed to be exposed to the internet
 directly. Reports that assume a deployment outside this model are still
 welcome, but the defaults below are deliberate.
 
-Running agents on other machines than the server is designed but not built. The
-planned trust model is in sections 8.1 to 8.4 of
+Running agents on other machines than the server is being built. A machine can
+be registered as a runner today, and the server can ask it to check a repository
+path and to report its tools, models and usage. It gets a token of its own that
+opens only the runner endpoints, and the server stores only the hash. Agents do
+not run there yet. The trust model is in sections 8.1 to 8.4 of
 [the remote runner design](docs/superpowers/specs/2026-12-27-milepost-remote-runner-design.md).
-Everything below describes the current single-machine setup.
+Everything below describes the single-machine setup.
 
 ### Network
 

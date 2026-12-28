@@ -136,6 +136,44 @@ set. Keep it out of `config.toml` itself, which agents may be asked to read.
 | `token_file` | | `token` next to `config.toml` (`~/.config/milepost/token`), skipped when absent. Used when neither `MILEPOST_TOKEN` nor `token_command` is set. A `token_file` that cannot be read stops milepost. |
 | `token` | `MILEPOST_TOKEN` | none. The environment variable wins over everything. The config key is deprecated: it is still read last, with a warning. |
 
+### Runners on other machines
+
+A runner is a machine that does work for a server elsewhere. This is being built
+in steps ([design](superpowers/specs/2026-12-27-milepost-remote-runner-design.md)).
+Today a runner can be connected, reports which of `claude`, `codex`, `git` and
+`gh` it has, and checks the repository paths you give it. Refine, Ask and agent
+sessions still run on the server's machine, also for a project that lists a
+runner.
+
+The server needs a [token](#server-token) before you can add a runner. The
+machine must reach the server over `https`, for example through
+`tailscale serve`.
+
+1. On a machine with the CLI set up, run `milepost runner add laptop`. It prints a
+   code that works once, for 10 minutes. `--new-code` prints another one for a
+   runner that exists.
+2. On the runner, run
+   `milepost runner register --url https://<server>` and paste the code. This
+   writes the runner's own token to `runner.toml` next to `config.toml`. The
+   runner does not need the server token.
+3. On the runner, run `milepost runner run` and keep it running. Ctrl-C stops it.
+4. Give a project its runners, in the order to try them:
+   `milepost project update ABC --runner laptop=/Users/me/src/abc --runner local`.
+   `local` is the server's own machine with the project's `repo_path`. The option
+   replaces the list, and `--runner ""` clears it.
+5. `milepost runner list` shows each runner's status and tools, and
+   `milepost project show ABC` whether the path was found. A path on a machine
+   that is offline shows "not checked yet" until it is back.
+
+`milepost runner revoke laptop` ends a runner's access. It deletes nothing on that
+machine.
+
+| Key in `runner.toml` | Default |
+| --- | --- |
+| `url`, `name`, `token` | written by `milepost runner register`. The file must be readable by you only. |
+| `max_ai` | 2. AI jobs at a time. |
+| `max_ops` | 4. Other jobs at a time, such as path checks. |
+
 ### Repositories milepost creates
 
 A project without a local repository path can get one from "Create

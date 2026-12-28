@@ -327,6 +327,43 @@ func TestApplyRefinementOverHTTP(t *testing.T) {
 	}
 }
 
+// A project without a runner list keeps the path it always had: the server runs
+// the work itself and queues nothing.
+func TestRefineWithoutRunnersQueuesNothing(t *testing.T) {
+	g := newGateRunner()
+	c := newRefineServer(t, g, "/usr/bin/claude", "")
+	ctx := context.Background()
+	id := seedTask(t, c, t.TempDir())
+	if rs, err := c.ProjectRunners(ctx, "RF"); err != nil || len(rs) != 0 {
+		t.Fatalf("runners = %+v, %v", rs, err)
+	}
+	if _, err := c.StartRefinement(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	waitStarted(t, g)
+	noJobs := func(when string) {
+		t.Helper()
+		if jobs, err := c.ListRunnerJobs(ctx, "", ""); err != nil || len(jobs) != 0 {
+			t.Errorf("jobs %s = %+v, %v", when, jobs, err)
+		}
+	}
+	noJobs("during the run")
+	close(g.release)
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		d, err := c.GetTask(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Refinements) > 0 && d.Refinements[0].State == model.RefinementSucceeded {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("refinement did not succeed")
+		}
+	}
+	noJobs("after the run")
+}
+
 func TestDismissRefinementOverHTTP(t *testing.T) {
 	t.Parallel()
 	g := newGateRunner()

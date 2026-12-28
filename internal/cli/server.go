@@ -214,7 +214,13 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	// Ignored files of stopped sessions' worktrees go after an hour, long
 	// before the task is closed.
 	go agentMgr.RunWorktreeCleaner(sigCtx, agent.AutoMergeSweepInterval)
-	go cleanRefineLogs(sigCtx, filepath.Join(cfg.DataDir, "refine-logs"), time.Duration(cfg.Agent.LogRetention), time.Hour)
+	runLogDir := filepath.Join(cfg.DataDir, "refine-logs")
+	stopRunners, err := startRunners(sigCtx, st, cfg, det, login, runLogDir)
+	if err != nil {
+		return fmt.Errorf("recover runner jobs: %w", err)
+	}
+	defer stopRunners()
+	go cleanRefineLogs(sigCtx, runLogDir, time.Duration(cfg.Agent.LogRetention), time.Hour)
 	hasToken := cfg.Token != ""
 	agentUnavailable := func() string {
 		return server.AgentUnavailableReason(hasToken, cfg.Agent.Stub, agentMgr != nil, agentReason())
@@ -275,6 +281,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		TaskImages:    images.NewTaskStore(cfg.DataDir),
 		Repos:         repoMgr,
 		RepoReader:    runner.Local{},
+		RunnerLogDir:  runLogDir,
 		UpdaterDir:    cfg.UpdaterDir(),
 		UpdaterRepo:   cfg.Updater.RepoPath,
 	}

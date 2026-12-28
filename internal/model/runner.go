@@ -1,0 +1,356 @@
+package model
+
+import (
+	"encoding/json"
+	"slices"
+	"time"
+)
+
+// LocalRunnerID is the fixed ID and name of the runner that is the server's
+// own machine.
+const LocalRunnerID = "local"
+
+// RunnerProtocol is the version of the runner API this build speaks. Raise it
+// when a runner has to know something new to do its work, such as a job kind.
+const RunnerProtocol = 1
+
+// RunnerProtocolSupported reports whether the server gives jobs to a runner
+// that speaks protocol p: its own number and the one before, so that the
+// server can be updated first.
+func RunnerProtocolSupported(p int) bool {
+	return p >= 1 && (p == RunnerProtocol || p == RunnerProtocol-1)
+}
+
+// Runner job classes. Each has its own limit on a runner, so a long AI run
+// does not hold up a merge.
+const (
+	RunnerClassAI  = "ai"
+	RunnerClassOps = "ops"
+)
+
+// Default number of jobs a runner takes at a time per class.
+const (
+	DefaultRunnerMaxAI  = 2
+	DefaultRunnerMaxOps = 4
+)
+
+// Runner job states.
+const (
+	RunnerJobWaiting   = "waiting"
+	RunnerJobRunning   = "running"
+	RunnerJobSucceeded = "succeeded"
+	RunnerJobFailed    = "failed"
+	RunnerJobCanceled  = "canceled"
+)
+
+// Kinds of runner jobs.
+const (
+	RunnerJobRepoCheck        = "repo.check"
+	RunnerJobProbeVersions    = "probe.versions"
+	RunnerJobProbeCodexModels = "probe.codex_models"
+	RunnerJobProbeUsage       = "probe.usage"
+)
+
+// RunnerJobKind describes how the queue treats a kind of job.
+type RunnerJobKind struct {
+	Class string
+	// Repeatable kinds only read, so a lost run is started again. The others
+	// change something and are never run a second time on their own.
+	Repeatable bool
+	// Tool is the program the runner must have, empty for none beyond milepost.
+	Tool string
+	// NeedsPath means the job works in the project's checkout.
+	NeedsPath bool
+}
+
+// RunnerJobKinds is the closed list of what a runner can be asked to do.
+var RunnerJobKinds = map[string]RunnerJobKind{
+	// repo.check carries the path to check and must run where git is missing,
+	// to say so, hence no tool and no needed path.
+	RunnerJobRepoCheck:        {Class: RunnerClassOps, Repeatable: true},
+	RunnerJobProbeVersions:    {Class: RunnerClassOps, Repeatable: true},
+	RunnerJobProbeCodexModels: {Class: RunnerClassOps, Repeatable: true, Tool: "codex"},
+	// The tool of probe.usage is the backend it asks about.
+	RunnerJobProbeUsage: {Class: RunnerClassOps, Repeatable: true},
+}
+
+// RunnerProbeKinds are the kinds the owner can start on a runner.
+var RunnerProbeKinds = []string{RunnerJobProbeVersions, RunnerJobProbeCodexModels, RunnerJobProbeUsage}
+
+// RunnerTool is what a runner says about one program. It never holds paths,
+// environment variables, tokens or configuration.
+type RunnerTool struct {
+	Found   bool   `json:"found"`
+	Version string `json:"version,omitempty" required:"false"`
+	// SignedIn is nil when it does not apply (git) or could not be told.
+	SignedIn *bool `json:"signed_in,omitempty" required:"false"`
+}
+
+// RunnerCapabilities is what a runner found on its machine, by tool name
+// (claude, codex, git, gh).
+type RunnerCapabilities struct {
+	Tools map[string]RunnerTool `json:"tools,omitempty" required:"false"`
+}
+
+// Has reports whether the runner has the tool. An empty name is no demand.
+func (c RunnerCapabilities) Has(tool string) bool { return tool == "" || c.Tools[tool].Found }
+
+// RunnerPreview is a preview server on the runner's machine.
+type RunnerPreview struct {
+	Worktree string `json:"worktree"`
+	URL      string `json:"url"`
+}
+
+// Runner statuses, computed when a runner is read.
+const (
+	RunnerNotConnected = "not_connected"
+	RunnerOnline       = "online"
+	RunnerOffline      = "offline"
+	RunnerDisabled     = "disabled"
+	RunnerRevoked      = "revoked"
+	// RunnerNeedsUpdate speaks a protocol older than the server supports.
+	RunnerNeedsUpdate = "needs_update"
+	// RunnerServerOlder speaks a protocol newer than the server's.
+	RunnerServerOlder = "server_older"
+)
+
+// Runner is a machine that runs work for the server.
+type Runner struct {
+	ID           string             `json:"id"`
+	Name         string             `json:"name"`
+	Status       string             `json:"status" enum:"not_connected,online,offline,disabled,revoked,needs_update,server_older"`
+	Online       bool               `json:"online" doc:"Whether the last heartbeat is recent, whatever the status"`
+	Enabled      bool               `json:"enabled"`
+	Protocol     int                `json:"protocol"`
+	Version      string             `json:"version"`
+	OS           string             `json:"os"`
+	Arch         string             `json:"arch"`
+	Capabilities RunnerCapabilities `json:"capabilities"`
+	Previews     []RunnerPreview    `json:"previews"`
+	LastSeenAt   *time.Time         `json:"last_seen_at,omitempty" required:"false"`
+	CreatedAt    time.Time          `json:"created_at"`
+	RevokedAt    *time.Time         `json:"revoked_at,omitempty" required:"false"`
+}
+
+// RunnerEnrollment is the one-time code that registers a runner. The code is
+// shown once and stored only as a hash.
+type RunnerEnrollment struct {
+	Runner    Runner    `json:"runner"`
+	Code      string    `json:"code"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// CreateRunnerInput adds a runner.
+type CreateRunnerInput struct {
+	Name string `json:"name" doc:"Letters, digits, dot, dash and underscore, at most 40"`
+}
+
+// UpdateRunnerInput renames, enables or disables a runner.
+type UpdateRunnerInput struct {
+	Name    *string `json:"name,omitempty" required:"false"`
+	Enabled *bool   `json:"enabled,omitempty" required:"false" doc:"False stops new work and keeps the registration"`
+}
+
+// RunnerProbeInput starts a probe on a runner.
+type RunnerProbeInput struct {
+	Kind    string `json:"kind" enum:"probe.versions,probe.codex_models,probe.usage"`
+	Backend string `json:"backend,omitempty" required:"false" enum:"claude,codex" doc:"Whose usage probe.usage reads; claude when empty"`
+}
+
+// RunnerPathCheck is the result of repo.check.
+type RunnerPathCheck struct {
+	// Path is the checked path. The result says nothing about another one.
+	Path       string    `json:"path"`
+	OK         bool      `json:"ok"`
+	Error      string    `json:"error,omitempty" required:"false"`
+	OriginURL  string    `json:"origin_url,omitempty" required:"false"`
+	MainBranch string    `json:"main_branch,omitempty" required:"false"`
+	CheckedAt  time.Time `json:"checked_at"`
+}
+
+// ProjectRunner is an entry of a project's runner list.
+type ProjectRunner struct {
+	RunnerID string `json:"runner_id"`
+	Name     string `json:"name"`
+	Status   string `json:"status" enum:"not_connected,online,offline,disabled,revoked,needs_update,server_older"`
+	RepoPath string `json:"repo_path" doc:"The project's main checkout on that machine"`
+	// Check is nil until the runner has checked the present path.
+	Check *RunnerPathCheck `json:"check,omitempty" required:"false"`
+}
+
+// ProjectRunnerInput names a runner and the project's path on it.
+type ProjectRunnerInput struct {
+	Runner   string `json:"runner" doc:"Runner name"`
+	RepoPath string `json:"repo_path,omitempty" required:"false" doc:"Absolute path on that machine; leave it out for local, which uses the project's repo_path"`
+}
+
+// RunnerRepoCheckPayload is the payload of repo.check.
+type RunnerRepoCheckPayload struct {
+	Path string `json:"path"`
+}
+
+// RunnerProbeUsagePayload is the payload of probe.usage.
+type RunnerProbeUsagePayload struct {
+	Backend string `json:"backend"`
+}
+
+// RunnerCodexModel is an entry of the probe.codex_models result.
+type RunnerCodexModel struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// RunnerCodexModels is the result of probe.codex_models.
+type RunnerCodexModels struct {
+	Models []RunnerCodexModel `json:"models"`
+}
+
+// RunnerJob is a row of the queue as the owner sees it.
+type RunnerJob struct {
+	ID              string     `json:"id"`
+	Key             string     `json:"key"`
+	Kind            string     `json:"kind"`
+	Class           string     `json:"class" enum:"ai,ops"`
+	Repeatable      bool       `json:"repeatable"`
+	ProjectPrefix   string     `json:"project_prefix,omitempty" required:"false"`
+	PinnedRunner    string     `json:"pinned_runner,omitempty" required:"false" doc:"Name of the only runner that may run it"`
+	Runner          string     `json:"runner,omitempty" required:"false" doc:"Name of the runner that claimed it last"`
+	State           string     `json:"state" enum:"waiting,running,succeeded,failed,canceled"`
+	Claims          int        `json:"claims"`
+	Error           string     `json:"error,omitempty" required:"false"`
+	CancelRequested bool       `json:"cancel_requested"`
+	CreatedAt       time.Time  `json:"created_at"`
+	ClaimedAt       *time.Time `json:"claimed_at,omitempty" required:"false"`
+	FinishedAt      *time.Time `json:"finished_at,omitempty" required:"false"`
+	// Result is set only when a single job is read.
+	Result json.RawMessage `json:"result,omitempty" required:"false"`
+}
+
+// Final reports whether the job has ended.
+func (j RunnerJob) Final() bool { return j.State != RunnerJobWaiting && j.State != RunnerJobRunning }
+
+// RunnerJobSpec is a job to put in the queue.
+type RunnerJobSpec struct {
+	// Key is the owner of the work and the step. Enqueueing a key that exists
+	// returns the existing job.
+	Key  string
+	Kind string
+	// Tool replaces the tool of the kind when set.
+	Tool string
+	// ProjectID is empty for work that belongs to no project, which uses the
+	// default runner list.
+	ProjectID string
+	// PinnedRunnerID names the only runner that may run the job.
+	PinnedRunnerID string
+	Payload        any
+}
+
+// RunnerRegisterInput exchanges a one-time code for a runner token.
+type RunnerRegisterInput struct {
+	Code string `json:"code" minLength:"1" maxLength:"200"`
+}
+
+// RunnerRegistration is the answer to a registration. The token is shown once.
+type RunnerRegistration struct {
+	RunnerID string `json:"runner_id"`
+	Name     string `json:"name"`
+	Token    string `json:"token"`
+}
+
+// RunnerHeldJob is a job a runner holds, with the token of its claim.
+type RunnerHeldJob struct {
+	ID         string `json:"id"`
+	ClaimToken string `json:"claim_token"`
+}
+
+// RunnerHeartbeat is what a runner reports at a fixed interval.
+type RunnerHeartbeat struct {
+	InstanceID string `json:"instance_id" minLength:"1" maxLength:"100"`
+	// Starting is set on the first heartbeat of a process. It replaces the
+	// instance before it, whose jobs are then lost at once.
+	Starting     bool               `json:"starting,omitempty" required:"false"`
+	Protocol     int                `json:"protocol"`
+	Version      string             `json:"version" maxLength:"200"`
+	OS           string             `json:"os" maxLength:"100"`
+	Arch         string             `json:"arch" maxLength:"100"`
+	Capabilities RunnerCapabilities `json:"capabilities"`
+	Previews     []RunnerPreview    `json:"previews,omitempty" required:"false" maxItems:"200"`
+	Jobs         []RunnerHeldJob    `json:"jobs,omitempty" required:"false" maxItems:"200"`
+}
+
+// RunnerHeartbeatReply tells a runner which of its jobs are no longer its own
+// and the times it has to keep.
+type RunnerHeartbeatReply struct {
+	Lost     []string `json:"lost" doc:"Jobs of the request the runner does not hold any more"`
+	Canceled []string `json:"canceled" doc:"Jobs of the request to stop"`
+	// Supported is false when the server gives this runner no jobs because of
+	// its protocol.
+	Supported      bool  `json:"supported"`
+	ServerProtocol int   `json:"server_protocol"`
+	LeaseMS        int64 `json:"lease_ms" doc:"How long a job is held after a claim or heartbeat"`
+	HeartbeatMS    int64 `json:"heartbeat_ms" doc:"How often to send a heartbeat"`
+}
+
+// RunnerClaimRequest asks for jobs of one class.
+type RunnerClaimRequest struct {
+	InstanceID string `json:"instance_id" minLength:"1" maxLength:"100"`
+	Class      string `json:"class" enum:"ai,ops"`
+	Slots      int    `json:"slots" minimum:"0" maximum:"100" doc:"Free slots; 0 only waits for cancellations"`
+	// KnownCanceled keeps a canceled job that is still being stopped from
+	// answering every request at once.
+	KnownCanceled []string `json:"known_canceled,omitempty" required:"false" maxItems:"200"`
+}
+
+// RunnerClaimedJob is a job handed to a runner.
+type RunnerClaimedJob struct {
+	ID         string `json:"id"`
+	Kind       string `json:"kind"`
+	Class      string `json:"class"`
+	Repeatable bool   `json:"repeatable"`
+	ClaimToken string `json:"claim_token"`
+	// RepoPath is the project's checkout on this runner, empty without one.
+	RepoPath string          `json:"repo_path,omitempty" required:"false"`
+	Payload  json.RawMessage `json:"payload,omitempty" required:"false"`
+}
+
+// RunnerClaimReply is the answer to a claim.
+type RunnerClaimReply struct {
+	Jobs     []RunnerClaimedJob `json:"jobs"`
+	Canceled []string           `json:"canceled" doc:"Jobs this runner holds that have to stop"`
+}
+
+// Outcomes a runner reports for a job.
+const (
+	RunnerOutcomeSuccess  = "success"
+	RunnerOutcomeFailure  = "failure"
+	RunnerOutcomeCanceled = "canceled"
+	// RunnerOutcomeHandedBack means the job did not run to its end and changed
+	// nothing, so another runner may take it.
+	RunnerOutcomeHandedBack = "handed_back"
+)
+
+// RunnerJobReport is how a job ended on the runner.
+type RunnerJobReport struct {
+	ClaimToken string          `json:"claim_token" minLength:"1" maxLength:"200"`
+	Outcome    string          `json:"outcome" enum:"success,failure,canceled,handed_back"`
+	Result     json.RawMessage `json:"result,omitempty" required:"false"`
+	Error      string          `json:"error,omitempty" required:"false"`
+}
+
+// RunnerJobLog is a piece of a job's run log.
+type RunnerJobLog struct {
+	ClaimToken string `json:"claim_token" minLength:"1" maxLength:"200"`
+	Offset     int64  `json:"offset" minimum:"0" doc:"Where the data starts in the log, in bytes"`
+	Data       []byte `json:"data" doc:"Base64"`
+}
+
+// RunnerJobLogSize is the size of a job's run log after an append.
+type RunnerJobLogSize struct {
+	Size int64 `json:"size"`
+}
+
+// RunnerJobStates lists the states a job filter accepts.
+var RunnerJobStates = []string{RunnerJobWaiting, RunnerJobRunning, RunnerJobSucceeded, RunnerJobFailed, RunnerJobCanceled}
+
+// ValidRunnerProbeKind reports whether kind can be started by the owner.
+func ValidRunnerProbeKind(kind string) bool { return slices.Contains(RunnerProbeKinds, kind) }

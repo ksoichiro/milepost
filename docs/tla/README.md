@@ -1,9 +1,9 @@
 # TLA+ models
 
-milepost keeps a small TLA+ model for the part of the server where several loops
-share a limit outside any single transaction. TLC visits every reachable state,
-so it covers interleavings a unit test does not think of. This is a pilot: it
-covers one area and grows only where it pays off.
+milepost keeps small TLA+ models for the parts where several loops or processes
+interleave outside any single transaction. TLC visits every reachable state, so
+it covers interleavings a unit test does not think of. There are two models, and
+more are added only where it pays off.
 
 ## Running
 
@@ -88,6 +88,52 @@ which returns `ErrFinishedNotResumed` for a session that is finished once the
 resume claim is held, and the resumer drops the claim without a comment. The
 owner's own `Send` still continues a finished session. The model follows this in
 `ResumeSend`, and `AutoSlotsManual.cfg` checks the property again.
+
+### `RunnerJobs.tla`: one job of the runner queue
+
+Follows `internal/store/runner_job.go` (`ClaimRunnerJobs`, `HeartbeatRunner`,
+`SweepRunnerJobs`, `ReportRunnerJob`, `CancelRunnerJob`, `GraceRunners`) and
+`internal/runner/worker/worker.go`. Design:
+`docs/superpowers/specs/2026-12-27-milepost-remote-runner-design.md` sections 5.1
+and 5.3 to 5.5.
+
+One job and two runners. The server and the runners stop and start at any
+moment, answers get lost, a report arrives more than once, and leases run out on
+both sides. The repeatable configs give up after 2 losses (the code uses 3, the
+count logic is the same), and a runner hands the job back at most once.
+
+| Config | What differs | Checked |
+| --- | --- | --- |
+| `RunnerJobs.cfg` | a job that only reads | `AtMostOneResult`, `AloneWhileLeased` (two runners never both work under a lease they believe in), `LostMeansFailed`, `EndsOnce` (an end is final, but for one late result) |
+| `RunnerJobsOneShot.cfg` | a job that changes something | the same, `OneShotBeginsOnce`, and the two properties of `RunnerJobsLive.cfg` |
+| `RunnerJobsTakeover.cfg` | a second process with the same token takes a runner over | the same as `RunnerJobs.cfg` without `AloneWhileLeased`, which does not hold until the first process hears of it |
+| `RunnerJobsLive.cfg` | one runner, with takeover | `WaitingIsClaimed` (a waiting job is claimed while a runner stays online) and `JobEnds` |
+
+Result on 2026-12-28: all pass. `RunnerJobs.cfg` visits 381,440 distinct states,
+`RunnerJobsOneShot.cfg` 2,208, `RunnerJobsTakeover.cfg` 460,880 and
+`RunnerJobsLive.cfg` 33,532, at most 11 seconds each. `RunnerJobsLive.cfg` is
+separate because checking its properties on the larger spaces did not end within
+a minute.
+
+Deliberate mutations, to show that the model can fail:
+
+- `UseToken = FALSE` in `RunnerJobs.cfg` (a report counts whatever its claim
+  token): `AloneWhileLeased` is violated in 10 states. A stale "handed back"
+  frees the job while another runner works on it.
+- `ClearLost = FALSE` in `RunnerJobsOneShot.cfg` (a late result does not end the
+  wait for one): `AtMostOneResult` is violated in 9 states.
+
+Assumptions the model makes, to check when the code changes:
+
+- The runner counts its lease from before it sent the request, so its view never
+  ends later than the server's.
+- The runner notices the end of a lease at once. The code looks every second or
+  so, which is the short overlap section 5.3 of the design accepts.
+- A new process delivers the results on disk before its first heartbeat.
+
+Left out: several jobs, slots, the order of runners and who may claim (table
+tests in `internal/store/runner_job_test.go`), adding and deleting jobs,
+revocation, logs and the real clock.
 
 ## Other candidates
 

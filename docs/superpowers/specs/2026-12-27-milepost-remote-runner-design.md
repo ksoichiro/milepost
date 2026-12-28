@@ -1,9 +1,11 @@
 # milepost: agent runners on other machines
 
 Status: in progress. The owner settled the points in section 2 on the task.
-Slice 2 of section 13 is built: the interfaces for AI runs, repository and
-GitHub operations and session hosts, with the Local Runner behind them
-(`internal/runner` lists where each one lives). No Remote Runner exists yet.
+Slices 2 and 3 of section 13 are built: the interfaces with the Local Runner
+behind them (`internal/runner` lists where each one lives), the queue, runner
+registration, `milepost runner` and the operations `repo.check` and `probe.*`.
+A Remote Runner can be connected and checked, but no Refine run, AI job or agent
+session goes to it yet. Section 5.7 has what building slice 3 settled.
 Section 13 lists the delivery slices, and each slice updates this line and the
 user documents for what it ships.
 
@@ -265,6 +267,32 @@ A runner takes work in two classes with separate limits, so a long Refine run
 does not delay a merge: `ai` (2 at a time by default) and `ops` (4). Agent
 sessions are not limited by the runner. The auto start setting `max_working`
 keeps counting across all runners.
+
+### 5.7 Settled while building the queue
+
+- A runner in a project's list without the path a job needs is passed over. It
+  does not hold the job back from the runners after it.
+- A one-shot job that was given up and is later handed back did not happen. Its
+  error becomes "The runner stopped before this ran", and it stays failed.
+- A repeatable job whose lease ends on the runner's side is stopped and handed
+  back, which does not count as a loss.
+- A result the server refuses (over 8 MiB, or not valid) is replaced by a
+  failure report with the reason. Without that the runner would send it forever.
+- Log data travels as base64, so bytes that are not UTF-8 survive. One claim's
+  log file ends at 64 MiB.
+- The startup grace takes the last heartbeat of `local` as the time the server
+  stopped. The same grace applies after the server's machine slept.
+- A revoked runner leaves `milepost runner list`. It stays in the lists of the
+  projects that name it, marked as revoked, until the owner removes it there.
+- `runner add --new-code` issues another code for a runner that exists. The old
+  token works until the code is used. Registering again keeps `max_ai` and
+  `max_ops` that the owner set in `runner.toml`.
+- `project update --runner local` names the server's own machine. It takes no
+  path, since that is the project's `repo_path`. `--runner ""` clears the list.
+- The endpoint for images of a job comes with slice 4, which has the first job
+  that needs one.
+
+The model in `docs/tla/RunnerJobs.tla` covers sections 5.1 and 5.3 to 5.5.
 
 ## 6. Operations
 
