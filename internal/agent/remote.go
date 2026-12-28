@@ -420,6 +420,14 @@ func (e *RemoteExecutor) Sessions() ([]string, bool) {
 	return live, err == nil
 }
 
+// KeepFiles removes the session files that are older than retention, in the
+// background and once an hour at most.
+func (e *RemoteExecutor) KeepFiles(retention time.Duration) {
+	if e.Hosts != nil {
+		e.Hosts.keepFiles(retention)
+	}
+}
+
 // Do runs a job. The error is for a job that gave no answer.
 func (e *RemoteExecutor) Do(ctx context.Context, job model.RunnerClaimedJob) (json.RawMessage, error) {
 	do := remoteOps[job.Kind]

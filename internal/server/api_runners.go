@@ -94,9 +94,12 @@ func (s *server) registerRunners(api huma.API) {
 
 	huma.Register(api, huma.Operation{OperationID: "revoke-runner", Method: http.MethodPost,
 		Path: "/api/v1/runners/{name}/revoke", Summary: "End a runner's access",
-		Description: "Takes effect on its next request. Its jobs go back to the queue or fail. Files on that machine stay.", Tags: tags},
+		Description: "Takes effect on its next request. Its jobs go back to the queue or fail, and its sessions are stopped and cannot be continued. Files on that machine stay.", Tags: tags},
 		func(ctx context.Context, in *runnerNameInput) (*runnerOutput, error) {
 			out, err := s.st.RevokeRunner(ctx, in.Name)
+			if err == nil && s.agent != nil {
+				s.agent.NotifyAll()
+			}
 			return &runnerOutput{Body: out}, mapErr(err)
 		})
 

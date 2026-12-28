@@ -1305,8 +1305,7 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			return nil, err
 		}
 		if *agent.Model != stored.Model {
-			// Agent sessions run in the server itself.
-			if err := m.probeHere(ctx, model.RefineBackendClaude, *agent.Model); err != nil {
+			if err := m.probe(ctx, model.RefineBackendClaude, *agent.Model); err != nil {
 				return nil, err
 			}
 		}

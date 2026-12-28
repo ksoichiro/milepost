@@ -271,3 +271,68 @@ func TestBaseFromOrigin(t *testing.T) {
 		t.Fatalf("worktree = %+v, %v", wt, err)
 	}
 }
+
+func TestHostSetRemovesOldFiles(t *testing.T) {
+	t.Parallel()
+	const sessionC, sessionD = "01J00000000000000000000002", "01J00000000000000000000003"
+	h := newMachine().hosts(t)
+	h.Files = filepath.Join(t.TempDir(), "agents")
+	if err := h.RemoveOldFiles(time.Now()); err != nil {
+		t.Fatalf("without a directory: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(h.Files, "plugin"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	put := func(at time.Time, names ...string) {
+		for _, n := range names {
+			p := filepath.Join(h.Files, n)
+			var err error
+			if filepath.Dir(n) == "plugin" {
+				err = os.Mkdir(p, 0o700)
+			} else {
+				err = os.WriteFile(p, []byte("x"), 0o600)
+			}
+			if err = errors.Join(err, os.Chtimes(p, at, at)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// A is old, B has a host, C wrote its log lately, D left only its plugin.
+	put(old, sessionA+".jsonl", sessionA+".taken", sessionA+".log", "plugin/"+sessionA)
+	put(old, sessionB+".jsonl", "plugin/"+sessionB)
+	put(old, sessionC+".jsonl", "plugin/"+sessionC)
+	put(time.Now(), sessionC+".log")
+	put(old, "plugin/"+sessionD)
+	put(old, "notes.log", sessionA+".txt", "plugin/other")
+	if err := h.Launch(t.Context(), SessionLaunch{SessionID: sessionB}); err != nil {
+		t.Fatal(err)
+	}
+	left := func() []string {
+		var out []string
+		for _, g := range []string{"*.*", "plugin/*"} {
+			m, _ := filepath.Glob(filepath.Join(h.Files, g))
+			for _, p := range m {
+				rel, _ := filepath.Rel(h.Files, p)
+				out = append(out, rel)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	want := []string{sessionA + ".txt", sessionB + ".jsonl", sessionC + ".jsonl", sessionC + ".log", "notes.log",
+		"plugin/" + sessionB, "plugin/" + sessionC, "plugin/other"}
+	(&RemoteExecutor{Hosts: h}).KeepFiles(24 * time.Hour)
+	for deadline := time.Now().Add(5 * time.Second); !slices.Equal(left(), want); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("left %q, want %q", left(), want)
+		}
+	}
+	// Not again within the hour.
+	put(old, sessionA+".jsonl")
+	h.keepFiles(24 * time.Hour)
+	time.Sleep(50 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(h.Files, sessionA+".jsonl")); err != nil {
+		t.Fatal(err)
+	}
+}

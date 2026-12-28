@@ -188,7 +188,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	// One manager for Create repository and session starts, so they share the
 	// per-project lock.
 	repoMgr := repos.New(cfg.Repos.Dir)
-	agentMgr, agentReason, err := newAgentManager(st, cfg, gh, det, repoMgr)
+	agentMgr, err := newAgentManager(st, cfg, gh, det, repoMgr)
 	if err != nil {
 		return err
 	}
@@ -240,6 +240,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	defer stopRunners()
 	go cleanRefineLogs(sigCtx, runLogDir, time.Duration(cfg.Agent.LogRetention), time.Hour)
 	hasToken := cfg.Token != ""
+	agentReason := func() string { return agentMgr.Unavailable(sigCtx) }
 	agentUnavailable := func() string {
 		return server.AgentUnavailableReason(hasToken, cfg.Agent.Stub, agentMgr != nil, agentReason())
 	}
@@ -304,6 +305,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		Repos:         repoMgr,
 		RepoReader:    runner.Local{},
 		RunnerLogDir:  runLogDir,
+		SessionFiles:  time.Duration(cfg.Agent.LogRetention),
 		UpdaterDir:    cfg.UpdaterDir(),
 		UpdaterRepo:   cfg.Updater.RepoPath,
 	}

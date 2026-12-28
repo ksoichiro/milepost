@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"strings"
@@ -128,6 +129,11 @@ func (s *server) registerProjects(api huma.API) {
 			}
 			for i := range ps {
 				ps[i].RunnerPaths = paths[ps[i].Prefix].Paths()
+				// The server has no checkout to ask, but the check of a runner's
+				// path has read it.
+				for _, p := range paths[ps[i].Prefix] {
+					ps[i].RepoURL = cmp.Or(ps[i].RepoURL, p.OriginURL)
+				}
 				useRunnerPath(ctx, &ps[i].Project, paths)
 			}
 			return &projectsOutput{Body: ps}, nil

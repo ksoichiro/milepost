@@ -143,8 +143,8 @@ A runner is a machine that does work for a server elsewhere. This is being built
 in steps ([design](superpowers/specs/2026-12-27-milepost-remote-runner-design.md)).
 Today a runner reports which of `claude`, `codex`, `git` and `gh` it has, checks
 the repository paths you give it, and runs Refine, analysis, relation scans, AI
-search and Inbox sort. Ask and agent sessions still run on the server's machine,
-also for a project that lists a runner.
+search, Inbox sort, Ask and agent sessions. The web UI does not show runners yet:
+use the commands below.
 
 The server needs a [token](#server-token) before you can add a runner. The
 machine must reach the server over `https`, for example through
@@ -173,6 +173,20 @@ search, Inbox sort and the other work without a repository use a list of their o
 it, and `milepost runner default --clear` returns that work to the server's
 machine.
 
+Ask and agent sessions of a project run on the first runner in its list that is
+online and has a path and the tools (`git` and `claude` or `codex`, and `gh` for
+pull requests). A session stays on the machine it started on, with its worktree.
+The server itself then needs none of these tools. A help chat, which belongs to
+no project, follows the default list. A project that merges locally can list only
+one runner.
+
+While the runner of a session is offline, the agent goes on working and sends its
+events later. A message you write is kept until the runner is back, and you can
+withdraw it before that. A merge waits for the runner too. Finish works without
+it: the worktree is removed when the runner returns. Auto start skips a project
+none of whose runners is online. Host logs on a runner are removed after
+`[agent] log_retention` of the server.
+
 When no runner is there, the work waits. `milepost runner jobs` lists what waits
 or runs (`--all` adds what has ended), and `milepost runner cancel <job ID>` ends
 one. Work goes on after a restart of the server. A job whose runner was lost
@@ -184,8 +198,10 @@ models and timeouts are the server's settings. `[sort] read_tools` and
 `codex_read` are read from the `config.toml` of the machine that runs the job,
 because they allow a tool on that machine.
 
-`milepost runner revoke laptop` ends a runner's access. It deletes nothing on that
-machine.
+`milepost runner revoke laptop` ends a runner's access and stops its sessions,
+which cannot be continued. It deletes nothing on that machine, so commits that
+were not pushed stay there. Finish such a session in the Agent tab. The closing
+comment names the worktree that is left.
 
 | Key in `runner.toml` | Default |
 | --- | --- |

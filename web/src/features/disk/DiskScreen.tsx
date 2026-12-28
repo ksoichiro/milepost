@@ -8,7 +8,7 @@ import {
   useRemoveWorktree,
 } from "../../api/mutations";
 import { useWorktrees } from "../../api/queries";
-import type { DiskWorktree, StatusCategory } from "../../api/types";
+import type { DiskRunner, DiskWorktree, StatusCategory } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { TaskId } from "../../components/TaskId";
 import { toast } from "../../components/Toast";
@@ -17,7 +17,8 @@ import { formatBytes } from "./bytes";
 import styles from "./DiskScreen.module.css";
 
 // The Disk screen: every worktree of every project, largest first, with the
-// two ways to free the space (design: worktree disk screen).
+// two ways to free the space (design: worktree disk screen). With Remote
+// Runners there is one group per machine.
 export function DiskScreen() {
   const worktrees = useWorktrees();
   return (
@@ -37,22 +38,55 @@ export function DiskScreen() {
         )
       ) : (
         <>
-          <p className={styles.free} data-testid="disk-free">
-            Free: {formatBytes(worktrees.data.free_bytes)} of{" "}
-            {formatBytes(worktrees.data.total_bytes)}
-          </p>
-          {worktrees.data.worktrees.length === 0 ? (
-            <p className={styles.empty}>No worktrees.</p>
+          {worktrees.data.runners === undefined ? (
+            <Machine label="Worktrees" runner={worktrees.data} rows={worktrees.data.worktrees} />
           ) : (
-            <ul className={styles.list} aria-label="Worktrees">
-              {worktrees.data.worktrees.map((row) => (
-                <WorktreeRow key={row.path} row={row} />
-              ))}
-            </ul>
+            worktrees.data.runners.map((runner) => (
+              <section key={runner.id} className={styles.machine} aria-label={runner.name}>
+                <h2 className={styles.machineName}>{runner.name}</h2>
+                {runner.error !== "" ? (
+                  <p className={styles.empty}>Not shown: {runner.error}</p>
+                ) : (
+                  <Machine
+                    label={`Worktrees on ${runner.name}`}
+                    runner={runner}
+                    rows={worktrees.data.worktrees.filter((row) => row.runner_id === runner.id)}
+                  />
+                )}
+              </section>
+            ))
           )}
         </>
       )}
     </section>
+  );
+}
+
+// The free space and the worktrees of one machine.
+function Machine({
+  label,
+  runner,
+  rows,
+}: {
+  label: string;
+  runner: Pick<DiskRunner, "free_bytes" | "total_bytes">;
+  rows: DiskWorktree[];
+}) {
+  return (
+    <>
+      <p className={styles.free} data-testid="disk-free">
+        Free: {formatBytes(runner.free_bytes)} of {formatBytes(runner.total_bytes)}
+      </p>
+      {rows.length === 0 ? (
+        <p className={styles.empty}>No worktrees.</p>
+      ) : (
+        <ul className={styles.list} aria-label={label}>
+          {rows.map((row) => (
+            <WorktreeRow key={row.path} row={row} />
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -163,7 +197,7 @@ function WorktreeRow({ row }: { row: DiskWorktree }) {
   const session = row.session;
 
   function runClean() {
-    clean.mutate(row.path, {
+    clean.mutate(row, {
       onSuccess: (result) => toast.info(`Freed ${formatBytes(result.freed_bytes)}`),
     });
   }
@@ -180,7 +214,7 @@ function WorktreeRow({ row }: { row: DiskWorktree }) {
       );
       return;
     }
-    remove.mutate(row.path, { onSuccess: () => toast.info("Worktree removed") });
+    remove.mutate(row, { onSuccess: () => toast.info("Worktree removed") });
   }
 
   return (

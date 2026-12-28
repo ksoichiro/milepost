@@ -656,11 +656,11 @@ func (s *Scheduler) placeFor(ctx context.Context, chain []model.AutoStartBackend
 		if err != nil {
 			return -1, "", err.Error()
 		}
-		if !p.Remote {
-			break
-		}
 		if p.Away != "" {
 			return -1, "", p.Away
+		}
+		if !p.Remote {
+			break
 		}
 		over, err := s.limits(ctx, p.RunnerID, chain[i:i+1], start, end)
 		if err != nil {

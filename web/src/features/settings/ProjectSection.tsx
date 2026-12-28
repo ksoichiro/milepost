@@ -11,6 +11,7 @@ import { forgetProject } from "../../lib/lastVisited";
 import { renderSampleLaunchText } from "../../lib/launchText";
 import { useLaunchDefaults } from "../../lib/useLaunchDefaults";
 import styles from "./SettingsScreen.module.css";
+import { repoPathText } from "../../lib/repoPath";
 
 const prefixPattern = /^[A-Z][A-Z0-9]{1,9}$/;
 
@@ -40,6 +41,7 @@ function sortReadHint(
 
 export function ProjectSection({ project }: { project: Project }) {
   const update = useUpdateProject(project.prefix);
+  const hasRepository = repoPathText(project) !== "";
   // Autosave reports its own failures (see useAutosave).
   const autosave = useUpdateProject(project.prefix, { quiet: true });
   const refineStatus = useRefineStatus();
@@ -471,13 +473,13 @@ export function ProjectSection({ project }: { project: Project }) {
             // The server refuses auto start without a repository, so the box
             // stays off until a path is saved. A project that already has it
             // on stays enabled so it can be turned off.
-            disabled={update.isPending || (!project.repo_path && !project.refine_auto_start)}
+            disabled={update.isPending || (!hasRepository && !project.refine_auto_start)}
             onChange={(changed) => update.mutate({ refine_auto_start: changed.target.checked })}
           />
           Refine tasks automatically after a quiet period
         </label>
         <small className={styles.hint}>
-          {project.repo_path
+          {hasRepository
             ? "Backlog tasks never refined before, with no title or body edit for the delay set in Preferences."
             : "Set a repository path first: automatic refine reads the repository."}
         </small>
@@ -489,13 +491,13 @@ export function ProjectSection({ project }: { project: Project }) {
             checked={project.agent_auto_start ?? false}
             // Same rule as automatic refine: the server refuses it without a
             // repository, and a project that has it on can still turn it off.
-            disabled={update.isPending || (!project.repo_path && !project.agent_auto_start)}
+            disabled={update.isPending || (!hasRepository && !project.agent_auto_start)}
             onChange={(changed) => update.mutate({ agent_auto_start: changed.target.checked })}
           />
           Start agents on Todo tasks automatically
         </label>
         <small className={styles.hint}>
-          {project.repo_path
+          {hasRepository
             ? "The schedule, the number of agents at once and the backend are set in Preferences, under Agent auto start."
             : "Set a repository path first: an agent works in a worktree of the repository."}
         </small>

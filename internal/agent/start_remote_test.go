@@ -341,3 +341,75 @@ func (r *remoteRig) longGone() {
 	_, err := r.st.DB().ExecContext(r.Context(), `UPDATE runners SET last_seen_at = '2026-01-01T00:00:00.000Z'`)
 	r.must(err)
 }
+
+// A chat about milepost belongs to no project, so the default list decides.
+func TestRemoteHelpChat(t *testing.T) {
+	t.Parallel()
+	r, m, h := sessionRig(t)
+	_, err := r.st.SetDefaultRunners(t.Context(), "test", []string{"studio"})
+	r.must(err)
+	in := ChatInput{Prompt: "How do I set the port?"}
+	if _, err := m.StartHelpChat(t.Context(), "test", in); !errors.Is(err, store.ErrUnavailable) {
+		t.Fatalf("a chat without a runner: %v", err)
+	}
+	stop := r.start()
+	a, err := m.StartHelpChat(t.Context(), "test", in)
+	r.must(err)
+	if !a.Help || a.RunnerID != r.runnerID || h.running() != 1 {
+		t.Fatalf("chat = %+v, %d hosts", a, h.running())
+	}
+	// The host makes the directory on its own machine.
+	info, err := m.HostInfo(t.Context(), a.ID)
+	r.must(err)
+	if info.Worktree != "" || !info.ReadOnly {
+		t.Fatalf("host info = %+v", info)
+	}
+
+	stopped := model.AgentStopped
+	zero := 0
+	r.must(r.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &stopped, HostPID: &zero}))
+	a, err = r.st.GetAgentSession(t.Context(), a.ID)
+	r.must(err)
+	r.must(m.resume(t.Context(), a, false))
+	eventually(t, "a second host", func() bool { return r.count(model.RunnerJobSessionLaunch) == 2 })
+	r.away(stop)
+}
+
+// A server without claude or git still starts what goes to a runner.
+func TestServerWithoutTools(t *testing.T) {
+	t.Parallel()
+	r, m, h := sessionRig(t)
+	why := ""
+	m.cfg.LocalReason = func() string { return why }
+	unavailable := func(want string) {
+		t.Helper()
+		if got := m.Unavailable(t.Context()); got != want {
+			t.Fatalf("unavailable = %q, want %q", got, want)
+		}
+	}
+	unavailable("")
+	why = "claude not found"
+	unavailable("")
+	r.start()
+	_, err := m.Start(t.Context(), "test", run1(), StartInput{Prompt: "go"})
+	r.must(err)
+	r.wantStarted(h)
+
+	// Without a runner the same project belongs to the server.
+	_, err = r.st.UpdateProject(t.Context(), "test", "RUN", model.UpdateProjectInput{RepoPath: &r.repo})
+	r.must(err)
+	_, err = r.st.SetProjectRunners(t.Context(), "test", "RUN", nil)
+	r.must(err)
+	unavailable(why)
+	if pl, err := m.StartPlace(t.Context(), run1(), model.AgentBackendClaude); err != nil || pl.Remote || pl.Away != why {
+		t.Fatalf("place = %+v, %v", pl, err)
+	}
+	if _, err := m.StartChat(t.Context(), "test", "RUN", ChatInput{Prompt: "why"}); !errors.Is(err, store.ErrUnavailable) || !strings.Contains(err.Error(), why) {
+		t.Fatalf("chat on the server: %v", err)
+	}
+	if _, err := m.StartHelpChat(t.Context(), "test", ChatInput{Prompt: "why"}); !errors.Is(err, store.ErrUnavailable) {
+		t.Fatalf("help chat on the server: %v", err)
+	}
+	m.cfg.RemoteSessions = false
+	unavailable(why)
+}

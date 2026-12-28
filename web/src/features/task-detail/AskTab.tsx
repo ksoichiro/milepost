@@ -13,6 +13,7 @@ import { formatDateTime } from "../../lib/dateTime";
 import { Select } from "../../components/Select";
 import { ButtonIcon } from "../../components/ButtonIcon";
 import { MessageSquarePlus } from "lucide-react";
+import { repoPathText } from "../../lib/repoPath";
 
 function startedAt(chat: AgentChat): string {
   return formatDateTime(new Date(chat.created_at));
@@ -108,7 +109,7 @@ export function AskTab({
   const chatsQuery = useTaskChats(prefix, task.display_id);
   const project = useProjects().data?.find((candidate) => candidate.prefix === prefix);
   // Until the projects arrive the banner keeps the usual text.
-  const noRepository = project !== undefined && !project.repo_path;
+  const noRepository = project !== undefined && repoPathText(project) === "";
   const chats = chatsQuery.data ?? [];
   const [picked, setPicked] = useState<string | undefined>(undefined);
   // A given prompt (the Ask buttons) means the owner wants to write a new

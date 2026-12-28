@@ -104,8 +104,10 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession, restar
 	switch {
 	case a.Help:
 		// A help chat has no repository, only its empty directory.
-		if _, err := m.helpDir(); err != nil {
-			return err
+		if !pl.remote() {
+			if _, err := m.helpDir(); err != nil {
+				return err
+			}
 		}
 	case a.Kind == model.AgentKindChat:
 		// A chat is never finished and has no worktree; it runs in the

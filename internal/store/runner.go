@@ -404,6 +404,9 @@ func (s *Store) RevokeRunner(ctx context.Context, name string) (*model.Runner, e
 			formatTime(now), runnerRevokedReason, r.ID); err != nil {
 			return fmt.Errorf("close runner cleanups: %w", err)
 		}
+		if err := stopRevokedSessionsTx(tx, r.ID); err != nil {
+			return err
+		}
 		// A lost one-shot job waits for a late result that can no longer come.
 		if _, err := tx.Exec(`UPDATE runner_jobs SET lost = 0 WHERE runner_id = ? AND lost = 1`, r.ID); err != nil {
 			return fmt.Errorf("close lost jobs: %w", err)
@@ -433,6 +436,60 @@ func (s *Store) RevokeRunner(ctx context.Context, name string) (*model.Runner, e
 		return nil
 	})
 	return out, err
+}
+
+// stopRevokedSessionsTx ends what the sessions of a revoked runner still wait
+// for. Their hosts are refused from now on, so nothing else would say that they
+// are over.
+func stopRevokedSessionsTx(tx *sql.Tx, runnerID string) error {
+	ids, err := queryAll(tx, `SELECT id FROM agent_sessions WHERE runner_id = ? AND state <> 'finished'`,
+		func(r rowScanner) (*string, error) { var id string; return &id, r.Scan(&id) }, runnerID)
+	if err != nil {
+		return fmt.Errorf("list the runner's sessions: %w", err)
+	}
+	for _, id := range ids {
+		if _, err := tx.Exec(`UPDATE agent_sessions SET state = 'stopped', state_detail = ?, resume_at = '', resume_count = 0,
+			sign_in_since = '', updated_at = ? WHERE id = ?`, runnerRevokedReason, nowString(), id); err != nil {
+			return fmt.Errorf("stop the runner's session: %w", err)
+		}
+		if err := withdrawMessagesTx(tx, id, runnerRevokedReason); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RevokedRunner returns the name of a runner that was revoked, "" for any other.
+func (s *Store) RevokedRunner(ctx context.Context, id string) (string, error) {
+	var name string
+	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
+		name, err = revokedRunnerTx(tx, id)
+		return err
+	})
+	return name, err
+}
+
+func revokedRunnerTx(tx *sql.Tx, id string) (string, error) {
+	var name string
+	err := tx.QueryRow(`SELECT name FROM runners WHERE id = ? AND revoked_at IS NOT NULL`, id).Scan(&name)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("look for a revoked runner: %w", err)
+	}
+	return name, nil
+}
+
+// CheckRunnerNotRevoked refuses to go on with a session of a revoked runner.
+func (s *Store) CheckRunnerNotRevoked(ctx context.Context, id string) error {
+	return s.readTx(ctx, func(tx *sql.Tx) error { return refuseRevokedTx(tx, id) })
+}
+
+// refuseRevokedTx refuses to go on with a session of a revoked runner.
+func refuseRevokedTx(tx *sql.Tx, id string) error {
+	name, err := revokedRunnerTx(tx, id)
+	if err == nil && name != "" {
+		err = fmt.Errorf("%w: runner %s was revoked, so its sessions cannot be continued", ErrConflict, name)
+	}
+	return err
 }
 
 // projectRunnerRow is an entry of a runner list with the path that applies.

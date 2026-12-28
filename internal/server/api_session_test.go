@@ -437,3 +437,25 @@ func TestHostInfoHasTheProjectFactsOnARunner(t *testing.T) {
 		}
 	}
 }
+
+// The server may have no checkout to ask for the origin.
+func TestListProjectsTakesTheOriginFromTheRunner(t *testing.T) {
+	t.Parallel()
+	e := newSessionEnv(t)
+	_, err := e.st.DB().ExecContext(t.Context(), `UPDATE project_runners SET path_check = '{"path":"/work/run","origin_url":"https://example.test/run"}'`)
+	e.must(err)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects", nil)
+	req.Header.Set("Authorization", "Bearer secret")
+	w := httptest.NewRecorder()
+	e.h.ServeHTTP(w, req)
+	var ps []model.ProjectSummary
+	e.must(json.Unmarshal(w.Body.Bytes(), &ps))
+	if len(ps) != 2 {
+		t.Fatalf("%d projects", len(ps))
+	}
+	for _, p := range ps {
+		if want := map[string]string{"RUN": "https://example.test/run"}[p.Prefix]; p.RepoURL != want {
+			t.Errorf("%s: repo_url = %q, want %q", p.Prefix, p.RepoURL, want)
+		}
+	}
+}

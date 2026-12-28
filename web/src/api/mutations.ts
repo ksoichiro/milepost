@@ -17,6 +17,7 @@ import type {
   AgentJob,
   AgentStartInput,
   ChatStartInput,
+  DiskWorktree,
   MergeMethod,
 } from "./types";
 
@@ -980,12 +981,17 @@ export function useDeleteMergedReview(prefix: string) {
   );
 }
 
+// The request names the machine only for a worktree that is not on the server's.
+function worktreeBody({ path, runner_id }: Pick<DiskWorktree, "path" | "runner_id">) {
+  return runner_id === "local" ? { path } : { path, runner_id };
+}
+
 // Deletes the ignored files of a worktree. The sizes on the disk screen change
 // and an idle session turns stopped, so both lists are read again.
 export function useCleanWorktree() {
   return useReportedMutation(
-    async (path: string) =>
-      expectData(await api.POST("/api/v1/worktrees/clean", { body: { path } })),
+    async (row: DiskWorktree) =>
+      expectData(await api.POST("/api/v1/worktrees/clean", { body: worktreeBody(row) })),
     (qc) => {
       void qc.invalidateQueries({ queryKey: queryKeys.worktrees });
       void qc.invalidateQueries({ queryKey: queryKeys.agentAttention });
@@ -996,8 +1002,8 @@ export function useCleanWorktree() {
 // Removes a worktree no session owns, or an empty leftover directory.
 export function useRemoveWorktree() {
   return useReportedMutation(
-    async (path: string) => {
-      await api.POST("/api/v1/worktrees/remove", { body: { path } });
+    async (row: DiskWorktree) => {
+      await api.POST("/api/v1/worktrees/remove", { body: worktreeBody(row) });
     },
     (qc) => {
       void qc.invalidateQueries({ queryKey: queryKeys.worktrees });

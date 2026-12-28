@@ -585,7 +585,7 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
 		}
 		if u.State != nil && *u.State == model.AgentFinished {
-			if err := withdrawMessagesTx(tx, sessionID); err != nil {
+			if err := withdrawMessagesTx(tx, sessionID, sessionFinishedNote); err != nil {
 				return err
 			}
 		}
@@ -1350,7 +1350,7 @@ func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.Di
 				finished, now, now, a.ID); err != nil {
 				return fmt.Errorf("finish agent session: %w", err)
 			}
-			if err := withdrawMessagesTx(tx, a.ID); err != nil {
+			if err := withdrawMessagesTx(tx, a.ID, sessionFinishedNote); err != nil {
 				return err
 			}
 			sid := a.ID
@@ -1705,10 +1705,10 @@ func (s *Store) AgentOpenRewind(ctx context.Context, sessionID string) (*model.A
 	return &out, nil
 }
 
-// WorktreeSessions returns, for every worktree path that a task session
-// recorded, the newest session with its task, keyed by the recorded path. The
+// WorktreeSessions returns, for every worktree path that a task session of the
+// runner recorded, the newest session with its task, keyed by the recorded path. The
 // disk screen uses it to say whose worktree a directory is.
-func (s *Store) WorktreeSessions(ctx context.Context) (map[string]model.WorktreeSession, error) {
+func (s *Store) WorktreeSessions(ctx context.Context, runnerID string) (map[string]model.WorktreeSession, error) {
 	out := map[string]model.WorktreeSession{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		// Oldest first, so a path reused by a later session ends up with it.
@@ -1717,8 +1717,8 @@ func (s *Store) WorktreeSessions(ctx context.Context) (map[string]model.Worktree
 			JOIN tasks t ON t.id = a.task_id
 			JOIN projects p ON p.id = t.project_id
 			JOIN statuses st ON st.id = t.status_id
-			WHERE a.kind = 'task' AND a.worktree_path <> ''
-			ORDER BY a.created_at, a.id`)
+			WHERE a.kind = 'task' AND a.worktree_path <> '' AND a.runner_id = ?
+			ORDER BY a.created_at, a.id`, runnerID)
 		if err != nil {
 			return err
 		}

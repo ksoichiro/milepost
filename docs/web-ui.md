@@ -483,6 +483,12 @@ The list has the worktrees git knows for each project's repository (also the
 ones made by hand), not the main checkout. A directory under the worktree root
 that git does not list shows as "Not registered with git". The list reads the disk and can take a few seconds.
 
+When a project uses runners on other machines
+([configuration](configuration.md#runners-on-other-machines)), the page has one
+group per machine, first `local` (the server's own), each with its free space.
+A group that says "Not shown" gives the reason, such as a runner that is
+offline. Open the page again when it is back. The buttons work on the machine of the row.
+
 - **Clean cache** deletes only the files git ignores. The branch, commits,
   tracked files and uncommitted changes stay, and local files are copied in
   again. On an idle session it first ends the agent's host: the session shows

@@ -20,6 +20,15 @@
   font-size: var(--text-md);
 }
 
+.machine + .machine {
+  margin-top: var(--space-6);
+}
+
+.machineName {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lg);
+}
+
 .list {
   margin: 0;
   padding: 0;

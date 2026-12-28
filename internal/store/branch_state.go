@@ -18,10 +18,14 @@ type branchStander interface {
 // is in main (model.BranchState values), in order. A squash or rebase merge
 // leaves no trace in git, so a branch git calls not merged is looked up among
 // the merged pull requests by its exact tip: commits made after the merge do
-// not count as merged.
-func (s *Store) BranchStates(ctx context.Context, repoPath string, branches []string) ([]string, error) {
+// not count as merged. git reads the repository, nil for one on the server's own
+// machine.
+func (s *Store) BranchStates(ctx context.Context, git gitstate.Evaluator, repoPath string, branches []string) ([]string, error) {
 	out := make([]string, len(branches))
-	g, ok := s.git.(branchStander)
+	if git == nil {
+		git = s.git
+	}
+	g, ok := git.(branchStander)
 	if !ok {
 		for i := range out {
 			out[i] = model.BranchUnknown

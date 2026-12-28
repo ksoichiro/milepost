@@ -17,6 +17,7 @@ import {
   type AgentChoices,
   type Backend,
 } from "../agent/choices";
+import { repoPathText } from "../../lib/repoPath";
 
 // Owns what starting a chat needs: whether it can start, the Backend, Model and Effort
 // choices (remembered per device apart from the task start dialog, prefilled
@@ -79,7 +80,7 @@ export function useChatStart(
 
   // Without a repository the chat runs in an empty directory and works with
   // the project's tasks only; the form says so but still sends.
-  const noRepository = project !== undefined && !project.repo_path;
+  const noRepository = project !== undefined && repoPathText(project) === "";
   let blocked: string | null = null;
   if (!online) blocked = "You are offline";
   else if (status?.available === false) blocked = status.reason;

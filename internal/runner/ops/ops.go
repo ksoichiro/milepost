@@ -74,6 +74,13 @@ func (r *Runner) Sessions() ([]string, bool) {
 	return r.Agent.Sessions()
 }
 
+// KeepFiles implements worker.FileKeeper.
+func (r *Runner) KeepFiles(retention time.Duration) {
+	if r.Agent != nil {
+		r.Agent.KeepFiles(retention)
+	}
+}
+
 // Refresh implements worker.Executor.
 func (r *Runner) Refresh(ctx context.Context) { r.refresh(ctx, !r.KeepDetection) }
 

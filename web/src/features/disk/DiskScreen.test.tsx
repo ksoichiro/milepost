@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
-import type { DiskReport, DiskWorktree } from "../../api/types";
+import type { DiskReport, DiskRunner, DiskWorktree } from "../../api/types";
 import { agentJob } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
@@ -10,6 +10,7 @@ import { formatBytes } from "./bytes";
 
 function row(over: Partial<DiskWorktree>): DiskWorktree {
   return {
+    runner_id: "local",
     path: "/wt/a",
     project_prefix: "MOD",
     branch: "feature",
@@ -34,12 +35,22 @@ const idleSession = {
   state: "idle",
 } as const;
 
-function serve(worktrees: DiskWorktree[]) {
+const gib = 1024 ** 3;
+const local: DiskRunner = {
+  id: "local",
+  name: "local",
+  error: "",
+  free_bytes: 11 * gib,
+  total_bytes: 460 * gib,
+};
+
+function serve(worktrees: DiskWorktree[], runners?: DiskRunner[]) {
   const calls: { op: string; body: unknown }[] = [];
   const report: DiskReport = {
     free_bytes: 11 * 1024 ** 3,
     total_bytes: 460 * 1024 ** 3,
     worktrees,
+    ...(runners && { runners }),
   };
   server.use(
     http.get("*/api/v1/worktrees", () => HttpResponse.json(report)),
@@ -304,4 +315,40 @@ test("anUnregisteredDirectoryOfAFinishedSessionUsesTheRemoveEndpoint", async () 
   await user.click(await screen.findByRole("button", { name: "Remove worktree" }));
 
   await waitFor(() => expect(calls).toEqual([{ op: "remove", body: { path: "/wt/left" } }]));
+});
+
+test("groupsTheWorktreesByMachine", async () => {
+  const user = userEvent.setup();
+  const calls = serve(
+    [
+      row({ path: "/wt/a", project_prefix: "MOD" }),
+      row({ path: "/wt/a", project_prefix: "RUN", runner_id: "R1" }),
+    ],
+    [
+      local,
+      { id: "R1", name: "studio", error: "", free_bytes: 3 * gib, total_bytes: 100 * gib },
+      {
+        id: "R2",
+        name: "travel",
+        error: "Runner travel is offline",
+        free_bytes: 0,
+        total_bytes: 0,
+      },
+    ],
+  );
+  renderApp("/disk");
+  const studio = await screen.findByRole("region", { name: "studio" });
+  expect(within(studio).getByText("Free: 3.0 GiB of 100.0 GiB")).toBeInTheDocument();
+  expect(within(studio).getAllByRole("listitem")).toHaveLength(1);
+  expect(within(studio).getByText("RUN")).toBeInTheDocument();
+  expect(
+    within(screen.getByRole("region", { name: "travel" })).getByText(
+      "Not shown: Runner travel is offline",
+    ),
+  ).toBeInTheDocument();
+
+  await user.click(within(studio).getByRole("button", { name: "Clean cache" }));
+  await waitFor(() =>
+    expect(calls).toEqual([{ op: "clean", body: { path: "/wt/a", runner_id: "R1" } }]),
+  );
 });

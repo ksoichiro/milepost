@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/ksoichiro/milepost/internal/gitstate"
 	"github.com/ksoichiro/milepost/internal/model"
@@ -158,10 +159,41 @@ func (m *Manager) launchHost(ctx context.Context, p *place, a *model.AgentSessio
 
 // needSpawner says that this server cannot start hosts itself.
 func (m *Manager) needSpawner(p *place) error {
-	if p.remote() || m.cfg.Spawn != nil {
+	switch {
+	case p.remote():
 		return nil
+	case m.cfg.Spawn == nil:
+		return errors.New("agent sessions have no host spawner")
 	}
-	return errors.New("agent sessions have no host spawner")
+	if why := m.localReason(); why != "" {
+		return fmt.Errorf("%w: %s", store.ErrUnavailable, why)
+	}
+	return nil
+}
+
+func (m *Manager) localReason() string {
+	if m.cfg.LocalReason == nil {
+		return ""
+	}
+	return m.cfg.LocalReason()
+}
+
+// Unavailable says why no session can start anywhere, "" when the server or a
+// Remote Runner that the owner listed can run one. Which of them a project uses
+// is looked at when a session starts.
+func (m *Manager) Unavailable(ctx context.Context) string {
+	why := m.localReason()
+	if why == "" || !m.cfg.RemoteSessions {
+		return why
+	}
+	listed, err := m.st.RemoteRunnerListed(ctx)
+	if err != nil {
+		slog.Error("look for a listed runner", "err", err)
+	}
+	if listed {
+		return ""
+	}
+	return why
 }
 
 // needHost says that the machine of a session cannot start a host now, for what
@@ -172,6 +204,9 @@ func (m *Manager) needHost(ctx context.Context, a *model.AgentSession) error {
 		return err
 	}
 	if err := m.needSpawner(pl); err != nil || !pl.remote() {
+		return err
+	}
+	if err := m.st.CheckRunnerNotRevoked(ctx, a.RunnerID); err != nil {
 		return err
 	}
 	why, err := m.st.RunnerUnavailable(ctx, a.ProjectID, a.RunnerID, model.RunnerJobSessionLaunch)

@@ -268,6 +268,15 @@ func Run(ctx context.Context, cfg Config) error {
 		<-upDone
 	}
 
+	if h.remote && info.Worktree == "" {
+		// A chat that belongs to no project. Without a directory of its own the
+		// agent would run in the runner's.
+		info.Worktree = filepath.Join(cfg.SpoolDir, "help-chat")
+		if err := os.MkdirAll(info.Worktree, 0o700); err != nil {
+			return fmt.Errorf("make the directory of the chat: %w", err)
+		}
+	}
+
 	pluginDir, pluginErr := "", error(nil)
 	// A Codex session cannot load the Claude Code plugin, but it gets the same
 	// wrapper script as an MCP server (CodexMCPArgs). That includes an Ask

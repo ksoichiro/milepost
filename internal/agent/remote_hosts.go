@@ -9,9 +9,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -37,7 +39,11 @@ type SessionLaunch struct {
 // been given to another program.
 type HostSet struct {
 	// Dir holds one file per host.
-	Dir   string
+	Dir string
+	// Files is where the hosts keep their spools, logs and plugin copies. It is
+	// not shared with a server on the same machine, whose sessions Live does not
+	// know.
+	Files string
 	Spawn func(in SessionLaunch) (HostProcess, error)
 	// StartTime returns when a process started, or "" when there is none. Nil
 	// asks ps.
@@ -50,6 +56,8 @@ type HostSet struct {
 	// turn is held by one launch or stop at a time. mu guards the files, so
 	// that Live does not wait for a host to exit.
 	turn, mu sync.Mutex
+	// swept is when the old files were last looked for, in Unix nanoseconds.
+	swept atomic.Int64
 }
 
 // hostRecord is the file of a host.
@@ -229,4 +237,82 @@ func (h *HostSet) Live() ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+const filesInterval = time.Hour
+
+func (h *HostSet) keepFiles(retention time.Duration) {
+	now, last := time.Now(), h.swept.Load()
+	if now.Sub(time.Unix(0, last)) < filesInterval || !h.swept.CompareAndSwap(last, now.UnixNano()) {
+		return
+	}
+	go func() {
+		if err := h.RemoveOldFiles(now.Add(-retention)); err != nil {
+			slog.Warn("runner: could not remove old agent session files", "err", err)
+		}
+	}()
+}
+
+// RemoveOldFiles removes the files of the sessions that have no host here and
+// wrote nothing since cutoff. The runner does not know whether a session is
+// finished. One that goes on later starts with an empty spool and is numbered
+// after what the server has.
+func (h *HostSet) RemoveOldFiles(cutoff time.Time) error {
+	if h.Files == "" {
+		return nil
+	}
+	newest := map[string]time.Time{}
+	paths := map[string][]string{}
+	add := func(dir string, take func(os.DirEntry) (string, bool)) error {
+		entries, err := os.ReadDir(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			id, ok := take(e)
+			if _, err := h.file(id); !ok || err != nil {
+				continue
+			}
+			fi, err := e.Info()
+			if err != nil {
+				// Unknown, so the session's files stay.
+				newest[id] = time.Now()
+				continue
+			}
+			if fi.ModTime().After(newest[id]) {
+				newest[id] = fi.ModTime()
+			}
+			paths[id] = append(paths[id], filepath.Join(dir, e.Name()))
+		}
+		return nil
+	}
+	// Held to the end, so that no host starts on files that are being removed.
+	h.turn.Lock()
+	defer h.turn.Unlock()
+	err := errors.Join(
+		add(h.Files, func(e os.DirEntry) (string, bool) {
+			id, rest, _ := strings.Cut(e.Name(), ".")
+			return id, e.Type().IsRegular() && slices.Contains(sessionFileSuffixes, "."+rest)
+		}),
+		add(filepath.Join(h.Files, "plugin"), func(e os.DirEntry) (string, bool) { return e.Name(), e.IsDir() }))
+	if err != nil {
+		return err
+	}
+	live, err := h.Live()
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for id, files := range paths {
+		if !newest[id].Before(cutoff) || slices.Contains(live, id) {
+			continue
+		}
+		for _, f := range files {
+			errs = append(errs, os.RemoveAll(f))
+		}
+	}
+	return errors.Join(errs...)
 }

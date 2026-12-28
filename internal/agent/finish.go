@@ -572,9 +572,7 @@ func (m *Manager) runFinish(ctx context.Context, actor string, id model.DisplayI
 	}
 	// Same wording as close cleanup: the Job history popover is the only other
 	// place that lists these, and it is easy to miss.
-	if len(kept) > 0 {
-		comment += " Worktrees kept (uncommitted changes, or the agent did not stop): `" + strings.Join(kept, "`, `") + "`."
-	}
+	comment += m.keptNote(bg, d.AgentSessions, kept)
 	comment += m.laterNote(bg, d.AgentSessions)
 	t, err := m.st.RecordAgentFinish(bg, actor, id, comment, status)
 	if err != nil {

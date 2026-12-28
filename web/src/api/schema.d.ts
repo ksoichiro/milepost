@@ -1499,7 +1499,7 @@ export interface paths {
         put?: never;
         /**
          * End a runner's access
-         * @description Takes effect on its next request. Its jobs go back to the queue or fail. Files on that machine stay.
+         * @description Takes effect on its next request. Its jobs go back to the queue or fail, and its sessions are stopped and cannot be continued. Files on that machine stay.
          */
         post: operations["revoke-runner"];
         delete?: never;
@@ -2271,7 +2271,7 @@ export interface paths {
         };
         /**
          * List the worktrees of every project by size
-         * @description Every linked worktree git lists for the repositories of the projects, plus directories under the worktree root that git does not list, largest first, with the free space of the volume. It reads the disk, so it can take a few seconds.
+         * @description Every linked worktree git lists for the repositories of the projects, plus directories under the worktree root that git does not list, largest first, with the free space of the volume. It reads the disk, so it can take a few seconds. The Remote Runners that projects have a checkout on are asked too. One that is offline is listed under runners with the reason.
          */
         get: operations["list-worktrees"];
         put?: never;
@@ -3315,10 +3315,25 @@ export interface components {
              * @description Free space of the volume that holds the worktree root
              */
             free_bytes: number;
+            /** @description The machines that were looked at, the server's own (local) first. Left out when that is the only one */
+            runners?: components["schemas"]["DiskRunner"][];
             /** Format: int64 */
             total_bytes: number;
             /** @description Largest first */
             worktrees: components["schemas"]["DiskWorktree"][];
+        };
+        DiskRunner: {
+            /** @description Why its worktrees are not listed, for example that it is offline; empty when they are */
+            error: string;
+            /**
+             * Format: int64
+             * @description Free space of the volume that holds the worktree root; 0 when it is not known
+             */
+            free_bytes: number;
+            id: string;
+            name: string;
+            /** Format: int64 */
+            total_bytes: number;
         };
         DiskWorktree: {
             /** @description Why an operation is not offered; empty when both are */
@@ -3343,6 +3358,8 @@ export interface components {
             project_prefix: string;
             /** @description False for a directory under the worktree root that git does not list */
             registered: boolean;
+            /** @description The machine the worktree is on, local for the server's own */
+            runner_id: string;
             /** @description The agent session that owns the worktree, left out for none */
             session?: components["schemas"]["WorktreeSession"];
             /** Format: int64 */
@@ -4459,6 +4476,11 @@ export interface components {
             lost: string[] | null;
             /** Format: int64 */
             server_protocol: number;
+            /**
+             * Format: int64
+             * @description How long the files of an agent session that no longer runs stay on the runner
+             */
+            session_files_ms?: number;
             supported: boolean;
         };
         RunnerHeldJob: {
@@ -5435,6 +5457,8 @@ export interface components {
             readonly $schema?: string;
             /** @description The worktree path, as GET /api/v1/worktrees lists it */
             path: string;
+            /** @description The machine it is on, as GET /api/v1/worktrees lists it; the server's own when left out */
+            runner_id?: string;
         };
         WorktreeSession: {
             id: string;

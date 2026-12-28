@@ -1,14 +1,12 @@
 # milepost: agent runners on other machines
 
 Status: in progress. The owner settled the points in section 2 on the task.
-Slices 2 to 4 of section 13 are built: the interfaces with the Local Runner
+Slices 2 to 5 of section 13 are built: the interfaces with the Local Runner
 behind them (`internal/runner` lists where each one lives), the queue, runner
-registration, `milepost runner`, the operations `repo.check` and `probe.*`, and
-Refine and the other AI jobs. Of slice 5 the session token with the host's side
-of it (section 8.5) and the operations of a session (section 6.2) are built.
-Agent sessions, Ask and merges do not go to a Remote Runner yet, and the web UI
-does not show runners. Sections 5.7 and 6.1 have what building slices 3 and 4
-settled.
+registration, `milepost runner`, Refine and the other AI jobs, and agent
+sessions with Ask, merge, cleanup and disk. The web UI has no settings for
+runners yet and does not show what waits (slice 6). Sections 5.7, 6.1, 6.2, 7.7
+and 8.5 have what building them settled.
 Section 13 lists the delivery slices, and each slice updates this line and the
 user documents for what it ships.
 
@@ -348,7 +346,7 @@ Run logs of AI jobs are sent while the job runs, by offset, and stored in
 the project. AI search, Inbox sort, the blank check of an agent's text and the
 check of a refine model follow the default list. An empty list keeps the direct
 path on the server, which writes nothing to the queue. The model of agent
-sessions is still checked on the server until slice 5, since sessions run there.
+sessions is checked where the refine models are.
 
 **Kinds.** `ai.refine`, `ai.difficulty`, `ai.blanks`, `ai.model`, `ai.analyze`,
 `ai.relate`, `ai.translate`, `ai.judge`, `ai.sort_read` and `ai.sort`. The tool a
@@ -560,6 +558,29 @@ server uses these for the preview link of remote sessions and accepts only
   away. They change nothing in that case.
 - Only a session on `local` stores a process ID, and only such a process gets a
   signal from the server.
+- Auto start counts running sessions per runner and starts a task only when a
+  runner can take it now. Auto resume waits for the session's runner without
+  using up a try.
+- Merged checks, merge reviews and the branch graph read the repository of the
+  runner that has the work. When it is away they say so and show no state.
+- A chat without a project (help) follows the default runner list. The runner
+  gives it an empty directory.
+- A server without `claude` and `git` still starts sessions of projects that
+  list a runner with them. A project that runs on the server itself gets the
+  reason, and auto start passes it over.
+- The path check also reads the origin of the repository, so that `repo_url` in
+  the project list is there when only a runner has the checkout.
+- Revoking a runner stops its sessions with the reason "Runner revoked" and
+  withdraws the messages they had not taken. Restart, Rewind and a message
+  answer 409. A finish names the worktree that stays on that machine.
+- Old host logs and spools of a runner go by age alone, with the retention the
+  server sends in the heartbeat reply. Events that a host could not deliver
+  within that time are lost with the file.
+- Disk has groups only when the server's machine is not the only one. A runner
+  that does not answer has the reason in place of its list, and the others are
+  still shown.
+- The heartbeat has a field for previews. The runner fills it in slice 6, which
+  shows them.
 
 ## 8. Authentication
 

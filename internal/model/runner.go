@@ -410,6 +410,9 @@ type RunnerHeartbeatReply struct {
 	ServerProtocol int   `json:"server_protocol"`
 	LeaseMS        int64 `json:"lease_ms" doc:"How long a job is held after a claim or heartbeat"`
 	HeartbeatMS    int64 `json:"heartbeat_ms" doc:"How often to send a heartbeat"`
+	// SessionFilesMS is 0 when the server does not say, and then no file is
+	// removed.
+	SessionFilesMS int64 `json:"session_files_ms,omitempty" required:"false" doc:"How long the files of an agent session that no longer runs stay on the runner"`
 }
 
 // RunnerClaimRequest asks for jobs of one class.

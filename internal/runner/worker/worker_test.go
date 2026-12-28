@@ -605,3 +605,39 @@ func TestHeartbeatNamesTheSessions(t *testing.T) {
 		})
 	}
 }
+
+type keeper struct {
+	stub
+	in chan time.Duration
+}
+
+func (k keeper) KeepFiles(d time.Duration) {
+	select {
+	case k.in <- d:
+	default:
+	}
+}
+
+// retaining answers heartbeats with how long session files stay.
+type retaining struct {
+	worker.API
+	ms int64
+}
+
+func (r retaining) Heartbeat(ctx context.Context, in model.RunnerHeartbeat) (*model.RunnerHeartbeatReply, error) {
+	out, err := r.API.Heartbeat(ctx, in)
+	if out != nil {
+		out.SessionFilesMS = r.ms
+	}
+	return out, err
+}
+
+func TestHeartbeatTellsHowLongFilesStay(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	k := keeper{done, make(chan time.Duration, 1)}
+	e.run(worker.Options{API: retaining{e.api(), 2000}, Exec: k})
+	if got := receive(t, k.in, "retention"); got != 2*time.Second {
+		t.Fatalf("retention = %v", got)
+	}
+}

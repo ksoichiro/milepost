@@ -79,3 +79,16 @@ func TestResumeOfARunnerThatIsAwayTakesNoSlot(t *testing.T) {
 	f.tick(1)
 	f.wantStarts("FUDA-1")
 }
+
+func TestTickSkipsTheProjectsOfAServerWithoutTools(t *testing.T) {
+	f := newFixture(t)
+	f.add(1, 2)
+	f.s.SetRemote(func(_ context.Context, id model.DisplayID, _ string) (agent.StartPlace, error) {
+		if id.Number == 1 {
+			return agent.StartPlace{Away: "claude not found"}, nil
+		}
+		return agent.StartPlace{Remote: true, RunnerID: "studio"}, nil
+	}, func(context.Context, model.AgentResumeCandidate) bool { return false })
+	f.tick(1)
+	f.wantStarts("FUDA-2")
+}

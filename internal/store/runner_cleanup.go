@@ -12,10 +12,18 @@ import (
 )
 
 // AddRunnerCleanup records a worktree that is to be removed once its runner is
-// back. A worktree that is already recorded is not recorded twice.
+// back. A worktree that is already recorded is not recorded twice. A revoked
+// runner never comes back, which is ErrRunnerRevoked.
 func (s *Store) AddRunnerCleanup(ctx context.Context, c model.RunnerCleanup) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO runner_cleanups
+		name, err := revokedRunnerTx(tx, c.RunnerID)
+		if err == nil && name != "" {
+			err = ErrRunnerRevoked
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`INSERT INTO runner_cleanups
 			(id, runner_id, project_id, session_id, repo_path, worktree_path, branch, step, target, reason, created_at)
 			SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 			WHERE NOT EXISTS (SELECT 1 FROM runner_cleanups WHERE runner_id = ? AND worktree_path = ? AND closed_at IS NULL)`,
