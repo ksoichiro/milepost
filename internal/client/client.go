@@ -54,6 +54,13 @@ func New(baseURL, actor, token string) *Client {
 	return &Client{base: strings.TrimRight(baseURL, "/"), actor: actor, token: token, http: &http.Client{}}
 }
 
+// WithHTTPClient returns a copy that uses hc for HTTP requests.
+func (c *Client) WithHTTPClient(hc *http.Client) *Client {
+	cp := *c
+	cp.http = hc
+	return &cp
+}
+
 // WithAgent returns a copy of the client that names the agent session it
 // writes for, so the server can apply the rules of that session's kind.
 func (c *Client) WithAgent(id string) *Client {

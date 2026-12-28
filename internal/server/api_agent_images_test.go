@@ -27,7 +27,7 @@ func (e *agentAPIEnv) raw(t *testing.T, method, path, token, contentType string,
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient(t).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestClientImageRoundTrip(t *testing.T) {
 	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.liveSession(t)
-	c := client.New(e.url, "tester", agentToken)
+	c := client.New(e.url, "tester", agentToken).WithHTTPClient(testHTTPClient(t))
 	info, err := c.UploadAgentImage(t.Context(), a.ID, testPNG)
 	if err != nil {
 		t.Fatal(err)

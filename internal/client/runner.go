@@ -31,6 +31,13 @@ func NewRunner(baseURL, token string) *Runner {
 	return &Runner{c: c}
 }
 
+// WithHTTPClient returns a copy using hc while retaining the runner's redirect policy.
+func (r *Runner) WithHTTPClient(hc *http.Client) *Runner {
+	cp := *hc
+	cp.CheckRedirect = r.c.http.CheckRedirect
+	return &Runner{c: r.c.WithHTTPClient(&cp)}
+}
+
 func (r *Runner) post(ctx context.Context, timeout time.Duration, path string, q url.Values, in, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

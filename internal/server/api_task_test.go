@@ -201,7 +201,7 @@ func TestMoveTaskAfter(t *testing.T) {
 func TestCommentActorRecorded(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t)
-	c := client.New(ts.URL, "claude-code", "")
+	c := client.New(ts.URL, "claude-code", "").WithHTTPClient(testHTTPClient(t))
 	ctx := context.Background()
 	setupProject(t, c)
 	mkTask(t, c, "A")
@@ -245,8 +245,8 @@ func TestCommentActorRecorded(t *testing.T) {
 func TestCommentEditOnlyByAuthor(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t)
-	author := client.New(ts.URL, "claude-code", "")
-	other := client.New(ts.URL, "someone-else", "")
+	author := client.New(ts.URL, "claude-code", "").WithHTTPClient(testHTTPClient(t))
+	other := client.New(ts.URL, "someone-else", "").WithHTTPClient(testHTTPClient(t))
 	ctx := context.Background()
 	setupProject(t, author)
 	mkTask(t, author, "A")
@@ -272,7 +272,7 @@ func TestMissingActorHeaderRecordsUnknown(t *testing.T) {
 	ts, c := newTestServer(t)
 	setupProject(t, c)
 	mkTask(t, c, "A")
-	resp, err := http.Post(ts.URL+"/api/v1/tasks/MOD-1/comments", "application/json", strings.NewReader(`{"body":"raw"}`))
+	resp, err := testHTTPClient(t).Post(ts.URL+"/api/v1/tasks/MOD-1/comments", "application/json", strings.NewReader(`{"body":"raw"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +363,7 @@ func TestLinkPullRequestStatusAndActor(t *testing.T) {
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Milepost-Actor", "claude-code")
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := testHTTPClient(t).Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -469,7 +469,7 @@ func newWatchedServer(t *testing.T, chk *fakePRChecker) (*client.Client, *store.
 	w := prwatch.New(ctx, st, chk, time.Now)
 	ts := httptest.NewServer(server.New(st, server.Options{Version: "test", PRWatch: w}))
 	t.Cleanup(func() { ts.Close(); cancel() })
-	return client.New(ts.URL, "tester", ""), st
+	return client.New(ts.URL, "tester", "").WithHTTPClient(testHTTPClient(t)), st
 }
 
 // linkDirect records MOD-1's pull request through the store, so no link-time
@@ -600,7 +600,7 @@ func TestAgentHeaderReachesStore(t *testing.T) {
 		if agentID != "" {
 			req.Header.Set("X-Milepost-Agent", agentID)
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := testHTTPClient(t).Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}

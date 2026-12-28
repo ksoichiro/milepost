@@ -101,7 +101,7 @@ func newRefineServer(t *testing.T, g *gateRunner, claudePath, reason string) *cl
 	ts := httptest.NewServer(server.New(st, server.Options{Version: "test", Refine: m}))
 	t.Cleanup(ts.Close)
 	t.Cleanup(m.Close)
-	return client.New(ts.URL, "tester", "")
+	return client.New(ts.URL, "tester", "").WithHTTPClient(testHTTPClient(t))
 }
 
 func seedTask(t *testing.T, c *client.Client, repoPath string) string {
@@ -164,7 +164,7 @@ func newTwoBackendServer(t *testing.T, claude, codex *gateRunner, codexPath, cod
 	ts := httptest.NewServer(server.New(st, server.Options{Version: "test", Refine: m}))
 	t.Cleanup(ts.Close)
 	t.Cleanup(m.Close)
-	return client.New(ts.URL, "tester", "")
+	return client.New(ts.URL, "tester", "").WithHTTPClient(testHTTPClient(t))
 }
 
 func TestStartRefinementChoosesTheBackend(t *testing.T) {

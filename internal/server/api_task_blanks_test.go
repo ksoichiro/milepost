@@ -58,7 +58,7 @@ const blankText = "## 概要\n\n**[TBD: どちらにするか]**\n"
 func TestAgentTaskBlankLabelsAreRewritten(t *testing.T) {
 	url, r := newCheckServer(t)
 	ctx := context.Background()
-	agent := client.New(url, "claude-code", "")
+	agent := client.New(url, "claude-code", "").WithHTTPClient(testHTTPClient(t))
 	if _, err := agent.CreateProject(ctx, model.CreateProjectInput{Prefix: "BL", Name: "Blanks"}); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestAgentTaskBlankLabelsAreRewritten(t *testing.T) {
 func TestOwnerTaskBlankLabelsAreKept(t *testing.T) {
 	url, r := newCheckServer(t)
 	ctx := context.Background()
-	owner := client.New(url, "ksoichiro", "")
+	owner := client.New(url, "ksoichiro", "").WithHTTPClient(testHTTPClient(t))
 	if _, err := owner.CreateProject(ctx, model.CreateProjectInput{Prefix: "BO", Name: "Owner"}); err != nil {
 		t.Fatal(err)
 	}

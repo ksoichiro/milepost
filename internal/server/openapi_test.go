@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"net/http"
 	"os"
 	"reflect"
 	"testing"
@@ -56,7 +55,7 @@ func TestOpenAPIDeclares422ForFinishAndMerge(t *testing.T) {
 func TestOpenAPIJSONMatchesServedDocument(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t)
-	resp, err := http.Get(ts.URL + "/api/openapi.json")
+	resp, err := testHTTPClient(t).Get(ts.URL + "/api/openapi.json")
 	if err != nil {
 		t.Fatal(err)
 	}
