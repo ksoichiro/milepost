@@ -208,7 +208,7 @@ func (m *Manager) WorktreeDisk(ctx context.Context) (*model.DiskReport, error) {
 			if errs[i] == nil {
 				r.FreeBytes, r.TotalBytes = d.worktrees.FreeSpace(ctx)
 			} else if d.remote() {
-				r.Error, rows[i], errs[i] = errs[i].Error(), nil, nil
+				r.Error, rows[i], errs[i] = note(errs[i]), nil, nil
 			}
 			runners[i] = r
 		})

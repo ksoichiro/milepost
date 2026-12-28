@@ -54,7 +54,7 @@ func TestDiskOfARunner(t *testing.T) {
 
 	r.away(stop)
 	d = r.disk(m)
-	if len(d.Worktrees) != 0 || !strings.Contains(d.Runners[1].Error, "Runner studio is offline") || d.Runners[0].Error != "" {
+	if len(d.Worktrees) != 0 || !strings.HasPrefix(d.Runners[1].Error, "Runner studio is offline") || d.Runners[0].Error != "" {
 		t.Fatalf("while away: %+v", d)
 	}
 	if _, err := m.CleanWorktreeNow(t.Context(), r.runnerID, a.WorktreePath); !errors.Is(err, store.ErrUnavailable) {
