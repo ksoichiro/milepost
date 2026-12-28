@@ -412,7 +412,8 @@ each one, which opens Preferences at that section.
 
 The worktrees of every project, largest first, with the free space of the
 disk. Open it from the Rail (Disk, above Preferences) or the palette ("Disk"),
-when the disk is low. It belongs to no project, like Preferences.
+when the disk is low. On a phone it is in the project menu, above Preferences,
+and in the same palette. It belongs to no project, like Preferences.
 
 Each row shows the path, the size, how much of it is ignored files (caches and
 build output), the project and branch, "Uncommitted changes" when there are

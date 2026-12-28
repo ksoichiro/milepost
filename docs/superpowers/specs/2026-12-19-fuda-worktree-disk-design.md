@@ -76,7 +76,8 @@ shows which worktree of which project holds the space and lets them free it.
 
 When the disk is low, or a build says there is not enough space, open **Disk**:
 press the Disk item in the Rail footer (above Preferences), or open the palette
-and pick "Disk". On a phone it is in the same palette.
+and pick "Disk". On a phone, open the project menu and press
+Disk (above Preferences), or use the same palette.
 
 1. The top shows the free space of the data volume. Below, each worktree is a
    row, largest first: the path (shortened to the project and directory name),

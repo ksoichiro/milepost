@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Flag,
   GitBranch,
+  HardDrive,
   ListTodo,
   MessageSquare,
   Search,
@@ -155,6 +156,12 @@ export function ProjectMenu({
           <DropdownMenu.Separator className={styles.separator} />
           <DropdownMenu.Item className={styles.item} onSelect={openPalette}>
             <Search size={14} aria-hidden /> Search
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={styles.item} asChild>
+            <Link to="/disk">
+              <HardDrive size={14} aria-hidden />
+              Disk
+            </Link>
           </DropdownMenu.Item>
           <DropdownMenu.Item className={styles.item} asChild>
             <Link to="/preferences">
