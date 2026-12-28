@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useStopRefinement } from "../../api/mutations";
 import { useRefineStatus } from "../../api/queries";
 import { panelPositionFor } from "./panelPosition";
+import { waitText } from "../runners/runnerText";
 import styles from "./RefineIndicator.module.css";
 import { TaskId } from "../../components/TaskId";
 
@@ -58,7 +59,8 @@ export function RefineIndicator({ variant }: { variant: Variant }) {
 
   if (!visible) return null;
 
-  const waiting = running.filter((run) => run.queued).length;
+  const waits = (run: (typeof running)[number]) => run.queued || run.runner_wait !== undefined;
+  const waiting = running.filter(waits).length;
   const summary = `${running.length - waiting} refining${waiting > 0 ? `, ${waiting} waiting` : ""}`;
   const size = variant === "rail" ? 16 : 18;
 
@@ -102,13 +104,18 @@ export function RefineIndicator({ variant }: { variant: Variant }) {
                   className={styles.row}
                   onClick={() => setOpen(false)}
                 >
-                  {run.queued ? (
+                  {waits(run) ? (
                     <Clock size={14} role="img" aria-label="Waiting" className={styles.state} />
                   ) : (
                     <Sparkles size={14} role="img" aria-label="Running" className={styles.state} />
                   )}
                   <TaskId id={run.display_id} />
-                  <span className={styles.title}>{run.title}</span>
+                  <span className={styles.title}>
+                    {run.title}
+                    {run.runner_wait !== undefined && (
+                      <span className={styles.wait}>{waitText(run.runner_wait)}</span>
+                    )}
+                  </span>
                   <span className={styles.time}>{elapsed(run.started_at, now)}</span>
                 </Link>
                 {/* Beside the link, not in it, so stopping does not open the task. */}

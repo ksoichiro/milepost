@@ -13,6 +13,7 @@ import {
   workKinds,
 } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
+import { projectRunner, serveProjectRunners } from "../../test/runners";
 import { server } from "../../test/server";
 import { StartAgentDialog } from "./StartAgentDialog";
 import { selectOption } from "../../test/select";
@@ -511,4 +512,37 @@ test("attachedImagesGoWithThePrompt", async () => {
   await user.click(screen.getByRole("button", { name: "Start" }));
   await waitFor(() => expect(bodies).toHaveLength(1));
   expect(bodies[0]).toMatchObject({ prompt: PROMPT, image_ids: ["img1"] });
+});
+
+test("noRunnerFieldForAProjectOnOneRunner", async () => {
+  serveProjectRunners([projectRunner("studio")]);
+  renderDialog();
+  // The path is the one on the machine the agent runs on.
+  expect(await screen.findByText("/on/studio")).toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "Runner" })).toBeNull();
+});
+
+test("theFirstOnlineRunnerIsShownAndAnotherOneIsSentOnlyWhenChosen", async () => {
+  const user = userEvent.setup();
+  serveProjectRunners([
+    projectRunner("studio", { status: "offline", last_seen_at: "2026-12-01T00:00:00Z" }),
+    projectRunner("local", { repo_path: "/repo/mod" }),
+  ]);
+  const bodies = capture();
+  renderDialog();
+  const field = await screen.findByRole("combobox", { name: "Runner" });
+  expect(field).toHaveTextContent("This server");
+  const start = () => screen.getByRole("button", { name: "Start" });
+  await waitFor(() => expect(start()).toBeEnabled());
+  await user.click(start());
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).not.toHaveProperty("runner");
+
+  await waitFor(() => expect(field).toBeEnabled());
+  await selectOption(user, field, "studio");
+  expect(screen.getByText("/on/studio")).toBeInTheDocument();
+  expect(screen.getByText(/studio: offline since .* waits until studio can take it/)).toBeVisible();
+  await user.click(start());
+  await waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies[1]).toMatchObject({ runner: "studio" });
 });

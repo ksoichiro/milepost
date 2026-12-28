@@ -1,7 +1,9 @@
+import { Server } from "lucide-react";
 import { useInterruptAgent, useRestartAgent } from "../../api/mutations";
-import { useAgentStatus } from "../../api/queries";
+import { useAgentStatus, useSessionRunner } from "../../api/queries";
 import type { AgentEvent, AgentSession } from "../../api/types";
 import { useOnline } from "../../lib/online";
+import { runnerLabel } from "../runners/runnerText";
 import styles from "./ActivityBar.module.css";
 import { UsageMeters } from "./UsageMeters";
 
@@ -25,18 +27,22 @@ export function ActivityBar({
   session,
   question,
   events,
+  held = false,
 }: {
   session: AgentSession;
   question: boolean;
   events: AgentEvent[];
+  // The session waits for its runner, which the notice above says.
+  held?: boolean;
 }) {
   const online = useOnline();
   const status = useAgentStatus();
+  const { runner } = useSessionRunner(session);
   const interrupt = useInterruptAgent(session.id);
   const restart = useRestartAgent(session.id);
-  const text = barText(session.state, question);
+  const text = held ? null : barText(session.state, question);
   // Interrupt runs a command on the host, so it follows the toolbar's rule.
-  const canRun = online && status.data?.available !== false;
+  const canRun = online && !held && status.data?.available !== false;
   const working = session.state === "running" || session.state === "requires_action";
   return (
     <div className={styles.bar} role="status" aria-label="Agent activity">
@@ -67,6 +73,12 @@ export function ActivityBar({
         >
           Restart
         </button>
+      )}
+      {runner !== "" && (
+        <span className={styles.runner} title={`Runs on ${runnerLabel(runner)}`}>
+          <Server size={12} aria-hidden />
+          {runnerLabel(runner)}
+        </span>
       )}
       <UsageMeters events={events} backend={session.backend} />
     </div>

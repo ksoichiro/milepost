@@ -13,7 +13,7 @@ export function FinishFailedBanner({
   sessions,
 }: {
   taskId: string;
-  sessions: ReadonlyArray<Pick<AgentSession, "created_at">>;
+  sessions: ReadonlyArray<Pick<AgentSession, "created_at" | "runner_id" | "state">>;
 }) {
   const jobs = useAgentJobs(taskId).data;
   const [open, setOpen] = useState(false);
@@ -35,7 +35,7 @@ export function FinishFailedBanner({
           Merge and finish
         </button>
       )}
-      {open && <FinishDialog taskId={taskId} onClose={() => setOpen(false)} />}
+      {open && <FinishDialog taskId={taskId} sessions={sessions} onClose={() => setOpen(false)} />}
     </div>
   );
 }

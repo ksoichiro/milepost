@@ -18,6 +18,8 @@ import { useViewport } from "../../lib/useViewport";
 import { BACKENDS, backendLabel, choiceLabel, type Backend } from "./choices";
 import { failedMessage, freeSlots, leftOutMessage, planBulkStart } from "./bulkStart";
 import { useAgentChoices } from "./useAgentChoices";
+import { RunnerField } from "../runners/RunnerField";
+import { useRunnerChoice } from "../runners/useRunnerChoice";
 import styles from "./StartDialog.module.css";
 
 type Props = {
@@ -52,6 +54,7 @@ export function BulkStartDialog({
     refine_language: refineLanguage,
   });
   const kinds = useWorkKinds();
+  const runner = useRunnerChoice(prefix, repoPath);
   const { backend, setBackend, choices, edit, options, remember } = useAgentChoices();
   const settings = useSettings();
   // The slots may have changed since the list was loaded.
@@ -116,6 +119,7 @@ export function BulkStartDialog({
         ...(choices.model !== "" && { model: choices.model }),
         ...(choices.effort !== "" && { effort: choices.effort }),
         permission_mode: choices.mode,
+        ...runner.input,
       };
       try {
         await start.mutateAsync({ taskId: task.display_id, input });
@@ -155,7 +159,7 @@ export function BulkStartDialog({
         >
           <Dialog.Title className={styles.title}>Start agents on {tasks.length} tasks</Dialog.Title>
           <p className={styles.repo}>
-            <code>{repoPath}</code> (a new worktree for each task)
+            <code>{runner.path}</code> (a new worktree for each task)
           </p>
           <form className={styles.form} onSubmit={onSubmit}>
             <ul className={styles.taskList} aria-label="Tasks">
@@ -165,6 +169,7 @@ export function BulkStartDialog({
                 </li>
               ))}
             </ul>
+            <RunnerField choice={runner} disabled={running} />
             <div className={styles.selects}>
               <label className={styles.field}>
                 Backend

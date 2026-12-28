@@ -28,6 +28,7 @@ import { LeaveGuard } from "./LeaveGuard";
 import { PaletteImport } from "./PaletteImport";
 import styles from "./PreferencesScreen.module.css";
 import { PreferencesTransfer } from "./PreferencesTransfer";
+import { RunnersSection } from "./RunnersSection";
 import { preferenceSections } from "./sections";
 import { ServerSection } from "./ServerSection";
 import { UpdaterSection } from "./UpdaterSection";
@@ -382,6 +383,7 @@ export function PreferencesScreen() {
       </section>
       <ServerSection />
       <WorkKindsSection />
+      <RunnersSection />
       <BinariesSection />
       <UpdaterSection />
       <LeaveGuard />

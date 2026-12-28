@@ -19,6 +19,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/agent"
 	"github.com/ksoichiro/milepost/internal/binaries"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/preview"
 	"github.com/ksoichiro/milepost/internal/refine"
 	"github.com/ksoichiro/milepost/internal/runner"
 )
@@ -31,6 +32,9 @@ const (
 
 // checkTimeout bounds each program that is started to look at the machine.
 const checkTimeout = 10 * time.Second
+
+// maxPreviews is the most the server reads in a heartbeat.
+const maxPreviews = 200
 
 // Runner runs jobs on this machine.
 type Runner struct {
@@ -54,6 +58,9 @@ type Runner struct {
 	AI *refine.Executor
 	// Agent does the operations of agent sessions.
 	Agent *agent.RemoteExecutor
+	// PreviewRegistry is where this machine's previews are; a zero Root means
+	// the default place.
+	PreviewRegistry preview.Registry
 
 	mu   sync.Mutex
 	caps model.RunnerCapabilities
@@ -72,6 +79,39 @@ func (r *Runner) Sessions() ([]string, bool) {
 		return nil, false
 	}
 	return r.Agent.Sessions()
+}
+
+// Previews implements worker.PreviewLister. A preview without a public origin
+// has a loopback address, which is of no use on another machine.
+func (r *Runner) Previews() []model.RunnerPreview {
+	reg := r.PreviewRegistry
+	if reg.Root == "" {
+		reg = preview.DefaultRegistry()
+	}
+	entries, err := reg.List()
+	if err != nil {
+		return nil
+	}
+	// Each is asked whether it answers, which must not hold up the heartbeat.
+	found := make([]string, len(entries))
+	var wg sync.WaitGroup
+	for i, e := range entries {
+		if u := preview.PublicURL(reg, e); strings.HasPrefix(u, "https://") {
+			wg.Go(func() {
+				if e.Running() {
+					found[i] = u
+				}
+			})
+		}
+	}
+	wg.Wait()
+	var out []model.RunnerPreview
+	for i, u := range found {
+		if u != "" && len(out) < maxPreviews {
+			out = append(out, model.RunnerPreview{Worktree: entries[i].Worktree, URL: u})
+		}
+	}
+	return out
 }
 
 // KeepFiles implements worker.FileKeeper.

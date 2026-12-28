@@ -95,6 +95,14 @@ test("showsGitNotesWithoutFailing", async () => {
   expect(screen.getByText(/not detected and stay at Branch/)).toBeInTheDocument();
 });
 
+test("doesNotClaimThereAreNoBranchesWhenTheRunnerIsOffline", async () => {
+  serve({ error: "Runner studio is offline" });
+  renderApp("/p/MOD/branches");
+
+  expect(await screen.findByText("Runner studio is offline")).toBeInTheDocument();
+  expect(screen.queryByText("No branches.")).not.toBeInTheDocument();
+});
+
 test("showsAnEmptyState", async () => {
   serve({});
   renderApp("/p/MOD/branches");

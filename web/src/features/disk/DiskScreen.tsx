@@ -14,6 +14,7 @@ import { TaskId } from "../../components/TaskId";
 import { toast } from "../../components/Toast";
 import { StatusDot } from "../tasks/TaskRow";
 import { formatBytes } from "./bytes";
+import { runnerLabel } from "../runners/runnerText";
 import styles from "./DiskScreen.module.css";
 
 // The Disk screen: every worktree of every project, largest first, with the
@@ -42,13 +43,17 @@ export function DiskScreen() {
             <Machine label="Worktrees" runner={worktrees.data} rows={worktrees.data.worktrees} />
           ) : (
             worktrees.data.runners.map((runner) => (
-              <section key={runner.id} className={styles.machine} aria-label={runner.name}>
-                <h2 className={styles.machineName}>{runner.name}</h2>
+              <section
+                key={runner.id}
+                className={styles.machine}
+                aria-label={runnerLabel(runner.name)}
+              >
+                <h2 className={styles.machineName}>{runnerLabel(runner.name)}</h2>
                 {runner.error !== "" ? (
                   <p className={styles.empty}>Not shown: {runner.error}</p>
                 ) : (
                   <Machine
-                    label={`Worktrees on ${runner.name}`}
+                    label={`Worktrees on ${runnerLabel(runner.name)}`}
                     runner={runner}
                     rows={worktrees.data.worktrees.filter((row) => row.runner_id === runner.id)}
                   />

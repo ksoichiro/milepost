@@ -365,11 +365,15 @@ func (m *Manager) sessionAt(ctx context.Context, d *diskPlace, path string) (*mo
 
 // StopHost ends the host of an idle session and keeps its worktree, so the
 // session shows stopped and Continue resumes it. Only an idle session may be
-// stopped: no turn is cut off.
+// stopped: no turn is cut off. A start that still waits for its runner is
+// undone.
 func (m *Manager) StopHost(ctx context.Context, sessionID string) error {
 	a, err := m.st.GetAgentSession(ctx, sessionID)
 	if err != nil {
 		return err
+	}
+	if a.State == model.AgentStarting && m.cancelStart(sessionID) {
+		return nil
 	}
 	if err := m.stoppable(a); err != nil {
 		return err

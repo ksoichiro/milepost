@@ -226,6 +226,8 @@ type RunningRefinement struct {
 	ProjectPrefix string    `json:"project_prefix"`
 	Queued        bool      `json:"queued"`
 	StartedAt     time.Time `json:"started_at"`
+	// RunnerWait is set while a call of the run waits in the queue.
+	RunnerWait *RunnerWait `json:"runner_wait,omitempty" required:"false" doc:"What the run waits for, when that is a runner"`
 }
 
 // RefineOutcome is how a finished refinement ended, as a notification names it.

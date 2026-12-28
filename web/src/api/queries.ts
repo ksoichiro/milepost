@@ -43,6 +43,11 @@ export const queryKeys = {
   inboxSort: (id: string) => ["task", id, "inbox-sort"] as const,
   refineAnalyses: (prefix: string) => ["projects", prefix, "refine-analyses"] as const,
   binaries: ["binaries"] as const,
+  runners: ["runners"] as const,
+  runnerJobs: ["runner-jobs"] as const,
+  runnerDefaults: ["runner-defaults"] as const,
+  projectRunners: (prefix: string) => ["projects", prefix, "runners"] as const,
+  agentMessages: (id: string) => ["agent-session", id, "messages"] as const,
   settings: ["settings"] as const,
   workKinds: ["work-kinds"] as const,
   savedFilters: ["saved-filters"] as const,
@@ -373,6 +378,96 @@ export function useBinaries() {
     queryKey: queryKeys.binaries,
     queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/binaries", { signal })),
   });
+}
+
+// A runner reports every few seconds, and the owner watches the screens that
+// show it while a machine is being connected.
+const runnerPollMs = 5_000;
+
+export function useRunners(enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.runners,
+    queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/runners", { signal })) ?? [],
+    refetchInterval: runnerPollMs,
+  });
+}
+
+// What waits for a runner and what runs on one. The server lists newest first,
+// and the oldest is the next to run.
+export function useRunnerJobs() {
+  return useQuery({
+    queryKey: queryKeys.runnerJobs,
+    queryFn: async ({ signal }) => {
+      const [waiting, running] = await Promise.all(
+        (["waiting", "running"] as const).map(async (state) =>
+          expectData(
+            await api.GET("/api/v1/runner-jobs", { params: { query: { state } }, signal }),
+          ),
+        ),
+      );
+      return { waiting: (waiting ?? []).toReversed(), running: (running ?? []).toReversed() };
+    },
+    refetchInterval: runnerPollMs,
+  });
+}
+
+export function useRunnerDefaults() {
+  return useQuery({
+    queryKey: queryKeys.runnerDefaults,
+    queryFn: async ({ signal }) =>
+      expectData(await api.GET("/api/v1/runner-defaults", { signal })) ?? [],
+  });
+}
+
+// The runners a project uses, in order. Empty when it runs on the server.
+export function useProjectRunners(prefix: string) {
+  return useQuery({
+    queryKey: queryKeys.projectRunners(prefix),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/projects/{prefix}/runners", {
+          params: { path: { prefix } },
+          signal,
+        }),
+      ) ?? [],
+    // A path is checked by its runner after it was saved.
+    refetchInterval: (query) => ((query.state.data ?? []).length > 0 ? runnerPollMs : false),
+  });
+}
+
+// Messages kept for a session whose runner cannot be reached.
+export function useAgentMessages(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.agentMessages(id),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/agent-sessions/{sid}/messages", {
+          params: { path: { sid: id } },
+          signal,
+        }),
+      ).messages,
+    enabled,
+    refetchInterval: runnerPollMs,
+  });
+}
+
+// The runner of a session and what the session waits for. The event stream has
+// neither, and a runner that goes away says nothing, so a session that is not
+// on the server's own machine is asked about while it is open.
+export function useSessionRunner(
+  session: Pick<Schemas["AgentSession"], "id" | "runner_id" | "state">,
+) {
+  // A start that waits has no runner yet.
+  const remote =
+    session.state !== "finished" &&
+    (session.runner_id ? session.runner_id !== "local" : session.state === "starting");
+  const { data } = useQuery({
+    ...agentSessionQueryOptions(session.id),
+    enabled: remote,
+    refetchInterval: runnerPollMs,
+  });
+  return remote ? { runner: data?.runner ?? "", wait: data?.runner_wait } : { runner: "" };
 }
 
 // The branch overview runs git, so it is read page by page on its own screen
@@ -740,14 +835,18 @@ export function useUpdaterLog(name: string | null, live: boolean) {
   });
 }
 
-export function useAgentSession(id: string) {
-  return useQuery({
+function agentSessionQueryOptions(id: string) {
+  return queryOptions({
     queryKey: queryKeys.agentSession(id),
     queryFn: async ({ signal }) =>
       expectData(
         await api.GET("/api/v1/agent-sessions/{sid}", { params: { path: { sid: id } }, signal }),
       ),
   });
+}
+
+export function useAgentSession(id: string) {
+  return useQuery(agentSessionQueryOptions(id));
 }
 
 // Asking for the changes runs git in the worktree, so the panel enables this

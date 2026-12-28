@@ -1,8 +1,8 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState } from "react";
 import { errorMessage, useFinishTask } from "../../api/mutations";
-import { useFinishCandidates, useLookups } from "../../api/queries";
-import type { MergeMethod } from "../../api/types";
+import { useFinishCandidates, useLookups, useRunners } from "../../api/queries";
+import type { AgentSession, MergeMethod } from "../../api/types";
 import { toast } from "../../components/Toast";
 import { useViewport } from "../../lib/useViewport";
 import { CandidateList } from "./CandidateList";
@@ -12,9 +12,24 @@ import { Select } from "../../components/Select";
 import styles from "./StartDialog.module.css";
 import { useCandidateSelection } from "./useCandidateSelection";
 
-type Props = { taskId: string; onClose(): void };
+type Props = {
+  taskId: string;
+  sessions?: ReadonlyArray<Pick<AgentSession, "runner_id" | "state">>;
+  onClose(): void;
+};
 
-export function FinishDialog({ taskId, onClose }: Props) {
+// The runners that a session to finish is on and that cannot be reached.
+function useOfflineRunners(sessions: NonNullable<Props["sessions"]>): string[] {
+  const ids = sessions
+    .filter((session) => session.state !== "finished" && (session.runner_id ?? "") !== "")
+    .map((session) => session.runner_id)
+    .filter((id) => id !== "local");
+  const runners = useRunners(ids.length > 0).data ?? [];
+  return runners.filter((runner) => ids.includes(runner.id) && !runner.online).map((r) => r.name);
+}
+
+export function FinishDialog({ taskId, sessions = [], onClose }: Props) {
+  const offline = useOfflineRunners(sessions);
   const phone = useViewport() === "phone";
   const candidatesQuery = useFinishCandidates(taskId, true);
   const finish = useFinishTask(taskId);
@@ -137,6 +152,12 @@ export function FinishDialog({ taskId, onClose }: Props) {
               disabled={pending}
               onChange={setConfirmed}
             />
+            {offline.length > 0 && (
+              <p role="status" className={styles.warning}>
+                {offline.join(" and ")} is offline. Commits that were not pushed stay on that
+                machine, and its worktree is removed when it is back.
+              </p>
+            )}
             {stillOpen && (
               <p role="alert" className={styles.error}>
                 Merge or close every open pull request before finishing.

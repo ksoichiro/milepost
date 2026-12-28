@@ -141,10 +141,10 @@ set. Keep it out of `config.toml` itself, which agents may be asked to read.
 
 A runner is a machine that does work for a server elsewhere. This is being built
 in steps ([design](superpowers/specs/2026-12-27-milepost-remote-runner-design.md)).
-Today a runner reports which of `claude`, `codex`, `git` and `gh` it has, checks
+A runner reports which of `claude`, `codex`, `git` and `gh` it has, checks
 the repository paths you give it, and runs Refine, analysis, relation scans, AI
-search, Inbox sort, Ask and agent sessions. The web UI does not show runners yet:
-use the commands below.
+search, Inbox sort, Ask and agent sessions. All of this can be set in the web UI
+([Preferences and Settings](web-ui.md#runners)) or with the commands below.
 
 The server needs a [token](#server-token) before you can add a runner. The
 machine must reach the server over `https`, for example through

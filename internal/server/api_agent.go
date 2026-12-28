@@ -45,6 +45,7 @@ type agentStartRequest struct {
 	Backend        string   `json:"backend,omitempty" doc:"claude or codex; empty means claude"`
 	ImageIDs       []string `json:"image_ids,omitempty" maxItems:"5" doc:"Ids of images uploaded with upload-pending-image, sent with the prompt"`
 	BaseBranch     string   `json:"base_branch,omitempty" doc:"A recorded branch of one of the task's blocks prerequisites in its project to start from; empty means the default branch"`
+	Runner         string   `json:"runner,omitempty" doc:"Name of a runner of the project's list to start on, even while it is offline; empty means the first one that is online"`
 }
 
 type agentStartInput struct {
@@ -439,7 +440,7 @@ func (s *server) registerAgent(api huma.API) {
 			}
 			acc, err := m.StartAsync(ctx, actorFrom(in.Actor), id, agent.StartInput{
 				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, PermissionMode: in.Body.PermissionMode,
-				Backend: in.Body.Backend, BaseBranch: in.Body.BaseBranch, ImageIDs: in.Body.ImageIDs})
+				Backend: in.Body.Backend, BaseBranch: in.Body.BaseBranch, ImageIDs: in.Body.ImageIDs, Runner: in.Body.Runner})
 			if err != nil {
 				return nil, mapErr(err)
 			}

@@ -47,6 +47,14 @@ export type MoveTaskToProjectResult = Schemas["MoveTaskToProjectResult"];
 export type MoveChange = Schemas["MoveChange"];
 export type MovedOutTask = Schemas["MovedOutTask"];
 
+export type Runner = Schemas["Runner"];
+export type RunnerJob = Schemas["RunnerJob"];
+export type RunnerWait = Schemas["RunnerWait"];
+export type RunnerEnrollment = Schemas["RunnerEnrollment"];
+export type ProjectRunner = Schemas["ProjectRunner"];
+export type ProjectRunnerInput = Schemas["ProjectRunnerInput"];
+export type AgentMessage = Schemas["AgentMessage"];
+
 export type DiskReport = Schemas["DiskReport"];
 export type DiskRunner = Schemas["DiskRunner"];
 export type DiskWorktree = Schemas["DiskWorktree"];

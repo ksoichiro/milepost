@@ -354,6 +354,31 @@ session <id>`). Select the ID after `session` and copy it, then run
 ID). The line stays after the session finishes. It has no ID until the agent
 has started.
 
+## Agents on another machine
+
+When a project lists runners in its Settings, Refine, Ask and Start agent are
+used as before. These things differ:
+
+- **Runner field.** Start agent, also for several tasks at once, has a "Runner"
+  field when the project lists more than one. It shows the first online machine.
+  Choose another one to keep the session there. If that one is offline, the
+  dialog says that the start waits.
+- **Waiting.** While no machine can take the work, the task says so in place:
+  "Waiting for a runner. studio is offline since 14:02." It goes on by itself.
+  "Cancel" takes it back, and a canceled start leaves no session.
+- **Name.** The Agent tab shows the machine above the message box, left of the
+  usage. A session on this server shows no name. The Preview link opens the
+  `https` address of that machine.
+- **Runner offline.** The conversation stays readable and the agent there may
+  still work. You can go on writing: the messages wait above the message box in
+  the order they are delivered, and "Withdraw" removes one that was not
+  delivered. Restart and Rewind need the machine.
+- **Finish while it is offline** works. The dialog warns that commits that were
+  not pushed stay on that machine. Its worktree is removed when it is back. A
+  merge waits for a runner.
+- **Branches and Merged** read the repository on the runner. While it is away
+  they give the reason in place of the state.
+
 ## Refine
 
 The Refine screen is not where task proposals are reviewed (those cards appear
@@ -412,12 +437,31 @@ the one above it is on. Untick it to go back to the hours only.
 "Review merges in the Merged view" (on by default) shows or hides the Merged
 view and its Unreviewed merges badge for the project.
 
+"Runners" is the ordered list of machines that work on this project. Leave it
+empty when everything runs on the server's own machine. To let another machine
+work on it:
+
+1. Register the machine once in Preferences ("Runners", below) and clone the
+   repository there yourself.
+2. Choose the machine under "Add a runner...", enter the path of the clone on
+   that machine and press "Add". It may be offline. "This server" needs no path
+   here, it uses "Local repository path".
+3. Wait for "Repository found" next to the path. Until the machine has looked
+   it says "Not checked yet", and otherwise the reason the path cannot be used.
+4. With several machines, drag them into order or use the arrows. New work goes
+   to the first one that is online.
+
+The change is saved at once. Sessions that already exist stay where they are. A
+project that merges locally takes only one runner, and the last path cannot be
+removed while Refine runs automatically: the section shows the reason and keeps
+the earlier list.
+
 ## Preferences
 
 Settings of this browser and of the server, opened from the Rail or the palette
 ("Preferences"). It holds your actor name, theme, palette, fonts and font size,
 the phone bar position, notification quiet hours, the auto start window and the
-server, updater and work kinds sections. Its Help section has the "Ask about
+server, runners, updater and work kinds sections. Its Help section has the "Ask about
 milepost" button.
 
 "Export and import" at the top of This browser keeps the settings of this
@@ -447,8 +491,52 @@ the retention period" where text was dropped. The text cannot be brought back
 except from a backup. Running, waiting and recently ended sessions are not
 touched. milepost checks when the server starts and every hour.
 
+### Runners
+
+The machines that run Refine, Ask and agents for this server. "This server"
+comes first and cannot be removed. Open the section once per machine to register
+it, and later to see why something waits. With one machine there is nothing to
+do here.
+
+**Register a machine.**
+
+1. The server needs an access token first
+   ([configuration](configuration.md#runners-on-other-machines)). On the other
+   machine, install milepost, `git`, `gh` and `claude` or `codex`, and sign in to
+   them.
+2. Press "Add runner", enter a name such as `studio` and press "Create".
+3. Run the two commands of the dialog on that machine. Each has a copy button.
+   The first one asks for the code in the dialog, which works once and for 10
+   minutes. Closed the dialog too early, or the code expired? "New code" in the
+   row makes another one.
+4. The dialog and the row change from "Not connected yet" to "Online". Then
+   choose the machine in the Settings of a project ("Runners").
+
+**Read a row.** It shows whether the machine is online or since when it is
+offline, and the version of `claude`, `codex`, `git` and `gh` it found. A tool
+that is missing or not signed in is highlighted. Fix it on that machine. Below
+is what runs there: a session links to its Agent tab, where Stop is, and other
+work has "Cancel" unless it already changes something.
+
+**What waits.** "Waiting for a runner" lists the work no machine has taken, with
+the reason, such as "studio is offline since 14:02". Nothing has to be pressed
+when the machine comes back. "Cancel" takes the work back: the task stays as it
+was before a Refine, and a waiting start is removed.
+
+**Default runners** is the list for work that belongs to no repository, such as
+AI search. It shows once another machine is registered. The first one online is
+used, and with an empty list this server does the work.
+
+**Stop using a machine.** "Disable" gives it no new work and keeps the
+registration ("Enable" undoes it). "Revoke" names the sessions that end, asks
+once and then ends the machine's access. It cannot be undone, but the machine can
+be added again as a new runner. Files there are not deleted, so commits that were
+not pushed stay on it.
+
+### Sections
+
 A row of links under the title lists the sections (Help, This browser, Server,
-Work kinds, Claude Code and Codex, Server update). Pressing one scrolls to that
+Work kinds, Runners, Claude Code and Codex, Server update). Pressing one scrolls to that
 section and puts its name in the URL (`/preferences#server`), so a link to a
 section can be bookmarked. Moving between sections does not trigger the
 unsaved-changes warning. The palette has a "Preferences: <section>" entry for
@@ -485,7 +573,7 @@ that git does not list shows as "Not registered with git". The list reads the di
 
 When a project uses runners on other machines
 ([configuration](configuration.md#runners-on-other-machines)), the page has one
-group per machine, first `local` (the server's own), each with its free space.
+group per machine, first "This server", each with its free space.
 A group that says "Not shown" gives the reason, such as a runner that is
 offline. Open the page again when it is back. The buttons work on the machine of the row.
 

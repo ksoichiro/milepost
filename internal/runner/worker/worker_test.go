@@ -606,6 +606,22 @@ func TestHeartbeatNamesTheSessions(t *testing.T) {
 	}
 }
 
+type previewing struct{ stub }
+
+func (previewing) Previews() []model.RunnerPreview {
+	return []model.RunnerPreview{{Worktree: "/w/a", URL: "https://studio.example.ts.net/a/"}}
+}
+
+func TestHeartbeatNamesThePreviews(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	b := beats{e.api(), make(chan model.RunnerHeartbeat, 1)}
+	e.run(worker.Options{API: b, Exec: previewing{done}})
+	if got := receive(t, b.in, "heartbeat").Previews; len(got) != 1 || got[0].Worktree != "/w/a" {
+		t.Fatalf("previews = %+v", got)
+	}
+}
+
 type keeper struct {
 	stub
 	in chan time.Duration

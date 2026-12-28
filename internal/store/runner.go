@@ -246,8 +246,13 @@ func (s *Store) ListRunners(ctx context.Context) ([]model.Runner, error) {
 		if err != nil {
 			return fmt.Errorf("list runners: %w", err)
 		}
+		sessions, err := runnerSessionsTx(tx)
+		if err != nil {
+			return err
+		}
 		for i := range rows {
 			s.fillStatus(&rows[i])
+			rows[i].Sessions = sessions[rows[i].ID]
 			out = append(out, rows[i].Runner)
 		}
 		return nil
@@ -520,7 +525,7 @@ func (s *Store) projectRunnerViewTx(tx *sql.Tx, projectID string) ([]model.Proje
 	out := make([]model.ProjectRunner, 0, len(rows))
 	for _, row := range rows {
 		r := runners[row.runnerID]
-		v := model.ProjectRunner{RunnerID: r.ID, Name: r.Name, Status: r.Status, RepoPath: row.path}
+		v := model.ProjectRunner{RunnerID: r.ID, Name: r.Name, Status: r.Status, LastSeenAt: r.LastSeenAt, RepoPath: row.path}
 		if row.check != "" {
 			var c model.RunnerPathCheck
 			if err := json.Unmarshal([]byte(row.check), &c); err != nil {

@@ -244,6 +244,27 @@ type Runner struct {
 	LastSeenAt   *time.Time         `json:"last_seen_at,omitempty" required:"false"`
 	CreatedAt    time.Time          `json:"created_at"`
 	RevokedAt    *time.Time         `json:"revoked_at,omitempty" required:"false"`
+	// Sessions are its live agent sessions. Only the list of runners has them.
+	Sessions []RunnerSession `json:"sessions,omitempty" required:"false" doc:"Live agent sessions on it, in the list of runners only"`
+}
+
+// RunnerSession is a live agent session on a runner.
+type RunnerSession struct {
+	SessionID     string     `json:"session_id"`
+	Kind          AgentKind  `json:"kind" enum:"task,chat"`
+	DisplayID     string     `json:"display_id" doc:"The task it works on or asks about; empty for a chat about no task"`
+	ProjectPrefix string     `json:"project_prefix" doc:"Empty for a help chat"`
+	Title         string     `json:"title"`
+	State         AgentState `json:"state"`
+}
+
+// RunnerWait says what something waits for that a runner has to do.
+type RunnerWait struct {
+	Runner string `json:"runner" doc:"Name of the runner it waits for; empty when no runner could do it"`
+	// Status is that runner's, online when it is only busy.
+	Status string     `json:"status" enum:"not_connected,online,offline,disabled,revoked,needs_update,server_older,"`
+	Reason string     `json:"reason" doc:"Why it cannot be done now, without a period; empty when the runner is online and takes it when it has room"`
+	Since  *time.Time `json:"since,omitempty" required:"false" doc:"When the runner was last seen, while it is offline"`
 }
 
 // RunnerEnrollment is the one-time code that registers a runner. The code is
@@ -287,7 +308,9 @@ type ProjectRunner struct {
 	RunnerID string `json:"runner_id"`
 	Name     string `json:"name"`
 	Status   string `json:"status" enum:"not_connected,online,offline,disabled,revoked,needs_update,server_older"`
-	RepoPath string `json:"repo_path" doc:"The project's main checkout on that machine"`
+	// LastSeenAt is nil for a runner that has not connected yet.
+	LastSeenAt *time.Time `json:"last_seen_at,omitempty" required:"false"`
+	RepoPath   string     `json:"repo_path" doc:"The project's main checkout on that machine"`
 	// Check is nil until the runner has checked the present path.
 	Check *RunnerPathCheck `json:"check,omitempty" required:"false"`
 }
@@ -340,6 +363,10 @@ type RunnerJob struct {
 	// Lost is set while the job failed only because its runner went away: it
 	// may have finished, and the runner can still say so.
 	Lost bool `json:"-"`
+	// DisplayID and SessionID are set in the list of jobs and for a single job.
+	DisplayID string      `json:"display_id,omitempty" required:"false" doc:"The task the job is for, when it is for one"`
+	SessionID string      `json:"session_id,omitempty" required:"false" doc:"The agent session the job is for, when it is for one"`
+	Wait      *RunnerWait `json:"wait,omitempty" required:"false" doc:"What a waiting job waits for"`
 	// Result is set only when a single job is read.
 	Result json.RawMessage `json:"result,omitempty" required:"false"`
 }

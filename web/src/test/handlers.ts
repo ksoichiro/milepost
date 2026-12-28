@@ -869,6 +869,11 @@ const lookupHandlers = [
 ];
 
 export const handlers = [
+  // No Remote Runner: everything runs on the server.
+  http.get("*/api/v1/runners", () => HttpResponse.json([])),
+  http.get("*/api/v1/runner-jobs", () => HttpResponse.json([])),
+  http.get("*/api/v1/runner-defaults", () => HttpResponse.json([])),
+  http.get("*/api/v1/projects/:prefix/runners", () => HttpResponse.json([])),
   ...lookupHandlers,
   http.get("*/api/v1/health", () => HttpResponse.json({ status: "ok", version: "5d3ae9e" })),
   http.get("*/api/v1/binaries", () =>

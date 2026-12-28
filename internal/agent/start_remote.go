@@ -22,6 +22,8 @@ import (
 type startPlan struct {
 	Base       *startBase `json:"base,omitempty"`
 	ReleasedBy string     `json:"released_by,omitempty"`
+	// Runner is the ID of the runner the owner chose.
+	Runner string `json:"runner,omitempty"`
 }
 
 // remoteStartWait is how long a start on a Remote Runner is waited for. It is
@@ -307,7 +309,7 @@ func (m *Manager) resumeStart(ctx context.Context, job *model.AgentJob) error {
 	}
 	in := StartInput{Backend: a.Backend, Model: a.Model, Effort: a.Effort, PermissionMode: a.PermissionMode,
 		Trigger: a.Trigger, ReleasedBy: plan.ReleasedBy}
-	pl := m.there(p.ID, "", "")
+	pl := m.there(p.ID, plan.Runner, "")
 	pl.q.tool = a.Backend
 	m.setProvisioning(a.ID, pl)
 	bg := context.WithoutCancel(ctx)

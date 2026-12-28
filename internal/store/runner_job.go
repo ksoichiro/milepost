@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -209,9 +210,16 @@ func (s *Store) ListRunnerJobs(ctx context.Context, state, runner string) ([]mod
 		if err != nil {
 			return fmt.Errorf("list runner jobs: %w", err)
 		}
+		runners, err := s.runnersTx(tx)
+		if err != nil {
+			return err
+		}
 		for i := range rows {
 			v, err := s.runnerJobViewTx(tx, &rows[i])
 			if err != nil {
+				return err
+			}
+			if err := s.describeJobTx(tx, runners, &rows[i], v); err != nil {
 				return err
 			}
 			out = append(out, *v)
@@ -230,6 +238,13 @@ func (s *Store) GetRunnerJob(ctx context.Context, id string) (*model.RunnerJob, 
 			return err
 		}
 		if out, err = s.runnerJobViewTx(tx, j); err != nil {
+			return err
+		}
+		runners, err := s.runnersTx(tx)
+		if err != nil {
+			return err
+		}
+		if err := s.describeJobTx(tx, runners, j, out); err != nil {
 			return err
 		}
 		var result string
@@ -454,6 +469,20 @@ func (s *Store) recordPathCheckTx(tx *sql.Tx, j *runnerJobRow, result json.RawMe
 	return nil
 }
 
+// acceptedPreviews keeps the previews a browser on another machine can open
+// safely. The rest is dropped instead of refused: a preview without a public
+// address must not cost the runner its heartbeat.
+func acceptedPreviews(in []model.RunnerPreview) []model.RunnerPreview {
+	out := []model.RunnerPreview{}
+	for _, p := range in {
+		u, err := url.Parse(p.URL)
+		if err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil && p.Worktree != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // HeartbeatRunner records that a runner is alive and extends the leases of the
 // jobs it still holds.
 func (s *Store) HeartbeatRunner(ctx context.Context, runnerID string, in model.RunnerHeartbeat) (*model.RunnerHeartbeatReply, error) {
@@ -463,7 +492,7 @@ func (s *Store) HeartbeatRunner(ctx context.Context, runnerID string, in model.R
 	if err != nil {
 		return nil, err
 	}
-	previews, err := json.Marshal(append([]model.RunnerPreview{}, in.Previews...))
+	previews, err := json.Marshal(acceptedPreviews(in.Previews))
 	if err != nil {
 		return nil, err
 	}
