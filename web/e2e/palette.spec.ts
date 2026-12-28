@@ -61,7 +61,7 @@ test("palette: a base16 scheme imported from a URL applies after a reload", asyn
   await page.goto("/preferences");
 
   await page.getByLabel("base16 scheme URL").fill(url);
-  await page.getByRole("button", { name: "Import" }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-palette", `imported:${url}`);
   expect(await bgOf(page)).toBe("#1d2021");
   await expect(page.getByRole("combobox", { name: "Palette" })).toHaveAttribute(
