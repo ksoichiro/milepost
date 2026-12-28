@@ -293,11 +293,11 @@ func (m *Manager) StartHelpChat(ctx context.Context, actor string, in ChatInput)
 // repoDir checks that a chat's working directory still exists. The path was
 // checked when it was saved, but the directory may have moved since. This is
 // a filesystem fact, not a store rule.
-func repoDir(repo string) error {
+func (m *Manager) repoDir(ctx context.Context, repo string) error {
 	if repo == "" {
 		return fmt.Errorf("%w: the project has no repository path", store.ErrInvalid)
 	}
-	if fi, err := os.Stat(repo); err != nil || !fi.IsDir() {
+	if m.cfg.RepoReader.CheckDir(ctx, repo) != nil {
 		return fmt.Errorf("%w: repository path %s is not a directory on the server", store.ErrInvalid, repo)
 	}
 	return nil
@@ -306,12 +306,12 @@ func repoDir(repo string) error {
 // checkChatDir checks the working directory of a chat of project projectID
 // whose repo_path is repo: the repository must still be there, and a project
 // without one gets its empty chat directory.
-func (m *Manager) checkChatDir(projectID, repo string) error {
+func (m *Manager) checkChatDir(ctx context.Context, projectID, repo string) error {
 	if repo == "" {
 		_, err := m.chatDir(projectID)
 		return err
 	}
-	if err := repoDir(repo); err != nil {
+	if err := m.repoDir(ctx, repo); err != nil {
 		return err
 	}
 	return m.checkRepoPath(repo)
@@ -341,7 +341,7 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 	if p.RepoPath != nil {
 		repo = *p.RepoPath
 	}
-	if err := m.checkChatDir(p.ID, repo); err != nil {
+	if err := m.checkChatDir(ctx, p.ID, repo); err != nil {
 		return nil, err
 	}
 	if m.cfg.Spawn == nil {

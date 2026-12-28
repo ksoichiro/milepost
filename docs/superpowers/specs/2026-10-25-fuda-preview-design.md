@@ -48,7 +48,9 @@ are keyed by worktree, not by PR number.
   seed. An import option can come later.
 - Previews of the Vite dev server (HMR). A preview runs the built binary.
 - Posting the URL to GitHub or anywhere outside the chat.
-- Running previews on another machine.
+- Running previews on another machine. (Superseded by
+  [remote runner](2026-12-27-milepost-remote-runner-design.md), section 7.6: each
+  runner machine serves its own previews at its own Tailscale address.)
 
 ### Anti-goals
 

@@ -1,0 +1,665 @@
+# milepost: agent runners on other machines
+
+Status: in progress. The owner settled the points in section 2 on the task.
+Slice 2 of section 13 is built: the interfaces for AI runs, repository and
+GitHub operations and session hosts, with the Local Runner behind them
+(`internal/runner` lists where each one lives). No Remote Runner exists yet.
+Section 13 lists the delivery slices, and each slice updates this line and the
+user documents for what it ships.
+
+## 1. Intent
+
+Today the server starts `claude`, `codex`, `git` and `gh` itself, so it has to
+run on the machine that holds the repositories and the AI sign-ins. This design
+separates the two. The server keeps the tasks and decides what should run. A
+**runner** is the place where it runs. With that split the server can live on a
+small cloud host while the owner's machines do the work, and the tracker stays
+usable while those machines are asleep.
+
+### Goals
+
+- The server starts and works on a host with no `claude`, `codex`, `gh` or
+  repository. Viewing, creating and editing tasks never needs a runner.
+- Refine, Ask, agent sessions, the other AI jobs, and the `git` and `gh` work
+  around them can run on another machine.
+- Work requested while no runner is online waits and runs later. Waiting and
+  running work can be canceled.
+- A restart of the server, a dropped connection or a lost runner neither runs a
+  job twice to completion nor loses a session's log.
+- AI credentials, `gh` credentials and the development environment stay on the
+  runner.
+- A project with no runner setting behaves exactly as before, with no change to
+  its configuration.
+
+### Non-goals
+
+- Another database, Redis or any other queue service. The queue is a table in
+  the same SQLite file, and only the server opens it.
+- Kubernetes, containers per job, or starting runner machines on demand.
+- Several users, or runners owned by someone else.
+- Moving a started agent session to another runner.
+- Updating a runner from the web UI. The updater keeps updating the server only.
+
+## 2. Decisions by the owner
+
+| Topic | Decision |
+| --- | --- |
+| Connection | Tailnet only. The server is not exposed to the internet. |
+| Runners per project | Several, in priority order. The next one is used when the ones before it are offline. |
+| Refine and AI jobs on a lost runner | Run again automatically. |
+| Agent sessions on a lost runner | Not run again. The owner continues one by sending a message, as today. |
+| Preview | The browser opens the runner machine's own Tailscale URL. |
+| Cloud service for the free tier check | Not decided. It blocks only slice 7. |
+
+## 3. Overview
+
+```mermaid
+flowchart LR
+  B[Browser, CLI] -->|HTTPS, tailnet| S
+  subgraph Server host
+    S[milepost server run] --- DB[(SQLite)]
+    S --- L[Local Runner, in process]
+  end
+  subgraph Runner machine
+    R[milepost runner run] --> J[claude -p, codex, git, gh]
+    R --> H[milepost agent host]
+    H --> C[claude or codex session]
+    P[Preview servers]
+  end
+  R -->|register, claim, heartbeat, results| S
+  H -->|events, commands| S
+  B -->|preview URL| P
+```
+
+Every connection between the two goes from the runner machine to the server.
+The runner needs no open port and the server needs no address for it.
+
+- **Local Runner**: the code that runs work on the server's own machine, as it
+  does now. It always exists, has the fixed ID `local`, and cannot be deleted.
+- **Remote runner**: a `milepost runner run` process on another machine,
+  registered by the owner.
+
+The server keeps all orchestration: which prompt inputs to use, when to switch
+backends, what to write on the task, whether the merge gates pass. A runner
+executes one operation at a time from a closed list (section 6) and reports the
+result. It never sees the database and never decides what comes next.
+
+### Local projects take the existing path
+
+A project whose runner list is empty uses the Local Runner directly, with the
+code path it has today: no queue row, no lease, the same process handling. Only
+projects that list at least one remote runner go through the queue. When such a
+list also contains `local`, a worker inside the server claims from the queue
+for `local` under the same rules as any other runner.
+
+This keeps the risk of the change away from the single-host setup, at the price
+of two paths. They share one interface, so the callers in `internal/refine` and
+`internal/agent` do not know which one they use (section 13, slice 2).
+
+## 4. Data
+
+All tables are new except where noted.
+
+| Table | Content |
+| --- | --- |
+| `runners` | `id`, unique `name`, token hash, enabled flag, protocol number, milepost version, OS and architecture, `instance_id`, capabilities (JSON), reported previews (JSON), `last_seen_at`, `created_at`, `revoked_at`. The migration adds the row `local`. |
+| `runner_enrollments` | Hash of a one-time code, runner, expiry, used time. |
+| `project_runners` | Project, runner, position, `repo_path` on that runner, result and time of the last path check. |
+| `runner_jobs` | See section 5. |
+| `runner_session_tokens` | Token hash, session, runner, created and revoked time. |
+| `runner_cleanups` | Runner, worktree path, branch, reason. It has no foreign key to the task, so cleanup survives deleting the task. |
+| `agent_messages` | Messages the owner sent to a remote session: waiting, delivered or withdrawn. |
+| `agent_sessions` (changed) | `runner_id`, `local` by default, so every existing session belongs to the Local Runner. |
+
+`projects.repo_path` stays and means the path for `local`. It keeps its check
+that the directory exists on the server. A path in `project_runners` cannot be
+checked by the server, so the runner checks it (operation `repo.check`). Saving
+is allowed while the runner is offline, and the setting shows "Not checked yet"
+until it answers.
+
+Several checks today read `projects.repo_path` as "this project can run agents".
+On a cloud server that column is empty for every project. They all change to one
+predicate, "the project has a path on at least one runner in its list, or a
+`repo_path` when the list is empty":
+
+- in the store: the start of a session, the candidates of auto start and of
+  automatic Refine, and saving the two automatic settings,
+- outside it: the `os.Stat` calls in auto start, in the Refine manager and in
+  `prepareStart`. For a remote runner they become the runner's own check.
+
+A Refine run with no path runs in an empty directory today, without saying so.
+With a runner list and no usable path it fails with the reason instead.
+
+Work that has no project repository (AI search over all projects, Inbox sort,
+help, model checks) uses a server-wide **default runner list** in Preferences.
+It is empty at first, which means `local`, and such work runs in an empty
+directory on the runner.
+
+`agent_sessions.host_pid` is written only for `local`. The server never signals
+a process of a remote session. A PID from another machine would name an
+unrelated process on this one, so the remote path has no way to pass a PID in.
+
+## 5. Job queue
+
+### 5.1 States
+
+```mermaid
+stateDiagram-v2
+  [*] --> waiting
+  waiting --> running: claim
+  running --> succeeded: result accepted
+  running --> failed: error reported
+  running --> waiting: lease expired, may run again
+  running --> failed: lease expired, may not run again
+  waiting --> canceled: cancel
+  running --> canceled: repeatable only, confirmed or lease expired
+  failed --> succeeded: late result of a one-shot job
+  succeeded --> [*]
+  failed --> [*]
+  canceled --> [*]
+```
+
+A `runner_jobs` row holds: `id`, a unique `key`, `kind`, `class`, project, the
+pinned runner if any, payload, state, number of claims, claiming runner, hash
+of the claim token, `lease_until`, `cancel_requested_at`, result, error, and
+times. Payload and result are kept until the work that owns the job has reached
+its final state, because a resumed run reads them again (section 5.4). Then they
+are cleared together, and the rows are deleted after 7 days.
+
+### 5.2 Who may claim
+
+Eligibility is decided when a runner asks, not when the job is created, so
+nothing has to be reassigned when a runner goes away. In one transaction the
+server gives runner R the oldest waiting job for which all of these hold:
+
+1. R is enabled and not revoked.
+2. R has the tool the job needs (for example `codex`) and speaks a protocol
+   the server supports.
+3. If the job is pinned, it is pinned to R. Nothing else is asked: a session
+   that started on the second runner keeps its merge and cleanup there after the
+   first one is back, and also after the runner left the project's list.
+4. If the job is not pinned, R is in the list of the job's project (or in the
+   default list) with a path when the job needs one, and every runner before R
+   is offline, disabled, or fails point 2.
+
+A busy runner is still online, so its jobs wait for it. The owner asked for a
+fallback when the first runner is offline, not for load balancing.
+
+A runner is **online** while its last heartbeat is less than 60 seconds old.
+The server checks this every 5 seconds and wakes the waiting claim requests when
+a runner goes offline, so the next one in the list takes over within about a
+minute.
+
+### 5.3 Leases
+
+A claim returns a random claim token and a lease of 60 seconds. The runner
+sends a heartbeat every 15 seconds with the jobs it holds, and each heartbeat
+extends their leases. Reports carry the claim token. A report with a token that
+is no longer current gets 409 and changes nothing, so at most one result is
+accepted however many times a job was started.
+
+A runner that cannot renew for the length of the lease stops the job's process
+group itself. It compares wall clock times, because a laptop that slept has a
+monotonic clock that did not move. A short overlap of two runs is therefore
+possible, two accepted results are not.
+
+What happens when a lease expires depends on the kind:
+
+- **Repeatable** kinds only read. The job goes back to `waiting`. After three
+  claims it fails with "The runner was lost three times".
+- **One-shot** kinds change something (create a worktree, merge, push, start a
+  host). The job fails with "The runner was lost while this ran. It may have
+  finished". When the runner is back, a late result of a one-shot job is still
+  accepted once, with the claim token it was given, because it describes
+  something that happened. If the runner has no result either, the server asks
+  it with a pinned read: the pull request state or branch for a merge, the
+  worktree list for `worktree.*`, the directory for `repo.create`, the live hosts
+  for `session.*`. A worktree nobody owns becomes a `runner_cleanups` row. The
+  same step is offered again only after this read.
+
+### 5.4 Restarts
+
+- **Server**: rows and leases are in SQLite. At startup the server moves every
+  `lease_until` and `last_seen_at` that was still valid when it stopped to one
+  lease length from now, so its own downtime never counts against a runner. To
+  know when it stopped, it records the time every 15 seconds.
+- **Work that spans several jobs**: a Refine run is up to five CLI runs with
+  server logic between them. Each job has a `key` made of the owner of the work
+  and the step, for example `refinement/<id>/run/1`. Enqueueing an existing key
+  returns the existing job. After a restart the server runs the orchestration
+  again from the start, and each step that already finished answers from its
+  row. Refinements, analyses, relation scans, AI searches and Inbox sorts that
+  use the queue are resumed this way. Those on the direct local path are still
+  marked failed at startup, as today.
+- **Start, finish and merge** are goroutines today, and their `agent_jobs` rows
+  are marked failed at startup. For remote runners the row also stores the step,
+  the steps use job keys in the same way, and the startup pass leaves these rows
+  alone and resumes them. A start may therefore wait for a runner overnight and
+  across a deploy. Its 30 second start limit counts from the claim.
+- **Runner**: results are written to a spool file and removed when the server
+  has accepted them. A runner process picks a new `instance_id` when it starts
+  and sends spooled results before its first heartbeat. Jobs held by the
+  earlier instance are then treated as lost at once.
+- **Runner stopped on purpose** (`SIGTERM`): it stops claiming, stops its AI
+  jobs and hands them back, waits up to 30 seconds for one-shot jobs, and leaves
+  agent hosts running.
+
+### 5.5 Cancel
+
+A waiting job is canceled at once. A running job can be canceled only when its
+kind is repeatable. A merge that has begun is not interrupted, as today. For a
+running job the server sets
+`cancel_requested_at` and answers the runner's open claim request with the job
+ID, so the runner hears about it immediately instead of at the next heartbeat.
+The runner stops the process group and confirms. When it is offline, the job
+becomes canceled when the lease expires. A result that arrives after the cancel
+request is dropped.
+
+Canceling a start that still waits deletes the session that never ran, and the
+task returns to the status it had. Canceling after the worktree exists goes
+through the present path for an abandoned start, with the cleanup on the runner.
+
+### 5.6 Classes
+
+A runner takes work in two classes with separate limits, so a long Refine run
+does not delay a merge: `ai` (2 at a time by default) and `ops` (4). Agent
+sessions are not limited by the runner. The auto start setting `max_working`
+keeps counting across all runners.
+
+## 6. Operations
+
+The payload of a job is a typed struct per kind. There is no kind that runs a
+command given by the server as text. The one place where configured text is run
+is the project's merge check command, which is a project setting and runs in a
+worktree as it does now.
+
+| Kind | Class | Repeatable | What it does |
+| --- | --- | --- | --- |
+| `ai.*` (refine run, difficulty, blank check, model check, analysis, relation scan, search, sort) | ai | yes | One CLI run. The runner builds the prompt from the typed input. |
+| `repo.check`, `git.read.*` | ops | yes | Path check, branch list, graph, merged branches, changed files, file content, diff size. |
+| `gh.read.*` | ops | yes | Pull request state, checks, merge commit. |
+| `probe.*` | ops | yes | CLI versions, Codex models, usage. |
+| `gh.merge`, `gh.rerun`, `git.merge` | ops | no | The merge steps of today, behind the same gates on the server. |
+| `check.merge` | ops | yes | Test merge and check command in a temporary worktree. |
+| `worktree.create`, `worktree.clean`, `worktree.remove`, `repo.create` | ops | no | Worktree and repository changes. |
+| `disk.report` | ops | yes | Worktree sizes and free space. |
+| `session.launch`, `session.stop` | ops | no | Start or stop an agent host. |
+
+A job that reads the repository for Refine takes its snapshot (fetch and
+archive of the default branch) on the runner, into a temporary directory there.
+Attached images are not part of a payload. The runner downloads them by ID from
+an endpoint of the job it holds.
+
+Reads that a screen waits for use the same queue. The request waits up to 20
+seconds. When no eligible runner is online it answers 503 at once with the
+reason, and the screen shows that reason in place of the data. Nothing is
+cached for this in the first version. Pull request states already stored in
+SQLite are shown as now, with the time of the last check.
+
+Some of today's calls sit inside requests that must not need a runner:
+
+| Call today | With no runner online |
+| --- | --- |
+| Blank check when an agent creates or edits a task | Skipped at once, the text is saved as written. |
+| Origin URL in the project list | Stored with the path check and read from there. |
+| Merged view, merge review, branch list and graph | The view says which runner is offline. The rest of the page works. |
+| Pull request refresh when a task opens | Shows the stored state, does not wait. |
+| Delete a task, abandon a start | Done at once on the server. The worktree goes to `runner_cleanups` and is removed when the runner is back. |
+
+Run logs of AI jobs are sent while the job runs, by offset, and stored in
+`refine-logs` on the server like local ones, one file per claim.
+
+## 7. Agent sessions
+
+### 7.1 Start
+
+```mermaid
+sequenceDiagram
+  participant O as Owner
+  participant S as Server
+  participant R as Runner
+  participant H as Agent host
+  O->>S: Start agent
+  S->>S: Session (starting), job worktree.create
+  R->>S: Claim
+  S-->>R: Job and claim token
+  R->>S: Worktree path, branch
+  S->>S: Pin session to the runner, job session.launch
+  R->>S: Claim
+  S-->>R: Job and session token
+  R->>H: Start, detached
+  H->>S: Fetch start parameters (new host token)
+  H->>S: Events, commands (as today)
+```
+
+The runner that claims `worktree.create` becomes the session's `runner_id`, and
+all later jobs of the session are pinned to it. The worktree, the CLI's own
+conversation files and any unpushed commits are there, so nothing else can
+continue the session. `session.launch` fetches nothing from other runners.
+
+The host is the existing `milepost agent host` process. It talks to the server
+directly, over the endpoints it already uses, so it survives a restart of
+`milepost runner run` in the way it survives a restart of the server. What
+changes for a remote one:
+
+- It authenticates with a session token (section 8.2), not the server token.
+- `X-Milepost-Host-Token` is mandatory. The server accepts an empty one from
+  hosts older than that header, and this exception stays limited to `local`.
+- It reports the highest sequence number in its spool when it fetches its start
+  parameters. The server reads that from the spool file for local sessions.
+- It downloads images over HTTP into its own spool directory.
+- Paths in the start parameters (`worktree`, the extra directories of a project
+  chat) are paths on the runner, from `project_runners`. A project without a
+  path on this runner is left out, like a missing directory today.
+
+Local files that a project copies into new worktrees come from the main checkout
+on the runner.
+
+### 7.2 A stacked start
+
+A task that starts from the branch of an unfinished prerequisite needs that
+branch. The runner uses the local branch when it has it and `origin`'s
+otherwise. When neither exists the start fails and names the runner that holds
+the branch, so the owner can push it or start there.
+
+### 7.3 When the runner is away
+
+The heartbeat lists the sessions with a live host. From this the server derives:
+
+| Situation | Session |
+| --- | --- |
+| Runner offline | Keeps its state and shows "Runner offline since ...". The host may still be working, so this is not a failure. |
+| Host lost the server | Keeps working, spools events, and sends them in order when it reconnects. |
+| Runner online, host missing from two heartbeats in a row | Stopped or failed, as when a local host dies. A message continues it. |
+| Message to a session on an offline runner | Stored in `agent_messages`. It is delivered when the runner is back, and can be withdrawn until then. |
+| Runner never comes back | The owner chooses Finish, then starts a new session. Unpushed work stays on that machine. |
+
+Commands to a host live only in memory today and are dropped when no host
+acknowledges them in time. A stored message is handed to the host as such a
+command and marked delivered on its acknowledgement. The host remembers the IDs
+it has taken, so a repeat does nothing. Whether the worktree still exists when a
+session is resumed is checked by the runner in `session.launch`.
+
+Finishing an offline session ends it on the server and ends its token. If the
+host is still alive it must learn that on its next request. The host endpoints
+therefore answer an ended or revoked session token with 410, not 401: the host
+treats 401 as a passing error and would go on forever. As a second guard the
+host of a remote session exits when it gets 401 five times in a row. The
+worktree goes to `runner_cleanups` until the runner returns.
+
+A stop request goes to the host as a command, as now. `session.stop` is the
+fallback for a host that does not react: the runner signals a process it started
+and still recognizes by PID and start time.
+
+### 7.4 Merge, pull requests and cleanup
+
+`gh` operations need only a signed-in `gh`, so any runner of the project may
+claim them. Operations on a worktree or a local branch are pinned to the
+session's runner. The gates of the gated auto-merge stay on the server and get
+their facts through read operations. Watching a pull request pauses while no
+runner can be asked, and the time spent paused does not count toward its limits.
+
+A project that merges locally has its main branch in one main checkout. Two
+runners would each merge into their own copy. Such a project can list only one
+runner, and the API answers 422 for a second one, or for a switch to local merge
+while several are listed.
+
+Worktree cleaners, the Disk screen and the removal of old host files work per
+runner. The runner receives the retention settings with the heartbeat reply and
+removes old files itself. Disk shows one group per runner.
+
+### 7.5 Agents that match a project by path
+
+The CLI, the hook and `milepost agent guard` find the project of a checkout by
+`repo_path`, and the MCP instructions tell agents to do the same. A request with
+a session token gets the path of that session's runner in `repo_path`, so agents
+and the instruction text need no change. For a CLI used by hand,
+`list_projects` also returns the paths of the other runners, and the CLI matches
+against all of them. When two projects match, the one listed for the runner
+registered on this machine wins.
+
+### 7.6 Previews
+
+`make preview` on a runner machine works as it does on the owner's machine: its
+own proxy and its own `tailscale serve` address. The runner reads the preview
+registry of its machine and reports worktree and URL with the heartbeat. The
+server uses these for the preview link of remote sessions and accepts only
+`https` URLs. Nothing is proxied through the server.
+
+## 8. Authentication
+
+### 8.1 Runner token
+
+The owner adds a runner in the web UI or with the CLI and gets a one-time code
+that is valid for 10 minutes. `milepost runner register` exchanges the code for
+the runner token and writes it, the server URL and the name to
+`~/.config/milepost/runner.toml` with mode 0600. The command reads the code from
+standard input so that it does not end up in the shell history or the process
+list. The server stores only hashes of the code and the token.
+
+The runner token opens the runner endpoints and nothing else. It is a separate
+authentication path in the server, not a second value of the server token.
+Revoking a runner takes effect on the next request:
+
+- its session tokens end, and its sessions are marked stopped with the reason
+  "Runner revoked", and cannot be continued,
+- repeatable jobs that are not pinned go back to the queue,
+- pinned and one-shot jobs fail with the same reason,
+- its `runner_cleanups` rows are closed. Finish works on such a session without
+  the runner and names the path that is left on that machine.
+
+Runners can be added only when the server has a token, the same condition agent
+sessions have today.
+
+### 8.2 Session token
+
+An agent uses the milepost API from inside its session: the MCP server, the
+hook and the CLI. On one machine these use the server token, which is readable
+there anyway. On a runner it must not be needed, so each launch gets a session
+token. It opens:
+
+- the host endpoints of its own session, and a restart of that session,
+- reading projects, tasks, comments, images, labels, statuses, types, milestones
+  and search,
+- creating and editing tasks, comments, links, milestones, pull request links
+  and branch records in projects that list this runner,
+- creating tasks in the Inbox.
+
+Everything else is closed: creating or changing projects, settings, tokens,
+runners, updates, backups, session starts, merges. Projects are closed because
+their settings hold the merge check command, which is run by a shell, and the
+switches for auto start. The list is written as method and path in the server,
+so a new endpoint is closed until someone adds it. The MCP tools that create
+projects or delete tasks answer with the reason on a runner.
+
+- The session comes from the token. A different `X-Milepost-Agent` or
+  `X-Milepost-Host-Token` session is refused.
+- The token does not open `/mcp`. That endpoint calls the API inside the
+  process, behind the authentication, and would skip the list. Sessions use
+  the stdio MCP server as they do now.
+- A `milepost` command the agent types has no token in its environment, on
+  purpose. On a runner the launch writes the session token to a file of mode
+  0600 in the session's plugin directory and sets `MILEPOST_TOKEN_FILE` to it.
+  The CLI reads that before `token_command` and the default token file.
+- `milepost agent guard` lets a command pass when the server cannot be asked.
+  Over a remote link that would switch the merge guard off now and then. The
+  launch therefore stores the project's prefix and agent instruction paths
+  next to the token, and the guard uses them when the server does not answer.
+
+The token is created when the runner claims `session.launch`, and the database
+holds only its hash. It ends with the session, and a new launch replaces it.
+
+Runs on `local` keep the server token, because that path must not change here.
+
+### 8.3 What stays on the runner
+
+The runner reports for each of `claude`, `codex`, `git` and `gh` whether it was
+found, its version, and whether it is signed in. It does not send environment
+variables, tokens or the content of configuration files. Error output of a tool
+is sent, as the server shows it on the task today.
+
+### 8.4 What a runner has to trust
+
+The server can make a runner start an agent, and an agent can run commands. So
+whoever controls the server controls every registered runner, with the rights of
+the user that runs it. This is why the connection is limited to the tailnet, why
+the runner refuses a server URL that is neither `https` nor loopback, and why a
+cloud host for the server has to be treated like the owner's own machine.
+
+The other direction is narrower but not empty. An agent on a runner can write
+tasks in projects that list its runner. If such a project also lists `local` and
+starts Todo tasks automatically, that agent can cause a session on the server's
+machine. This is accepted, since the owner put both into one list. Projects that
+do not list the runner are out of its reach.
+
+## 9. Runner API
+
+All endpoints are under `/api/v1/runner` and take the runner token, except
+`register`, which takes the one-time code.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /register` | Code for token. |
+| `POST /heartbeat` | Instance, version, capabilities, held jobs with claim tokens, live sessions, previews. The reply names jobs that are no longer held and carries the settings the runner needs. |
+| `POST /claim` | Long poll, 25 seconds by default and 60 at most, like the host's command poll. Returns jobs up to the free slots given, and canceled job IDs. |
+| `POST /jobs/{id}/log` | Append to the run log at an offset. |
+| `POST /jobs/{id}/result` | Success, failure, canceled or handed back. |
+| `GET /jobs/{id}/images/{image}` | An image the job refers to. |
+
+Each heartbeat carries a protocol number. The server supports its own number and
+the one before it, so the server can be updated first. A runner outside that
+range shows "Needs update", gets no new jobs, and its running sessions go on. A
+runner that is newer than the server shows "Server is older" in the same way.
+
+The owner side has endpoints to list, add, rename, enable, disable and revoke
+runners, to list and cancel jobs, and to set a project's runner list. They need
+the server token.
+
+## 10. Starting work with no runner
+
+- **Refine and AI jobs**: the job waits. The task shows it as waiting with the
+  runner names, and the timeout counts only from the claim.
+- **Start agent by the owner**: the session is created in `starting` and waits.
+- **Auto start**: skips a project with no online runner in the same way it skips
+  one whose repository is missing. Otherwise it would fill the queue overnight
+  and start everything at once in the morning.
+- **Auto resume**: a due resume waits for the session's runner.
+- **Usage limits** belong to the account signed in on a runner, so the stored
+  limits get a runner column. The backend switch and auto start look at the
+  limit of the runner that would run the work.
+
+With no tools on the server's own machine, `local` is online but fails the tool
+check of section 5.2, so it never claims. The Agent and Refine buttons follow
+the project's runners, not the server's own `claude`.
+
+## 11. How the owner uses it
+
+**When.** Once per machine, to let it run agents for a milepost server that lives
+somewhere else. After that only when a runner is offline or a machine is
+replaced. Someone who runs everything on one machine never opens any of this.
+
+**Add a runner.**
+
+1. On the other machine, install milepost (`make install` in a checkout, see
+   `deploy/README.md`) and `claude` or `codex`, `git` and `gh`, and sign in to
+   them there. The server cannot do this part.
+2. Open Preferences (Rail or palette), section "Runners". It lists "This server"
+   first. Press "Add runner", enter a name such as `studio`, and press "Create".
+3. The dialog shows two commands to run on the other machine, each with a copy
+   button, and the one-time code.
+4. On that machine run `milepost runner register --url <server URL>` and paste
+   the code. Then run `milepost runner run`, or install the service described in
+   `deploy/README.md` so it starts with the machine.
+5. The row in Preferences changes from "Not connected yet" to "Online" and lists
+   the tools it found. If the code expired, "New code" makes another one.
+
+**Choose runners for a project.** Open the project's Settings, section
+"Runners". Add a runner, enter the path of the repository's main checkout on that
+machine, and save. Add more and drag them into order: the first one that is
+online is used. The path shows a check mark once the runner has confirmed it, or
+the reason it cannot be used. With no runner listed the project runs on the
+server's own machine as before. The setting does not clone the repository and
+does not move sessions that already exist. "Default runners" in Preferences is
+the same list for work that belongs to no repository, such as AI search.
+
+**Daily use.** Refine, Ask and Start agent are pressed as before. When the
+project lists several runners, the Start agent dialog has a "Runner" field set
+to the first online one, and choosing another pins the session to it. The Agent
+tab shows the runner's name next to the worktree path. While something waits, it
+says so in place: "Waiting for a runner. studio is offline since 14:02." with a
+"Cancel" button. Nothing has to be pressed when the runner comes back.
+
+**See and cancel what waits.** Preferences, "Runners" shows under each runner
+what is running there and, below the list, what is waiting and for which
+runner. Each line links to its task and has "Cancel". Canceling a Refine run
+leaves the task as it was. Canceling a start that waits removes the session and
+gives the task its earlier status back. Canceling a running agent session is not offered
+here, the line links to the Agent tab where Stop is.
+
+**A runner is offline.** Its row says since when. Tasks stay fully usable.
+Sessions on it keep their log and show "Runner offline". Wake the machine to go
+on. If it will not come back, finish the session in the Agent tab and start a
+new one, which uses the next runner. Commits that were not pushed stay on the
+old machine, and the confirmation says so.
+
+**Remove a runner.** "Disable" stops new work and keeps the registration.
+"Revoke" asks for a confirmation that names the runner and its live sessions,
+then ends its access. It does not delete files on that machine. An agent that is
+working there is told on its next contact with the server and stops then. If the
+machine is offline, that is when it comes back.
+
+**When done.** There is nothing to close. A runner that shows "Online" and a
+project path with a check mark are the finished state.
+
+The same can be done with `milepost runner list`, `milepost runner add`,
+`milepost runner revoke` and `milepost project update --runner name=path`.
+
+The layout of the "Runners" section and of the waiting state is a proposal. The
+owner looks at screenshots of a first version before it is final.
+
+## 12. Testing
+
+- **Store**: claim eligibility for each point of section 5.2, order with
+  several runners, fallback at the offline limit, lease expiry for both sorts of
+  kinds, claim limit, stale token, cancel in each state, the startup grace, and
+  enqueueing an existing key.
+- **Model**: a TLA+ model of claim, renew, expire, report, cancel and restart,
+  next to the existing one in `docs/tla/`, with "at most one accepted result" and
+  "a waiting repeatable job is eventually claimed while an eligible runner stays online".
+- **Authentication**: a table over every registered route that asserts which of
+  the three tokens opens it, so a new route fails the test until it is listed.
+  Every MCP tool, the hook and the guard run once under a session token. A host
+  whose token ended exits, and so does one whose runner was revoked.
+- **Runner process**: against a real server in a test with a stub CLI. Kill the
+  server in the middle of a job, kill the runner, delay the network past the
+  lease, and send the same result twice.
+- **Compatibility**: the existing Refine and agent tests pass unchanged with an
+  empty runner list. A test asserts that this path writes no `runner_jobs` row.
+- **PID safety**: a test fails when the server's kill function is called for a
+  session whose runner is not `local`.
+- **End to end**: a server without tools on its `PATH` and one stub runner. Start
+  a session, answer it, stop the runner, see the waiting state, start the runner
+  again, finish.
+
+## 13. Delivery
+
+Each slice is one pull request or a short series, and leaves `main` usable.
+
+1. This document and the older documents it contradicts.
+2. Interfaces for AI runs, repository and GitHub operations and session hosts,
+   with the Local Runner behind them. No change in behavior, no migration.
+3. Tables, queue, leases, runner tokens, the runner API, `milepost runner
+   register` and `run`, and the CLI commands to manage runners and a project's
+   list. The only operations are `repo.check` and `probe.*`.
+4. Refine and the other AI jobs through the queue.
+5. Agent sessions and Ask: worktrees, hosts, session tokens, images, merge, pull
+   request watch, auto-merge, cleanup and disk.
+6. Web UI: Runners in Preferences, the project setting, the waiting and offline
+   states, the preview link.
+7. Measurement on the chosen cloud host (memory, disk, network, cost), and the
+   final state of `deploy/README.md`, `docs/web-ui.md`, `SECURITY.md`,
+   `README.md` and `AGENTS.md`. The last one describes where milepost runs and is
+   read by agents, so its pull request needs the owner's confirmation to merge.
+
+Slices 4 and 5 both need slice 3 and do not depend on each other. Slice 6 needs
+both. Slice 7 needs the owner to choose the cloud service.

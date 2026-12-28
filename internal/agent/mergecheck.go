@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -297,16 +296,6 @@ func takeCheckSlot(ctx context.Context, projectID string) (func(), error) {
 	}
 }
 
-func (m *Manager) mergeCheck() MergeCheck {
-	c := m.cfg.MergeCheck
-	if c.Dir == "" && m.cfg.Worktrees.Root != "" {
-		// Hidden, so it is never taken for a project's directory of session
-		// worktrees.
-		c.Dir = filepath.Join(m.cfg.Worktrees.Root, ".checks")
-	}
-	return c
-}
-
 // RunAutoMergeCheck runs the auto-merge check of a branch recorded on a task
 // and stores the result on the branch record, for the tip it ran on. Only one
 // check of a project runs at a time; a second one waits until the first ends
@@ -341,7 +330,7 @@ func (m *Manager) RunAutoMergeCheck(ctx context.Context, id model.DisplayID, bra
 		return model.BranchCheck{}, err
 	}
 	defer release()
-	res, err := m.mergeCheck().Run(ctx, CheckInput{Repo: *p.RepoPath, Branch: branch, Command: p.AutoMergeCheckCommand,
+	res, err := m.cfg.MergeCheck.Run(ctx, CheckInput{Repo: *p.RepoPath, Branch: branch, Command: p.AutoMergeCheckCommand,
 		Remote: p.Integration != model.IntegrationLocalMerge})
 	if err != nil {
 		return model.BranchCheck{}, err

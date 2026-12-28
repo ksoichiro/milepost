@@ -5,13 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
-	"os"
-	"path/filepath"
+	"maps"
+	"slices"
 	"sort"
 	"sync"
-	"syscall"
 
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/store"
@@ -38,16 +36,24 @@ func (m *Manager) diskEntries(ctx context.Context) ([]diskEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []diskEntry
-	seenRepo := map[string]bool{}
-	known := map[string]bool{}
+	var repos []string
+	var owners []*model.Project
 	for i := range projects {
 		p := &projects[i]
 		if p.RepoPath == nil || *p.RepoPath == "" {
 			continue
 		}
-		repo := canonical(*p.RepoPath)
-		if seenRepo[repo] || !isDir(repo) {
+		repos, owners = append(repos, *p.RepoPath), append(owners, p)
+	}
+	if repos, err = m.cfg.Worktrees.ResolvePaths(ctx, repos); err != nil {
+		return nil, err
+	}
+	var out []diskEntry
+	seenRepo := map[string]bool{}
+	known := map[string]bool{}
+	for i, repo := range repos {
+		p := owners[i]
+		if seenRepo[repo] || m.cfg.RepoReader.CheckDir(ctx, repo) != nil {
 			continue
 		}
 		seenRepo[repo] = true
@@ -57,58 +63,53 @@ func (m *Manager) diskEntries(ctx context.Context) ([]diskEntry, error) {
 			slog.Warn("list worktrees for the disk screen", "project", p.Prefix, "err", err)
 			continue
 		}
-		for _, w := range list {
-			c := canonical(w.Path)
+		paths := make([]string, len(list))
+		for j, w := range list {
+			paths[j] = w.Path
+		}
+		if paths, err = m.cfg.Worktrees.ResolvePaths(ctx, paths); err != nil {
+			return nil, err
+		}
+		for j, c := range paths {
 			if known[c] {
 				continue
 			}
 			known[c] = true
-			out = append(out, diskEntry{path: c, branch: w.Branch, repo: repo, prefix: p.Prefix,
+			out = append(out, diskEntry{path: c, branch: list[j].Branch, repo: repo, prefix: p.Prefix,
 				localFiles: p.AgentLocalFiles, registered: true})
 		}
 	}
 	// <root>/<project>/<name>: a directory there that git does not list is a
 	// leftover of a removed worktree.
-	root := m.cfg.Worktrees.Root
-	if root == "" {
-		return out, nil
+	dirs, err := m.cfg.Worktrees.ListUnderRoot(ctx)
+	if err != nil {
+		return nil, err
 	}
-	projDirs, _ := os.ReadDir(root)
-	for _, pd := range projDirs {
-		if !pd.IsDir() {
-			continue
-		}
-		subs, _ := os.ReadDir(filepath.Join(root, pd.Name()))
-		for _, sd := range subs {
-			if !sd.IsDir() {
-				continue
-			}
-			c := canonical(filepath.Join(root, pd.Name(), sd.Name()))
-			if !known[c] {
-				out = append(out, diskEntry{path: c})
-			}
+	for _, c := range dirs {
+		if !known[c] {
+			out = append(out, diskEntry{path: c})
 		}
 	}
 	return out, nil
 }
 
-// diskFree returns the free and total bytes of the volume holding the
-// worktree root, or of the data directory's nearest existing parent.
-func (m *Manager) diskFree() (free, total uint64) {
-	p := m.cfg.Worktrees.Root
-	for p != "" && !isDir(p) {
-		next := filepath.Dir(p)
-		if next == p {
-			break
-		}
-		p = next
+// sessionsByPath returns the newest task session of each worktree, by its
+// resolved path.
+func (m *Manager) sessionsByPath(ctx context.Context) (map[string]model.WorktreeSession, error) {
+	sessions, err := m.st.WorktreeSessions(ctx)
+	if err != nil {
+		return nil, err
 	}
-	var st syscall.Statfs_t
-	if p == "" || syscall.Statfs(p, &st) != nil {
-		return 0, 0
+	paths := slices.Collect(maps.Keys(sessions))
+	resolved, err := m.cfg.Worktrees.ResolvePaths(ctx, paths)
+	if err != nil {
+		return nil, err
 	}
-	bs := uint64(st.Bsize)                                //nolint:gosec // a block size is positive
-	return uint64(st.Bavail) * bs, uint64(st.Blocks) * bs //nolint:gosec // block counts are not negative
+	out := make(map[string]model.WorktreeSession, len(sessions))
+	for i, p := range resolved {
+		out[p] = sessions[paths[i]]
+	}
+	return out, nil
 }
 
 // WorktreeDisk measures every worktree of every project for the disk screen,
@@ -118,15 +119,12 @@ func (m *Manager) WorktreeDisk(ctx context.Context) (*model.DiskReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	sessions, err := m.st.WorktreeSessions(ctx)
+	sessions, err := m.sessionsByPath(ctx)
 	if err != nil {
 		return nil, err
 	}
-	bySessionPath := make(map[string]model.WorktreeSession, len(sessions))
-	for p, s := range sessions {
-		bySessionPath[canonical(p)] = s
-	}
 	rows := make([]model.DiskWorktree, len(entries))
+	errs := make([]error, len(entries))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, diskWalkers)
 	for i := range entries {
@@ -135,34 +133,32 @@ func (m *Manager) WorktreeDisk(ctx context.Context) (*model.DiskReport, error) {
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			rows[i] = m.measure(ctx, entries[i], bySessionPath)
+			rows[i], errs[i] = m.measure(ctx, entries[i], sessions)
 		}()
 	}
 	wg.Wait()
-	if err := ctx.Err(); err != nil {
+	if err := errors.Join(append(errs, ctx.Err())...); err != nil {
 		return nil, err
 	}
 	sort.SliceStable(rows, func(a, b int) bool { return rows[a].SizeBytes > rows[b].SizeBytes })
-	free, total := m.diskFree()
+	free, total := m.cfg.Worktrees.FreeSpace(ctx)
 	return &model.DiskReport{FreeBytes: free, TotalBytes: total, Worktrees: rows}, nil
 }
 
-func (m *Manager) measure(ctx context.Context, e diskEntry, sessions map[string]model.WorktreeSession) model.DiskWorktree {
+func (m *Manager) measure(ctx context.Context, e diskEntry, sessions map[string]model.WorktreeSession) (model.DiskWorktree, error) {
+	u, err := m.cfg.Worktrees.Measure(ctx, e.path, e.registered)
+	if err != nil {
+		return model.DiskWorktree{}, err
+	}
 	row := model.DiskWorktree{Path: e.path, ProjectPrefix: e.prefix, Branch: e.branch, Registered: e.registered,
-		SizeBytes: diskSize(e.path)}
+		SizeBytes: u.SizeBytes, IgnoredBytes: u.IgnoredBytes, Dirty: u.Dirty}
 	if !e.registered {
-		if holdsFiles(e.path) {
+		if u.HoldsFiles {
 			row.BlockedReason = "Not a git worktree and not empty: remove it by hand"
 		} else {
 			row.CanRemove = true
 		}
-		return row
-	}
-	if n, err := m.cfg.Worktrees.IgnoredSize(ctx, e.path); err == nil {
-		row.IgnoredBytes = n
-	}
-	if d, err := m.cfg.Worktrees.Dirty(ctx, e.path); err == nil {
-		row.Dirty = d
+		return row, nil
 	}
 	row.CanClean, row.CanRemove = true, true
 	if s, ok := sessions[e.path]; ok {
@@ -178,27 +174,17 @@ func (m *Manager) measure(ctx context.Context, e diskEntry, sessions map[string]
 		row.CanRemove = false
 		row.BlockedReason = "Uncommitted changes: commit or discard them first"
 	}
-	return row
-}
-
-// holdsFiles reports whether the directory has anything but directories in it.
-// Entries it cannot read count as files.
-func holdsFiles(dir string) bool {
-	found := false
-	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if err != nil || !d.IsDir() {
-			found = true
-			return fs.SkipAll
-		}
-		return nil
-	})
-	return found
+	return row, nil
 }
 
 // findDiskEntry returns the entry for path from a fresh listing. Only a path
 // that the listing contains is ever acted on.
 func (m *Manager) findDiskEntry(ctx context.Context, path string) (diskEntry, error) {
-	want := canonical(path)
+	resolved, err := m.cfg.Worktrees.ResolvePaths(ctx, []string{path})
+	if err != nil {
+		return diskEntry{}, err
+	}
+	want := resolved[0]
 	entries, err := m.diskEntries(ctx)
 	if err != nil {
 		return diskEntry{}, err
@@ -213,14 +199,12 @@ func (m *Manager) findDiskEntry(ctx context.Context, path string) (diskEntry, er
 
 // sessionAt returns the newest task session that owns path.
 func (m *Manager) sessionAt(ctx context.Context, path string) (*model.WorktreeSession, error) {
-	sessions, err := m.st.WorktreeSessions(ctx)
+	sessions, err := m.sessionsByPath(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for p, s := range sessions {
-		if canonical(p) == path {
-			return &s, nil
-		}
+	if s, ok := sessions[path]; ok {
+		return &s, nil
 	}
 	return nil, nil
 }
@@ -404,11 +388,7 @@ func (m *Manager) RemoveWorktreeNow(ctx context.Context, path string) error {
 		return fmt.Errorf("%w: the worktree belongs to %s, finish the task instead", store.ErrConflict, ws.TaskDisplayID)
 	}
 	if !e.registered {
-		fi, err := os.Lstat(e.path)
-		if err != nil || !fi.IsDir() || holdsFiles(e.path) {
-			return fmt.Errorf("%w: %s is not an empty directory", store.ErrConflict, e.path)
-		}
-		return os.RemoveAll(e.path)
+		return m.cfg.Worktrees.RemoveEmpty(ctx, e.path)
 	}
 	if err := m.checkRepoPath(e.repo); err != nil {
 		return err

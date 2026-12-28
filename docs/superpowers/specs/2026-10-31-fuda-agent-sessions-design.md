@@ -94,7 +94,9 @@ Feasibility was checked with throwaway spikes on 2026-10-30 and
   to remove the Paseo integration ("Start in Paseo", its API, settings and
   the `PASEO_AGENT_ID` handling), and it is gone. The Paseo launch design and
   plan were deleted with it. Git history has them if they are ever needed.
-- Running agents on other machines.
+- Running agents on other machines. (No longer a non-goal, designed in
+  [remote runner](2026-12-27-milepost-remote-runner-design.md). This document stays
+  valid for sessions on the server's own machine.)
 - Editing or deleting past messages. (Editing the last one and redoing from
   there came later: `2026-11-08-fuda-agent-rewind-design.md`.)
 - Deploying (`make deploy`) from fuda.

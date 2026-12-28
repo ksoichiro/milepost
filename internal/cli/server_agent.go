@@ -19,6 +19,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/binaries"
 	"github.com/ksoichiro/milepost/internal/config"
 	"github.com/ksoichiro/milepost/internal/repos"
+	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/store"
 )
 
@@ -76,6 +77,7 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *b
 	return agent.NewManager(st, agent.ManagerConfig{
 		RestrictedRepoRoot: restrictedRepoRoot,
 		Worktrees:          agent.Worktrees{Root: cfg.Agent.WorktreeDir},
+		RepoReader:         runner.Local{},
 		GitHub:             gh,
 		Spawn:              agentSpawner(exe, spoolDir, claudeArgv, codexArgv, cfg),
 		LogDir:             spoolDir,

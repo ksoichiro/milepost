@@ -30,6 +30,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/push"
 	"github.com/ksoichiro/milepost/internal/refine"
 	"github.com/ksoichiro/milepost/internal/repos"
+	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/schedule"
 	"github.com/ksoichiro/milepost/internal/server"
 	"github.com/ksoichiro/milepost/internal/store"
@@ -221,6 +222,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	var agentSlots sync.Mutex
 	sched := autostart.New(st, agentMgr, agentUnavailable, time.Now)
 	sched.SetSlotMutex(&agentSlots)
+	sched.SetRepoReader(runner.Local{})
 	sched.SetDefaultLanguage(cfg.Language)
 	sched.SetSwitchNotifier(notifier.EnqueueSwitch)
 	go sched.Run(sigCtx, time.Minute)
@@ -272,6 +274,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		InstanceLabel: cfg.InstanceLabel,
 		TaskImages:    images.NewTaskStore(cfg.DataDir),
 		Repos:         repoMgr,
+		RepoReader:    runner.Local{},
 		UpdaterDir:    cfg.UpdaterDir(),
 		UpdaterRepo:   cfg.Updater.RepoPath,
 	}

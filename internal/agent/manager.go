@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/agent/images"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/preview"
+	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/store"
 )
 
@@ -29,7 +31,7 @@ const logTailBytes = 2048
 // the reason; the session is already marked failed and the worktree removed.
 var ErrStartFailed = errors.New("the agent session did not start")
 
-// HostProcess is a started host. Done is closed once the process has exited
+// HostProcess is a started host, wherever its spawner runs it. Done is closed once the process has exited
 // and been reaped; a nil Done means the spawner cannot tell.
 type HostProcess struct {
 	PID  int
@@ -99,8 +101,13 @@ type ManagerConfig struct {
 	// RestrictedRepoRoot limits repository operations when nonempty.
 	RestrictedRepoRoot string
 	Queue              *Queue
-	Worktrees          Worktrees
-	Spawn              Spawner
+	// Worktrees makes and removes the worktrees; nil means Worktrees{}, the
+	// server's own machine without a root.
+	Worktrees WorktreeRunner
+	// RepoReader answers questions about the checkouts; nil means
+	// runner.Local{}.
+	RepoReader runner.RepoReader
+	Spawn      Spawner
 	// Kill sends a signal to a host pid; nil means syscall.Kill. StopGrace
 	// zero means DefaultStopGrace.
 	Kill      func(pid int, sig syscall.Signal)
@@ -126,9 +133,9 @@ type ManagerConfig struct {
 	// LocalGit merges branches for projects with local-merge integration; nil
 	// means GitMerger.
 	LocalGit LocalGit
-	// MergeCheck runs the auto-merge checks; a zero Dir means .checks under
-	// the worktree root.
-	MergeCheck MergeCheck
+	// MergeCheck runs the auto-merge checks; nil means MergeCheck{}. A
+	// MergeCheck without a Dir gets .checks under the root of Worktrees.
+	MergeCheck BranchChecker
 	// Previews is where per-worktree previews are registered; a zero Root
 	// means preview.DefaultRegistry().
 	Previews preview.Registry
@@ -223,6 +230,23 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 	}
 	if cfg.StartWait <= 0 {
 		cfg.StartWait = DefaultStartWait
+	}
+	if cfg.Worktrees == nil {
+		cfg.Worktrees = Worktrees{}
+	}
+	if cfg.RepoReader == nil {
+		cfg.RepoReader = runner.Local{}
+	}
+	if cfg.MergeCheck == nil {
+		cfg.MergeCheck = MergeCheck{}
+	}
+	if c, ok := cfg.MergeCheck.(MergeCheck); ok && c.Dir == "" {
+		if w, ok := cfg.Worktrees.(Worktrees); ok && w.Root != "" {
+			// Hidden, so it is never taken for a project's directory of session
+			// worktrees.
+			c.Dir = filepath.Join(w.Root, ".checks")
+			cfg.MergeCheck = c
+		}
 	}
 	m := &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
 		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, awaitingPoll: map[string]struct{}{}, provisioning: map[string]struct{}{}, answering: map[string]int64{},
