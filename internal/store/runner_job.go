@@ -285,6 +285,27 @@ func (s *Store) cancelRunnerJobTx(tx *sql.Tx, j *runnerJobRow) error {
 	return nil
 }
 
+// CancelWaitingRunnerJobs cancels the jobs whose key starts with prefix and
+// that no runner has taken. The others are left to end.
+func (s *Store) CancelWaitingRunnerJobs(ctx context.Context, prefix string) error {
+	if prefix == "" {
+		return fmt.Errorf("%w: a key prefix is required", ErrInvalid)
+	}
+	return s.withRunnerTx(ctx, func(tx *sql.Tx) error {
+		jobs, err := queryAll(tx, `SELECT `+runnerJobCols+` FROM runner_jobs WHERE substr(key, 1, ?) = ? AND state = 'waiting'`,
+			scanRunnerJobRow, len(prefix), prefix)
+		if err != nil {
+			return fmt.Errorf("list waiting jobs: %w", err)
+		}
+		for i := range jobs {
+			if err := s.cancelRunnerJobTx(tx, &jobs[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // ReleaseRunnerJobs marks the jobs whose key starts with prefix as no longer
 // needed: the work that owns them is final. Payloads and results are cleared,
 // and the rows go after a week. Jobs that have not ended are canceled.

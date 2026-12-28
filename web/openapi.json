@@ -1374,6 +1374,10 @@
             ],
             "type": "string"
           },
+          "runner_id": {
+            "description": "The runner the session is on: local for the server's own machine, empty while the start waits for a runner",
+            "type": "string"
+          },
           "state": {
             "type": "string"
           },

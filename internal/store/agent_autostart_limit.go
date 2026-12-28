@@ -54,6 +54,16 @@ func (s *Store) AgentRateLimitRejectedUntil(ctx context.Context, since time.Time
 // moved it since. Stopping the host and removing the worktree is the caller's
 // job and has to happen first. actor is the one the start was written as.
 func (s *Store) DiscardAutoStart(ctx context.Context, actor, sessionID string) error {
+	return s.discardStart(ctx, actor, sessionID, true)
+}
+
+// DiscardStart undoes a start that was canceled before its agent ran, whoever
+// made it, in the same way.
+func (s *Store) DiscardStart(ctx context.Context, actor, sessionID string) error {
+	return s.discardStart(ctx, actor, sessionID, false)
+}
+
+func (s *Store) discardStart(ctx context.Context, actor, sessionID string, autoOnly bool) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
 		var taskID, createdAt, trigger string
 		err := tx.QueryRow(`SELECT task_id, created_at, start_trigger FROM agent_sessions WHERE id = ? AND task_id IS NOT NULL`, sessionID).
@@ -64,7 +74,7 @@ func (s *Store) DiscardAutoStart(ctx context.Context, actor, sessionID string) e
 		if err != nil {
 			return err
 		}
-		if trigger != model.AgentTriggerSchedule {
+		if autoOnly && trigger != model.AgentTriggerSchedule {
 			return fmt.Errorf("%w: agent session %s was not auto started", ErrInvalid, sessionID)
 		}
 		// The first status change the start made is the one to undo.

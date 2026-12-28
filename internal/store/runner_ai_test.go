@@ -39,19 +39,19 @@ func TestChooseRunner(t *testing.T) {
 
 	a, b := e.online("a"), e.online("b")
 	e.list("a=/a", "b=/b")
-	e.wantChoice(e.choose("claude", refine), model.RunnerChoice{Queued: true, RunnerID: a, Name: "a", Online: true})
+	e.wantChoice(e.choose("claude", refine), model.RunnerChoice{Queued: true, RunnerID: a, Name: "a", RepoPath: "/a", Online: true})
 
 	// The next one stands in while the first is away.
 	e.t = e.t.Add(2 * time.Minute)
 	e.beat(b)
-	e.wantChoice(e.choose("claude", refine), model.RunnerChoice{Queued: true, RunnerID: b, Name: "b", Online: true})
+	e.wantChoice(e.choose("claude", refine), model.RunnerChoice{Queued: true, RunnerID: b, Name: "b", RepoPath: "/b", Online: true})
 	// With nobody online the work waits for the first.
 	e.t = e.t.Add(2 * time.Minute)
-	e.wantChoice(e.choose("claude", refine), model.RunnerChoice{Queued: true, RunnerID: a, Name: "a"})
+	e.wantChoice(e.choose("claude", refine), model.RunnerChoice{Queued: true, RunnerID: a, Name: "a", RepoPath: "/a"})
 
 	// A runner that does not know the kind yet is as good as away.
 	e.beatWith(a, model.RunnerHeartbeat{InstanceID: "i-" + a, Protocol: 1})
-	e.wantChoice(e.choose("claude", refine), model.RunnerChoice{Queued: true, RunnerID: a, Name: "a"})
+	e.wantChoice(e.choose("claude", refine), model.RunnerChoice{Queued: true, RunnerID: a, Name: "a", RepoPath: "/a"})
 
 	only := model.RunnerCapabilities{Tools: map[string]model.RunnerTool{"claude": {Found: true}}}
 	e.beatWith(a, model.RunnerHeartbeat{InstanceID: "i-" + a, Capabilities: only})

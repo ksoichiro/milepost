@@ -11,7 +11,7 @@ import (
 
 // AgentStartableTask returns the task and its project when an agent session
 // may be started on it. A finished task qualifies too (a follow-up after the
-// task was closed); a project without a repository path does not.
+// task was closed); a project whose repository is on no machine does not.
 func (s *Store) AgentStartableTask(ctx context.Context, id model.DisplayID) (*model.TaskDetail, *model.Project, error) {
 	d, err := s.GetTask(ctx, id)
 	if err != nil {
@@ -22,7 +22,13 @@ func (s *Store) AgentStartableTask(ctx context.Context, id model.DisplayID) (*mo
 		return nil, nil, err
 	}
 	if p.RepoPath == nil || *p.RepoPath == "" {
-		return nil, nil, fmt.Errorf("%w: project %s has no repository path", ErrInvalid, p.Prefix)
+		var onRunner bool
+		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM project_runners WHERE project_id = ? AND repo_path <> '')`, p.ID).Scan(&onRunner); err != nil {
+			return nil, nil, fmt.Errorf("look for the project's repository: %w", err)
+		}
+		if !onRunner {
+			return nil, nil, fmt.Errorf("%w: project %s has no repository path", ErrInvalid, p.Prefix)
+		}
 	}
 	return d, p, nil
 }

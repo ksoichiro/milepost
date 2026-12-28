@@ -40,6 +40,9 @@ type HostProcess struct {
 	// process was waited for, so a pid that was freed and reused before Done
 	// closed is never signalled. Nil means ManagerConfig.Kill by pid.
 	Signal func(syscall.Signal) error
+	// Stop ends a host on a Remote Runner, which has no PID here, and reports
+	// whether the runner did it.
+	Stop func(ctx context.Context) bool
 }
 
 // Spawner starts the detached host process of a session.
@@ -156,6 +159,12 @@ type ManagerConfig struct {
 	// left alone before its ignored files are removed; zero means
 	// DefaultWorktreeCleanAfter.
 	WorktreeCleanAfter time.Duration
+	// RemoteSessions lets sessions start on Remote Runners. Without it a project
+	// with a runner list works on the server's own machine as before.
+	RemoteSessions bool
+	// RemoteWait is how long a call that somebody waits for gives a runner;
+	// zero means the default.
+	RemoteWait time.Duration
 }
 
 // Repos is what the manager needs from the repos manager.
@@ -188,7 +197,7 @@ type Manager struct {
 	// The sweep leaves them alone: they have no host for as long as the
 	// worktree is being made, which can outlast hostStaleAfter. A server restart
 	// drops it, so a start that died with the server is swept as usual.
-	provisioning map[string]struct{}
+	provisioning map[string]*place
 	// resuming holds a channel per session whose host is being resumed; it is
 	// closed when that is done.
 	resuming map[string]chan struct{}
@@ -247,7 +256,7 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 		}
 	}
 	m := &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
-		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, awaitingPoll: map[string]struct{}{}, provisioning: map[string]struct{}{}, answering: map[string]int64{},
+		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, awaitingPoll: map[string]struct{}{}, provisioning: map[string]*place{}, answering: map[string]int64{},
 		restartAfter: map[string]struct{}{}, rewinds: map[string]model.AgentRewind{},
 		resumeNotes: map[string]string{}, cleaned: map[string]time.Time{}}
 	q.SetAlive(m.hostStillThere)
@@ -437,7 +446,11 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 			return nil, err
 		}
 		taskMap = RenderTaskMap(*subject, desc)
-		info.AddDirs = m.mapRepoDirs(ctx, p.Prefix, append([]model.Task{*subject}, desc...))
+		a, err := m.st.GetAgentSession(ctx, sessionID)
+		if err != nil {
+			return nil, err
+		}
+		info.AddDirs = m.mapRepoDirs(ctx, a.RunnerID, p.Prefix, append([]model.Task{*subject}, desc...))
 	}
 	prompt := ChatSystemPromptWithMap
 	if noRepo {

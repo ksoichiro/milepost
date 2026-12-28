@@ -96,6 +96,8 @@ type RunnerChoice struct {
 	// RunnerID and Name are empty when no listed runner could run it, which
 	// Reason then explains.
 	RunnerID, Name string
+	// RepoPath is the project's checkout on it, empty without a project.
+	RepoPath string
 	// Online is whether that runner would take the job now.
 	Online bool
 	Reason string

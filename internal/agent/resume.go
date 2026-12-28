@@ -21,7 +21,7 @@ import (
 // is not resumed (ErrFinishedNotResumed). The check uses the session read under
 // the claim, so it leaves no window after the caller's own read.
 func (m *Manager) resume(ctx context.Context, a *model.AgentSession, refuseFinished bool) error {
-	if m.cfg.Spawn == nil {
+	if a.RunnerID == model.LocalRunnerID && m.cfg.Spawn == nil {
 		return errors.New("agent sessions have no host spawner")
 	}
 	// A second message waits for the resume in flight and then goes to its host.
@@ -76,6 +76,11 @@ func (m *Manager) lockResume(ctx context.Context, sessionID string) (func(), err
 // resumeLocked starts the host that resumes session a. The caller holds the
 // resume claim (lockResume) and has checked that the session has no host.
 func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession, restart bool) error {
+	pl, err := m.sessionPlace(bg, a)
+	if err != nil {
+		return err
+	}
+	dir := a.WorktreePath
 	upd := model.AgentSessionUpdate{}
 	var recreated *Worktree
 	var warnings []string
@@ -84,7 +89,7 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession, restar
 		var err error
 		// Not knowing is not the same as gone: making the worktree again could
 		// leave the work of this one behind.
-		if tree, err = m.cfg.Worktrees.Check(bg, a.WorktreePath); err != nil {
+		if tree, err = pl.worktrees.Check(bg, a.WorktreePath); err != nil {
 			return err
 		}
 	}
@@ -98,18 +103,14 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession, restar
 		// A chat is never finished and has no worktree; it runs in the
 		// project's repository, which must still be there, or in the
 		// project's empty chat directory when it has none.
-		repo, err := m.st.AgentSessionRepo(bg, a.ID)
-		if err != nil {
-			return err
-		}
-		if err := m.checkChatDir(bg, a.ProjectID, repo); err != nil {
+		if pl.remote() {
+			// The runner refuses a directory it does not have.
+			dir = pl.repo
+		} else if err := m.checkChatDir(bg, a.ProjectID, pl.repo); err != nil {
 			return err
 		}
 	case a.State == model.AgentFinished || !tree.Dir:
-		repo, err := m.st.AgentSessionRepo(bg, a.ID)
-		if err != nil {
-			return err
-		}
+		repo := pl.repo
 		if repo == "" {
 			return fmt.Errorf("%w: the project has no repository path", store.ErrInvalid)
 		}
@@ -121,18 +122,18 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession, restar
 		// agent started there finds no repository and makes a worktree of its
 		// own that Merge never sees.
 		if !tree.Dir || !tree.Git {
-			if err := m.checkRepoPath(repo); err != nil {
+			if err := m.checkPlace(pl); err != nil {
 				return err
 			}
 			var wt Worktree
 			var moved []string
 			var err error
 			if a.State == model.AgentFinished {
-				wt, moved, err = m.cfg.Worktrees.Recreate(bg, repo, a.WorktreePath, a.Branch)
+				wt, moved, err = pl.worktrees.Recreate(bg, repo, a.WorktreePath, a.Branch)
 			} else {
 				// Not finished: the owner removed the directory by hand, so the
 				// branch and its commits are most likely still there.
-				wt, moved, err = m.cfg.Worktrees.Restore(bg, repo, a.WorktreePath, a.Branch, a.BaseCommit)
+				wt, moved, err = pl.worktrees.Restore(bg, repo, a.WorktreePath, a.Branch, a.BaseCommit)
 			}
 			if err != nil {
 				return fmt.Errorf("%w: recreate worktree: %v", store.ErrInvalid, err)
@@ -144,9 +145,10 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession, restar
 				slog.Error("read local files setting", "session", a.ID, "err", err)
 				warnings = []string{fmt.Sprintf("could not read local files setting: %v", err)}
 			} else {
-				warnings = m.cfg.Worktrees.CopyLocalFiles(bg, repo, wt.Path, files)
+				warnings = pl.worktrees.CopyLocalFiles(bg, repo, wt.Path, files)
 			}
 			warnings = append(moved, warnings...)
+			dir = wt.Path
 			upd.WorktreePath, upd.Branch, upd.BaseCommit = &wt.Path, &wt.Branch, &wt.BaseCommit
 		}
 	}
@@ -169,7 +171,7 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession, restar
 		m.resumeNotes[a.ID] = RecreatedWorktreeNote(recreated.Path, recreated.Branch)
 		m.mu.Unlock()
 	}
-	proc, err := m.spawnHost(a.ID)
+	proc, err := m.launchHost(bg, pl, a, dir)
 	if err != nil {
 		reason := fmt.Sprintf("start host: %v", err)
 		failed := model.AgentFailed
@@ -179,8 +181,10 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession, restar
 		m.Notify(a.ID)
 		return fmt.Errorf("%w: %s", ErrNotReachable, reason)
 	}
-	if err := m.st.UpdateAgentSession(bg, a.ID, model.AgentSessionUpdate{HostPID: &proc.PID}); err != nil {
-		return err
+	if proc.PID != 0 {
+		if err := m.st.UpdateAgentSession(bg, a.ID, model.AgentSessionUpdate{HostPID: &proc.PID}); err != nil {
+			return err
+		}
 	}
 	m.Notify(a.ID)
 	return nil
@@ -258,8 +262,12 @@ func (m *Manager) Interrupt(ctx context.Context, sessionID string) error {
 }
 
 // Stop tells the session's host to end. It does not wait: the host may be
-// gone already, and the command then expires in the queue.
+// gone already, and the command then expires in the queue. A start that still
+// waits for its runner is undone instead.
 func (m *Manager) Stop(sessionID string) {
+	if m.cancelStart(sessionID) {
+		return
+	}
 	m.queue.Push(sessionID, Command{Kind: "stop"})
 }
 
@@ -283,11 +291,11 @@ func (m *Manager) restartable(a *model.AgentSession) error {
 // the same conversation, so settings claude reads only at startup are read
 // again (restart design 3.1). It returns once the new host is spawned.
 func (m *Manager) Restart(ctx context.Context, sessionID string) error {
-	if m.cfg.Spawn == nil {
-		return errors.New("agent sessions have no host spawner")
-	}
 	a, err := m.st.GetAgentSession(ctx, sessionID)
 	if err != nil {
+		return err
+	}
+	if err := m.needHost(ctx, a); err != nil {
 		return err
 	}
 	if err := m.restartable(a); err != nil {

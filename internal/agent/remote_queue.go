@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -52,6 +53,24 @@ type remoteWork struct {
 
 type remoteWorkKey struct{}
 
+// startWork and finishWork name the pieces of work. A merge is named like a
+// finish.
+func startWork(sessionID string) string { return "start-" + sessionID }
+func finishWork(jobID string) string    { return "finish-" + jobID }
+
+// withoutWork makes the remote calls under ctx fail when the runner cannot be
+// asked now, for what follows the end of a work.
+func withoutWork(ctx context.Context) context.Context {
+	return context.WithValue(ctx, remoteWorkKey{}, (*remoteWork)(nil))
+}
+
+// releaseWork drops the jobs of a work that is over.
+func (m *Manager) releaseWork(ctx context.Context, name string) {
+	if err := m.st.ReleaseRunnerJobs(ctx, remoteWorkPrefix+name+"/"); err != nil {
+		slog.Warn("could not release the runner jobs of a work", "work", name, "err", err)
+	}
+}
+
 // withWork makes the remote calls under ctx part of the work with this name.
 func withWork(ctx context.Context, name string) context.Context {
 	return context.WithValue(ctx, remoteWorkKey{}, &remoteWork{name: name, calls: map[string]int{}})
@@ -85,10 +104,18 @@ type remoteCalls struct {
 	// saw is told about each change of a job, for example that a runner has
 	// taken it.
 	saw func(*model.RunnerJob)
-	// wait replaces remoteWait in tests.
+	// wait replaces remoteWait.
 	wait time.Duration
+	// tool is what the first runner needs besides git, for the agent that will
+	// work in the worktree.
+	tool string
+
+	// canceled is set when the owner canceled the start this is for.
+	canceled atomic.Bool
 
 	mu sync.Mutex
+	// settled is set once the start can no longer be canceled.
+	settled bool
 	// runnerID is the machine the worktree is on. It is empty until a runner
 	// has taken the first job of a start.
 	runnerID string
@@ -98,6 +125,26 @@ func (q *remoteCalls) runner() string {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return q.runnerID
+}
+
+// cancel makes the start end instead of going on. False means that it is too
+// late: the session is an ordinary one now.
+func (q *remoteCalls) cancel() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if !q.settled {
+		q.canceled.Store(true)
+	}
+	return !q.settled
+}
+
+// settle ends the time in which the start can be canceled. False means that
+// it was.
+func (q *remoteCalls) settle() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.settled = !q.canceled.Load()
+	return q.settled
 }
 
 func (q *remoteCalls) pin(runnerID string) {
@@ -205,7 +252,7 @@ func (q *remoteCalls) ping(ctx context.Context, runnerID string) error {
 func jobError(j *model.RunnerJob) error {
 	switch {
 	case j.State == model.RunnerJobCanceled:
-		return fmt.Errorf("%w: the work was canceled before a runner did it", store.ErrUnavailable)
+		return errWorkCanceled
 	case j.Claims == 0 || j.Repeatable:
 		return fmt.Errorf("%w: %s", store.ErrUnavailable, cmp.Or(j.Error, "no runner took the work"))
 	}
@@ -228,6 +275,12 @@ func decodeReply[Out any](result json.RawMessage) (Out, error) {
 	return out, nil
 }
 
+// errWorkCanceled is the end of a job that was canceled before a runner did it.
+var errWorkCanceled = fmt.Errorf("%w: the work was canceled before a runner did it", store.ErrUnavailable)
+
+// errStartCanceled ends a start whose owner does not want it any more.
+var errStartCanceled = errors.New("the start was canceled")
+
 var errSlowRunner = errors.New("the runner did not answer in time")
 
 // run makes a job and waits for its end. Without patience it fails with
@@ -245,6 +298,14 @@ func (q *remoteCalls) run(ctx context.Context, spec model.RunnerJobSpec, patient
 	j, _, err := q.st.EnqueueRunnerJob(ctx, spec)
 	if err != nil {
 		return nil, err
+	}
+	// Looked at after the job is in the queue: cancelStart cancels the jobs it
+	// finds, and this one can be newer.
+	if q.canceled.Load() {
+		if _, err := q.st.CancelRunnerJob(ctx, j.ID); err != nil && !errors.Is(err, store.ErrConflict) {
+			return nil, err
+		}
+		return nil, errStartCanceled
 	}
 	if patient {
 		return q.st.AwaitRunnerJob(ctx, j.ID, q.saw)

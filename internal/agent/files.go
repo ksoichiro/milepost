@@ -55,21 +55,21 @@ func (m *Manager) ReadFile(ctx context.Context, sessionID, rel string) (FileCont
 	if a.Kind == model.AgentKindChat {
 		return FileContent{}, fmt.Errorf("%w: agent session %s is a chat, it has no worktree", store.ErrInvalid, sessionID)
 	}
-	there, err := m.worktreeThere(ctx, a)
+	pl, there, err := m.worktreeThere(ctx, a)
 	if err != nil {
 		return FileContent{}, err
 	}
 	if !there {
 		return FileContent{}, fmt.Errorf("%w: the worktree of this session is gone", store.ErrNotFound)
 	}
-	f, err := m.cfg.Worktrees.ReadFile(ctx, a.WorktreePath, rel)
+	f, err := pl.worktrees.ReadFile(ctx, a.WorktreePath, rel)
 	if err != nil || f.Kind != FileText {
 		return f, err
 	}
 	// The diff is an extra: a git failure (a broken worktree, a base that is
 	// gone) must not hide a file that was read fine, so it is shown without
 	// one. The path is clean here, so it is safe as a git pathspec argument.
-	if change, diff, err := m.cfg.Worktrees.FileDiff(ctx, a.WorktreePath, a.BaseCommit, f.Path); err != nil {
+	if change, diff, err := pl.worktrees.FileDiff(ctx, a.WorktreePath, a.BaseCommit, f.Path); err != nil {
 		slog.Warn("agent file diff failed", "session", sessionID, "path", f.Path, "err", err)
 	} else {
 		f.Change, f.Diff = change, diff

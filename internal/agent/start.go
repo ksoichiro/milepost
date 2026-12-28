@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,52 +65,57 @@ func checkBackendChoices(in StartInput) error {
 // prepareStart is the checking part of Start: everything that is rejected
 // before any side effect. On success the caller holds the task lock and must
 // call unlock.
-func (m *Manager) prepareStart(ctx context.Context, id model.DisplayID, in StartInput) (d *model.TaskDetail, p *model.Project, repo string, base *startBase, unlock func(), err error) {
+func (m *Manager) prepareStart(ctx context.Context, id model.DisplayID, in StartInput) (d *model.TaskDetail, p *model.Project, pl *place, base *startBase, unlock func(), err error) {
 	if strings.TrimSpace(in.Prompt) == "" {
-		return nil, nil, "", nil, nil, fmt.Errorf("%w: prompt must not be blank", store.ErrInvalid)
+		return nil, nil, nil, nil, nil, fmt.Errorf("%w: prompt must not be blank", store.ErrInvalid)
 	}
 	if err := checkBackendChoices(in); err != nil {
-		return nil, nil, "", nil, nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+		return nil, nil, nil, nil, nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 	}
 	d, p, err = m.st.AgentStartableTask(ctx, id)
 	if err != nil {
-		return nil, nil, "", nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	if _, err = m.checkPendingImages(d.ProjectID, in.ImageIDs); err != nil {
-		return nil, nil, "", nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
-	if err = m.ensureCheckout(ctx, p); err != nil {
-		return nil, nil, "", nil, nil, err
+	if pl, err = m.projectPlace(ctx, p, cmp.Or(in.Backend, model.AgentBackendClaude)); err != nil {
+		return nil, nil, nil, nil, nil, err
 	}
-	repo = *p.RepoPath
-	if err = m.checkRepoPath(repo); err != nil {
-		return nil, nil, "", nil, nil, err
+	if !pl.remote() {
+		if err = m.ensureCheckout(ctx, p); err != nil {
+			return nil, nil, nil, nil, nil, err
+		}
+	}
+	if err = m.checkPlace(pl); err != nil {
+		return nil, nil, nil, nil, nil, err
 	}
 	if base, err = m.resolveBase(ctx, d, in); err != nil {
-		return nil, nil, "", nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	// The path was checked when it was saved, but the directory may have
-	// moved since. This is a filesystem fact, not a store rule.
-	if m.cfg.RepoReader.CheckDir(ctx, repo) != nil {
-		return nil, nil, "", nil, nil, fmt.Errorf("%w: repository path %s is not a directory on the server", store.ErrInvalid, repo)
+	// moved since. This is a filesystem fact, not a store rule. A runner finds
+	// it out when it makes the worktree.
+	if !pl.remote() && pl.repos.CheckDir(ctx, pl.repo) != nil {
+		return nil, nil, nil, nil, nil, fmt.Errorf("%w: repository path %s is not a directory on the server", store.ErrInvalid, pl.repo)
 	}
 	unlock, ok := m.lockStart(d.ID)
 	if !ok {
-		return nil, nil, "", nil, nil, fmt.Errorf("%w: an agent session is already being started on %s", store.ErrConflict, d.DisplayID)
+		return nil, nil, nil, nil, nil, fmt.Errorf("%w: an agent session is already being started on %s", store.ErrConflict, d.DisplayID)
 	}
 	// CreateAgentSession enforces this too, but only after a worktree exists.
 	for _, other := range d.AgentSessions {
 		switch other.State {
 		case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
 			unlock()
-			return nil, nil, "", nil, nil, fmt.Errorf("%w: task %s already has a live agent session", store.ErrConflict, d.DisplayID)
+			return nil, nil, nil, nil, nil, fmt.Errorf("%w: task %s already has a live agent session", store.ErrConflict, d.DisplayID)
 		}
 	}
-	if m.cfg.Spawn == nil {
+	if err := m.needSpawner(pl); err != nil {
 		unlock()
-		return nil, nil, "", nil, nil, errors.New("agent sessions have no host spawner")
+		return nil, nil, nil, nil, nil, err
 	}
-	return d, p, repo, base, unlock, nil
+	return d, p, pl, base, unlock, nil
 }
 
 // resolveBase decides where the session's branch is cut from (design 2.2 to
@@ -168,33 +174,36 @@ func mustParse(s string) model.DisplayID {
 // The auto start scheduler uses it because it needs the outcome; the API uses
 // StartAsync.
 func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, in StartInput) (*model.AgentSession, error) {
-	d, p, repo, base, unlock, err := m.prepareStart(ctx, id, in)
+	d, p, pl, base, unlock, err := m.prepareStart(ctx, id, in)
 	if err != nil {
 		return nil, err
 	}
+	if pl.remote() {
+		return m.startAndWait(ctx, actor, id, d, p, pl, base, unlock, in)
+	}
 	defer unlock()
 
-	wt, initWarnings, err := m.createWorktree(ctx, repo, d.DisplayID, base, p)
+	wt, initWarnings, err := m.createWorktree(ctx, pl, d.DisplayID, base, p)
 	if err != nil {
 		return nil, fmt.Errorf("%w: create worktree: %v", ErrStartFailed, err)
 	}
 	// From here on a client disconnect must not leave a half-started session.
 	bg := context.WithoutCancel(ctx)
-	warnings := append(initWarnings, m.cfg.Worktrees.CopyLocalFiles(bg, repo, wt.Path, p.AgentLocalFiles)...)
+	warnings := append(initWarnings, pl.worktrees.CopyLocalFiles(bg, pl.repo, wt.Path, p.AgentLocalFiles)...)
 	a, err := m.st.CreateAgentSession(ctx, actor, id, model.NewAgentSession{
 		Backend: in.Backend, ConversationID: newConversationID(in.Backend), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit,
 		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
 		PromptImages: uniqueIDs(in.ImageIDs), Trigger: in.Trigger})
 	if err != nil {
-		m.removeWorktree(bg, repo, wt)
+		m.removeWorktree(bg, pl, nil, wt)
 		return nil, err
 	}
 	if err := m.adoptPendingImages(p.ID, a.ID, in.ImageIDs); err != nil {
 		m.failBeforeWorktree(bg, a.ID, err.Error())
-		m.removeWorktree(bg, repo, wt)
+		m.removeWorktree(bg, pl, a, wt)
 		return nil, err
 	}
-	if err := m.bringUp(ctx, actor, id, d.DisplayID, in, base, a, repo, wt, warnings); err != nil {
+	if err := m.bringUp(ctx, actor, id, d.DisplayID, in, base, a, pl, wt, warnings, false); err != nil {
 		return nil, err
 	}
 	return m.Session(bg, a.ID)
@@ -205,32 +214,38 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 // commit first, because a worktree needs a commit to start from. A session
 // that starts from a prerequisite's branch has commits already. The warning
 // tells the owner the commit was made.
-func (m *Manager) createWorktree(ctx context.Context, repo, task string, base *startBase, p *model.Project) (Worktree, []string, error) {
+func (m *Manager) createWorktree(ctx context.Context, pl *place, task string, base *startBase, p *model.Project) (Worktree, []string, error) {
 	var warnings []string
 	if base == nil {
-		made, err := m.cfg.Worktrees.EnsureInitialCommit(ctx, repo, p.Name, p.Description)
+		made, err := pl.worktrees.EnsureInitialCommit(ctx, pl.repo, p.Name, p.Description)
 		if err != nil {
 			return Worktree{}, nil, fmt.Errorf("make initial commit: %w", err)
 		}
 		if made {
 			warnings = []string{"The repository had no commits, so milepost made an initial commit (README.md) to start the worktree from."}
 		}
-		wt, err := m.cfg.Worktrees.Create(ctx, repo, task)
+		wt, err := pl.worktrees.Create(ctx, pl.repo, task)
 		return wt, warnings, err
 	}
-	wt, err := m.cfg.Worktrees.CreateFrom(ctx, repo, task, base.Base)
+	wt, err := pl.worktrees.CreateFrom(ctx, pl.repo, task, base.Base)
 	return wt, nil, err
 }
 
 // bringUp is what Start and the background start share once the session row
 // and its worktree exist: store the copy warnings, start the host and wait for
-// claude, and comment on the task.
-func (m *Manager) bringUp(ctx context.Context, actor string, id model.DisplayID, display string, in StartInput, base *startBase, a *model.AgentSession, repo string, wt Worktree, warnings []string) error {
+// claude, and comment on the task. resumed is true when an earlier process of
+// the server may have done any of it.
+func (m *Manager) bringUp(ctx context.Context, actor string, id model.DisplayID, display string, in StartInput, base *startBase, a *model.AgentSession, pl *place, wt Worktree, warnings []string, resumed bool) error {
 	bg := context.WithoutCancel(ctx)
 	// Stored before the host exists, which is the only time AppendHostEvent is safe.
-	m.appendWarnings(bg, a.ID, warnings)
-	if err := m.launch(ctx, a.ID, repo, &wt); err != nil {
+	if !resumed {
+		m.appendWarnings(bg, a.ID, warnings)
+	}
+	if err := m.launch(ctx, pl, a, wt.Path, &wt); err != nil {
 		return err
+	}
+	if resumed && m.startRecorded(bg, id, a.ID) {
+		return nil
 	}
 	// The tip is unknown yet, so it is recorded at finish. A failure only
 	// costs the branch row: the session runs and the owner can add it by hand.
@@ -271,16 +286,22 @@ type StartAccepted struct {
 // exist are those of Start except ErrStartFailed. A failure afterwards fails
 // the session and the job and is commented on the task.
 func (m *Manager) StartAsync(ctx context.Context, actor string, id model.DisplayID, in StartInput) (*StartAccepted, error) {
-	d, p, repo, base, unlock, err := m.prepareStart(ctx, id, in)
+	d, p, pl, base, unlock, err := m.prepareStart(ctx, id, in)
 	if err != nil {
 		return nil, err
 	}
+	return m.startInBackground(ctx, actor, id, d, p, pl, base, unlock, in, nil)
+}
+
+// startInBackground is StartAsync after its checks. It releases the task with
+// unlock, and calls ended with the outcome when that is not nil.
+func (m *Manager) startInBackground(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, p *model.Project, pl *place, base *startBase, unlock func(), in StartInput, ended func(error)) (*StartAccepted, error) {
 	// The request may end any moment after this returns.
 	bg := context.WithoutCancel(ctx)
 	a, err := m.st.CreateAgentSession(bg, actor, id, model.NewAgentSession{
 		Backend: in.Backend, ConversationID: newConversationID(in.Backend),
 		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
-		PromptImages: uniqueIDs(in.ImageIDs), Trigger: in.Trigger})
+		PromptImages: uniqueIDs(in.ImageIDs), Trigger: in.Trigger, WaitsForRunner: pl.remote()})
 	if err != nil {
 		unlock()
 		return nil, err
@@ -296,20 +317,28 @@ func (m *Manager) StartAsync(ctx context.Context, actor string, id model.Display
 		unlock()
 		return nil, err
 	}
-	m.setProvisioning(a.ID, true)
+	if pl.remote() {
+		if err := m.st.SaveAgentJobPlan(bg, job.ID, startPlan{Base: base, ReleasedBy: in.ReleasedBy}); err != nil {
+			slog.Error("save start plan", "job", job.ID, "err", err)
+		}
+	}
+	m.setProvisioning(a.ID, pl)
 	go func() {
 		defer unlock()
-		defer m.setProvisioning(a.ID, false)
-		m.runStartJob(bg, actor, id, d.DisplayID, in, base, p, repo, a, job)
+		defer m.setProvisioning(a.ID, nil)
+		err := m.runStartJob(bg, actor, id, d.DisplayID, in, base, p, pl, a, job, false)
+		if ended != nil {
+			ended(err)
+		}
 	}()
 	return &StartAccepted{Session: a, Job: job}, nil
 }
 
-func (m *Manager) setProvisioning(sessionID string, on bool) {
+func (m *Manager) setProvisioning(sessionID string, pl *place) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if on {
-		m.provisioning[sessionID] = struct{}{}
+	if pl != nil {
+		m.provisioning[sessionID] = pl
 	} else {
 		delete(m.provisioning, sessionID)
 	}
@@ -333,8 +362,18 @@ func (m *Manager) failBeforeWorktree(ctx context.Context, sessionID, reason stri
 
 // runStartJob is the running part of StartAsync. The session fails with the
 // reason, the task gets a comment and the job ends, whichever step failed.
-func (m *Manager) runStartJob(ctx context.Context, actor string, id model.DisplayID, display string, in StartInput, base *startBase, p *model.Project, repo string, a *model.AgentSession, job *model.AgentJob) {
-	err := m.provisionAndBringUp(ctx, actor, id, display, in, base, p, repo, a)
+func (m *Manager) runStartJob(ctx context.Context, actor string, id model.DisplayID, display string, in StartInput, base *startBase, p *model.Project, pl *place, a *model.AgentSession, job *model.AgentJob, resumed bool) error {
+	if pl.remote() {
+		ctx = withWork(ctx, startWork(a.ID))
+		defer m.releaseWork(ctx, startWork(a.ID))
+	}
+	err := m.provisionAndBringUp(ctx, actor, id, display, in, base, p, pl, a, resumed)
+	// The jobs of a start are only canceled with it, so this also ends a start
+	// that was canceled just before the server stopped.
+	if err != nil && pl.remote() && (pl.q.canceled.Load() || errors.Is(err, errWorkCanceled)) {
+		m.discardStart(ctx, actor, a.ID, job)
+		return errStartCanceled
+	}
 	var reason string
 	if err != nil {
 		reason = strings.TrimPrefix(err.Error(), ErrStartFailed.Error()+": ")
@@ -345,42 +384,72 @@ func (m *Manager) runStartJob(ctx context.Context, actor string, id model.Displa
 	if _, cerr := m.st.CompleteAgentJob(ctx, job.ID, nil, nil, reason); cerr != nil {
 		slog.Error("complete agent job", "job", job.ID, "task", display, "err", cerr)
 	}
+	return err
 }
 
-func (m *Manager) provisionAndBringUp(ctx context.Context, actor string, id model.DisplayID, display string, in StartInput, base *startBase, p *model.Project, repo string, a *model.AgentSession) error {
-	wt, initWarnings, err := m.createWorktree(ctx, repo, display, base, p)
+func (m *Manager) provisionAndBringUp(ctx context.Context, actor string, id model.DisplayID, display string, in StartInput, base *startBase, p *model.Project, pl *place, a *model.AgentSession, resumed bool) error {
+	wt, initWarnings, err := m.createWorktree(ctx, pl, display, base, p)
 	if err != nil {
-		reason := fmt.Sprintf("create worktree: %v", err)
-		m.failBeforeWorktree(ctx, a.ID, reason)
-		return errors.New(reason)
-	}
-	upd := model.AgentSessionUpdate{WorktreePath: &wt.Path, Branch: &wt.Branch, BaseCommit: &wt.BaseCommit}
-	if err := m.st.UpdateAgentSession(ctx, a.ID, upd); err != nil {
-		m.removeWorktree(ctx, repo, wt)
+		err = fmt.Errorf("create worktree: %w", err)
 		m.failBeforeWorktree(ctx, a.ID, err.Error())
 		return err
 	}
-	warnings := append(initWarnings, m.cfg.Worktrees.CopyLocalFiles(ctx, repo, wt.Path, p.AgentLocalFiles)...)
-	return m.bringUp(ctx, actor, id, display, in, base, a, repo, wt, warnings)
+	upd := model.AgentSessionUpdate{WorktreePath: &wt.Path, Branch: &wt.Branch, BaseCommit: &wt.BaseCommit}
+	if pl.remote() {
+		runnerID := pl.q.runner()
+		upd.RunnerID = &runnerID
+	}
+	if err := m.st.UpdateAgentSession(ctx, a.ID, upd); err != nil {
+		m.removeWorktree(ctx, pl, a, wt)
+		m.failBeforeWorktree(ctx, a.ID, err.Error())
+		return err
+	}
+	if pl.remote() {
+		if a, pl, err = m.takenPlace(ctx, a, pl, wt); err != nil {
+			return err
+		}
+	}
+	if resumed && a.HostPID != 0 {
+		// The files belong to the agent already.
+		return m.bringUp(ctx, actor, id, display, in, base, a, pl, wt, nil, true)
+	}
+	warnings := append(initWarnings, pl.worktrees.CopyLocalFiles(ctx, pl.repo, wt.Path, p.AgentLocalFiles)...)
+	return m.bringUp(ctx, actor, id, display, in, base, a, pl, wt, warnings, resumed)
 }
 
 // launch starts the host of a session that was just recorded and waits for
 // claude's system/init. A failure goes through failStart, with wt the
-// session's worktree in repo or nil for a chat, and is ErrStartFailed.
-func (m *Manager) launch(ctx context.Context, sessionID, repo string, wt *Worktree) error {
+// session's worktree or nil for a chat, and is ErrStartFailed. The agent works
+// in dir.
+func (m *Manager) launch(ctx context.Context, pl *place, a *model.AgentSession, dir string, wt *Worktree) error {
+	sessionID := a.ID
 	bg := context.WithoutCancel(ctx)
 	// Subscribe before the host exists so its first events cannot be missed.
 	wake, unsub := m.Subscribe(sessionID)
 	defer unsub()
-	proc, err := m.spawnHost(sessionID)
-	if err != nil {
-		return m.failStart(bg, repo, wt, sessionID, HostProcess{}, fmt.Sprintf("start host: %v", err))
+	// A host with a PID was started by the process of the server before this
+	// one.
+	var proc HostProcess
+	if a.HostPID == 0 {
+		var err error
+		if proc, err = m.launchHost(ctx, pl, a, dir); err != nil {
+			if pl.remote() && errors.Is(err, errWorkCanceled) {
+				pl.q.cancel()
+			}
+			return m.failStart(bg, pl, wt, a, proc, fmt.Sprintf("start host: %v", err))
+		}
 	}
-	if err := m.st.UpdateAgentSession(bg, sessionID, model.AgentSessionUpdate{HostPID: &proc.PID}); err != nil {
-		return m.failStart(bg, repo, wt, sessionID, proc, err.Error())
+	if proc.PID != 0 {
+		if err := m.st.UpdateAgentSession(bg, sessionID, model.AgentSessionUpdate{HostPID: &proc.PID}); err != nil {
+			return m.failStart(bg, pl, wt, a, proc, err.Error())
+		}
 	}
-	if reason := m.waitForInit(ctx, sessionID, wake); reason != "" {
-		return m.failStart(bg, repo, wt, sessionID, proc, reason)
+	reason := m.waitForInit(ctx, pl, sessionID, wake)
+	if reason == "" && pl.remote() && !pl.q.settle() {
+		reason = errStartCanceled.Error()
+	}
+	if reason != "" {
+		return m.failStart(bg, pl, wt, a, proc, reason)
 	}
 	return nil
 }
@@ -436,11 +505,14 @@ func (m *Manager) spoolMaxSeq(sessionID string) int64 {
 
 // waitForInit returns "" once claude's system/init event is stored, or the
 // reason why it will not come: the host exited, the wait ran out, or ctx ended.
-func (m *Manager) waitForInit(ctx context.Context, sessionID string, wake <-chan struct{}) string {
+func (m *Manager) waitForInit(ctx context.Context, pl *place, sessionID string, wake <-chan struct{}) string {
 	timer := time.NewTimer(m.cfg.StartWait)
 	defer timer.Stop()
 	var after int64
 	for {
+		if pl.remote() && pl.q.canceled.Load() {
+			return errStartCanceled.Error()
+		}
 		evs, err := m.st.AgentEvents(ctx, sessionID, after, 0)
 		if err != nil {
 			return err.Error()
@@ -464,6 +536,11 @@ func (m *Manager) waitForInit(ctx context.Context, sessionID string, wake <-chan
 		select {
 		case <-wake:
 		case <-timer.C:
+			// A machine that went to sleep goes on when it wakes up.
+			if pl.remote() && m.runnerAway(ctx, pl) {
+				timer.Reset(m.cfg.StartWait)
+				continue
+			}
 			return fmt.Sprintf("claude did not start within %s", m.cfg.StartWait)
 		case <-ctx.Done():
 			return "start was canceled"
@@ -474,7 +551,9 @@ func (m *Manager) waitForInit(ctx context.Context, sessionID string, wake <-chan
 // failStart marks the session failed with the reason (the host log's tail
 // when there is one), stops the host and removes the worktree. A chat has no
 // worktree (wt nil): its host is only stopped.
-func (m *Manager) failStart(ctx context.Context, repo string, wt *Worktree, sessionID string, proc HostProcess, reason string) error {
+func (m *Manager) failStart(ctx context.Context, pl *place, wt *Worktree, a *model.AgentSession, proc HostProcess, reason string) error {
+	ctx = withoutWork(ctx)
+	sessionID := a.ID
 	if tail := m.logTail(sessionID); tail != "" {
 		reason = reason + "\n" + tail
 	}
@@ -490,6 +569,11 @@ func (m *Manager) failStart(ctx context.Context, repo string, wt *Worktree, sess
 	// The host (and a claude it has not yet stopped) may still write into the
 	// tree, so it has to be gone before the tree is removed.
 	stopped := m.stopHost(proc)
+	if wt != nil && pl.remote() {
+		// This waits for the host to be gone, see cleanRunner.
+		m.removeWorktree(ctx, pl, a, *wt)
+		return fmt.Errorf("%w: %s", ErrStartFailed, reason)
+	}
 	if wt == nil {
 		return fmt.Errorf("%w: %s", ErrStartFailed, reason)
 	}
@@ -501,18 +585,23 @@ func (m *Manager) failStart(ctx context.Context, repo string, wt *Worktree, sess
 		}
 		return fmt.Errorf("%w: %s", ErrStartFailed, reason)
 	}
-	m.removeWorktree(ctx, repo, *wt)
+	m.removeWorktree(ctx, pl, a, *wt)
 	return fmt.Errorf("%w: %s", ErrStartFailed, reason)
 }
 
 // removeWorktree forces the removal: a session that never started holds no
 // owner work, and a claude that is still dying may have left files behind.
-func (m *Manager) removeWorktree(ctx context.Context, repo string, wt Worktree) {
-	if err := m.checkRepoPath(repo); err != nil {
+func (m *Manager) removeWorktree(ctx context.Context, pl *place, a *model.AgentSession, wt Worktree) {
+	if pl.remote() {
+		m.removeRemote(ctx, model.RunnerCleanup{RunnerID: pl.q.runner(), ProjectID: a.ProjectID, SessionID: a.ID, RepoPath: pl.repo,
+			WorktreePath: wt.Path, Branch: wt.Branch, Step: model.CleanupForce, Reason: "The session did not start"})
+		return
+	}
+	if err := m.checkPlace(pl); err != nil {
 		slog.Warn("refuse worktree removal", "path", wt.Path, "err", err)
 		return
 	}
-	if err := m.cfg.Worktrees.RemoveForce(ctx, repo, wt.Path, wt.Branch); err != nil {
+	if err := pl.worktrees.RemoveForce(ctx, pl.repo, wt.Path, wt.Branch); err != nil {
 		slog.Warn("remove worktree of a failed start", "path", wt.Path, "err", err)
 	}
 }

@@ -50,10 +50,10 @@ number has to be stored.
 
 ## Pull request 3: a session from start to finish
 
-- [ ] **Task 9: start, Ask, resume, stop** at the place of the session, with the
+- [x] **Task 9: start, Ask, resume, stop** at the place of the session, with the
   waiting start, its cancel, and going on after a server restart.
-- [ ] **Task 10: finish, merge, cleanup**, with `runner_cleanups`.
-- [ ] **Task 11: process safety.** No signal and no PID for a session that is not
+- [x] **Task 10: finish, merge, cleanup**, with `runner_cleanups`.
+- [x] **Task 11: process safety.** No signal and no PID for a session that is not
   on `local`.
 
 ## Pull request 4: a runner that is away

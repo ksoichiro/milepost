@@ -542,6 +542,25 @@ registry of its machine and reports worktree and URL with the heartbeat. The
 server uses these for the preview link of remote sessions and accepts only
 `https` URLs. Nothing is proxied through the server.
 
+### 7.7 Settled while building the sessions
+
+- A finish, a merge and an auto-merge of a project on Remote Runners save their
+  plan in the agent job before the first call. After a restart the server runs
+  the plan again from the beginning. Calls that were answered before are not made
+  again, and the closing comment is written once.
+- A merge from the web UI is an agent job of the kind `merge` in such a project.
+  The request waits for it. When the server restarts in between, the merge goes
+  on and a failure is reported as a comment on the task.
+- Merging needs the runner, and waits for it. Removing worktrees and branches
+  does not: a finish ends the session and its token at once, and what could not
+  be removed goes to `runner_cleanups`. The closing comment names those paths.
+- The cleaner asks each runner with open cleanups every 30 seconds. A worktree
+  with uncommitted changes stays there, and a comment on the task names it.
+- Restart and Rewind need the runner of the session and answer 503 when it is
+  away. They change nothing in that case.
+- Only a session on `local` stores a process ID, and only such a process gets a
+  signal from the server.
+
 ## 8. Authentication
 
 ### 8.1 Runner token

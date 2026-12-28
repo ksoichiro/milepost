@@ -22,7 +22,7 @@ import (
 const (
 	agentSessionCols = `id, task_id, conversation_id, worktree_path, branch, base_commit, model, effort,
 		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, resume_kind, attention,
-		project_id, kind, title, subject_task_id, done_at <> '', backend`
+		project_id, kind, title, subject_task_id, done_at <> '', backend, runner_id, runner_repo_path`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
 
@@ -38,7 +38,7 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var project sql.NullString
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ConversationID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&a.Trigger, &created, &updated, &finished, &resume, &a.ResumeKind, &a.Attention, &project, &kind, &a.Title, &a.SubjectTaskID, &a.Done, &a.Backend); err != nil {
+		&a.Trigger, &created, &updated, &finished, &resume, &a.ResumeKind, &a.Attention, &project, &kind, &a.Title, &a.SubjectTaskID, &a.Done, &a.Backend, &a.RunnerID, &a.RunnerRepoPath); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
@@ -147,15 +147,19 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		if trigger == "" {
 			trigger = model.AgentTriggerManual
 		}
+		runnerID := model.LocalRunnerID
+		if in.WaitsForRunner {
+			runnerID = ""
+		}
 		sid := ulid.Make().String()
 		now := nowString()
 		if _, err := tx.Exec(
 			`INSERT INTO agent_sessions (id, task_id, project_id, conversation_id, worktree_path, branch, base_commit, model, effort,
-			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, backend, prompt_images)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, backend, prompt_images, runner_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			sid, t.ID, t.ProjectID, in.ConversationID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
 			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, trigger, now, now, backendOrClaude(in.Backend),
-			strings.Join(in.PromptImages, ",")); err != nil {
+			strings.Join(in.PromptImages, ","), runnerID); err != nil {
 			return fmt.Errorf("insert agent session: %w", err)
 		}
 		// The scheduler's start gets its own field so the activity can say so.
@@ -220,11 +224,14 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 		} else if a.Kind == model.AgentKindChat {
 			// A chat runs in the project's repository, read now rather than
 			// stored, so a moved repository is followed on the next resume.
-			var repo sql.NullString
-			if err := tx.QueryRow(`SELECT repo_path FROM projects WHERE id = ?`, a.ProjectID).Scan(&repo); err != nil {
-				return err
+			out.Worktree = a.RunnerRepoPath
+			if a.RunnerID == model.LocalRunnerID {
+				var repo sql.NullString
+				if err := tx.QueryRow(`SELECT repo_path FROM projects WHERE id = ?`, a.ProjectID).Scan(&repo); err != nil {
+					return err
+				}
+				out.Worktree = repo.String
 			}
-			out.Worktree = repo.String
 		}
 		out.Model, out.Effort, out.PermissionMode = a.Model, a.Effort, a.PermissionMode
 		// A Codex session whose thread ID never arrived has nothing to resume:
@@ -540,6 +547,13 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 	if u.BaseCommit != nil {
 		add("base_commit", *u.BaseCommit)
 	}
+	if u.RunnerID != nil {
+		add("runner_id", *u.RunnerID)
+		// The path of local is the project's, which can change.
+		sets = append(sets, `runner_repo_path = COALESCE((SELECT pr.repo_path FROM project_runners pr
+			WHERE pr.project_id = agent_sessions.project_id AND pr.runner_id = ? AND pr.runner_id <> 'local'), '')`)
+		args = append(args, *u.RunnerID)
+	}
 	if u.FinishedAt != nil {
 		add("finished_at", formatTime(*u.FinishedAt))
 	}
@@ -737,13 +751,14 @@ func (s *Store) changeAttention(ctx context.Context, sessionID string, fn func(*
 	return nil
 }
 
-// AgentSessionRepo returns the repository path of the session's project, or ""
-// when the project has none or the session (a help chat) has no project.
+// AgentSessionRepo returns the path of the session's repository on the machine
+// the session is on, or "" when there is none, the session (a help chat) has no
+// project, or no runner has taken it yet.
 func (s *Store) AgentSessionRepo(ctx context.Context, sessionID string) (string, error) {
 	var repo sql.NullString
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRow(
-			`SELECT p.repo_path FROM agent_sessions s
+			`SELECT CASE s.runner_id WHEN 'local' THEN p.repo_path ELSE s.runner_repo_path END FROM agent_sessions s
 			 LEFT JOIN projects p ON p.id = s.project_id WHERE s.id = ?`, sessionID).Scan(&repo)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)

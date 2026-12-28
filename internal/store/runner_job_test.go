@@ -441,6 +441,23 @@ func TestRunnerProbes(t *testing.T) {
 	e.wantErr(err, ErrInvalid, "unknown job state")
 }
 
+func TestCancelWaitingRunnerJobs(t *testing.T) {
+	withTestKinds(t)
+	e := newRunnerEnv(t)
+	id := e.online("studio")
+	taken := e.enqueue(model.RunnerJobSpec{Key: "start/1/a", Kind: testKindPath, PinnedRunnerID: id})
+	c := e.mustClaim(id)
+	waiting := e.enqueue(model.RunnerJobSpec{Key: "start/1/b", Kind: testKindPath, PinnedRunnerID: id})
+	other := e.enqueue(model.RunnerJobSpec{Key: "start/10/a", PinnedRunnerID: id})
+	e.must(e.s.CancelWaitingRunnerJobs(e.ctx, "start/1/"))
+	e.wantErr(e.s.CancelWaitingRunnerJobs(e.ctx, ""), ErrInvalid, "prefix")
+	e.wantState(waiting.ID, model.RunnerJobCanceled, "")
+	e.wantState(other.ID, model.RunnerJobWaiting, "")
+	// What a runner has taken ends as it would have.
+	e.must(e.report(id, c, model.RunnerOutcomeSuccess))
+	e.wantState(taken.ID, model.RunnerJobSucceeded, "")
+}
+
 func TestReleaseAndPurge(t *testing.T) {
 	withTestKinds(t)
 	e := newRunnerEnv(t)

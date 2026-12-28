@@ -130,6 +130,7 @@ func (m *Manager) runCloseCleanup(ctx context.Context, actor string, id model.Di
 	if len(kept) > 0 {
 		comment += " Worktrees kept (uncommitted changes, or the agent did not stop): `" + strings.Join(kept, "`, `") + "`."
 	}
+	comment += m.laterNote(ctx, open)
 	// The stops can take a while. Keep whatever status the task has now, so a
 	// reopen in the meantime is not undone.
 	status := d.StatusName

@@ -71,6 +71,17 @@ test("warnsWhenAFinishedJobKeptWorktrees", async () => {
   );
 });
 
+test("staysQuietAboutAMergeJob", async () => {
+  const merge = { kind: "merge" as const };
+  const { info, error } = await run(
+    agentJob(merge),
+    agentJob({ ...merge, state: "failed", error: "merge #2 failed" }),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(info).not.toHaveBeenCalled();
+  expect(error).not.toHaveBeenCalled();
+});
+
 test("toastsTheErrorWhenAJobFails", async () => {
   const { error } = await run(agentJob(), agentJob({ state: "failed", error: "merge #2 failed" }));
   await waitFor(() => expect(error).toHaveBeenCalledWith("merge #2 failed", opens));
