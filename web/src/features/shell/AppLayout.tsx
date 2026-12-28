@@ -167,8 +167,8 @@ export function AppLayout() {
             version={serverVersion}
           />
           <InstanceBadge label={instanceLabel} />
-          <OfflineBadge />
-          <QueueBadge />
+          <OfflineBadge compact={phone} />
+          <QueueBadge compact={phone} />
           <WaitingSessionsIndicator variant="topbar" />
           <WorkingAgentsIndicator variant="topbar" />
           <RefineIndicator variant="topbar" />

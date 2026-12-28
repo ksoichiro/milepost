@@ -10,8 +10,10 @@ import { enqueue, getEntries, updateEntry } from "./queue";
 
 const server1 = { ...tasks[0]!, title: "Theirs", updated_at: "2026-11-08T10:00:00Z" };
 
-function mount() {
-  return render(<QueueBadge />, { wrapper: createWrapper(createTestQueryClient()) });
+function mount(compact = false) {
+  return render(<QueueBadge compact={compact} />, {
+    wrapper: createWrapper(createTestQueryClient()),
+  });
 }
 
 async function queueConflict() {
@@ -47,6 +49,18 @@ test("countsWaitingEntriesAndFlagsThoseThatNeedTheOwner", async () => {
   expect(
     await screen.findByRole("button", { name: "Queued changes: 1 needs attention" }),
   ).toBeVisible();
+});
+
+test("compactBadgeKeepsItsAccessibleNameAndShowsTheRelevantCount", async () => {
+  await enqueue({ kind: "comment", prefix: "MOD", taskId: "MOD-1", body: "later" });
+  mount(true);
+  expect(await screen.findByRole("button", { name: "Queued changes: 1 queued" })).toHaveTextContent(
+    /^1$/,
+  );
+  await queueConflict();
+  expect(
+    await screen.findByRole("button", { name: "Queued changes: 1 needs attention" }),
+  ).toHaveTextContent(/^1$/);
 });
 
 test("aConflictShowsBothVersionsAndUseMineSendsAgainAgainstTheServersVersion", async () => {

@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { CloudUpload, RotateCw, Send } from "lucide-react";
+import { CloudUpload, RotateCw, Send, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, expectData } from "../api/client";
 import { errorMessage } from "../api/mutations.tasks";
@@ -191,7 +191,7 @@ export function QueuePanel({
 
 // The top bar's view of the offline queue: how many writes wait, whether any
 // needs the owner, and the way to the panel.
-export function QueueBadge() {
+export function QueueBadge({ compact = false }: { compact?: boolean }) {
   const entries = useQueueEntries();
   const [open, setOpen] = useQueuePanel();
   if (entries.length === 0) return null;
@@ -208,9 +208,14 @@ export function QueueBadge() {
           className={styles.badge}
           data-attention={attention > 0 ? "" : undefined}
           aria-label={`Queued changes: ${label}`}
+          title={`Queued changes: ${label}`}
         >
-          <CloudUpload size={14} aria-hidden />
-          {label}
+          {compact && attention > 0 ? (
+            <TriangleAlert size={14} aria-hidden />
+          ) : (
+            <CloudUpload size={14} aria-hidden />
+          )}
+          {compact ? attention || entries.length : label}
         </button>
       </Dialog.Trigger>
     </QueuePanel>

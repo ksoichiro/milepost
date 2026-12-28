@@ -155,6 +155,10 @@ Without a connection to the server the top bar (the Rail on a wide screen) shows
 comments. These changes are kept on the device, also when you reload or close
 the app, and are sent in order once the server answers again.
 
+On phones, the offline badge shows a crossed-out Wi-Fi icon. The queue badge
+shows an upload icon and count, or a warning triangle and the count needing
+attention. Tap the queue badge to review changes. Desktop badges keep their text.
+
 - A task you create offline shows at the top of its project's list, marked "Not
   sent". This includes child tasks and tasks from "Add to inbox", which show in
   the Inbox's list. A filter does not hide it. It has no ID yet, so it cannot be
