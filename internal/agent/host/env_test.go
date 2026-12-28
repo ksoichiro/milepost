@@ -15,6 +15,7 @@ func TestAgentEnvSetsIDAndDrops(t *testing.T) {
 		"CLAUDE_CODE_ENTRYPOINT=cli",
 		"CLAUDE_CODE_SSE_PORT=1234",
 		"MILEPOST_TOKEN=secret",
+		"MILEPOST_TOKEN_FILE=/other/session-token",
 		"MILEPOST_AGENT_ID=old",
 		"CLAUDE_CONFIG_DIR=/keep",
 		"ANTHROPIC_API_KEY=sk-x",
@@ -23,7 +24,7 @@ func TestAgentEnvSetsIDAndDrops(t *testing.T) {
 	}
 	got := AgentEnv(base, "S1")
 	for _, gone := range []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT",
-		"CLAUDE_CODE_SSE_PORT", "MILEPOST_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"} {
+		"CLAUDE_CODE_SSE_PORT", "MILEPOST_TOKEN", "MILEPOST_TOKEN_FILE", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"} {
 		for _, kv := range got {
 			if strings.HasPrefix(kv, gone+"=") {
 				t.Errorf("%s still set: %q", gone, kv)

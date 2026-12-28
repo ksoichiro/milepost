@@ -198,12 +198,14 @@ the same value on the server and on every machine that runs the CLI. milepost lo
 for it in this order and uses the first it finds:
 
 1. The `MILEPOST_TOKEN` environment variable.
-2. `token_command` in `~/.config/milepost/config.toml`: a shell command (run with
+2. The file named by the `MILEPOST_TOKEN_FILE` environment variable. milepost sets
+   it for agent sessions on a Remote Runner, there is no need to set it yourself.
+3. `token_command` in `~/.config/milepost/config.toml`: a shell command (run with
    `/bin/sh -c`) whose output is the token, for a keychain or password manager.
-3. A token file: `~/.config/milepost/token` (next to `config.toml`, following
+4. A token file: `~/.config/milepost/token` (next to `config.toml`, following
    `XDG_CONFIG_HOME`), or the path in `token_file`. A relative `token_file` is
    relative to the config directory.
-4. `token = "..."` in `config.toml`. Deprecated: it is still read, with a
+5. `token = "..."` in `config.toml`. Deprecated: it is still read, with a
    warning on every start and from `milepost config check`.
 
 Keep the token out of `config.toml` itself. Agents are sometimes asked to read

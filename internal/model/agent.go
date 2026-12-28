@@ -252,6 +252,11 @@ type AgentHostInfo struct {
 	// ResumeNote is set for one host start only, after the worktree of a
 	// finished session was recreated.
 	ResumeNote string `json:"resume_note,omitempty" doc:"Text the host puts before the first message it sends: the worktree was recreated at another branch"`
+	// ProjectPrefix and InstructionPaths are what `milepost agent guard` needs of
+	// the project. Only a host on a runner gets them. It keeps them beside its
+	// session token for the time the server is away.
+	ProjectPrefix    string   `json:"project_prefix,omitempty" doc:"Prefix of the session's project; only for a host on a runner"`
+	InstructionPaths []string `json:"instruction_paths,omitempty" doc:"The project's own agent instruction paths; only for a host on a runner, empty means the default list"`
 	// HostToken is new on every fetch. The host sends it with each later
 	// request, and the server refuses a token that another host has replaced.
 	HostToken string `json:"host_token" doc:"Identifies this host; send it as X-Milepost-Host-Token. A newer host's token replaces it"`

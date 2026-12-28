@@ -67,7 +67,7 @@ func TestHostEndpointsRequireToken(t *testing.T) {
 	ctx := t.Context()
 	// Without a server token the endpoints are off.
 	e := agentHostServer(t, func(o *server.Options) { o.Token = "" })
-	_, err := e.c.AgentHostInfo(ctx, e.a.ID)
+	_, err := e.c.AgentHostInfo(ctx, e.a.ID, 0)
 	if s := apiStatus(t, err); s != http.StatusForbidden {
 		t.Errorf("host info = %d", s)
 	}
@@ -85,23 +85,23 @@ func TestHostEndpointsRequireToken(t *testing.T) {
 
 	// With a token configured, a request without it is turned away.
 	e = agentHostServer(t)
-	if _, err := e.c.AgentHostInfo(ctx, e.a.ID); err != nil {
+	if _, err := e.c.AgentHostInfo(ctx, e.a.ID, 0); err != nil {
 		t.Fatalf("with token: %v", err)
 	}
-	_, err = client.New(e.url, "agent-host", "").WithHTTPClient(testHTTPClient(t)).AgentHostInfo(ctx, e.a.ID)
+	_, err = client.New(e.url, "agent-host", "").WithHTTPClient(testHTTPClient(t)).AgentHostInfo(ctx, e.a.ID, 0)
 	if s := apiStatus(t, err); s != http.StatusUnauthorized {
 		t.Errorf("without token = %d", s)
 	}
 
 	// Stub mode works without a token.
 	e = agentHostServer(t, func(o *server.Options) { o.Token = ""; o.AgentStub = true })
-	if _, err := e.c.AgentHostInfo(ctx, e.a.ID); err != nil {
+	if _, err := e.c.AgentHostInfo(ctx, e.a.ID, 0); err != nil {
 		t.Errorf("stub host info = %v", err)
 	}
 
 	// No manager: 503.
 	e = agentHostServer(t, func(o *server.Options) { o.Agent = nil })
-	_, err = e.c.AgentHostInfo(ctx, e.a.ID)
+	_, err = e.c.AgentHostInfo(ctx, e.a.ID, 0)
 	var ae *client.APIError
 	if !errors.As(err, &ae) || ae.Status != http.StatusServiceUnavailable || ae.Detail != "Agent sessions are not configured" {
 		t.Errorf("no manager = %v", err)
@@ -112,7 +112,7 @@ func TestHostInfoResumeFlag(t *testing.T) {
 	t.Parallel()
 	e := agentHostServer(t)
 	ctx := t.Context()
-	info, err := e.c.AgentHostInfo(ctx, e.a.ID)
+	info, err := e.c.AgentHostInfo(ctx, e.a.ID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestHostInfoResumeFlag(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if info, err = e.c.AgentHostInfo(ctx, e.a.ID); err != nil || info.Resume || info.LastSeq != 1 || info.Prompt == "" {
+	if info, err = e.c.AgentHostInfo(ctx, e.a.ID, 0); err != nil || info.Resume || info.LastSeq != 1 || info.Prompt == "" {
 		t.Fatalf("after host event: %+v, %v", info, err)
 	}
 
@@ -142,7 +142,7 @@ func TestHostInfoResumeFlag(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("post = %d, %v", n, err)
 	}
-	info, err = e.c.AgentHostInfo(ctx, e.a.ID)
+	info, err = e.c.AgentHostInfo(ctx, e.a.ID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestPostEventsUnknownSession404(t *testing.T) {
 	if s := apiStatus(t, err); s != http.StatusNotFound {
 		t.Errorf("poll status = %d", s)
 	}
-	_, err = e.c.AgentHostInfo(t.Context(), "NOPE")
+	_, err = e.c.AgentHostInfo(t.Context(), "NOPE", 0)
 	if s := apiStatus(t, err); s != http.StatusNotFound {
 		t.Errorf("host info status = %d", s)
 	}
@@ -237,7 +237,7 @@ func TestReplacedHostIsRejected(t *testing.T) {
 	t.Parallel()
 	e := agentHostServer(t)
 	ctx := t.Context()
-	infoA, err := e.c.AgentHostInfo(ctx, e.a.ID)
+	infoA, err := e.c.AgentHostInfo(ctx, e.a.ID, 0)
 	if err != nil || infoA.HostToken == "" {
 		t.Fatalf("host A info = %+v, %v", infoA, err)
 	}
@@ -245,7 +245,7 @@ func TestReplacedHostIsRejected(t *testing.T) {
 	if _, err := a.PollAgentCommands(ctx, e.a.ID, 0); err != nil {
 		t.Fatalf("host A poll before it is replaced: %v", err)
 	}
-	infoB, err := e.c.AgentHostInfo(ctx, e.a.ID)
+	infoB, err := e.c.AgentHostInfo(ctx, e.a.ID, 0)
 	if err != nil || infoB.HostToken == "" || infoB.HostToken == infoA.HostToken {
 		t.Fatalf("host B token = %+v, %v", infoB, err)
 	}
@@ -282,7 +282,7 @@ func TestReplacedHostInFlightPollFailsItsCommand(t *testing.T) {
 	t.Parallel()
 	e := agentHostServer(t)
 	ctx := t.Context()
-	infoA, err := e.c.AgentHostInfo(ctx, e.a.ID)
+	infoA, err := e.c.AgentHostInfo(ctx, e.a.ID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,7 @@ func TestReplacedHostInFlightPollFailsItsCommand(t *testing.T) {
 		polled <- err
 	}()
 	time.Sleep(200 * time.Millisecond) // let the poll start waiting
-	if _, err := e.c.AgentHostInfo(ctx, e.a.ID); err != nil {
+	if _, err := e.c.AgentHostInfo(ctx, e.a.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 	wait := e.q.Push(e.a.ID, agent.Command{Kind: "message", Line: json.RawMessage(`{"type":"user"}`)})

@@ -157,6 +157,9 @@ type Project struct {
 	// RepoManaged means milepost created or cloned RepoPath under its repos
 	// directory (Create repository).
 	RepoManaged bool `json:"repo_managed" required:"false"`
+	// RunnerPaths are the project's checkouts on its Remote Runners. Only the
+	// list has them, so that a CLI on such a machine finds its project.
+	RunnerPaths []RunnerPath `json:"runner_paths,omitempty" required:"false"`
 	// RepoCloneURL is the remote RepoPath was cloned from. When the directory
 	// is missing, the agent manager clones it again before a session starts.
 	RepoCloneURL string `json:"repo_clone_url" required:"false"`
@@ -188,6 +191,12 @@ type MovedOutTask struct {
 	MovedAt      time.Time `json:"moved_at"`
 	// Task is the task as it is now, under its current ID.
 	Task Task `json:"task"`
+}
+
+// RunnerPath is the main checkout of a project on a Remote Runner.
+type RunnerPath struct {
+	Runner   string `json:"runner" doc:"Runner name"`
+	RepoPath string `json:"repo_path"`
 }
 
 // ProjectSummary is a Project with its open task count, for list responses.

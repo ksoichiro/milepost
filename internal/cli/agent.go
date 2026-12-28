@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ksoichiro/milepost/internal/agent"
+	"github.com/ksoichiro/milepost/internal/config"
 	"github.com/ksoichiro/milepost/internal/model"
 )
 
@@ -119,8 +120,26 @@ func resolvePath(p string) string {
 	return filepath.Clean(p)
 }
 
-// matchProject returns the first project whose repo_path is root.
+// matchProject returns the project whose checkout is root. The path may be the
+// one on the server's machine or on a Remote Runner. Two machines can have
+// different projects at the same path, so the paths of the runner registered
+// on this machine come first.
 func matchProject(ps []model.Project, root string) *model.Project {
+	onRunner := func(match func(name string) bool) *model.Project {
+		for i := range ps {
+			for _, rp := range ps[i].RunnerPaths {
+				if match(rp.Runner) && resolvePath(rp.RepoPath) == root {
+					return &ps[i]
+				}
+			}
+		}
+		return nil
+	}
+	if own, err := config.LoadRunner(); err == nil && own.Name != "" {
+		if p := onRunner(func(name string) bool { return name == own.Name }); p != nil {
+			return p
+		}
+	}
 	for i := range ps {
 		if ps[i].RepoPath == nil || *ps[i].RepoPath == "" {
 			continue
@@ -129,5 +148,5 @@ func matchProject(ps []model.Project, root string) *model.Project {
 			return &ps[i]
 		}
 	}
-	return nil
+	return onRunner(func(string) bool { return true })
 }
