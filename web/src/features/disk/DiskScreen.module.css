@@ -29,6 +29,9 @@
 
 .row {
   display: grid;
+  /* The default column grows to its longest word, which pushes a long path or
+     branch name off a phone screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--border);
@@ -60,6 +63,7 @@
   gap: var(--space-3);
   color: var(--fg-muted);
   font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 
 .warn {
@@ -82,7 +86,15 @@
 }
 
 .confirm {
+  min-width: 0;
   font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .actions button {
+    min-height: var(--control-touch);
+  }
 }
 
 .empty,
