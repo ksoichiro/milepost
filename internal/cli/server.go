@@ -195,12 +195,24 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	// A finish job runs in this process, so one still running was cut off by
 	// the restart. Mark it before the server takes requests.
 	failInterruptedAgentJobs(sigCtx, st)
+	// Work that waits for a Remote Runner goes on from its saved step instead.
+	// The jobs nobody waits for any more go first, or they would take the new
+	// ones with them. The sweep comes after, so that it finds the sessions that
+	// are still being started in the hands of this process.
+	if err := agent.ReleaseRemoteCalls(sigCtx, st); err != nil {
+		return fmt.Errorf("release runner calls: %w", err)
+	}
+	if err := agentMgr.ResumeWork(sigCtx); err != nil {
+		slog.Error("go on with agent jobs", "err", err)
+	}
 	// Hosts that vanished while the server was down are marked once now, then
 	// every 30 seconds.
 	if err := agentMgr.Sweep(sigCtx); err != nil {
 		slog.Error("sweep agent sessions", "err", err)
 	}
 	go agentMgr.RunSweeper(sigCtx, 30*time.Second)
+	// Worktrees that were left on a runner that was away go when it is back.
+	go agentMgr.RunCleaner(sigCtx, 30*time.Second)
 	// The gated auto-merge evaluates when a session ends and on this sweep,
 	// which picks up work that waited on the main checkout.
 	go agentMgr.RunAutoMerger(sigCtx, agent.AutoMergeSweepInterval)

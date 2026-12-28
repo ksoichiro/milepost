@@ -44,11 +44,11 @@ func chooseRunner(list []projectRunnerRow, runners map[string]*runnerRow, tool s
 		}
 		paths++
 		if readyRunner(r, tool, minProtocol) {
-			out.RunnerID, out.Name, out.Online = r.ID, r.Name, true
+			out.RunnerID, out.Name, out.RepoPath, out.Online = r.ID, r.Name, e.path, true
 			return out
 		}
 		if out.RunnerID == "" && potentialRunner(r, tool) {
-			out.RunnerID, out.Name = r.ID, r.Name
+			out.RunnerID, out.Name, out.RepoPath = r.ID, r.Name, e.path
 		}
 	}
 	switch {

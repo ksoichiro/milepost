@@ -75,6 +75,41 @@ func (m *Manager) projectPlace(ctx context.Context, p *model.Project, tool strin
 	return m.here(*p.RepoPath), nil
 }
 
+// sourcePlace is where the work on a project's repository itself is done, apart
+// from its sessions: merges, checks and pull requests. Its repo is empty when
+// the project has no checkout there.
+func (m *Manager) sourcePlace(ctx context.Context, p *model.Project) (*place, error) {
+	repo := ""
+	if p.RepoPath != nil {
+		repo = *p.RepoPath
+	}
+	if !m.cfg.RemoteSessions {
+		return m.here(repo), nil
+	}
+	c, err := m.st.ChooseRunner(ctx, p.ID, "", model.RunnerJobGitReadReason)
+	if err != nil {
+		return nil, err
+	}
+	if !c.Queued {
+		return m.here(repo), nil
+	}
+	if c.RunnerID != model.LocalRunnerID {
+		repo = c.RepoPath
+	}
+	// Without a runner that could do it, each call says why.
+	return m.there(p.ID, c.RunnerID, repo), nil
+}
+
+// taskSource is the sourcePlace of a task's project.
+func (m *Manager) taskSource(ctx context.Context, d *model.TaskDetail) (*place, *model.Project, error) {
+	p, err := m.st.GetProject(ctx, d.Prefix)
+	if err != nil {
+		return nil, nil, err
+	}
+	pl, err := m.sourcePlace(ctx, p)
+	return pl, p, err
+}
+
 // checkPlace refuses a repository outside of the directory the server is
 // limited to. The limit is about the server's own files.
 func (m *Manager) checkPlace(p *place) error {
@@ -112,6 +147,23 @@ func (m *Manager) needSpawner(p *place) error {
 		return nil
 	}
 	return errors.New("agent sessions have no host spawner")
+}
+
+// needHost says that the machine of a session cannot start a host now, for what
+// first stops the one that runs.
+func (m *Manager) needHost(ctx context.Context, a *model.AgentSession) error {
+	pl, err := m.sessionPlace(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := m.needSpawner(pl); err != nil || !pl.remote() {
+		return err
+	}
+	why, err := m.st.RunnerUnavailable(ctx, a.ProjectID, a.RunnerID, model.RunnerJobSessionLaunch)
+	if err == nil && why != "" {
+		err = fmt.Errorf("%w: %s", store.ErrUnavailable, why)
+	}
+	return err
 }
 
 // offline reports whether err means that the runner could not be asked now.

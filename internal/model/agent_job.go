@@ -7,8 +7,10 @@ import (
 
 // Agent job kinds and states.
 const (
-	AgentJobFinish    = "finish"
-	AgentJobStart     = "start"
+	AgentJobFinish = "finish"
+	AgentJobStart  = "start"
+	// AgentJobMerge stands for a merge without a finish on Remote Runners.
+	AgentJobMerge     = "merge"
 	AgentJobRunning   = "running"
 	AgentJobSucceeded = "succeeded"
 	AgentJobFailed    = "failed"

@@ -295,8 +295,8 @@ func (m *Manager) Restart(ctx context.Context, sessionID string) error {
 	if err != nil {
 		return err
 	}
-	if a.RunnerID == model.LocalRunnerID && m.cfg.Spawn == nil {
-		return errors.New("agent sessions have no host spawner")
+	if err := m.needHost(ctx, a); err != nil {
+		return err
 	}
 	if err := m.restartable(a); err != nil {
 		return err

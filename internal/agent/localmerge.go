@@ -260,23 +260,19 @@ func (m *Manager) localGit() LocalGit {
 	return m.cfg.LocalGit
 }
 
-// localRepo returns the project's repo_path when its integration is
-// local-merge, and "" otherwise.
-func (m *Manager) localRepo(ctx context.Context, d *model.TaskDetail) (string, error) {
-	p, err := m.st.GetProject(ctx, d.Prefix)
-	if err != nil {
-		return "", err
-	}
+// mergesLocally reports whether the project's integration is local-merge, and
+// refuses one whose checkout cannot be used.
+func (m *Manager) mergesLocally(pl *place, p *model.Project) (bool, error) {
 	if p.Integration != model.IntegrationLocalMerge {
-		return "", nil
+		return false, nil
 	}
-	if p.RepoPath == nil || *p.RepoPath == "" {
-		return "", fmt.Errorf("%w: project %s has no repo_path to merge in", store.ErrInvalid, p.Prefix)
+	if pl.repo == "" {
+		if pl.remote() && pl.q.runner() == "" {
+			return false, fmt.Errorf("%w: no runner of project %s can merge", store.ErrUnavailable, p.Prefix)
+		}
+		return false, fmt.Errorf("%w: project %s has no repo_path to merge in", store.ErrInvalid, p.Prefix)
 	}
-	if err := m.checkRepoPath(*p.RepoPath); err != nil {
-		return "", err
-	}
-	return *p.RepoPath, nil
+	return true, m.checkPlace(pl)
 }
 
 // Parts of the reason given while a prerequisite is not merged yet.
@@ -332,7 +328,7 @@ func branchIsMerged(b model.TaskBranch) bool {
 }
 
 // branchCandidates lists the task's session branches that are not merged yet.
-func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, repo, autoMerge string, patterns []string) []PRStatus {
+func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, pl *place, autoMerge string, patterns []string) []PRStatus {
 	out := []PRStatus{}
 	first := m.unmergedPrerequisite(ctx, d)
 	for _, b := range d.Branches {
@@ -340,7 +336,7 @@ func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, rep
 			continue
 		}
 		s := PRStatus{URL: BranchURLPrefix + b.Branch, Title: b.Branch, State: "OPEN", InstructionFiles: []string{}}
-		reason, err := m.localGit().Reason(ctx, repo, b.Branch)
+		reason, err := pl.git.Reason(ctx, pl.repo, b.Branch)
 		if err != nil {
 			reason = "Could not check: " + err.Error()
 		}
@@ -348,13 +344,13 @@ func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, rep
 		if reason == "" && first != "" {
 			reason = ReasonPrerequisitePrefix + first + ReasonPrerequisiteSuffix
 		}
-		lister, canList := m.localGit().(BranchFiles)
+		lister, canList := pl.git.(BranchFiles)
 		// The auto-merge gates need the files even of a candidate the owner
 		// cannot merge now, to tell which gate stops it first.
 		var files []string
 		filesErr := errFilesUnknown
 		if canList && (reason == "" || autoMergeOn(autoMerge)) {
-			files, filesErr = lister.ChangedFiles(ctx, repo, b.Branch)
+			files, filesErr = lister.ChangedFiles(ctx, pl.repo, b.Branch)
 		}
 		if reason == "" && canList {
 			if filesErr != nil {
@@ -367,8 +363,8 @@ func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, rep
 		in := autoMergeInput{mode: autoMerge, files: files, filesErr: filesErr, patterns: patterns,
 			prerequisite: first, mergeReason: mergeReason, check: checkFor(b, b.Merge.Tip),
 			verdict: verdictFor(d, b.Merge.Tip)}
-		if sizer, ok := m.localGit().(BranchSize); ok {
-			in.size = func() (model.DiffSize, error) { return sizer.DiffSize(ctx, repo, b.Branch) }
+		if sizer, ok := pl.git.(BranchSize); ok {
+			in.size = func() (model.DiffSize, error) { return sizer.DiffSize(ctx, pl.repo, b.Branch) }
 		}
 		s.AutoMerge = evaluateAutoMerge(in)
 		out = append(out, s)
@@ -379,31 +375,39 @@ func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, rep
 // mergeBranch merges the candidate "branch:<name>" into the project's main
 // checkout.
 func (m *Manager) mergeBranch(ctx context.Context, d *model.TaskDetail, u string) error {
-	repo, err := m.localRepo(ctx, d)
+	pl, p, err := m.taskSource(ctx, d)
 	if err != nil {
 		return err
 	}
-	if repo == "" {
+	local, err := m.mergesLocally(pl, p)
+	if err != nil {
+		return err
+	}
+	if !local {
 		return fmt.Errorf("project %s does not use local-merge integration", d.Prefix)
 	}
 	branch := strings.TrimPrefix(u, BranchURLPrefix)
 	if tip, ok := expectedTip(ctx, u); ok {
-		if tm, ok := m.localGit().(TipMerger); ok {
-			return tm.MergeTip(ctx, repo, branch, tip)
+		if tm, ok := pl.git.(TipMerger); ok {
+			return tm.MergeTip(ctx, pl.repo, branch, tip)
 		}
 	}
-	return m.localGit().Merge(ctx, repo, branch)
+	return pl.git.Merge(ctx, pl.repo, branch)
 }
 
 // mergePR merges a pull request with method, at the expected head when the
 // auto-merge set one and the client can check it.
-func (m *Manager) mergePR(ctx context.Context, u, method string) error {
+func (m *Manager) mergePR(ctx context.Context, d *model.TaskDetail, u, method string) error {
+	pl, _, err := m.taskSource(ctx, d)
+	if err != nil {
+		return err
+	}
 	if head, ok := expectedTip(ctx, u); ok {
-		if hm, ok := m.github().(HeadMerger); ok {
+		if hm, ok := pl.github.(HeadMerger); ok {
 			return hm.MergeHead(ctx, u, method, head)
 		}
 	}
-	return m.github().Merge(ctx, u, method)
+	return pl.github.Merge(ctx, u, method)
 }
 
 type expectedTipsKey struct{}

@@ -27,6 +27,8 @@ type fakePRs struct {
 	failed []int64
 	reran  [][]int64
 	merges int
+	// refuse is why a merge fails.
+	refuse string
 }
 
 func (f *fakePRs) View(_ context.Context, url string) (PRStatus, error) {
@@ -35,7 +37,7 @@ func (f *fakePRs) View(_ context.Context, url string) (PRStatus, error) {
 	if url == "none" {
 		return PRStatus{}, store.ErrNotFound
 	}
-	return PRStatus{URL: url, Number: 7, State: f.state, InstructionFiles: []string{}, Size: model.DiffSize{}, HeadSHA: "abc", Checks: "passed", Author: "a", Owner: "o"}, nil
+	return PRStatus{URL: url, Number: 7, State: f.state, Mergeable: f.state == "OPEN", InstructionFiles: []string{}, Size: model.DiffSize{}, HeadSHA: "abc", Checks: "passed", Author: "a", Owner: "o"}, nil
 }
 
 func (f *fakePRs) Merge(ctx context.Context, url, method string) error {
@@ -45,6 +47,9 @@ func (f *fakePRs) Merge(ctx context.Context, url, method string) error {
 func (f *fakePRs) MergeHead(context.Context, string, string, string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.refuse != "" {
+		return errors.New(f.refuse)
+	}
 	f.merges++
 	f.state = model.PRStateMerged
 	return nil

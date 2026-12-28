@@ -447,13 +447,16 @@ func (m *Manager) autoMergeNeedsYou(ctx context.Context, d *model.TaskDetail, re
 // autoMergeRecord is what the record comment says about one merged candidate,
 // gathered before the merge: afterwards the branch has no diff left to read.
 type autoMergeRecord struct {
-	c     autoMergeCandidate
-	kind  model.ChangeKind
-	size  model.DiffSize
-	sized bool
-	check model.BranchCheck
-	// verification is the verification line a code change was merged on.
-	verification string
+	URL    string            `json:"url"`
+	Branch string            `json:"branch"`
+	Tip    string            `json:"tip"`
+	Author string            `json:"author"`
+	Kind   model.ChangeKind  `json:"kind"`
+	Size   model.DiffSize    `json:"size"`
+	Sized  bool              `json:"sized"`
+	Check  model.BranchCheck `json:"check"`
+	// Verification is the verification line a code change was merged on.
+	Verification string `json:"verification"`
 }
 
 func (m *Manager) autoMergeFinish(ctx context.Context, id model.DisplayID, d *model.TaskDetail, list []autoMergeCandidate) (AutoMergeResult, error) {
@@ -486,47 +489,65 @@ func (m *Manager) autoMergeFinish(ctx context.Context, id model.DisplayID, d *mo
 	if err != nil {
 		return AutoMergeResult{}, err
 	}
-	// The finish writes "Finish failed: ..." itself, so the mark needs no
-	// comment of its own.
-	if _, err := m.runFinishJob(bg, AutoMergeActor, id, fd, toMerge, merged, "", method, job); err != nil {
-		return m.autoMergeNeedsYou(bg, fd, model.AttentionAutoMergeFailed, "", firstLine(err))
-	}
-	body := m.autoMergeComment(bg, id, fd, method, records)
-	if _, err := m.st.AddComment(bg, AutoMergeActor, id, model.CreateCommentInput{Body: body}); err != nil {
+	plan := finishPlan{ToMerge: toMerge, Merged: merged, Method: method, Records: records}
+	if bg, err = m.planFinish(bg, fd, job, plan); err != nil {
 		return AutoMergeResult{}, err
 	}
+	return m.runAutoMerge(bg, id, fd, plan, job)
+}
+
+// runAutoMerge is the running part of autoMergeFinish.
+func (m *Manager) runAutoMerge(bg context.Context, id model.DisplayID, fd *model.TaskDetail, plan finishPlan, job *model.AgentJob) (AutoMergeResult, error) {
+	// The finish writes "Finish failed: ..." itself, so the mark needs no
+	// comment of its own.
+	if _, err := m.runFinishJob(bg, AutoMergeActor, id, fd, plan.ToMerge, plan.Merged, "", plan.Method, job); err != nil {
+		return m.autoMergeNeedsYou(bg, fd, model.AttentionAutoMergeFailed, "", firstLine(err))
+	}
+	if err := m.recordAutoMerge(withoutWork(bg), id, fd, plan.Method, plan.Records); err != nil {
+		return AutoMergeResult{}, err
+	}
+	urls := make([]string, 0, len(plan.Records))
+	for _, r := range plan.Records {
+		urls = append(urls, r.URL)
+	}
 	return AutoMergeResult{AutoMergeMerged, strings.Join(urls, ", ")}, nil
+}
+
+func (m *Manager) recordAutoMerge(ctx context.Context, id model.DisplayID, d *model.TaskDetail, method string, records []autoMergeRecord) error {
+	body := m.autoMergeComment(ctx, id, d, method, records)
+	_, err := m.st.AddComment(ctx, AutoMergeActor, id, model.CreateCommentInput{Body: body})
+	return err
 }
 
 // describeCandidate gathers the change kind and size of a candidate for the
 // record. What cannot be read is left out of the comment rather than failing
 // a merge the gates already allowed.
 func (m *Manager) describeCandidate(ctx context.Context, d *model.TaskDetail, c autoMergeCandidate) autoMergeRecord {
-	r := autoMergeRecord{c: c, verification: c.AutoMerge.verification}
+	r := autoMergeRecord{URL: c.URL, Branch: c.branch.Branch, Tip: c.tip, Author: c.Author, Verification: c.AutoMerge.verification}
 	if ch := checkFor(c.branch, c.tip); ch != nil {
-		r.check = *ch
+		r.Check = *ch
+	}
+	pl, _, err := m.taskSource(ctx, d)
+	if err != nil {
+		return r
 	}
 	if branch, ok := strings.CutPrefix(c.URL, BranchURLPrefix); ok {
-		repo, err := m.localRepo(ctx, d)
-		if err != nil || repo == "" {
-			return r
-		}
-		if lister, ok := m.localGit().(BranchFiles); ok {
-			if files, err := lister.ChangedFiles(ctx, repo, branch); err == nil {
-				r.kind = model.ClassifyChange(files)
+		if lister, ok := pl.git.(BranchFiles); ok {
+			if files, err := lister.ChangedFiles(ctx, pl.repo, branch); err == nil {
+				r.Kind = model.ClassifyChange(files)
 			}
 		}
-		if sizer, ok := m.localGit().(BranchSize); ok {
-			if size, err := sizer.DiffSize(ctx, repo, branch); err == nil {
-				r.size, r.sized = size, true
+		if sizer, ok := pl.git.(BranchSize); ok {
+			if size, err := sizer.DiffSize(ctx, pl.repo, branch); err == nil {
+				r.Size, r.Sized = size, true
 			}
 		}
 		return r
 	}
-	r.size, r.sized = c.Size, true
-	if lister, ok := m.github().(PRFiles); ok {
+	r.Size, r.Sized = c.Size, true
+	if lister, ok := pl.github.(PRFiles); ok {
 		if files, err := lister.Files(ctx, c.URL); err == nil {
-			r.kind = model.ClassifyChange(files)
+			r.Kind = model.ClassifyChange(files)
 		}
 	}
 	return r
@@ -540,28 +561,32 @@ func (m *Manager) autoMergeComment(ctx context.Context, id model.DisplayID, d *m
 	if err != nil {
 		after = d
 	}
-	local := strings.HasPrefix(records[0].c.URL, BranchURLPrefix)
+	pl, _, err := m.taskSource(ctx, d)
+	if err != nil {
+		pl = m.here("")
+	}
+	local := strings.HasPrefix(records[0].URL, BranchURLPrefix)
 	how := method
 	if local {
 		how = "merge --no-ff (local)"
 	}
 	stage, mode, last := 1, model.AutoMergeDocsTests, GateChecks
 	for _, r := range records {
-		if r.verification != "" {
+		if r.Verification != "" {
 			stage, mode, last = 2, model.AutoMergeCode, GateVerification
 		}
 	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "Auto-merged at %s, stage %d (%s). Gates 1-%d passed: %s.\n",
+	fmt.Fprintf(&sb, autoMergedComment+"%s, stage %d (%s). Gates 1-%d passed: %s.\n",
 		m.am.clock().UTC().Format(time.RFC3339), stage, mode, last, passedGates(last, !local))
 	for _, r := range records {
 		commit := "unknown"
 		if local {
-			if b, ok := sessionBranch(after, r.c.branch.Branch); ok && b.Merge.MergeCommit != "" {
+			if b, ok := sessionBranch(after, r.Branch); ok && b.Merge.MergeCommit != "" {
 				commit = b.Merge.MergeCommit
 			}
-		} else if mc, ok := m.github().(PRMergeCommit); ok {
-			if sha, err := mc.MergeCommit(ctx, r.c.URL); err == nil && sha != "" {
+		} else if mc, ok := pl.github.(PRMergeCommit); ok {
+			if sha, err := mc.MergeCommit(ctx, r.URL); err == nil && sha != "" {
 				commit = sha
 			}
 		}
@@ -569,26 +594,26 @@ func (m *Manager) autoMergeComment(ctx context.Context, id model.DisplayID, d *m
 		if commit != "unknown" {
 			_ = m.st.RecordAutoMerge(ctx, id, commit)
 		}
-		fmt.Fprintf(&sb, "\n- Branch: `%s` at %s", r.c.branch.Branch, r.c.tip)
+		fmt.Fprintf(&sb, "\n- Branch: `%s` at %s", r.Branch, r.Tip)
 		if !local {
-			fmt.Fprintf(&sb, " (%s)", r.c.URL)
+			fmt.Fprintf(&sb, " (%s)", r.URL)
 		}
 		fmt.Fprintf(&sb, "\n- Merge commit: %s\n- Method: %s\n", commit, how)
 		if !local {
-			fmt.Fprintf(&sb, "- Author: %s\n", r.c.Author)
+			fmt.Fprintf(&sb, "- Author: %s\n", r.Author)
 		}
-		if r.kind != "" {
-			fmt.Fprintf(&sb, "- Change: %s", r.kind)
-			if r.sized {
-				fmt.Fprintf(&sb, ", %d files, %d lines", r.size.Files, r.size.Lines)
+		if r.Kind != "" {
+			fmt.Fprintf(&sb, "- Change: %s", r.Kind)
+			if r.Sized {
+				fmt.Fprintf(&sb, ", %d files, %d lines", r.Size.Files, r.Size.Lines)
 			}
 			sb.WriteString("\n")
-		} else if r.sized {
-			fmt.Fprintf(&sb, "- Change: %d files, %d lines\n", r.size.Files, r.size.Lines)
+		} else if r.Sized {
+			fmt.Fprintf(&sb, "- Change: %d files, %d lines\n", r.Size.Files, r.Size.Lines)
 		}
-		fmt.Fprintf(&sb, "- Checks: %s\n", checkDetail(r.check))
-		if r.verification != "" {
-			fmt.Fprintf(&sb, "- Result line: %s\n", r.verification)
+		fmt.Fprintf(&sb, "- Checks: %s\n", checkDetail(r.Check))
+		if r.Verification != "" {
+			fmt.Fprintf(&sb, "- Result line: %s\n", r.Verification)
 		}
 	}
 	sb.WriteString("\nPush and deploy are left to the owner. To undo it, revert the merge commit.")

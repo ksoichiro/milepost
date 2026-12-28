@@ -34,14 +34,14 @@ func (m *Manager) AbandonStart(ctx context.Context, actor, sessionID string) err
 		return fmt.Errorf("%w: the agent of session %s did not stop", store.ErrConflict, sessionID)
 	}
 	if a.WorktreePath != "" {
-		repo, err := m.st.AgentSessionRepo(ctx, sessionID)
-		if err != nil || repo == "" {
+		pl, err := m.sessionPlace(ctx, a)
+		if err != nil || pl.repo == "" {
 			return fmt.Errorf("find repository of agent session %s: %w", sessionID, err)
 		}
-		if err := m.checkRepoPath(repo); err != nil {
+		if err := m.checkPlace(pl); err != nil {
 			return err
 		}
-		if err := m.cfg.Worktrees.RemoveForce(ctx, repo, a.WorktreePath, a.Branch); err != nil {
+		if err := m.forceRemove(ctx, pl, a); err != nil {
 			return fmt.Errorf("remove worktree of agent session %s: %w", sessionID, err)
 		}
 	}

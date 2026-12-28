@@ -446,7 +446,11 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 			return nil, err
 		}
 		taskMap = RenderTaskMap(*subject, desc)
-		info.AddDirs = m.mapRepoDirs(ctx, p.Prefix, append([]model.Task{*subject}, desc...))
+		a, err := m.st.GetAgentSession(ctx, sessionID)
+		if err != nil {
+			return nil, err
+		}
+		info.AddDirs = m.mapRepoDirs(ctx, a.RunnerID, p.Prefix, append([]model.Task{*subject}, desc...))
 	}
 	prompt := ChatSystemPromptWithMap
 	if noRepo {

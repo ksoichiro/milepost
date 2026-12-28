@@ -113,7 +113,11 @@ func (m *Manager) cleanWorktree(ctx context.Context, listed *model.AgentSession,
 		!m.hostGone(a, time.Now()) || m.hostAlive(a.ID) || m.isProvisioning(a.ID) {
 		return
 	}
-	if st, err := m.cfg.Worktrees.Check(ctx, a.WorktreePath); err != nil || !st.Dir {
+	pl, err := m.sessionPlace(ctx, a)
+	if err != nil {
+		return
+	}
+	if st, err := pl.worktrees.Check(ctx, a.WorktreePath); err != nil || !st.Dir {
 		return
 	}
 	// A large tree can take a while, and the claims above are held meanwhile.
@@ -124,7 +128,7 @@ func (m *Manager) cleanWorktree(ctx context.Context, listed *model.AgentSession,
 	if !copyBack {
 		return
 	}
-	freed, found, err := m.cfg.Worktrees.CleanIgnored(cctx, a.WorktreePath, files)
+	freed, found, err := pl.worktrees.CleanIgnored(cctx, a.WorktreePath, files)
 	// Remembered even when nothing was there or the clean failed, so the tree
 	// is not walked again every sweep until the session changes.
 	m.mu.Lock()
@@ -134,7 +138,7 @@ func (m *Manager) cleanWorktree(ctx context.Context, listed *model.AgentSession,
 	// already, so they are copied back whenever one ran. Continue reuses this
 	// worktree as is. Existing files are never overwritten.
 	if found {
-		m.appendWarnings(ctx, a.ID, m.cfg.Worktrees.CopyLocalFiles(ctx, repo, a.WorktreePath, files))
+		m.appendWarnings(ctx, a.ID, pl.worktrees.CopyLocalFiles(ctx, repo, a.WorktreePath, files))
 	}
 	if err != nil {
 		if ctx.Err() == nil {

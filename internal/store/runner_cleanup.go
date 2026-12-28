@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/oklog/ulid/v2"
@@ -46,10 +47,29 @@ func (s *Store) OpenRunnerCleanups(ctx context.Context) ([]model.RunnerCleanup, 
 }
 
 // CloseRunnerCleanup ends a cleanup. note says why the worktree stays, and is
-// empty when it was removed.
-func (s *Store) CloseRunnerCleanup(ctx context.Context, id, note string) error {
+// empty when it was removed. comment, if any, goes on the task of the session.
+func (s *Store) CloseRunnerCleanup(ctx context.Context, id, note, comment string) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE runner_cleanups SET closed_at = ?, note = ? WHERE id = ? AND closed_at IS NULL`, nowString(), note, id)
+		res, err := tx.Exec(`UPDATE runner_cleanups SET closed_at = ?, note = ? WHERE id = ? AND closed_at IS NULL`, nowString(), note, id)
+		if err != nil {
+			return fmt.Errorf("close runner cleanup: %w", err)
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 || comment == "" {
+			return err
+		}
+		var taskID sql.NullString
+		err = tx.QueryRow(`SELECT a.task_id FROM runner_cleanups c JOIN agent_sessions a ON a.id = c.session_id WHERE c.id = ?`, id).Scan(&taskID)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && !taskID.Valid) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("find the task of a runner cleanup: %w", err)
+		}
+		t, err := taskByID(tx, taskID.String)
+		if err != nil {
+			return err
+		}
+		_, err = insertComment(tx, t, "milepost", comment, nil)
 		return err
 	})
 }

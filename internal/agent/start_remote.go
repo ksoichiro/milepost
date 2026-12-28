@@ -134,6 +134,8 @@ func (m *Manager) ResumeWork(ctx context.Context) error {
 		switch job.Kind {
 		case model.AgentJobStart:
 			err = m.resumeStart(ctx, job)
+		case model.AgentJobFinish, model.AgentJobMerge:
+			err = m.resumeFinish(ctx, job)
 		default:
 			err = fmt.Errorf("a job of kind %s cannot go on", job.Kind)
 		}

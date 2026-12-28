@@ -118,7 +118,7 @@ func TestRunnerCleanups(t *testing.T) {
 	if c := cs[0]; c.Step != model.CleanupMerged || c.Target != "main" || c.RepoPath != "/r" || c.Branch != "b" {
 		t.Fatalf("cleanup = %+v", c)
 	}
-	e.must(e.s.CloseRunnerCleanup(e.ctx, cs[0].ID, ""))
+	e.must(e.s.CloseRunnerCleanup(e.ctx, cs[0].ID, "", ""))
 	open("/w/2", "/w/1")
 	// Nobody can remove a worktree on a machine whose runner is gone.
 	_, err := e.s.RevokeRunner(e.ctx, "air")

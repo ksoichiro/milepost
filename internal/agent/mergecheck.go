@@ -318,24 +318,28 @@ func (m *Manager) RunAutoMergeCheck(ctx context.Context, id model.DisplayID, bra
 	if !autoMergeOn(p.AutoMerge) {
 		return model.BranchCheck{}, fmt.Errorf("%w: auto-merge is off for project %s", store.ErrInvalid, p.Prefix)
 	}
-	if p.RepoPath == nil || *p.RepoPath == "" {
+	pl, err := m.sourcePlace(ctx, p)
+	if err != nil {
+		return model.BranchCheck{}, err
+	}
+	if pl.repo == "" {
 		return model.BranchCheck{}, fmt.Errorf("%w: project %s has no repo_path to check in", store.ErrInvalid, p.Prefix)
 	}
-	if err := m.checkRepoPath(*p.RepoPath); err != nil {
+	if err := m.checkPlace(pl); err != nil {
 		return model.BranchCheck{}, err
 	}
 	if !slices.ContainsFunc(d.Branches, func(b model.TaskBranch) bool { return b.Branch == branch }) {
 		return model.BranchCheck{}, fmt.Errorf("%w: branch %s is not recorded on %s", store.ErrNotFound, branch, d.DisplayID)
 	}
 	if p.AutoMergeCheckSource == model.CheckSourceGitHubCI {
-		return m.runCICheck(ctx, id, d, p, branch)
+		return m.runCICheck(ctx, id, d, p, pl, branch)
 	}
 	release, err := takeCheckSlot(ctx, p.ID)
 	if err != nil {
 		return model.BranchCheck{}, err
 	}
 	defer release()
-	res, err := m.cfg.MergeCheck.Run(ctx, CheckInput{Repo: *p.RepoPath, Branch: branch, Command: p.AutoMergeCheckCommand,
+	res, err := pl.check.Run(ctx, CheckInput{Repo: pl.repo, Branch: branch, Command: p.AutoMergeCheckCommand,
 		Remote: p.Integration != model.IntegrationLocalMerge})
 	if err != nil {
 		return model.BranchCheck{}, err
@@ -354,7 +358,7 @@ func (m *Manager) RunAutoMergeCheck(ctx context.Context, id model.DisplayID, bra
 // A CI that has not run or is still running is a wait, not a result: it is
 // reported as ErrConflict and nothing is stored, so the CI's outcome is not
 // pinned to a head it has not finished for.
-func (m *Manager) runCICheck(ctx context.Context, id model.DisplayID, d *model.TaskDetail, p *model.Project, branch string) (model.BranchCheck, error) {
+func (m *Manager) runCICheck(ctx context.Context, id model.DisplayID, d *model.TaskDetail, p *model.Project, pl *place, branch string) (model.BranchCheck, error) {
 	if p.Integration != model.IntegrationPR {
 		return model.BranchCheck{}, fmt.Errorf("%w: GitHub CI needs integration %q", store.ErrInvalid, model.IntegrationPR)
 	}
@@ -364,7 +368,7 @@ func (m *Manager) runCICheck(ctx context.Context, id model.DisplayID, d *model.T
 		if b, ok := prBranch(d, pr); !ok || b.Branch != branch {
 			continue
 		}
-		v, err := m.github().View(ctx, pr.URL)
+		v, err := pl.github.View(ctx, pr.URL)
 		if errors.Is(err, store.ErrNotFound) {
 			continue
 		}
@@ -390,7 +394,7 @@ func (m *Manager) runCICheck(ctx context.Context, id model.DisplayID, d *model.T
 	// The CI workflow does not run for a documentation-only change (the same
 	// list), so no CI result is the normal state of one. A file list gh cannot
 	// give leaves the change unclassified, so only a known one skips CI.
-	if lister, ok := m.github().(PRFiles); ok {
+	if lister, ok := pl.github.(PRFiles); ok {
 		if files, err := lister.Files(ctx, s.URL); err == nil && model.ClassifyChange(files) == model.ChangeDocs {
 			res.ExitCode = 0
 			return done(model.CheckSkipped, ReasonCIDocsOnly)

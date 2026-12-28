@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -62,9 +61,6 @@ func (m *Manager) callOffRewind(ctx context.Context, sessionID string, lost bool
 // Claude Code's file checkpoints cover them (edits made with its own tools).
 // The events of the discarded turn stay stored, hidden by a host/rewind event.
 func (m *Manager) Rewind(ctx context.Context, sessionID, text string, imageIDs []string, restoreFiles bool) error {
-	if m.cfg.Spawn == nil {
-		return errors.New("agent sessions have no host spawner")
-	}
 	if strings.TrimSpace(text) == "" && len(imageIDs) == 0 {
 		return fmt.Errorf("%w: text must not be blank", store.ErrInvalid)
 	}
@@ -78,6 +74,9 @@ func (m *Manager) Rewind(ctx context.Context, sessionID, text string, imageIDs [
 	}
 	a, err := m.st.GetAgentSession(ctx, sessionID)
 	if err != nil {
+		return err
+	}
+	if err := m.needHost(ctx, a); err != nil {
 		return err
 	}
 	if err := rewindable(a); err != nil {

@@ -66,23 +66,28 @@ func (m *Manager) Changes(ctx context.Context, sessionID string) ([]Change, erro
 	if a.Kind == model.AgentKindChat {
 		return nil, fmt.Errorf("%w: agent session %s is a chat, it has no worktree", store.ErrInvalid, sessionID)
 	}
-	there, err := m.worktreeThere(ctx, a)
+	pl, there, err := m.worktreeThere(ctx, a)
 	if err != nil {
 		return nil, err
 	}
 	if !there {
 		return []Change{}, nil
 	}
-	return m.cfg.Worktrees.Changes(ctx, a.WorktreePath, a.BaseCommit)
+	return pl.worktrees.Changes(ctx, a.WorktreePath, a.BaseCommit)
 }
 
-// worktreeThere reports whether the session still has a worktree to read.
-func (m *Manager) worktreeThere(ctx context.Context, a *model.AgentSession) (bool, error) {
-	if a.State == model.AgentFinished {
-		return false, nil
+// worktreeThere reports whether the session still has a worktree to read, and
+// where.
+func (m *Manager) worktreeThere(ctx context.Context, a *model.AgentSession) (*place, bool, error) {
+	if a.State == model.AgentFinished || a.RunnerID == "" {
+		return nil, false, nil
 	}
-	st, err := m.cfg.Worktrees.Check(ctx, a.WorktreePath)
-	return st.Dir, err
+	pl, err := m.sessionPlace(ctx, a)
+	if err != nil {
+		return nil, false, err
+	}
+	st, err := pl.worktrees.Check(ctx, a.WorktreePath)
+	return pl, st.Dir, err
 }
 
 func (m *Manager) github() GitHub {
@@ -121,17 +126,17 @@ func (m *Manager) FinishCandidates(ctx context.Context, id model.DisplayID) ([]P
 }
 
 func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStatus, error) {
-	repo, err := m.localRepo(ctx, d)
+	pl, proj, err := m.taskSource(ctx, d)
 	if err != nil {
 		return nil, err
 	}
-	proj, err := m.st.GetProject(ctx, d.Prefix)
+	local, err := m.mergesLocally(pl, proj)
 	if err != nil {
 		return nil, err
 	}
 	patterns := model.EffectiveInstructionPaths(proj.InstructionPaths)
-	if repo != "" {
-		return m.withAutoMergeFailure(ctx, d, m.branchCandidates(ctx, d, repo, proj.AutoMerge, patterns)), nil
+	if local {
+		return m.withAutoMergeFailure(ctx, d, m.branchCandidates(ctx, d, pl, proj.AutoMerge, patterns)), nil
 	}
 	// Only the auto-merge gates use the prerequisite here: pull requests have
 	// never been held back by it.
@@ -145,7 +150,7 @@ func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStat
 		if !slices.ContainsFunc(d.AgentSessions, func(a model.AgentSession) bool { return belongsTo(pr, a) }) {
 			continue
 		}
-		s, err := m.github().View(ctx, pr.URL)
+		s, err := pl.github.View(ctx, pr.URL)
 		if errors.Is(err, store.ErrNotFound) {
 			continue
 		}
@@ -160,7 +165,7 @@ func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStat
 		if s.State == "OPEN" {
 			s.InstructionFiles = []string{}
 			mergeReason := s.Reason
-			lister, canList := m.github().(PRFiles)
+			lister, canList := pl.github.(PRFiles)
 			var files []string
 			filesErr := errFilesUnknown
 			if canList && (s.Mergeable || autoMergeOn(proj.AutoMerge)) {
@@ -275,6 +280,10 @@ func (m *Manager) StartFinish(ctx context.Context, actor string, id model.Displa
 		unlock()
 		return nil, err
 	}
+	if bg, err = m.planFinish(bg, d, job, finishPlan{ToMerge: toMerge, Merged: merged, Status: status, Method: method}); err != nil {
+		unlock()
+		return nil, err
+	}
 	go func() {
 		defer unlock()
 		// runFinishRecovered covers the merge steps. This covers the rest of the
@@ -298,16 +307,16 @@ func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.Displ
 	var jobErr string
 	if err != nil {
 		jobErr = err.Error()
-		var fe *FinishError
-		if errors.As(err, &fe) {
-			done = fe.Merged
-		}
+		done = mergedBefore(err)
 		if _, cerr := m.st.AddComment(ctx, actor, id, model.CreateCommentInput{Body: "Finish failed: " + jobErr}); cerr != nil {
 			slog.Error("record finish failure", "task", d.DisplayID, "err", cerr)
 		}
 	} else {
 		done, kept = res.Merged, res.KeptWorktrees
 	}
+	// Only the merges were for as long as it takes.
+	ctx = withoutWork(ctx)
+	defer m.releaseWork(ctx, finishWork(job.ID))
 	completed, cerr := m.st.CompleteAgentJob(ctx, job.ID, done, kept, jobErr)
 	if cerr != nil {
 		slog.Error("complete agent job", "job", job.ID, "task", d.DisplayID, "err", cerr)
@@ -329,13 +338,17 @@ func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.Displ
 	if completed.State == model.AgentJobFailed {
 		m.st.NotifyAgent(model.AgentAttention{SessionID: job.ID, DisplayID: d.DisplayID, ProjectPrefix: id.Prefix, Title: d.Title, Badge: "finish_failed", Reason: completed.Error})
 	}
-	m.mu.Lock()
-	hook := m.finishHook
-	m.mu.Unlock()
-	if hook != nil {
-		hook(*completed)
-	}
+	m.callFinishHook(*completed)
 	return res, err
+}
+
+// mergedBefore returns what was merged before a finish or a merge failed.
+func mergedBefore(err error) []string {
+	var fe *FinishError
+	if errors.As(err, &fe) {
+		return fe.Merged
+	}
+	return nil
 }
 
 // runFinishRecovered is runFinish with a panic turned into an error. The job
@@ -475,7 +488,7 @@ func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID
 		if strings.HasPrefix(u, BranchURLPrefix) {
 			err = m.mergeBranch(bg, d, u)
 		} else {
-			err = m.mergePR(bg, u, method)
+			err = m.mergePR(bg, d, u, method)
 		}
 		if err != nil {
 			if mergedNow > 0 {
@@ -491,7 +504,7 @@ func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID
 			}
 			return nil, &FinishError{Err: fmt.Errorf("%w: %s: %v%s", ErrMergeFailed, u, err, mergedNote(merged)), Merged: merged}
 		}
-		m.recordOwnerMerge(bg, id, u)
+		m.recordOwnerMerge(withoutWork(bg), id, d, u)
 		merged = append(merged, u)
 		mergedNow++
 	}
@@ -506,7 +519,7 @@ func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID
 // at u, so the Merged view does not ask them to review it. Best effort, like
 // the auto-merge record: the merge is done, and a commit that cannot be read
 // only leaves the row in the review list.
-func (m *Manager) recordOwnerMerge(ctx context.Context, id model.DisplayID, u string) {
+func (m *Manager) recordOwnerMerge(ctx context.Context, id model.DisplayID, d *model.TaskDetail, u string) {
 	commit := ""
 	if strings.HasPrefix(u, BranchURLPrefix) {
 		after, err := m.st.GetTask(ctx, id)
@@ -516,8 +529,10 @@ func (m *Manager) recordOwnerMerge(ctx context.Context, id model.DisplayID, u st
 		if b, ok := sessionBranch(after, strings.TrimPrefix(u, BranchURLPrefix)); ok {
 			commit = b.Merge.MergeCommit
 		}
-	} else if mc, ok := m.github().(PRMergeCommit); ok {
-		commit, _ = mc.MergeCommit(ctx, u)
+	} else if pl, _, err := m.taskSource(ctx, d); err == nil {
+		if mc, ok := pl.github.(PRMergeCommit); ok {
+			commit, _ = mc.MergeCommit(ctx, u)
+		}
 	}
 	if commit != "" {
 		if err := m.st.RecordOwnerMerge(ctx, id, commit); err != nil {
@@ -536,6 +551,8 @@ func (m *Manager) runFinish(ctx context.Context, actor string, id model.DisplayI
 		return nil, err
 	}
 
+	// Finishing works without the runners of the sessions.
+	bg = withoutWork(bg)
 	kept := []string{}
 	for _, a := range d.AgentSessions {
 		if a.State == model.AgentFinished {
@@ -549,15 +566,16 @@ func (m *Manager) runFinish(ctx context.Context, actor string, id model.DisplayI
 		}
 	}
 
-	comment := "Finished with agent sessions without merging."
+	comment := finishedComment + " without merging."
 	if len(merged) > 0 {
-		comment = "Finished with agent sessions: merged " + strings.Join(merged, ", ") + "."
+		comment = finishedComment + ": merged " + strings.Join(merged, ", ") + "."
 	}
 	// Same wording as close cleanup: the Job history popover is the only other
 	// place that lists these, and it is easy to miss.
 	if len(kept) > 0 {
 		comment += " Worktrees kept (uncommitted changes, or the agent did not stop): `" + strings.Join(kept, "`, `") + "`."
 	}
+	comment += m.laterNote(bg, d.AgentSessions)
 	t, err := m.st.RecordAgentFinish(bg, actor, id, comment, status)
 	if err != nil {
 		slog.Error("record agent finish", "task", d.DisplayID, "merged", merged, "err", err)
@@ -604,7 +622,12 @@ func (m *Manager) Merge(ctx context.Context, actor string, id model.DisplayID, m
 	if !ok {
 		return nil, fmt.Errorf("%w: an agent session is being started or finished on %s", store.ErrConflict, d.DisplayID)
 	}
-	defer unlock()
+	handedOver := false
+	defer func() {
+		if !handedOver {
+			unlock()
+		}
+	}()
 
 	toMerge, merged, err := m.checkMergeList(ctx, d, merge, opts...)
 	if err != nil {
@@ -614,14 +637,28 @@ func (m *Manager) Merge(ctx context.Context, actor string, id model.DisplayID, m
 		return nil, err
 	}
 	bg := context.WithoutCancel(ctx)
-	merged, err = m.mergeLoop(bg, actor, id, d, toMerge, merged, "Merging pull requests from agent sessions stopped", method)
+	pl, _, err := m.taskSource(bg, d)
 	if err != nil {
 		return nil, err
 	}
+	if pl.remote() && len(toMerge) > 0 {
+		handedOver = true
+		return m.mergeRemote(ctx, actor, id, d, finishPlan{ToMerge: toMerge, Merged: merged, Method: method}, unlock)
+	}
+	return m.runMerge(bg, actor, id, d, toMerge, merged, method)
+}
+
+// runMerge is the running part of Merge.
+func (m *Manager) runMerge(bg context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, method string) (*MergeResult, error) {
+	merged, err := m.mergeLoop(bg, actor, id, d, toMerge, merged, "Merging pull requests from agent sessions stopped", method)
+	if err != nil {
+		return nil, err
+	}
+	bg = withoutWork(bg)
 	// A retry whose pull requests were all merged already merged nothing now,
 	// and the earlier call commented on them.
 	if len(toMerge) > 0 {
-		comment := "Merged " + strings.Join(merged, ", ") + " from agent sessions."
+		comment := mergedComment + strings.Join(merged, ", ") + " from agent sessions."
 		if _, err := m.st.AddComment(bg, actor, id, model.CreateCommentInput{Body: comment}); err != nil {
 			slog.Error("record merge", "task", d.DisplayID, "merged", merged, "err", err)
 			return nil, &FinishError{Err: fmt.Errorf("%w%s", err, mergedNote(merged)), Merged: merged}
@@ -652,7 +689,11 @@ func (m *Manager) restartSiblingWatches(ctx context.Context, d *model.TaskDetail
 // isMergedSessionPR reports whether u is a PR of one of the task's sessions
 // that GitHub says is merged.
 func (m *Manager) isMergedSessionPR(ctx context.Context, d *model.TaskDetail, u string) bool {
-	if repo, err := m.localRepo(ctx, d); err == nil && repo != "" {
+	pl, p, err := m.taskSource(ctx, d)
+	if err != nil {
+		return false
+	}
+	if local, err := m.mergesLocally(pl, p); err == nil && local {
 		b, ok := sessionBranch(d, strings.TrimPrefix(u, BranchURLPrefix))
 		return ok && strings.HasPrefix(u, BranchURLPrefix) && branchIsMerged(b)
 	}
@@ -660,7 +701,7 @@ func (m *Manager) isMergedSessionPR(ctx context.Context, d *model.TaskDetail, u 
 		if pr.URL != u || !slices.ContainsFunc(d.AgentSessions, func(a model.AgentSession) bool { return belongsTo(pr, a) }) {
 			continue
 		}
-		s, err := m.github().View(ctx, u)
+		s, err := pl.github.View(ctx, u)
 		return err == nil && s.State == "MERGED"
 	}
 	return false
@@ -674,30 +715,36 @@ func (m *Manager) finishSession(ctx context.Context, id model.DisplayID, d *mode
 		slog.Warn("agent host did not exit at finish", "session", a.ID)
 		return false
 	}
-	repo, err := m.st.AgentSessionRepo(ctx, a.ID)
-	if err != nil || repo == "" {
+	pl, err := m.sessionPlace(ctx, &a)
+	if err == nil && !pl.remote() && pl.repo == "" {
+		err = errors.New("its project has no repository")
+	}
+	if err != nil {
 		slog.Warn("find repository of agent session", "session", a.ID, "err", err)
 		return false
 	}
-	if err := m.checkRepoPath(repo); err != nil {
+	if err := m.checkPlace(pl); err != nil {
 		slog.Warn("refuse worktree removal", "session", a.ID, "err", err)
 		return false
 	}
-	m.recordBranchTip(ctx, id, a)
+	if pl.remote() && a.WorktreePath == "" {
+		// No runner had made one.
+		return true
+	}
+	m.recordBranchTip(ctx, id, pl, a)
+	c := model.RunnerCleanup{RunnerID: a.RunnerID, ProjectID: a.ProjectID, SessionID: a.ID, RepoPath: pl.repo,
+		WorktreePath: a.WorktreePath, Branch: a.Branch, Step: model.CleanupKeepBranch, Reason: "The task was finished"}
 	if m.branchMergedLocally(d, a, mergedNow) {
 		// Commits made after the merge must survive the removal.
-		var main string
-		if main, err = m.cfg.RepoReader.MainBranch(ctx, repo); err == nil {
-			err = m.cfg.Worktrees.RemoveMerged(ctx, repo, a.WorktreePath, a.Branch, main)
-		}
-	} else {
-		if head, merged := m.prMerged(ctx, d, a, mergedNow); merged {
-			// Commits that never reached the pull request must survive.
-			err = m.cfg.Worktrees.RemovePRMerged(ctx, repo, a.WorktreePath, a.Branch, head)
-		} else {
-			err = m.cfg.Worktrees.Remove(ctx, repo, a.WorktreePath, a.Branch, false)
-		}
+		c.Step = model.CleanupMerged
+	} else if head, merged := m.prMerged(ctx, d, a, mergedNow); merged {
+		// Commits that never reached the pull request must survive.
+		c.Step, c.Target = model.CleanupPRMerged, head
 	}
+	if pl.remote() {
+		return m.removeRemote(ctx, c)
+	}
+	err = removeByStep(ctx, pl, &c)
 	switch {
 	case err == nil:
 		return true
@@ -712,11 +759,11 @@ func (m *Manager) finishSession(ctx context.Context, id model.DisplayID, d *mode
 // recordBranchTip records the session's branch with its current tip. Removing
 // the worktree may delete the branch, and the tip is then the only way to tell
 // later whether it was merged. A failure only logs: finishing goes on.
-func (m *Manager) recordBranchTip(ctx context.Context, id model.DisplayID, a model.AgentSession) {
+func (m *Manager) recordBranchTip(ctx context.Context, id model.DisplayID, pl *place, a model.AgentSession) {
 	if a.Branch == "" {
 		return
 	}
-	tip, err := m.cfg.Worktrees.BranchTip(ctx, a.WorktreePath, a.Branch)
+	tip, err := pl.worktrees.BranchTip(ctx, a.WorktreePath, a.Branch)
 	if err != nil {
 		slog.Warn("read tip of agent session branch", "session", a.ID, "branch", a.Branch, "err", err)
 		return
@@ -734,6 +781,9 @@ func (m *Manager) recordBranchTip(ctx context.Context, id model.DisplayID, a mod
 // stopAndWait tells the host of a live session to stop and waits up to
 // StopGrace for it to exit. It reports false when the host may still run.
 func (m *Manager) stopAndWait(ctx context.Context, a model.AgentSession) bool {
+	if a.RunnerID != model.LocalRunnerID {
+		return m.stopRemoteAndWait(ctx, a)
+	}
 	live := false
 	switch a.State {
 	case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
@@ -824,8 +874,17 @@ func (m *Manager) prMerged(ctx context.Context, d *model.TaskDetail, a model.Age
 			return "", true
 		}
 	}
-	for _, pr := range sessionPRs(d, a) {
-		s, err := m.github().View(ctx, pr.URL)
+	prs := sessionPRs(d, a)
+	if len(prs) == 0 {
+		return "", false
+	}
+	pl, _, err := m.taskSource(ctx, d)
+	if err != nil {
+		slog.Warn("find where to ask for a pull request", "task", d.DisplayID, "err", err)
+		pl = m.here("")
+	}
+	for _, pr := range prs {
+		s, err := pl.github.View(ctx, pr.URL)
 		if err == nil && s.State == "MERGED" {
 			return s.HeadSHA, true
 		}
@@ -840,15 +899,33 @@ func (m *Manager) prMerged(ctx context.Context, d *model.TaskDetail, a model.Age
 // task in the map, other than the chat's own project, so the host can let the
 // chat read them. Directories are not fetched or checked out, and a project
 // whose repository is not a directory on the server is skipped without an
-// error. The result is sorted so the argv is stable across resumes.
-func (m *Manager) mapRepoDirs(ctx context.Context, own string, tasks []model.Task) []string {
+// error. A chat on a Remote Runner reads the checkouts of that machine. The
+// result is sorted so the argv is stable across resumes.
+func (m *Manager) mapRepoDirs(ctx context.Context, runnerID, own string, tasks []model.Task) []string {
 	seen := map[string]bool{own: true}
 	var dirs []string
+	remote := runnerID != model.LocalRunnerID
+	var there map[string]store.ProjectRunnerPaths
+	if remote {
+		var err error
+		if there, err = m.st.RunnerPaths(ctx); err != nil {
+			slog.Warn("read repository paths of runners", "err", err)
+		}
+	}
 	for _, t := range tasks {
 		if seen[t.Prefix] {
 			continue
 		}
 		seen[t.Prefix] = true
+		if remote {
+			// The runner checks its paths itself, when they are saved.
+			for _, rp := range there[t.Prefix] {
+				if rp.RunnerID == runnerID && !slices.Contains(dirs, rp.Path) {
+					dirs = append(dirs, rp.Path)
+				}
+			}
+			continue
+		}
 		p, err := m.st.GetProject(ctx, t.Prefix)
 		if err != nil || p.RepoPath == nil {
 			continue

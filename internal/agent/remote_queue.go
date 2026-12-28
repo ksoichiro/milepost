@@ -53,7 +53,8 @@ type remoteWork struct {
 
 type remoteWorkKey struct{}
 
-// startWork, finishWork and resumeWork name the pieces of work.
+// startWork and finishWork name the pieces of work. A merge is named like a
+// finish.
 func startWork(sessionID string) string { return "start-" + sessionID }
 func finishWork(jobID string) string    { return "finish-" + jobID }
 

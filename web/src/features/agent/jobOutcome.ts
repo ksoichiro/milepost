@@ -6,6 +6,8 @@ import { toast } from "../../components/Toast";
 // Tells the owner how a finish or start ended. `open` shows the task's Agent
 // tab, where the job history lists what was kept and what failed.
 export function outcome(job: AgentJob, open: () => void): void {
+  // The request that merges waits for its job and reports the result itself.
+  if (job.kind === "merge") return;
   const opts = { action: { label: "Open", onClick: open } };
   if (job.kind === "start") {
     // A start that worked is announced by the session coming up.
