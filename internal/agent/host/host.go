@@ -180,7 +180,12 @@ type host struct {
 	gone atomic.Bool
 	// replaced means a newer host took over the session (409). It implies
 	// gone, and also keeps this host from writing the shared spool.
-	replaced  atomic.Bool
+	replaced atomic.Bool
+	// remote means the host runs on a Remote Runner, with a session token.
+	remote bool
+	// unauthorized counts the 401 answers in a row (tokenEnded).
+	unauthorized atomic.Int32
+
 	ending    atomic.Bool
 	endOnce   sync.Once
 	endMu     sync.Mutex
@@ -219,7 +224,10 @@ func Run(ctx context.Context, cfg Config) error {
 	if len(cfg.ClaudeArgv) == 0 {
 		return errors.New("no claude command")
 	}
-	info, err := cfg.Client.AgentHostInfo(ctx, cfg.SessionID)
+	h.remote = model.IsSessionToken(cfg.Token)
+	// The server numbers its own events of the session after the spool, or it
+	// would take numbers that events still in the spool have.
+	info, err := cfg.Client.AgentHostInfo(ctx, cfg.SessionID, h.spoolSeq())
 	if err != nil {
 		return fmt.Errorf("fetch session %s: %w", cfg.SessionID, err)
 	}
@@ -263,6 +271,17 @@ func Run(ctx context.Context, cfg Config) error {
 		pluginDir = filepath.Join(cfg.SpoolDir, "plugin", cfg.SessionID)
 		if pluginErr = WritePlugin(plugins.FS(), pluginDir, cfg.Binary, cfg.URL, cfg.Token, cfg.SessionID); pluginErr != nil {
 			pluginDir = ""
+		}
+	}
+	if h.remote && cfg.SpoolDir != "" {
+		// After WritePlugin, which empties the directory. A chat has no plugin,
+		// but its agent may run the CLI as well.
+		tokenFile, err := WriteTokenFile(filepath.Join(cfg.SpoolDir, "plugin", cfg.SessionID), cfg.Token,
+			ProjectFacts{Prefix: info.ProjectPrefix, InstructionPaths: info.InstructionPaths, Worktree: info.Worktree})
+		if err != nil {
+			h.logf("session token file: %v", err)
+		} else {
+			cfg.Env = append(slices.Clip(cfg.Env), "MILEPOST_URL="+cfg.URL, "MILEPOST_TOKEN_FILE="+tokenFile)
 		}
 	}
 	argv := append(slices.Clone(cfg.ClaudeArgv), ClaudeArgs(*info, pluginDir)...)
@@ -553,6 +572,33 @@ func mustJSON(v any) []byte {
 
 func (h *host) spoolPath() string {
 	return filepath.Join(h.cfg.SpoolDir, h.cfg.SessionID+".jsonl")
+}
+
+// spoolSeq returns the highest event number in the spool, 0 without one.
+// openSpool reports what is wrong with a spool, so this does not.
+func (h *host) spoolSeq() int64 {
+	if h.cfg.SpoolDir == "" || h.cfg.SessionID != filepath.Base(h.cfg.SessionID) {
+		return 0
+	}
+	f, err := os.Open(h.spoolPath())
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = f.Close() }()
+	var top int64
+	r := bufio.NewReaderSize(f, 64<<10)
+	for {
+		line, tooLong, err := readLine(r, 2*stream.MaxLine)
+		var ev struct {
+			Seq int64 `json:"seq"`
+		}
+		if len(line) > 0 && !tooLong && json.Unmarshal(line, &ev) == nil {
+			top = max(top, ev.Seq)
+		}
+		if err != nil {
+			return top
+		}
+	}
 }
 
 // openSpool loads events an earlier host of the session recorded but the
@@ -980,6 +1026,36 @@ func (h *host) markReplaced() {
 	h.gone.Store(true)
 }
 
+// maxUnauthorized is how many 401 answers in a row end a host on a runner.
+const maxUnauthorized = 5
+
+// tokenEnded reports whether the answer to a request (nil for a success) means
+// that a host on a runner has to stop, and notes it. An ended session token
+// answers 410. A 401 may be a passing error, so only a row of them counts. A
+// host on the server's own machine goes on as before: its server token does not
+// end with the session, and the server still takes the last events of a
+// finished one.
+func (h *host) tokenEnded(err error) bool {
+	if !h.remote {
+		return false
+	}
+	switch status := apiStatus(err); {
+	case status == http.StatusGone:
+	case status == http.StatusUnauthorized:
+		if h.unauthorized.Add(1) < maxUnauthorized {
+			return false
+		}
+	case err == nil || status != 0:
+		h.unauthorized.Store(0)
+		return false
+	default:
+		// A server that cannot be reached says nothing about the token.
+		return false
+	}
+	h.gone.Store(true)
+	return true
+}
+
 func (h *host) pollLoop(ctx context.Context) {
 	sid := h.cfg.SessionID
 	backoff := backoffStart
@@ -987,6 +1063,11 @@ func (h *host) pollLoop(ctx context.Context) {
 		cmds, err := h.cfg.Client.PollAgentCommands(ctx, sid, pollWait)
 		if err != nil {
 			if ctx.Err() != nil {
+				return
+			}
+			if h.tokenEnded(err) {
+				h.logf("the session token is no longer accepted; stopping: %v", err)
+				h.end("session_finished")
 				return
 			}
 			switch apiStatus(err) {
@@ -1007,6 +1088,7 @@ func (h *host) pollLoop(ctx context.Context) {
 			backoff = nextBackoff(backoff)
 			continue
 		}
+		h.tokenEnded(nil)
 		backoff = backoffStart
 		for _, c := range cmds {
 			switch c.Kind {
@@ -1150,6 +1232,7 @@ func (h *host) uploader(ctx context.Context) {
 		_, err := h.cfg.Client.PostAgentEvents(reqCtx, h.cfg.SessionID, batch)
 		cancel()
 		if err == nil {
+			h.tokenEnded(nil)
 			h.acked(batch[len(batch)-1].Seq)
 			backoff = backoffStart
 			continue
@@ -1168,6 +1251,11 @@ func (h *host) uploader(ctx context.Context) {
 			// The poll loop sees the same 404 and ends claude.
 			h.logf("upload events: the session is gone: %v", err)
 			h.gone.Store(true)
+			continue
+		}
+		if h.tokenEnded(err) {
+			// The poll loop gets the same answer and ends claude.
+			h.logf("upload events: the session token is no longer accepted: %v", err)
 			continue
 		}
 		h.logf("upload events: %v (retrying in %v)", err, backoff)

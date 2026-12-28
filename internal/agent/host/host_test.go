@@ -58,7 +58,9 @@ type fakeServer struct {
 	uploads     int
 	failUploads int
 	gone        bool
-	replaced    bool // a newer host took over: poll and upload answer 409
+	refuse      int    // every request gets this status
+	spoolSeq    string // spool_seq of the last start parameter request
+	replaced    bool   // a newer host took over: poll and upload answer 409
 	finished    bool
 	pending     []model.AgentCommand
 	acked       []string
@@ -84,7 +86,16 @@ func newFakeServer(t *testing.T, info model.AgentHostInfo) (*fakeServer, *client
 	mux.HandleFunc("POST "+base+"/commands/{cid}/fail", f.fail)
 	mux.HandleFunc("POST "+base+"/images", f.postImage)
 	mux.HandleFunc("GET "+base+"/images/{id}", f.getImage)
-	ts := httptest.NewServer(mux)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		refuse := f.refuse
+		f.mu.Unlock()
+		if refuse != 0 {
+			http.Error(w, "refused", refuse)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}))
 	t.Cleanup(ts.Close)
 	return f, client.New(ts.URL, "agent-host", "tok")
 }
@@ -95,7 +106,10 @@ func (f *fakeServer) isGone() bool {
 	return f.gone
 }
 
-func (f *fakeServer) hostInfo(w http.ResponseWriter, _ *http.Request) {
+func (f *fakeServer) hostInfo(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.spoolSeq = r.URL.Query().Get("spool_seq")
+	f.mu.Unlock()
 	if f.isGone() {
 		http.Error(w, "gone", http.StatusNotFound)
 		return
@@ -253,6 +267,16 @@ func (f *fakeServer) setReplaced() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.replaced = true
+	f.kick()
+}
+
+// setRefuse makes every request from now on fail with the status, and ends the
+// poll that is waiting.
+func (f *fakeServer) setRefuse(status int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.refuse = status
+	f.pending = append(f.pending, model.AgentCommand{ID: "noop", Kind: "noop"})
 	f.kick()
 }
 
@@ -798,6 +822,9 @@ func TestHostUploadsSpoolLeftovers(t *testing.T) {
 	f.push("stop", nil)
 	if err := r.wait(t, 15*time.Second); err != nil {
 		t.Fatal(err)
+	}
+	if f.spoolSeq != "3" {
+		t.Errorf("the host reported spool_seq %q, want 3", f.spoolSeq)
 	}
 	evs := f.sorted()
 	if len(evs) < 3 || evs[0].Seq != 2 || evs[1].Seq != 3 || evs[2].Seq != 4 || evs[2].Type != "host/start" {

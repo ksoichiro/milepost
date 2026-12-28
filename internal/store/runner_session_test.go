@@ -1,0 +1,113 @@
+package store
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/ksoichiro/milepost/internal/model"
+)
+
+func (e *runnerEnv) session() string {
+	e.Helper()
+	task, err := e.s.CreateTask(e.ctx, "test", "RUN", model.CreateTaskInput{Title: "work"})
+	e.must(err)
+	id, err := model.ParseDisplayID(task.DisplayID)
+	e.must(err)
+	a, err := e.s.CreateAgentSession(e.ctx, "test", id, model.NewAgentSession{ConversationID: "c-" + task.DisplayID, PermissionMode: "auto"})
+	e.must(err)
+	return a.ID
+}
+
+func (e *runnerEnv) wantToken(token string, want RunnerSession, wantErr error) {
+	e.Helper()
+	got, err := e.s.RunnerSessionByToken(e.ctx, token)
+	if !errors.Is(err, wantErr) || got != want {
+		e.Fatalf("token = %+v, %v, want %+v, %v", got, err, want, wantErr)
+	}
+}
+
+func TestSessionTokenLife(t *testing.T) {
+	e := newRunnerEnv(t)
+	r := e.add("studio")
+	sid := e.session()
+	want := RunnerSession{SessionID: sid, RunnerID: r}
+	issue := func() string {
+		tok, err := e.s.IssueSessionToken(e.ctx, sid, r)
+		e.must(err)
+		return tok
+	}
+
+	first := issue()
+	e.wantToken(first, want, nil)
+	e.wantToken("mpst_other", RunnerSession{}, ErrNotFound)
+	var n int
+	e.must(e.s.db.QueryRow(`SELECT COUNT(*) FROM runner_session_tokens WHERE token_hash LIKE 'mpst%'`).Scan(&n))
+	if n != 0 {
+		t.Fatal("the token itself is in the database")
+	}
+
+	second := issue()
+	e.wantToken(first, want, ErrSessionTokenEnded)
+	e.wantToken(second, want, nil)
+
+	e.must(e.s.EndSessionTokens(e.ctx, sid))
+	e.wantToken(second, want, ErrSessionTokenEnded)
+
+	third := issue()
+	finished := model.AgentFinished
+	e.must(e.s.UpdateAgentSession(e.ctx, sid, model.AgentSessionUpdate{State: &finished}))
+	e.wantToken(third, want, ErrSessionTokenEnded)
+}
+
+func TestRevokingARunnerEndsItsSessionTokens(t *testing.T) {
+	e := newRunnerEnv(t)
+	r, other := e.add("studio"), e.add("air")
+	a, b := e.session(), e.session()
+	ta, err := e.s.IssueSessionToken(e.ctx, a, r)
+	e.must(err)
+	tb, err := e.s.IssueSessionToken(e.ctx, b, other)
+	e.must(err)
+	_, err = e.s.RevokeRunner(e.ctx, "studio")
+	e.must(err)
+	e.wantToken(ta, RunnerSession{a, r}, ErrSessionTokenEnded)
+	e.wantToken(tb, RunnerSession{b, other}, nil)
+	if _, err := e.s.IssueSessionToken(e.ctx, a, r); !errors.Is(err, ErrRunnerRevoked) {
+		t.Fatalf("a revoked runner got a token: %v", err)
+	}
+}
+
+func TestCheckRunnerWrite(t *testing.T) {
+	e := newRunnerEnv(t)
+	r := e.add("studio")
+	_, err := e.s.CreateProject(e.ctx, "test", model.CreateProjectInput{Prefix: "OTH", Name: "Other"})
+	e.must(err)
+	_, err = e.s.SetProjectRunners(e.ctx, "test", "RUN", []model.ProjectRunnerInput{{Runner: "studio", RepoPath: "/work/run"}})
+	e.must(err)
+	ids := map[string]map[WriteTarget]string{}
+	for _, p := range []string{"RUN", "OTH"} {
+		task, err := e.s.CreateTask(e.ctx, "test", p, model.CreateTaskInput{Title: "work"})
+		e.must(err)
+		id, err := model.ParseDisplayID(task.DisplayID)
+		e.must(err)
+		c, err := e.s.AddComment(e.ctx, "test", id, model.CreateCommentInput{Body: "note"})
+		e.must(err)
+		m, err := e.s.CreateMilestone(e.ctx, "test", p, model.CreateMilestoneInput{Name: "one"})
+		e.must(err)
+		ids[p] = map[WriteTarget]string{TargetProject: p, TargetTask: task.DisplayID, TargetComment: c.ID, TargetMilestone: m.ID}
+	}
+	for target, id := range ids["RUN"] {
+		if err := e.s.CheckRunnerWrite(e.ctx, r, target, id); err != nil {
+			t.Errorf("%s of a listed project: %v", target, err)
+		}
+	}
+	for target, id := range ids["OTH"] {
+		if err := e.s.CheckRunnerWrite(e.ctx, r, target, id); !errors.Is(err, ErrForbidden) {
+			t.Errorf("%s of another project: %v", target, err)
+		}
+	}
+	for _, target := range []WriteTarget{TargetProject, TargetTask, TargetComment, TargetMilestone} {
+		if err := e.s.CheckRunnerWrite(e.ctx, r, target, "NONE-99"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("missing %s: %v", target, err)
+		}
+	}
+}

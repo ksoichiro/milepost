@@ -8,11 +8,20 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ksoichiro/milepost/internal/agent/host"
 )
 
 // runGuard feeds a PreToolUse hook payload to `milepost agent guard` and returns
 // the permission decision it prints ("" when it stays silent) and its reason.
 func runGuard(t *testing.T, srv *httptest.Server, cwd, command string) (decision, reason string) {
+	t.Helper()
+	return runGuardWithToken(t, srv, cwd, command, "")
+}
+
+// runGuardWithToken runs the guard as an agent on a runner has it: with the
+// file of its session token.
+func runGuardWithToken(t *testing.T, srv *httptest.Server, cwd, command, tokenFile string) (decision, reason string) {
 	t.Helper()
 	payload, _ := json.Marshal(map[string]any{
 		"tool_name":       "Bash",
@@ -26,6 +35,7 @@ func runGuard(t *testing.T, srv *httptest.Server, cwd, command string) (decision
 	for _, k := range []string{"MILEPOST_URL", "MILEPOST_ACTOR", "MILEPOST_TOKEN", idguardEnv, instructionEnvAllow, externalPREnvAllow} {
 		t.Setenv(k, "")
 	}
+	t.Setenv("MILEPOST_TOKEN_FILE", tokenFile)
 	cmd := NewRootCmd()
 	var out, errOut bytes.Buffer
 	cmd.SetIn(bytes.NewReader(payload))
@@ -173,5 +183,31 @@ func TestGuardFailsOpen(t *testing.T) {
 	srv.Close()
 	if d, _ := runGuard(t, srv, repo, "git push"); d != "" {
 		t.Errorf("server down denied: %q", d)
+	}
+}
+
+// Over a remote link the server is away now and then, and the guard must not be
+// off for that time.
+func TestGuardUsesTheProjectFactsWithoutAServer(t *testing.T) {
+	srv := newTestServer(t)
+	srv.Close()
+	repo := instructionRepo(t, "RULES.md")
+	gitRun(t, repo, "commit", "--allow-empty", "-m", "fix MOD-42")
+	wt := filepath.Join(t.TempDir(), "wt")
+	gitRun(t, repo, "worktree", "add", "-q", wt, "-b", "work")
+	tokenFile, err := host.WriteTokenFile(t.TempDir(), "mpst_x", host.ProjectFacts{Prefix: "MOD", InstructionPaths: []string{"RULES.md"}, Worktree: wt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, r := runGuardWithToken(t, srv, wt, "git push", tokenFile); d != "deny" || !strings.Contains(r, "MOD-42") {
+		t.Errorf("push: decision = %q (%s)", d, r)
+	}
+	if d, r := runGuardWithToken(t, srv, wt, "git merge --no-ff feat", tokenFile); d != "deny" || !strings.Contains(r, "RULES.md") {
+		t.Errorf("merge: decision = %q (%s)", d, r)
+	}
+	other := gitInit(t)
+	gitRun(t, other, "commit", "--allow-empty", "-m", "fix MOD-42")
+	if d, r := runGuardWithToken(t, srv, other, "git push", tokenFile); d != "" {
+		t.Errorf("another repository: decision = %q (%s)", d, r)
 	}
 }

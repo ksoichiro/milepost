@@ -12,6 +12,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/agent"
 	"github.com/ksoichiro/milepost/internal/agent/stream"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 const (
@@ -56,6 +57,11 @@ type agentRestartInput struct {
 	Body *struct {
 		AfterTurn bool `json:"after_turn,omitempty" doc:"Wait for the current turn to end instead of requiring an idle session"`
 	}
+}
+
+type agentHostInfoInput struct {
+	SID      string `path:"sid" doc:"Agent session ID"`
+	SpoolSeq int64  `query:"spool_seq" minimum:"0" doc:"Highest event seq in the host's spool; the server numbers its own events after it"`
 }
 
 type agentHostInfoOutput struct{ Body *model.AgentHostInfo }
@@ -113,14 +119,29 @@ func (s *server) registerAgentHost(api huma.API) {
 
 	huma.Register(api, huma.Operation{OperationID: "get-agent-host-info", Method: http.MethodGet,
 		Path: agentSessionsBasePath + "/host", Summary: "Start parameters for a session's host process", Tags: tags},
-		func(ctx context.Context, in *agentSessionInput) (*agentHostInfoOutput, error) {
+		func(ctx context.Context, in *agentHostInfoInput) (*agentHostInfoOutput, error) {
 			m, err := s.agentGate()
 			if err != nil {
 				return nil, err
 			}
+			if in.SpoolSeq > 0 {
+				if err := s.st.SetAgentSpoolSeq(ctx, in.SID, in.SpoolSeq); err != nil {
+					return nil, mapErr(err)
+				}
+			}
+			// Read first: HostInfo hands some of its answer out only once.
+			var project *model.Project
+			if _, ok := ctx.Value(runnerSessionKey{}).(store.RunnerSession); ok {
+				if project, err = s.st.AgentSessionProject(ctx, in.SID); err != nil {
+					return nil, mapErr(err)
+				}
+			}
 			info, err := m.HostInfo(ctx, in.SID)
 			if err != nil {
 				return nil, mapErr(err)
+			}
+			if project != nil {
+				info.ProjectPrefix, info.InstructionPaths = project.Prefix, project.InstructionPaths
 			}
 			return &agentHostInfoOutput{Body: info}, nil
 		})

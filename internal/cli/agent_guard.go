@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ksoichiro/milepost/internal/agent/host"
 	"github.com/ksoichiro/milepost/internal/idguard"
 	"github.com/ksoichiro/milepost/internal/model"
 )
@@ -83,23 +84,20 @@ func runAgentGuard(cmd *cobra.Command, a *app) (string, error) {
 	if err := a.init(cmd); err != nil {
 		return "", err
 	}
-	c, cancel := context.WithTimeout(ctx(cmd), agentContextTimeout)
-	defer cancel()
 	dir := in.CWD
 	if dir == "" {
 		if dir, err = os.Getwd(); err != nil {
 			return "", err
 		}
 	}
-	projects, err := a.client.ListProjects(c, false)
-	if err != nil {
+	p, err := guardProject(ctx(cmd), a, dir)
+	if err != nil || p == nil {
 		return "", err
 	}
-	root, _ := repoRoot(dir)
-	p := matchProject(projects, root)
-	if p == nil {
-		return "", nil
-	}
+	// Its own time: a server that does not answer must not use up what the git
+	// commands below need.
+	c, cancel := context.WithTimeout(ctx(cmd), agentContextTimeout)
+	defer cancel()
 
 	var reasons []string
 	if checkMerge {
@@ -118,6 +116,31 @@ func runAgentGuard(cmd *cobra.Command, a *app) (string, error) {
 		}
 	}
 	return strings.Join(reasons, "\n\n"), nil
+}
+
+// guardProject returns the project of dir's repository, nil when milepost does
+// not track it. An agent session on a runner has the facts of its own project
+// beside its token, and they stand in for a server that does not answer.
+func guardProject(parent context.Context, a *app, dir string) (*model.Project, error) {
+	c, cancel := context.WithTimeout(parent, agentContextTimeout)
+	defer cancel()
+	root, _ := repoRoot(dir)
+	projects, err := a.client.ListProjects(c, false)
+	if err == nil {
+		return matchProject(projects, root), nil
+	}
+	tokenFile := os.Getenv("MILEPOST_TOKEN_FILE")
+	if tokenFile == "" {
+		return nil, err
+	}
+	facts, ferr := host.ReadProjectFacts(tokenFile)
+	if ferr != nil || facts.Prefix == "" {
+		return nil, err
+	}
+	if own, ok := repoRoot(facts.Worktree); !ok || own != root {
+		return nil, err
+	}
+	return &model.Project{Prefix: facts.Prefix, InstructionPaths: facts.InstructionPaths}, nil
 }
 
 // taskIDReason is the denial for task IDs in what reaches the remote, or "".

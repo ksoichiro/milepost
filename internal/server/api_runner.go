@@ -71,10 +71,14 @@ func runnerAuth(st *store.Store) func(http.Handler) http.Handler {
 
 // apiAuth sends each request through the authentication of its path.
 func apiAuth(st *store.Store, token string, next http.Handler) http.Handler {
-	runner, owner := runnerAuth(st)(next), tokenAuth(token)(next)
+	runner, owner, session := runnerAuth(st)(next), tokenAuth(token)(next), sessionAuth(st, next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, runnerPrefix) {
 			runner.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, apiPrefix) && r.URL.Path != healthPath && model.IsSessionToken(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")) {
+			session.ServeHTTP(w, r)
 			return
 		}
 		owner.ServeHTTP(w, r)

@@ -45,7 +45,7 @@ func runCLIErr(t *testing.T, srv *httptest.Server, args ...string) (stdout, stde
 	t.Helper()
 	// Keep the developer's real config and environment out of the test.
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, k := range []string{"MILEPOST_URL", "MILEPOST_ACTOR", "MILEPOST_TOKEN", "MILEPOST_LISTEN", "MILEPOST_DATA_DIR", "MILEPOST_BASE_PATH", "MILEPOST_INSTANCE_LABEL", "MILEPOST_AGENT_ID"} {
+	for _, k := range []string{"MILEPOST_URL", "MILEPOST_ACTOR", "MILEPOST_TOKEN", "MILEPOST_TOKEN_FILE", "MILEPOST_LISTEN", "MILEPOST_DATA_DIR", "MILEPOST_BASE_PATH", "MILEPOST_INSTANCE_LABEL", "MILEPOST_AGENT_ID"} {
 		t.Setenv(k, "")
 	}
 	cmd := NewRootCmd()

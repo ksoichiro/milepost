@@ -17,7 +17,8 @@ import (
 // manager that asks to unlock, yet a hung command cannot stall every CLI call.
 const tokenCommandTimeout = 30 * time.Second
 
-// resolveToken picks the bearer token: MILEPOST_TOKEN, then token_command, then the
+// resolveToken picks the bearer token: MILEPOST_TOKEN, then the file
+// MILEPOST_TOKEN_FILE names (an agent session on a runner), then token_command, then the
 // token file, then the deprecated "token" key of config.toml (c.Token as
 // decoded from the file). A configured source that fails is an error rather
 // than a fall through, because an empty token starts the server without
@@ -30,6 +31,18 @@ func resolveToken(c Config, configPath string) (string, []string, error) {
 	}
 	if v := os.Getenv("MILEPOST_TOKEN"); v != "" {
 		return v, warnings, nil
+	}
+	if p := os.Getenv("MILEPOST_TOKEN_FILE"); p != "" {
+		tok, found, warn, err := readTokenFile(p)
+		switch {
+		case err != nil:
+			return "", nil, fmt.Errorf("MILEPOST_TOKEN_FILE: %w", err)
+		case !found:
+			return "", nil, fmt.Errorf("MILEPOST_TOKEN_FILE %s: %w", p, fs.ErrNotExist)
+		case warn != "":
+			warnings = append(warnings, warn)
+		}
+		return tok, warnings, nil
 	}
 	if cmd := strings.TrimSpace(c.TokenCommand); cmd != "" {
 		tok, err := runTokenCommand(cmd)

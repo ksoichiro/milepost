@@ -2565,6 +2565,8 @@ export interface components {
             host_token: string;
             /** @description The host loads the embedded milepost plugin into claude (task sessions) */
             inject_plugin: boolean;
+            /** @description The project's own agent instruction paths; only for a host on a runner, empty means the default list */
+            instruction_paths?: string[] | null;
             /**
              * Format: int64
              * @description Highest stored event seq; the host numbers new events after it
@@ -2574,6 +2576,8 @@ export interface components {
             milepost_tools?: string[] | null;
             model: string;
             permission_mode: string;
+            /** @description Prefix of the session's project; only for a host on a runner */
+            project_prefix?: string;
             /** @description First message of a new conversation; empty on resume */
             prompt: string;
             /** @description Ids of the images sent with the prompt, in the session's image directory; empty on resume */
@@ -3843,6 +3847,7 @@ export interface components {
             repo_clone_url?: string;
             repo_managed?: boolean;
             repo_path?: string | null;
+            runner_paths?: components["schemas"]["RunnerPath"][] | null;
             /** Format: date-time */
             updated_at: string;
             work_kinds?: string[] | null;
@@ -3934,6 +3939,7 @@ export interface components {
             repo_clone_url?: string;
             repo_managed?: boolean;
             repo_path?: string | null;
+            runner_paths?: components["schemas"]["RunnerPath"][] | null;
             schedule_runs: components["schemas"]["ScheduleRun"][] | null;
             schedules: components["schemas"]["Schedule"][] | null;
             statuses: components["schemas"]["Status"][] | null;
@@ -3987,6 +3993,7 @@ export interface components {
             repo_managed?: boolean;
             repo_path?: string | null;
             repo_url?: string;
+            runner_paths?: components["schemas"]["RunnerPath"][] | null;
             /** Format: int64 */
             unreviewed_merged_count: number;
             /** Format: date-time */
@@ -4480,6 +4487,11 @@ export interface components {
             /** @enum {string} */
             outcome: "success" | "failure" | "canceled" | "handed_back";
             result?: unknown;
+        };
+        RunnerPath: {
+            repo_path: string;
+            /** @description Runner name */
+            runner: string;
         };
         RunnerPathCheck: {
             /** Format: date-time */
@@ -6126,7 +6138,10 @@ export interface operations {
     };
     "get-agent-host-info": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Highest event seq in the host's spool; the server numbers its own events after it */
+                spool_seq?: number;
+            };
             header?: never;
             path: {
                 /** @description Agent session ID */

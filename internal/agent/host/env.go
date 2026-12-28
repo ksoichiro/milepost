@@ -63,7 +63,7 @@ func AgentEnv(base []string, sessionID string) []string {
 	for _, kv := range base {
 		k, _, _ := strings.Cut(kv, "=")
 		switch {
-		case k == "CLAUDECODE", k == "MILEPOST_TOKEN", k == "MILEPOST_AGENT_ID",
+		case k == "CLAUDECODE", k == "MILEPOST_TOKEN", k == "MILEPOST_TOKEN_FILE", k == "MILEPOST_AGENT_ID",
 			k == "ANTHROPIC_API_KEY", k == "ANTHROPIC_AUTH_TOKEN", k == "ANTHROPIC_BASE_URL",
 			strings.HasPrefix(k, "CLAUDE_CODE_"):
 			continue
