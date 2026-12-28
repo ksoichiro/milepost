@@ -201,6 +201,8 @@ type Manager struct {
 	// resuming holds a channel per session whose host is being resumed; it is
 	// closed when that is done.
 	resuming map[string]chan struct{}
+	// outbox delivers the stored messages of sessions on Remote Runners.
+	outbox outbox
 	// answering holds "<session>/<request>" of answers that are in flight or
 	// were delivered, with the seq of the request event they answer, so two
 	// quick answers cannot both reach claude before the host's owner event is
@@ -275,6 +277,10 @@ func (m *Manager) hostStillThere(sessionID string) bool {
 	switch a.State {
 	case model.AgentStopped, model.AgentFailed, model.AgentFinished:
 		// A process that is still winding down must not keep a sender waiting.
+		return false
+	}
+	if onRemote(a) && !m.queue.Polling(sessionID) && m.silent(a, time.Now()) {
+		// It may still work where the server cannot see it, but takes nothing.
 		return false
 	}
 	return !m.hostGone(a, time.Now()) || m.hostAlive(sessionID)
@@ -519,8 +525,15 @@ func (m *Manager) PollCommands(ctx context.Context, sessionID string, wait time.
 
 // AckCommand confirms that the host wrote a command to claude. A command that
 // is no longer queued is store.ErrNotFound.
-func (m *Manager) AckCommand(sessionID, commandID string) error {
+func (m *Manager) AckCommand(ctx context.Context, sessionID, commandID string) error {
 	if !m.queue.Ack(sessionID, commandID) {
+		// A stored message can be taken long after its sender stopped waiting.
+		if late, err := m.st.CloseAgentMessage(ctx, sessionID, commandID, model.MessageDelivered, ""); err != nil {
+			return err
+		} else if late {
+			m.Notify(sessionID)
+			return nil
+		}
 		return fmt.Errorf("%w: command %s", store.ErrNotFound, commandID)
 	}
 	return nil

@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -155,4 +156,88 @@ func TestLaunchOfASessionThatIsOver(t *testing.T) {
 		}
 		e.wantState(j.ID, model.RunnerJobFailed, "The agent session is over")
 	}
+}
+
+func TestHeartbeatNamesTheLiveHosts(t *testing.T) {
+	e := newRunnerEnv(t)
+	r, other := e.add("studio"), e.add("mini")
+	named, missing, elsewhere, local := e.session(), e.session(), e.session(), e.session()
+	for id, on := range map[string]string{named: r, missing: r, elsewhere: other, local: model.LocalRunnerID} {
+		e.must(e.s.UpdateAgentSession(e.ctx, id, model.AgentSessionUpdate{RunnerID: &on}))
+	}
+	want := func(id string, n int) {
+		t.Helper()
+		a, err := e.s.GetAgentSession(e.ctx, id)
+		e.must(err)
+		if a.HostMissed != n {
+			t.Fatalf("missed %d, want %d", a.HostMissed, n)
+		}
+	}
+	beat := func(sessions *[]string) {
+		t.Helper()
+		e.beatWith(r, model.RunnerHeartbeat{Sessions: sessions})
+	}
+	beat(&[]string{named})
+	beat(&[]string{named})
+	want(named, 0)
+	want(missing, 2)
+	want(elsewhere, 0)
+	want(local, 0)
+	// A runner that does not say leaves the counts alone.
+	beat(nil)
+	want(named, 0)
+	want(missing, 2)
+	beat(&[]string{missing})
+	want(named, 1)
+	want(missing, 0)
+	beat(&[]string{})
+	want(missing, 1)
+	starting := model.AgentStarting
+	e.must(e.s.UpdateAgentSession(e.ctx, missing, model.AgentSessionUpdate{State: &starting}))
+	want(missing, 0)
+}
+
+func TestAgentMessagesWaitForTheHost(t *testing.T) {
+	e := newRunnerEnv(t)
+	sid, other := e.session(), e.session()
+	for _, id := range []string{"1", "2", "3"} {
+		e.must(e.s.AddAgentMessage(e.ctx, model.AgentMessage{ID: id, SessionID: sid, Text: "t" + id, ImageIDs: []string{"i" + id}}))
+	}
+	e.wantErr(e.s.AddAgentMessage(e.ctx, model.AgentMessage{ID: "4", SessionID: "nope"}), ErrNotFound, "")
+	open := func(want ...string) {
+		t.Helper()
+		list, err := e.s.OpenAgentMessages(e.ctx, sid)
+		e.must(err)
+		var got []string
+		for _, m := range list {
+			got = append(got, m.ID+m.Text+m.ImageIDs[0])
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("open = %v, want %v", got, want)
+		}
+	}
+	closed := func(session, id, outcome string, want bool) {
+		t.Helper()
+		got, err := e.s.CloseAgentMessage(e.ctx, session, id, outcome, "")
+		e.must(err)
+		if got != want {
+			t.Fatalf("close %s as %s = %v, want %v", id, outcome, got, want)
+		}
+	}
+	open("1t1i1", "2t2i2", "3t3i3")
+	closed(other, "1", model.MessageDelivered, false)
+	closed(sid, "1", model.MessageDelivered, true)
+	closed(sid, "1", model.MessageWithdrawn, false)
+	closed(sid, "2", model.MessageWithdrawn, true)
+	// The host had it already.
+	closed(sid, "2", model.MessageDelivered, true)
+	open("3t3i3")
+	ids, err := e.s.SessionsWithOpenMessages(e.ctx)
+	e.must(err)
+	if !slices.Equal(ids, []string{sid}) {
+		t.Fatalf("sessions = %v", ids)
+	}
+	finished := model.AgentFinished
+	e.must(e.s.UpdateAgentSession(e.ctx, sid, model.AgentSessionUpdate{State: &finished}))
+	open()
 }

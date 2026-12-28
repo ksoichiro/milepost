@@ -66,6 +66,14 @@ func (r *Runner) Capabilities() model.RunnerCapabilities {
 	return r.caps
 }
 
+// Sessions implements worker.SessionLister.
+func (r *Runner) Sessions() ([]string, bool) {
+	if r.Agent == nil {
+		return nil, false
+	}
+	return r.Agent.Sessions()
+}
+
 // Refresh implements worker.Executor.
 func (r *Runner) Refresh(ctx context.Context) { r.refresh(ctx, !r.KeepDetection) }
 

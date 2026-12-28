@@ -58,8 +58,8 @@ number has to be stored.
 
 ## Pull request 4: a runner that is away
 
-- [ ] **Task 12: session state** from the heartbeat, per the table in 7.3.
-- [ ] **Task 13: messages** kept in `agent_messages` until the host is back.
+- [x] **Task 12: session state** from the heartbeat, per the table in 7.3.
+- [x] **Task 13: messages** kept in `agent_messages` until the host is back.
 - [ ] **Task 14: background work**: pull request watch, auto start, auto resume.
 - [ ] **Task 15: disk** per runner, settings in the heartbeat reply, revoking.
 - [ ] **Task 16: end to end** with a server that has no tools and a stub runner,

@@ -26,7 +26,7 @@ func (m *Manager) Sweep(ctx context.Context) error {
 	now := time.Now()
 	for i := range live {
 		a := &live[i]
-		if !m.hostGone(a, now) || m.hostAlive(a.ID) || m.isProvisioning(a.ID) {
+		if !m.hostGone(a, now) || m.hostAlive(a.ID) || m.isProvisioning(a.ID) || onRemote(a) && m.isResuming(a.ID) {
 			continue
 		}
 		upd := model.AgentSessionUpdate{}
@@ -81,8 +81,8 @@ func (m *Manager) RunSweeper(ctx context.Context, every time.Duration) {
 }
 
 // sessionFileSuffixes are the files a session leaves in LogDir: the host's
-// spool, a spool being rewritten, and the host's log.
-var sessionFileSuffixes = []string{".jsonl", ".jsonl.tmp", ".log"}
+// spool, a spool being rewritten, the messages it took, and the host's log.
+var sessionFileSuffixes = []string{".jsonl", ".jsonl.tmp", ".taken", ".log"}
 
 // RemoveOldFiles removes the spools and logs of sessions finished more than
 // LogRetention ago, and those of sessions the store no longer has (their task

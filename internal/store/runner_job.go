@@ -498,6 +498,9 @@ func (s *Store) HeartbeatRunner(ctx context.Context, runnerID string, in model.R
 			in.InstanceID, in.Protocol, in.Version, in.OS, in.Arch, string(caps), string(previews), formatTime(now), r.ID); err != nil {
 			return fmt.Errorf("record heartbeat: %w", err)
 		}
+		if err := countMissedHostsTx(tx, r.ID, in.Sessions); err != nil {
+			return err
+		}
 		until := formatTime(now.Add(s.runnerLease()))
 		for _, h := range in.Jobs {
 			j, err := runnerJobTx(tx, h.ID)
@@ -526,6 +529,24 @@ func (s *Store) HeartbeatRunner(ctx context.Context, runnerID string, in model.R
 		s.wakeRunners()
 	}
 	return out, nil
+}
+
+// countMissedHostsTx notes which sessions of a Remote Runner have no host
+// according to its heartbeat. The server watches the hosts of its own machine
+// itself.
+func countMissedHostsTx(tx *sql.Tx, runnerID string, sessions *[]string) error {
+	if sessions == nil || runnerID == model.LocalRunnerID {
+		return nil
+	}
+	live, err := json.Marshal(append([]string{}, *sessions...))
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE agent_sessions SET host_missed = CASE WHEN id IN (SELECT value FROM json_each(?)) THEN 0 ELSE host_missed + 1 END
+		WHERE runner_id = ? AND state IN `+liveStates, string(live), runnerID); err != nil {
+		return fmt.Errorf("count missed agent hosts: %w", err)
+	}
+	return nil
 }
 
 func (j *runnerJobRow) heldBy(runnerID, token string) bool {

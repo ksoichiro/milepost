@@ -111,6 +111,8 @@ var ownerRoutes = map[string]bool{
 	"POST /api/v1/agent-sessions/{}/images":                true,
 	"POST /api/v1/agent-sessions/{}/interrupt":             true,
 	"POST /api/v1/agent-sessions/{}/messages":              true,
+	"GET /api/v1/agent-sessions/{}/messages":               true,
+	"DELETE /api/v1/agent-sessions/{}/messages/{}":         true,
 	"POST /api/v1/agent-sessions/{}/restart":               true,
 	"POST /api/v1/agent-sessions/{}/rewind":                true,
 	"POST /api/v1/agent-sessions/{}/shell":                 true,

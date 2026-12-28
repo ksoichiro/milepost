@@ -65,7 +65,7 @@ func newMachine() *machine { return &machine{procs: map[int]string{}, next: 100}
 
 func wantLive(t *testing.T, h *HostSet, want ...string) {
 	t.Helper()
-	if got := h.Live(); !slices.Equal(got, want) {
+	if got, err := h.Live(); err != nil || !slices.Equal(got, want) {
 		t.Fatalf("live = %v, want %v", got, want)
 	}
 }

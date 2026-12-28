@@ -46,6 +46,14 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession, refuseFinis
 	return m.resumeLocked(bg, cur, false)
 }
 
+// isResuming reports whether a resume or restart of the session is in flight.
+func (m *Manager) isResuming(sessionID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.resuming[sessionID]
+	return ok
+}
+
 // lockResume waits until no resume or restart of the session is in flight and
 // then claims it. The returned function releases the claim.
 func (m *Manager) lockResume(ctx context.Context, sessionID string) (func(), error) {
@@ -207,6 +215,9 @@ func (m *Manager) Answer(ctx context.Context, sessionID, requestID string, a str
 	if m.hostGone(sess, time.Now()) && !m.hostAlive(sessionID) {
 		return fmt.Errorf("%w: the request can no longer be answered", store.ErrConflict)
 	}
+	if err := m.reachable(ctx, sess); err != nil {
+		return err
+	}
 	reqSeq, err := m.st.AgentRequestSeq(ctx, sessionID, requestID)
 	if err != nil {
 		return err
@@ -252,6 +263,9 @@ func (m *Manager) Interrupt(ctx context.Context, sessionID string) error {
 	}
 	if m.hostGone(sess, time.Now()) && !m.hostAlive(sessionID) {
 		return ErrNotReachable
+	}
+	if err := m.reachable(ctx, sess); err != nil {
+		return err
 	}
 	// The owner took the turn over: a pending auto resume would otherwise
 	// send a message into whatever they do next.

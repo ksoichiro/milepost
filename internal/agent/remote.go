@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/ksoichiro/milepost/internal/gitstate"
@@ -388,7 +389,7 @@ var remoteOps = map[string]remoteOp{
 		if e.Hosts == nil {
 			return nil, errNoHosts
 		}
-		return e.Hosts.Live(), nil
+		return e.Hosts.Live()
 	}),
 }
 
@@ -405,6 +406,19 @@ func implements[T any](g any) (T, error) {
 
 // Handles reports whether the kind is an operation of agent sessions.
 func (e *RemoteExecutor) Handles(kind string) bool { return remoteOps[kind] != nil }
+
+// Sessions returns the sessions whose host runs here, or false when this
+// runner cannot say.
+func (e *RemoteExecutor) Sessions() ([]string, bool) {
+	if e.Hosts == nil {
+		return nil, false
+	}
+	live, err := e.Hosts.Live()
+	if err != nil {
+		slog.Warn("runner: could not list the agent hosts", "err", err)
+	}
+	return live, err == nil
+}
 
 // Do runs a job. The error is for a job that gave no answer.
 func (e *RemoteExecutor) Do(ctx context.Context, job model.RunnerClaimedJob) (json.RawMessage, error) {

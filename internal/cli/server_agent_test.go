@@ -88,7 +88,7 @@ func TestHostSetNeedsASessionToken(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "no session token") {
 		t.Fatalf("err = %v", err)
 	}
-	if live := hosts.Live(); len(live) != 0 {
+	if live, err := hosts.Live(); err != nil || len(live) != 0 {
 		t.Fatalf("live = %v", live)
 	}
 }

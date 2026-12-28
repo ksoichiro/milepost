@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ksoichiro/milepost/internal/agent/stream"
+	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/store"
 )
 
@@ -43,6 +44,9 @@ func (m *Manager) send(ctx context.Context, sessionID, text string, imageIDs []s
 	if err != nil {
 		return err
 	}
+	if a.RunnerID != model.LocalRunnerID {
+		return m.sendStored(ctx, a, text, imageIDs, autoResume)
+	}
 	// Decided before resume: a request that waited for another one's resume
 	// also sends to a host that is still starting.
 	hostStarting := m.hostGone(a, time.Now()) && !m.hostAlive(sessionID)
@@ -51,10 +55,7 @@ func (m *Manager) send(ctx context.Context, sessionID, text string, imageIDs []s
 			return err
 		}
 	}
-	line := stream.UserMessage(text)
-	if len(refs) > 0 {
-		line = stream.UserMessageWithImages(text, refs)
-	}
+	line := messageLine(text, refs)
 	if err := m.pushCommand(ctx, sessionID, Command{Kind: "message", Line: line}, hostStarting); err != nil {
 		return err
 	}
@@ -64,6 +65,13 @@ func (m *Manager) send(ctx context.Context, sessionID, text string, imageIDs []s
 		return m.st.SetAgentChatDone(ctx, sessionID, false)
 	}
 	return nil
+}
+
+func messageLine(text string, refs []stream.ImageRef) []byte {
+	if len(refs) > 0 {
+		return stream.UserMessageWithImages(text, refs)
+	}
+	return stream.UserMessage(text)
 }
 
 // pushCommand queues c for the session's host and waits for its ack.
@@ -96,6 +104,9 @@ func (m *Manager) Shell(ctx context.Context, sessionID, command string) error {
 	}
 	a, err := m.st.GetAgentSession(ctx, sessionID)
 	if err != nil {
+		return err
+	}
+	if err := m.reachable(ctx, a); err != nil {
 		return err
 	}
 	hostStarting := m.hostGone(a, time.Now()) && !m.hostAlive(sessionID)

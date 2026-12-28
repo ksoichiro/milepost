@@ -213,6 +213,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	go agentMgr.RunSweeper(sigCtx, 30*time.Second)
 	// Worktrees that were left on a runner that was away go when it is back.
 	go agentMgr.RunCleaner(sigCtx, 30*time.Second)
+	go agentMgr.RunDeliverer(sigCtx)
 	// The gated auto-merge evaluates when a session ends and on this sweep,
 	// which picks up work that waited on the main checkout.
 	go agentMgr.RunAutoMerger(sigCtx, agent.AutoMergeSweepInterval)

@@ -22,7 +22,7 @@ import (
 const (
 	agentSessionCols = `id, task_id, conversation_id, worktree_path, branch, base_commit, model, effort,
 		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, resume_kind, attention,
-		project_id, kind, title, subject_task_id, done_at <> '', backend, runner_id, runner_repo_path`
+		project_id, kind, title, subject_task_id, done_at <> '', backend, runner_id, runner_repo_path, host_missed`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
 
@@ -38,7 +38,7 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var project sql.NullString
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ConversationID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&a.Trigger, &created, &updated, &finished, &resume, &a.ResumeKind, &a.Attention, &project, &kind, &a.Title, &a.SubjectTaskID, &a.Done, &a.Backend, &a.RunnerID, &a.RunnerRepoPath); err != nil {
+		&a.Trigger, &created, &updated, &finished, &resume, &a.ResumeKind, &a.Attention, &project, &kind, &a.Title, &a.SubjectTaskID, &a.Done, &a.Backend, &a.RunnerID, &a.RunnerRepoPath, &a.HostMissed); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
@@ -520,6 +520,10 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 	}
 	if u.State != nil {
 		add("state", string(*u.State))
+		if *u.State == model.AgentStarting {
+			// A host that is about to start was not missing.
+			sets = append(sets, "host_missed = 0")
+		}
 		if *u.State == model.AgentFinished {
 			sets = append(sets, "resume_at = ''")
 			// state_detail explains failed and stopped only. An explicit
@@ -579,6 +583,11 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 			return err
 		} else if n == 0 {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
+		}
+		if u.State != nil && *u.State == model.AgentFinished {
+			if err := withdrawMessagesTx(tx, sessionID); err != nil {
+				return err
+			}
 		}
 		if u.RetrySignIn && u.State != nil && *u.State == model.AgentFailed {
 			if err := s.scheduleSignInRestart(tx, a); err != nil {
@@ -1340,6 +1349,9 @@ func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.Di
 			if _, err := tx.Exec(`UPDATE agent_sessions SET state = ?, finished_at = ?, updated_at = ?, resume_at = '', state_detail = '' WHERE id = ?`,
 				finished, now, now, a.ID); err != nil {
 				return fmt.Errorf("finish agent session: %w", err)
+			}
+			if err := withdrawMessagesTx(tx, a.ID); err != nil {
+				return err
 			}
 			sid := a.ID
 			if err := appendActivity(tx, t.ID, actor, "agent_session", &sid, &finished); err != nil {

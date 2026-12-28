@@ -120,6 +120,16 @@ func (m *Manager) hostAlive(sessionID string) bool {
 // (design 4.3). Hosts poll every 25 seconds.
 const hostStaleAfter = 60 * time.Second
 
+// hostMissedLimit is how many heartbeats in a row of a Remote Runner must leave
+// out a session before its host counts as gone. One can be written just before
+// the host starts.
+const hostMissedLimit = 2
+
+// onRemote reports whether the session runs on another machine.
+func onRemote(a *model.AgentSession) bool {
+	return a.RunnerID != "" && a.RunnerID != model.LocalRunnerID
+}
+
 // hostGone reports whether the session has no host: it ended, or nothing was
 // heard from it for hostStaleAfter. A session that never heard from its host
 // is measured from its creation (or the last resume, which sets host_seen_at).
@@ -133,6 +143,17 @@ func (m *Manager) hostGone(a *model.AgentSession, now time.Time) bool {
 	if m.queue.Polling(a.ID) {
 		return false
 	}
+	if onRemote(a) && a.HostMissed < hostMissedLimit {
+		// Silence alone says nothing about a machine that may be away: only its
+		// runner can tell that the host is gone.
+		return false
+	}
+	return m.silent(a, now)
+}
+
+// silent reports whether nothing was heard from the session's host for
+// hostStaleAfter.
+func (m *Manager) silent(a *model.AgentSession, now time.Time) bool {
 	seen := a.CreatedAt
 	if a.HostSeenAt != nil {
 		seen = *a.HostSeenAt
