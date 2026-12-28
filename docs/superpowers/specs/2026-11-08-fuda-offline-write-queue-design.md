@@ -64,8 +64,10 @@ The task write hooks (`useUpdateTask`, `useMoveTask`, `useCreateTask`,
 2. append an entry, taking `baseUpdatedAt` from the cached detail or list row,
 3. show a "Queued" toast instead of an error.
 
-An offline-created task has no ID yet, so it is not shown in the list. It is
-listed in the queue panel (section 7) until sent.
+An offline-created task has no ID yet, so it cannot be a row of the task list.
+It is shown above the list of its project as an unsent row instead (section 7),
+and in the queue panel, until sent. (Until 2026-12-28 only the panel showed it,
+which made a creation look like it had been lost.)
 
 While entries exist, query results are overlaid: for a task whose cached
 `updated_at` equals the `baseUpdatedAt` of its first entry, the entries' `view`
@@ -123,11 +125,43 @@ ignored.
   "3 queued", or "1 needs attention" (conflict or failed). It opens the panel,
   a dialog listing every entry with its state and the actions above, and
   "Send now".
+- Unsent rows: every `create` entry of a project is shown above the project's
+  task list, in queue order, with its title and "Not sent" while it waits or
+  "Failed" when the server refused it. Where the task was created does not matter
+  (the new task row, "Add to inbox", a child task, a prevention task).
+  - They come from the queue alone. A filter, an AI search, an empty list, a
+    list that cannot be loaded and a reload do not hide them.
+  - Selecting one opens the panel, where Retry and Discard are.
+  - They are buttons outside the list, not rows of it. They have no detail,
+    checkbox, drag, field edit or agent start, `j` / `k` skip them, and the
+    task count and the group counts leave them out.
+  - A row goes away when its entry does (sent or discarded). After a flush the
+    refetched list shows the real task.
+  - "No tasks yet." is left out while an unsent row is on screen. The other
+    empty messages stay, because they explain the filter.
 - Task field editors, the new task row, drag and drop and the comment box stay
   enabled offline. The comment box disables Attach offline and notes how many
   comments wait.
 - The parent picker stays disabled offline: it searches the server. Controls for writes that are not queued keep their disabled state and
   "offline" tooltip.
+
+### How the owner uses it
+
+1. **When.** An idea comes up on the phone in a tunnel. The owner opens the
+   project and presses the "New task" button (`c` on a keyboard), or picks "Add
+   to inbox" in the palette from any screen, and types a title.
+2. **What they see.** A toast says the task is saved on this device. The task is
+   at the top of the list of the project it was created in, marked "Not sent".
+   For "Add to inbox" that is the Inbox's list, so it shows on opening the Inbox.
+   It is still there after closing and reopening the app.
+3. **What they can do with it.** Selecting the row opens "Queued changes", where
+   it can be discarded. It cannot be opened, edited or moved before it is sent.
+4. **When the connection is back.** Nothing to do: the task is sent within
+   seconds and the unsent row is replaced by the real task, in the place the
+   list's grouping gives it. A filter may hide the real task as it hides any
+   other.
+5. **When the server refuses it.** The row says "Failed". Selecting it shows the
+   reason with Retry and Discard. Discard asks first and shows the text.
 
 ## 8. Tests
 
@@ -138,4 +172,7 @@ ignored.
 - Hooks: offline edit is queued and stays on screen across a refetch.
 - Panel: conflict choices, retry, confirmed discard.
 - Server: the stale-edit 409 detail keeps the phrase the client matches.
-- E2E: go offline, edit, come back, see the change on the server.
+- Unsent rows: waiting and failed, only in their own project, with a filter and
+  with an empty list, gone after sending and after discarding.
+- E2E: go offline, edit, come back, see the change on the server. Create
+  offline, reload, see the unsent row, come back, see one real task.

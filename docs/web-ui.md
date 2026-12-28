@@ -108,7 +108,8 @@ not in the list.
   pull request is refused with a toast and the form keeps what you typed.
   Cancel or `Esc` closes the form. The × on a row removes a PR after a
   confirmation.
-- Create: `c`, or "New task" in the palette.
+- Create: `c`, or "New task" in the palette. It also works without a connection
+  (see "Working offline" below).
 - Keyboard shortcuts: `?`, or "Keyboard shortcuts" in the palette, opens the
   list of every key. `Esc` closes it.
 - Reorder: drag a row. Dropping it into another group changes its priority,
@@ -146,6 +147,29 @@ not in the list.
   progress when started.
 - Finished tasks are hidden. `h` shows or hides them.
 - The full key list is under "Keyboard shortcuts" below.
+
+### Working offline
+
+Without a connection to the server the top bar (the Rail on a wide screen) shows
+"Offline". You can still create tasks, edit their fields, move them and write
+comments. These changes are kept on the device, also when you reload or close
+the app, and are sent in order once the server answers again.
+
+- A task you create offline shows at the top of its project's list, marked "Not
+  sent". This includes child tasks and tasks from "Add to inbox", which show in
+  the Inbox's list. A filter does not hide it. It has no ID yet, so it cannot be
+  opened, edited, moved or ticked, and the task count leaves it out.
+- The "N queued" badge next to "Offline" counts all waiting changes. Click it, or
+  an unsent task, to open "Queued changes": it lists them, "Send now" tries at
+  once, and Discard drops one after a confirmation.
+- When the connection is back there is nothing to do. The changes are sent
+  within seconds, and an unsent task is replaced by the real one, in its normal
+  place in the list.
+- If the server refuses a new task, its row says "Failed" and the badge says "1
+  needs attention". Open it to read the reason, then press Retry or Discard.
+- If a task you edited offline was changed elsewhere meanwhile, "Queued changes"
+  shows both versions: choose "Use mine" or "Use the server's".
+- Images, labels, milestones, settings and agent actions need a connection.
 
 ## Keyboard shortcuts
 

@@ -120,3 +120,17 @@ test("aFailedEntryCanBeRetriedOrDiscardedAfterConfirming", async () => {
   await user.click(within(dialog).getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(getEntries()).toEqual([]));
 });
+
+test("thePanelStaysClosedForAnEntryQueuedAfterTheLastOneWasDiscarded", async () => {
+  await enqueue({ kind: "comment", prefix: "MOD", taskId: "MOD-1", body: "first" });
+  const user = userEvent.setup();
+  mount();
+  await user.click(await screen.findByRole("button", { name: /Queued changes/ }));
+  await user.click(await screen.findByRole("button", { name: "Discard" }));
+  await waitFor(() => expect(getEntries()).toEqual([]));
+
+  await enqueue({ kind: "comment", prefix: "MOD", taskId: "MOD-1", body: "second" });
+
+  expect(await screen.findByRole("button", { name: /Queued changes/ })).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
