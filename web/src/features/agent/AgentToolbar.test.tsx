@@ -37,11 +37,15 @@ function serve(
     const pull_requests = opts.pullRequests.map((pr, i) => ({
       id: `pr${i}`,
       url: `https://github.com/o/r/pull/${i + 1}`,
+      number: i + 1,
       agent_id: "",
       branch: "",
       ...pr,
     }));
     server.use(
+      http.post("*/api/v1/tasks/MOD-1/pull-requests/refresh", () =>
+        HttpResponse.json({ id: "t", display_id: "MOD-1", pull_requests }),
+      ),
       http.get("*/api/v1/tasks/MOD-1", () =>
         HttpResponse.json({ id: "t", display_id: "MOD-1", pull_requests }),
       ),
@@ -340,3 +344,62 @@ test("review explains the Codex command restriction", async () => {
     screen.getByText("Codex chats run commands in a read-only sandbox without approvals."),
   ).toBeInTheDocument();
 });
+
+test("no pull request links when none are recorded", async () => {
+  serve({ pullRequests: [] });
+  renderToolbar();
+  await screen.findByText("Your turn");
+  expect(screen.queryByRole("link", { name: /Pull request/ })).not.toBeInTheDocument();
+});
+
+test.each(["running", "idle", "finished"] as const)(
+  "all pull requests remain visible when %s",
+  async (state) => {
+    serve({
+      pullRequests: [
+        { number: 1, state: "OPEN", agent_id: "s1" },
+        { number: 2, state: "MERGED", agent_id: "other" },
+        { number: 3, state: "CLOSED", agent_id: "" },
+      ],
+    });
+    renderToolbar(session({ state }));
+    for (const number of [1, 2, 3]) {
+      const link = await screen.findByRole("link", { name: `Pull request #${number}` });
+      expect(link).toHaveAttribute("href", `https://github.com/o/r/pull/${number}`);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link.getAttribute("rel")).toContain("noopener");
+      expect(link.querySelector("svg")).toHaveAttribute(
+        "data-state",
+        ["open", "merged", "closed"][number - 1],
+      );
+    }
+  },
+);
+
+test("one unrelated pull request is visible and refreshed", async () => {
+  serve({ pullRequests: [{ number: 42, agent_id: "other", state: "OPEN" }] });
+  const refresh = vi.fn(() =>
+    HttpResponse.json({
+      id: "t",
+      display_id: "MOD-1",
+      pull_requests: [
+        { id: "pr0", number: 42, url: "https://github.com/o/r/pull/42", state: "MERGED" },
+      ],
+    }),
+  );
+  server.use(http.post("*/api/v1/tasks/MOD-1/pull-requests/refresh", refresh));
+  renderToolbar();
+  const link = await screen.findByRole("link", { name: "Pull request #42" });
+  await waitFor(() => expect(link.querySelector("svg")).toHaveAttribute("data-state", "merged"));
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+test("newly linked pull requests appear without reloading", async () => {
+  serve({ pullRequests: [] });
+  renderToolbar();
+  await screen.findByText("Your turn");
+  serve({ pullRequests: [{ number: 9, state: "OPEN" }] });
+  expect(
+    await screen.findByRole("link", { name: "Pull request #9" }, { timeout: 7000 }),
+  ).toBeInTheDocument();
+}, 10000);

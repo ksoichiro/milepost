@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   useAgentChanges,
   useAgentSession,
@@ -6,6 +6,9 @@ import {
   useRunningFinish,
   useTask,
 } from "../../api/queries";
+import { useRefreshPullRequests } from "../../api/mutations";
+import { PRStatusIcon } from "../pull-requests/PRStatusIcon";
+import { prWords } from "../pull-requests/prStatus";
 import type { AgentSession } from "../../api/types";
 import { copyText } from "../../lib/clipboard";
 import { sessionLink } from "../../lib/sessionLink";
@@ -77,7 +80,13 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
   // Only pull requests tied to a session count (as in the server's finish
   // candidates): one recorded as a reference does not turn Finish into Merge
   // and finish.
-  const hasPullRequest = (useTask(taskId).data?.pull_requests ?? []).some((pr) =>
+  const pullRequests = useTask(taskId, 5000).data?.pull_requests ?? [];
+  const refreshPullRequests = useRefreshPullRequests().mutate;
+  const hasPullRequests = pullRequests.length > 0;
+  useEffect(() => {
+    if (hasPullRequests && online) refreshPullRequests(taskId);
+  }, [taskId, hasPullRequests, online, refreshPullRequests]);
+  const hasPullRequest = pullRequests.some((pr) =>
     sessions.some(
       (candidate) =>
         pr.agent_id === candidate.id || (candidate.branch !== "" && pr.branch === candidate.branch),
@@ -162,6 +171,19 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
         </ToolbarAction>
       )}
       <AgentJobs taskId={taskId} />
+      {pullRequests.map((pr) => (
+        <a
+          key={pr.id}
+          className={styles.button}
+          aria-label={`Pull request #${pr.number}`}
+          title={`${pr.url} ${prWords(pr, { glyphs: false })}`.trim()}
+          href={pr.url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <PRStatusIcon pr={pr} />#{pr.number}
+        </a>
+      ))}
       <span className={styles.spacer} />
       {canFinish && canMerge && (
         <ToolbarAction label={blockedReason ?? MERGE_HINT}>

@@ -554,3 +554,10 @@ client needs to manage tasks and comments or record related work such as a pull 
 sees the GitHub repository URL of each granted project. After Authorize, the
 browser returns to the client. This is separate from Web UI authentication;
 it does not give the client the owner's credential.
+
+In the Agent tab, the session toolbar shows every pull request linked to the
+task, including references and merged or closed pull requests. Press a status
+icon and PR number to open GitHub in a new tab before merging. Links wrap on
+narrow screens and stay above the scrolling conversation. Newly linked pull
+requests appear automatically, including while the agent is working. Opening
+the tab refreshes their GitHub status. No links appear when none are recorded.
