@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -16,10 +17,19 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/mcpoauth"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/server"
 	"github.com/ksoichiro/milepost/internal/store"
 	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
+
+// runnerOrigin is a runner whose checkouts have another origin than the
+// server's own disk shows.
+type runnerOrigin struct{ runner.Local }
+
+func (runnerOrigin) OriginURL(context.Context, string) string {
+	return "https://github.com/runner/r"
+}
 
 func TestRemoteOAuthMCP(t *testing.T) {
 	t.Parallel()
@@ -54,7 +64,7 @@ func TestRemoteOAuthMCP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := server.New(st, server.Options{Token: owner, MCPAllowRemote: true, MCPOAuth: o})
+	h := server.New(st, server.Options{Token: owner, MCPAllowRemote: true, MCPOAuth: o, RepoReader: runnerOrigin{}})
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
 
@@ -176,8 +186,9 @@ func TestRemoteOAuthMCP(t *testing.T) {
 	if got := invoke(roSession, "list_tasks", nil, false); !strings.Contains(got, "OWNER example") || strings.Contains(got, "SECRET example") {
 		t.Fatal("task list was not grant-scoped")
 	}
-	// A remote client cannot use the server's paths, only the repository URL.
-	if got := invoke(roSession, "list_projects", nil, false); !strings.Contains(got, "repo_url") || !strings.Contains(got, "https://github.com/o/r") ||
+	// A remote client cannot use the server's paths, only the repository URL,
+	// which comes from the RepoReader and not from the server's disk.
+	if got := invoke(roSession, "list_projects", nil, false); !strings.Contains(got, "repo_url") || !strings.Contains(got, "https://github.com/runner/r") ||
 		strings.Contains(got, "repo_path") || strings.Contains(got, repoDir) || strings.Contains(got, "SECRET") {
 		t.Fatalf("scoped projects = %s", got)
 	}

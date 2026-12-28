@@ -43,6 +43,10 @@ has to fill it in.
   minute.
 - **Read on the server.** The stdio MCP server may talk to a milepost on
   another machine, so the MCP layer must not run git itself.
+- **Through `runner.RepoReader`.** Both servers read the origin with its
+  `OriginURL`, as the REST list does, so a project whose checkout is on another
+  machine gets the same answer from each. The store receives the function and
+  runs no git itself.
 - **`store.ListProjects` stays free of git.** The disk screen, the hooks and
   the OAuth consent call it or its endpoint for other reasons.
 - **The raw remote is never returned**, in any field or error. To clone,

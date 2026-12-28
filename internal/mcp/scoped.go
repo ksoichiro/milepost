@@ -10,14 +10,16 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/mcpoauth"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/store"
 )
 
-// NewScopedServer deliberately registers no unscoped tool or resource.
-func NewScopedServer(version string) *mcp.Server {
+// NewScopedServer deliberately registers no unscoped tool or resource. repos
+// reads the origin of the granted projects' checkouts.
+func NewScopedServer(version string, repos runner.RepoReader) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "milepost", Version: version}, nil)
 	addScoped(s, "list_projects", "List granted Milepost projects. repo_url is the project's GitHub repository, empty when unknown.", func(ctx context.Context, t *store.MCPTasks, _ struct{}) ([]store.MCPProject, error) {
-		return t.Projects(ctx)
+		return t.Projects(ctx, repos.OriginURL)
 	})
 	type listInput struct {
 		Project string `json:"project,omitempty" jsonschema:"Project prefix; omit to search all granted projects"`

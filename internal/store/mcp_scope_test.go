@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os/exec"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/repourl"
 )
 
 func TestScopedMCPTasks(t *testing.T) {
@@ -21,7 +23,7 @@ func TestScopedMCPTasks(t *testing.T) {
 	ro := s.MCPTasks([]string{first.ProjectID}, false, "mcp:client")
 	rw := s.MCPTasks([]string{first.ProjectID}, true, "mcp:client")
 
-	projects, err := ro.Projects(ctx)
+	projects, err := ro.Projects(ctx, func(context.Context, string) string { return "" })
 	if err != nil || len(projects) != 1 || projects[0].Prefix != "OWN" {
 		t.Fatalf("projects: %+v, %v", projects, err)
 	}
@@ -109,9 +111,17 @@ func TestScopedMCPProjectsRepoURL(t *testing.T) {
 			granted = append(granted, got.ID)
 		}
 	}
-	projects, err := s.MCPTasks(granted, false, "mcp:client").Projects(ctx)
+	var asked []string
+	projects, err := s.MCPTasks(granted, false, "mcp:client").Projects(ctx, func(ctx context.Context, repo string) string {
+		asked = append(asked, repo)
+		return repourl.Origin(ctx, repo)
+	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The project outside the grant and the one without a path are not looked up.
+	if len(asked) != 3 {
+		t.Errorf("looked up %v", asked)
 	}
 	urls := map[string]string{}
 	for _, p := range projects {

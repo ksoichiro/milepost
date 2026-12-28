@@ -31,8 +31,8 @@ the first `list_projects` call and use a new `t.TempDir()` for each case.
     an origin and with a local path as origin; credentials in the origin do
     not appear in the marshalled result.
   - `internal/store/mcp_scope.go`: add `RepoURL` (`repo_url`, no `omitempty`)
-    to `MCPProject`. In `Projects`, call `repourl.Origin` for allowed projects
-    only, after `ListProjects` has returned, so no transaction is open while
+    to `MCPProject`. In `Projects`, call the origin lookup for allowed projects
+    only (the caller passes `runner.RepoReader.OriginURL`), after `ListProjects` has returned, so no transaction is open while
     git runs. The comment on `MCPTasks` keeps "never returns local repository
     paths" and says that the GitHub URL is returned.
   - `internal/server/oauth_test.go`, `TestRemoteOAuthMCP`: give the granted
