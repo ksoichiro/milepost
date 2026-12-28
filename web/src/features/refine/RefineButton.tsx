@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useStartRefine, useStopRefinement } from "../../api/mutations";
 import { useRefineStatus } from "../../api/queries";
 import type { TaskDetail } from "../../api/types";
+import { RunnerWaitNotice } from "../runners/RunnerWaitNotice";
 import styles from "../task-detail/TaskHeader.module.css";
 import { BACKEND_LABELS, isBackend, type Backend } from "./backends";
 import menu from "./RefineButton.module.css";
@@ -11,6 +12,30 @@ import menu from "./RefineButton.module.css";
 function elapsed(since: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - new Date(since).getTime()) / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function useRefineWait(refinementId: string | undefined) {
+  const status = useRefineStatus();
+  return status.data?.running?.find((run) => run.refinement_id === refinementId)?.runner_wait;
+}
+
+// Why a refine has not begun, when it waits for a runner. The reason is a
+// sentence, too long for the header the button is in.
+export function RefineWaitNotice({ task }: { task: TaskDetail }) {
+  const stop = useStopRefinement();
+  const running = task.refinements?.find((run) => run.state === "running");
+  const wait = useRefineWait(running?.id);
+  if (running === undefined || wait === undefined) return null;
+  return (
+    <RunnerWaitNotice
+      what="Refine"
+      wait={wait}
+      canceling={stop.isPending}
+      onCancel={() =>
+        stop.mutate({ id: task.display_id, prefix: task.prefix, refinementId: running.id })
+      }
+    />
+  );
 }
 
 export function RefineButton({ task }: { task: TaskDetail }) {
@@ -56,6 +81,7 @@ export function RefineButton({ task }: { task: TaskDetail }) {
     : !processStarted || startedAt === null
       ? "Waiting..."
       : `Refining... ${elapsed(startedAt, now)}`;
+  const wait = useRefineWait(running?.id);
   const choosable = backends.length > 1;
   const primaryTitle =
     unavailable || primary === undefined || !choosable
@@ -99,7 +125,7 @@ export function RefineButton({ task }: { task: TaskDetail }) {
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       )}
-      {running !== undefined && (
+      {running !== undefined && wait === undefined && (
         // No confirmation: stopping is cheap and Retry starts it again.
         <button
           type="button"

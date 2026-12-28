@@ -7,9 +7,10 @@ import type { components } from "../../api/schema";
 import { toast } from "../../components/Toast";
 import { tasks } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
+import { offlineWait } from "../../test/runners";
 import { server } from "../../test/server";
 import { refinement } from "./fixtures";
-import { RefineButton } from "./RefineButton";
+import { RefineButton, RefineWaitNotice } from "./RefineButton";
 
 type Schemas = components["schemas"];
 
@@ -320,4 +321,53 @@ test("noStopButtonWhileIdle", async () => {
 
   expect(await screen.findByRole("button", { name: "Refine" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+});
+
+test("aRefineThatWaitsForARunnerSaysWhyAndCanBeCanceled", async () => {
+  const user = userEvent.setup();
+  const run = refinement({ state: "running", process_started_at: null, comment_id: null });
+  let stopped = 0;
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () => HttpResponse.json(detailWith([run]))),
+    http.get("*/api/v1/refine/status", () =>
+      HttpResponse.json({
+        available: true,
+        backends: [{ name: "claude", available: true }],
+        default_backend: "claude",
+        default_language: "",
+        model: null,
+        running: [
+          {
+            refinement_id: run.id,
+            display_id: "MOD-1",
+            project_prefix: "MOD",
+            title: "t",
+            queued: false,
+            started_at: "2026-12-01T05:00:00Z",
+            runner_wait: offlineWait,
+          },
+        ],
+      }),
+    ),
+    http.post("*/api/v1/tasks/MOD-1/refinements/:id/stop", () => {
+      stopped++;
+      return HttpResponse.json({ ...run, state: "stopped" });
+    }),
+  );
+  function Notice() {
+    const task = useTask("MOD-1").data;
+    return task ? (
+      <>
+        <RefineButton task={task} />
+        <RefineWaitNotice task={task} />
+      </>
+    ) : null;
+  }
+  renderWithProviders(<Notice />);
+  expect(
+    await screen.findByText(/Waiting for a runner\. studio is offline since/),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Waiting..." })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(stopped).toBe(1));
 });

@@ -6,6 +6,7 @@ export const preferenceSections = [
   { id: "browser", label: "This browser" },
   { id: "server", label: "Server" },
   { id: "work-kinds", label: "Work kinds" },
+  { id: "runners", label: "Runners" },
   { id: "binaries", label: "Claude Code and Codex" },
   { id: "update", label: "Server update" },
 ] as const;

@@ -6,6 +6,7 @@ import type { components } from "../../api/schema";
 import { toast } from "../../components/Toast";
 import { agentJob } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
+import { runner } from "../../test/runners";
 import { server } from "../../test/server";
 import { FinishDialog } from "./FinishDialog";
 import { selectOption } from "../../test/select";
@@ -250,4 +251,42 @@ test("finishShowsASpinnerWhileCheckingPullRequests", async () => {
   release();
   await screen.findByRole("checkbox", { name: /#1/ });
   expect(screen.queryByTestId("candidates-spinner")).not.toBeInTheDocument();
+});
+
+test("finishOnAnOfflineRunnerWarnsThatUnpushedCommitsStayThere", async () => {
+  candidates([]);
+  server.use(
+    http.get("*/api/v1/runners", () =>
+      HttpResponse.json([
+        runner("studio", { online: false, status: "offline" }),
+        runner("laptop", { online: false, status: "offline" }),
+      ]),
+    ),
+  );
+  renderWithProviders(
+    <FinishDialog
+      taskId="MOD-1"
+      sessions={[
+        { runner_id: "id-studio", state: "idle" },
+        { runner_id: "id-laptop", state: "finished" },
+      ]}
+      onClose={vi.fn()}
+    />,
+  );
+  expect(
+    await screen.findByText(/^studio is offline\. Commits that were not pushed stay/),
+  ).toBeInTheDocument();
+});
+
+test("finishOnThisServerSaysNothingAboutRunners", async () => {
+  candidates([pr(1)]);
+  renderWithProviders(
+    <FinishDialog
+      taskId="MOD-1"
+      sessions={[{ runner_id: "local", state: "idle" }]}
+      onClose={vi.fn()}
+    />,
+  );
+  await screen.findByRole("checkbox", { name: /#1/ });
+  expect(screen.queryByText(/is offline/)).toBeNull();
 });

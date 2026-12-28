@@ -6,8 +6,10 @@ import type { components } from "../../api/schema";
 import { toast } from "../../components/Toast";
 import { agentJob, autoStartFixture, tasks } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
+import { projectRunner, serveProjectRunners } from "../../test/runners";
 import { server } from "../../test/server";
 import { BulkStartDialog } from "./BulkStartDialog";
+import { selectOption } from "../../test/select";
 
 type Schemas = components["schemas"];
 
@@ -151,4 +153,14 @@ test("sendsTheChosenBackendChoicesToEveryTask", async () => {
   await waitFor(() => expect(bodies).toHaveLength(2));
   expect(bodies[0]?.body.permission_mode).toBe(bodies[1]?.body.permission_mode);
   expect(bodies[0]?.body.permission_mode).toBeTruthy();
+});
+
+test("aChosenRunnerIsSentForEveryTask", async () => {
+  const user = userEvent.setup();
+  serveProjectRunners([projectRunner("local"), projectRunner("studio")]);
+  const bodies = captureStarts();
+  renderDialog([one, two]);
+  await selectOption(user, await screen.findByRole("combobox", { name: "Runner" }), "studio");
+  await user.click(await startButton(/^Start 2/));
+  await waitFor(() => expect(bodies.map((b) => b.body.runner)).toEqual(["studio", "studio"]));
 });

@@ -19,6 +19,7 @@ import type {
   ChatStartInput,
   DiskWorktree,
   MergeMethod,
+  ProjectRunnerInput,
 } from "./types";
 
 export * from "./mutations.tasks";
@@ -1008,5 +1009,115 @@ export function useRemoveWorktree() {
     (qc) => {
       void qc.invalidateQueries({ queryKey: queryKeys.worktrees });
     },
+  );
+}
+
+function settleRunners(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: queryKeys.runners });
+  void qc.invalidateQueries({ queryKey: queryKeys.runnerJobs });
+  void qc.invalidateQueries({ queryKey: queryKeys.runnerDefaults });
+}
+
+export function useCreateRunner() {
+  return useReportedMutation(
+    async (name: string) => expectData(await api.POST("/api/v1/runners", { body: { name } })),
+    settleRunners,
+    // The dialog shows the failure next to the name.
+    () => true,
+  );
+}
+
+export function useRenewRunnerCode() {
+  return useReportedMutation(
+    async (name: string) =>
+      expectData(await api.POST("/api/v1/runners/{name}/code", { params: { path: { name } } })),
+    settleRunners,
+    () => true,
+  );
+}
+
+export function useSetRunnerEnabled() {
+  return useReportedMutation(
+    async ({ name, enabled }: { name: string; enabled: boolean }) =>
+      expectData(
+        await api.PATCH("/api/v1/runners/{name}", {
+          params: { path: { name } },
+          body: { enabled },
+        }),
+      ),
+    settleRunners,
+  );
+}
+
+export function useRevokeRunner() {
+  return useReportedMutation(
+    async (name: string) =>
+      expectData(await api.POST("/api/v1/runners/{name}/revoke", { params: { path: { name } } })),
+    (qc) => {
+      settleRunners(qc);
+      // It leaves the lists of the projects, and its sessions end.
+      invalidateProjects(qc);
+    },
+    () => true,
+  );
+}
+
+export function useCancelRunnerJob() {
+  return useReportedMutation(
+    async (id: string) =>
+      expectData(await api.POST("/api/v1/runner-jobs/{id}/cancel", { params: { path: { id } } })),
+    (qc) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.runnerJobs });
+      void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
+      void qc.invalidateQueries({ queryKey: queryKeys.tasksAll });
+    },
+  );
+}
+
+export function useSetRunnerDefaults() {
+  return useReportedMutation(
+    async (runners: string[]) =>
+      expectData(await api.PUT("/api/v1/runner-defaults", { body: { runners } })),
+    (qc) => void qc.invalidateQueries({ queryKey: queryKeys.runnerDefaults }),
+  );
+}
+
+export function useSetProjectRunners(prefix: string) {
+  return useReportedMutation(
+    async (runners: ProjectRunnerInput[]) =>
+      expectData(
+        await api.PUT("/api/v1/projects/{prefix}/runners", {
+          params: { path: { prefix } },
+          body: { runners },
+        }),
+      ),
+    // Also refreshes the list itself, which is under the same key.
+    invalidateProjects,
+    // The section shows the failure: it says which rule the list breaks.
+    () => true,
+  );
+}
+
+// Takes back a start that still waits for a runner. The session is removed and
+// the task gets its earlier status back.
+export function useCancelAgentStart() {
+  return useReportedMutation(
+    async (sessionId: string) => {
+      await api.POST("/api/v1/agent-sessions/{sid}/stop", {
+        params: { path: { sid: sessionId } },
+      });
+    },
+    (qc, sessionId) => settleAgent(qc, undefined, sessionId),
+  );
+}
+
+export function useWithdrawAgentMessage(sessionId: string) {
+  return useReportedMutation(
+    async (messageId: string) => {
+      await api.DELETE("/api/v1/agent-sessions/{sid}/messages/{message}", {
+        params: { path: { sid: sessionId, message: messageId } },
+      });
+    },
+    (qc) => void qc.invalidateQueries({ queryKey: queryKeys.agentMessages(sessionId) }),
   );
 }

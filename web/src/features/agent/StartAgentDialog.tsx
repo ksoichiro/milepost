@@ -20,6 +20,8 @@ import { useImageAttachments } from "./useImageAttachments";
 import { limitResetsAt, resetLabel } from "./usage";
 import { BACKENDS, backendLabel, choiceLabel, type Backend } from "./choices";
 import { useAgentChoices } from "./useAgentChoices";
+import { RunnerField } from "../runners/RunnerField";
+import { useRunnerChoice } from "../runners/useRunnerChoice";
 import { ButtonIcon } from "../../components/ButtonIcon";
 import { Play } from "lucide-react";
 
@@ -96,6 +98,7 @@ export function StartAgentDialog({
           kindText,
         )
       : "");
+  const runner = useRunnerChoice(task.prefix, repoPath);
   const { backend, setBackend, choices, edit, options, remember } = useAgentChoices();
   // Branches of the tasks that block this one: a new session may start from
   // one of them instead of the default branch. The newest branch of an open
@@ -141,6 +144,7 @@ export function StartAgentDialog({
       ...(choices.model !== "" && { model: choices.model }),
       ...(choices.effort !== "" && { effort: choices.effort }),
       permission_mode: choices.mode,
+      ...runner.input,
       ...(baseBranch !== "" && { base_branch: baseBranch }),
     };
     remember();
@@ -198,7 +202,7 @@ export function StartAgentDialog({
         >
           <Dialog.Title className={styles.title}>Start {task.display_id} agent</Dialog.Title>
           <p className={styles.repo}>
-            <code>{repoPath}</code> (new worktree)
+            <code>{runner.path}</code> (new worktree)
           </p>
           <form
             className={styles.form}
@@ -220,6 +224,7 @@ export function StartAgentDialog({
             </label>
             <AttachmentList attached={attached} />
             <AttachmentErrors attached={attached} />
+            <RunnerField choice={runner} disabled={pending} />
             <div className={styles.selects}>
               <label className={styles.field}>
                 Backend

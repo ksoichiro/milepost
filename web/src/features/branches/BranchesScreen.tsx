@@ -274,7 +274,8 @@ function BranchList({ prefix, highlight }: { prefix: string; highlight?: string 
         </p>
       ))}
       {rows.length === 0 ? (
-        <p className={styles.empty}>No branches.</p>
+        // With an error, whether there are branches is not known.
+        errors.length === 0 && <p className={styles.empty}>No branches.</p>
       ) : (
         <ul className={styles.list} aria-label="Branches">
           {rows.map((branch) => (

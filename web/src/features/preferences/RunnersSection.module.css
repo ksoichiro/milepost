@@ -1,0 +1,170 @@
+.list,
+.jobs,
+.tools {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.runner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+
+/* The dot repeats what the text says, so color is not the only sign. */
+.status::before {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-round);
+  background: var(--fg-faint);
+  content: "";
+}
+
+.status[data-status="online"]::before {
+  background: var(--ok);
+}
+
+.status[data-status="offline"]::before,
+.status[data-status="needs_update"]::before,
+.status[data-status="server_older"]::before {
+  background: var(--warn);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+
+.tools > li[data-missing] {
+  color: var(--warn);
+}
+
+.jobs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.job {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--text-md);
+}
+
+.jobText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  color: var(--accent);
+}
+
+.small {
+  height: var(--control-md);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.small:hover:enabled {
+  border-color: var(--fg-faint);
+}
+
+.small:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.small:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (pointer: coarse) {
+  .small {
+    height: var(--control-touch);
+  }
+}
+
+.add {
+  align-self: flex-start;
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.command > code {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+.step {
+  padding-left: var(--space-1);
+}
+
+.step > p {
+  margin: 0 0 var(--space-2);
+}

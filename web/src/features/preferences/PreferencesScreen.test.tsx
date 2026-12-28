@@ -52,7 +52,14 @@ test("jumpListHasEverySectionAndMovesToItsHeading", async () => {
   const labels = within(nav)
     .getAllByRole("link")
     .map((link) => link.textContent);
-  expect(labels).toEqual(["Help", "This browser", "Server", "Work kinds", "Claude Code and Codex"]);
+  expect(labels).toEqual([
+    "Help",
+    "This browser",
+    "Server",
+    "Work kinds",
+    "Runners",
+    "Claude Code and Codex",
+  ]);
   for (const label of labels) {
     const heading = await screen.findByRole("heading", { level: 2, name: label ?? "" });
     expect(heading.closest("section")?.id).not.toBe("");

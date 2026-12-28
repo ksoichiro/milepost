@@ -4,7 +4,7 @@ import type { TaskDetail } from "../../api/types";
 import { copyTaskId } from "../../lib/launchText";
 import { useAutosave } from "../../lib/useAutosave";
 import { AGENT_BUSY, FINISH_RUNNING } from "../agent/useAgentStart";
-import { RefineButton } from "../refine/RefineButton";
+import { RefineButton, RefineWaitNotice } from "../refine/RefineButton";
 import { TitleMarquee } from "../../components/TitleMarquee";
 import { useTitleOverflow } from "../../lib/marquee";
 import styles from "./TaskHeader.module.css";
@@ -130,6 +130,7 @@ export function TaskHeader({
           <X size={16} aria-hidden />
         </button>
       </div>
+      <RefineWaitNotice task={task} />
       <div className={styles.titleWrap}>
         <input
           ref={input}

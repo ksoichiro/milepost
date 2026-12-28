@@ -196,7 +196,9 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
         </ToolbarAction>
       )}
       {merging && <MergeDialog taskId={taskId} onClose={() => setMerging(false)} />}
-      {finishing && <FinishDialog taskId={taskId} onClose={() => setFinishing(false)} />}
+      {finishing && (
+        <FinishDialog taskId={taskId} sessions={sessions} onClose={() => setFinishing(false)} />
+      )}
       {(reviewing || (reviewRequested && !finished && canRun)) && (
         <ReviewDialog
           taskId={taskId}

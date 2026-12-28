@@ -1,16 +1,19 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from "react";
-import { queryKeys, useAgentStatus } from "../../api/queries";
+import { useCancelAgentStart } from "../../api/mutations";
+import { queryKeys, useAgentStatus, useSessionRunner } from "../../api/queries";
 import type { AgentEvent, AgentSession } from "../../api/types";
 import styles from "./Conversation.module.css";
 import { ActivityBar } from "./ActivityBar";
 import { Timeline } from "./ConversationTimeline";
 import { slashCommands } from "./slashCommands";
 import { MessageBox } from "./MessageBox";
+import { PendingMessages } from "./PendingMessages";
 import { ReplySuggestions } from "./ReplySuggestions";
 import { ResumeCard } from "./ResumeCard";
 import { buildTimeline, type TimelineItem } from "./timeline";
 import { needsOlder } from "./needsOlder";
+import { RunnerOfflineNotice, RunnerWaitNotice } from "../runners/RunnerWaitNotice";
 import { rewindTarget } from "./rewindTarget";
 import { SentProvider } from "./sentSignal";
 import { useAgentStream } from "./useAgentStream";
@@ -87,6 +90,8 @@ export function Conversation({
   const status = useAgentStatus().data;
   const unavailable = status?.available === false ? status.reason : undefined;
   const question = questionPending(items);
+  const { wait } = useSessionRunner(live);
+  const cancelStart = useCancelAgentStart();
   // A pending card or the meter's inputs can lie beyond the first page (a busy
   // subagent fills it), and neither is scrolled to, so the Timeline's own
   // triggers never fetch them. Keyed on loadingOlder, this chains pages. A
@@ -113,7 +118,20 @@ export function Conversation({
       />
       {live.resume_at != null && <ResumeCard session={live} />}
       <div className={styles.dock}>
-        <ActivityBar session={live} question={question} events={events} />
+        {wait !== undefined &&
+          (state === "starting" ? (
+            <RunnerWaitNotice
+              wait={wait}
+              canceling={cancelStart.isPending}
+              onCancel={() => cancelStart.mutate(initial.id)}
+            />
+          ) : (
+            <RunnerOfflineNotice wait={wait} />
+          ))}
+        {wait !== undefined && state !== "starting" && (
+          <PendingMessages sessionId={initial.id} runner={wait.runner} />
+        )}
+        <ActivityBar session={live} question={question} events={events} held={wait !== undefined} />
         {unavailable === undefined && (
           <ReplySuggestions sessionId={initial.id} items={items} sessionState={state} />
         )}
