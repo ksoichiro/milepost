@@ -51,6 +51,11 @@ const (
 	ReasonCIFailing  = "GitHub CI is failing"
 )
 
+// CheckDirName is the directory of the checks under the root of the worktrees.
+// It is hidden, so it is never taken for a project's directory of session
+// worktrees.
+const CheckDirName = ".checks"
+
 // MergeCheck runs the auto-merge check of a branch (gated auto-merge design,
 // section 4): it merges the branch tip into the main branch in a throwaway
 // detached worktree and runs the project's check command there, so the check

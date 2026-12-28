@@ -35,6 +35,8 @@ func mapErr(err error) error {
 		return huma.Error409Conflict(detail(err, store.ErrConflict))
 	case errors.Is(err, store.ErrInvalid):
 		return huma.Error422UnprocessableEntity(detail(err, store.ErrInvalid))
+	case errors.Is(err, store.ErrUnavailable):
+		return huma.Error503ServiceUnavailable(detail(err, store.ErrUnavailable))
 	default:
 		slog.Error("internal error", "err", err)
 		return huma.Error500InternalServerError("internal server error")

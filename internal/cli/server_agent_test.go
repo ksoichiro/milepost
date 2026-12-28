@@ -1,9 +1,13 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/ksoichiro/milepost/internal/agent"
+	"github.com/ksoichiro/milepost/internal/binaries"
 	"github.com/ksoichiro/milepost/internal/config"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/store"
@@ -69,5 +73,45 @@ func TestFailInterruptedAgentJobs(t *testing.T) {
 	// A job that already ended keeps its outcome.
 	if got, err := st.GetAgentJob(ctx, done.ID); err != nil || got.State != model.AgentJobSucceeded {
 		t.Errorf("finished job = %+v, err %v", got, err)
+	}
+}
+
+// TestHostSetNeedsASessionToken: without it the host would talk to the server
+// with whatever this machine is configured with.
+func TestHostSetNeedsASessionToken(t *testing.T) {
+	cfg := config.Config{DataDir: t.TempDir(), Token: "of this machine"}
+	hosts, err := newHostSet(cfg, binaries.New(nil, nil), "https://milepost.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = hosts.Launch(t.Context(), agent.SessionLaunch{SessionID: "01J00000000000000000000000"})
+	if err == nil || !strings.Contains(err.Error(), "no session token") {
+		t.Fatalf("err = %v", err)
+	}
+	if live := hosts.Live(); len(live) != 0 {
+		t.Fatalf("live = %v", live)
+	}
+}
+
+func TestRemoteExecutorMakesRepositories(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	for _, k := range []string{"AUTHOR", "COMMITTER"} {
+		t.Setenv("GIT_"+k+"_NAME", "t")
+		t.Setenv("GIT_"+k+"_EMAIL", "t@example.com")
+	}
+	var cfg config.Config
+	cfg.Repos.Dir = filepath.Join(t.TempDir(), "repos")
+	cfg.GitHub.GhPath = "/none/gh"
+	e := newRemoteExecutor(cfg, nil, func(string) (string, error) { return "", os.ErrNotExist })
+	dir, err := e.CreateRepo(t.Context(), agent.RepoCreate{Prefix: "RUN", Name: "Runners", Owner: "job"})
+	if err != nil || dir != filepath.Join(cfg.Repos.Dir, "run") {
+		t.Fatalf("made %q, %v", dir, err)
+	}
+	if _, err := e.GitHub().View(t.Context(), "pr"); err == nil {
+		t.Fatal("a missing gh answered")
+	}
+	cfg.Agent.Stub = true
+	if _, ok := newRemoteExecutor(cfg, nil, nil).GitHub().(agent.StubGitHub); !ok {
+		t.Fatal("a stub runner uses the real gh")
 	}
 }

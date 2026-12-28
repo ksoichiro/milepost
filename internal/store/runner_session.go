@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -41,6 +42,32 @@ func (s *Store) issueSessionTokenTx(tx *sql.Tx, sessionID, runnerID string) (str
 		return "", fmt.Errorf("issue session token: %w", err)
 	}
 	return token, nil
+}
+
+// launchClaimedTx prepares the start of a session's host for the runner that
+// claimed it. The new token goes into the claim only: the stored job keeps its
+// payload without it. False means that the session is over.
+func (s *Store) launchClaimedTx(tx *sql.Tx, job *model.RunnerClaimedJob, runnerID string) (bool, error) {
+	payload := map[string]any{}
+	if err := json.Unmarshal(job.Payload, &payload); err != nil {
+		return false, fmt.Errorf("read the payload of runner job %s: %w", job.ID, err)
+	}
+	id, _ := payload["session_id"].(string)
+	a, err := agentSessionByID(tx, id)
+	if errors.Is(err, ErrNotFound) || (err == nil && a.State == model.AgentFinished) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(`UPDATE agent_sessions SET runner_id = ? WHERE id = ?`, runnerID, id); err != nil {
+		return false, fmt.Errorf("record the runner of a session: %w", err)
+	}
+	if payload["token"], err = s.issueSessionTokenTx(tx, id, runnerID); err != nil {
+		return false, err
+	}
+	job.Payload, err = json.Marshal(payload)
+	return err == nil, err
 }
 
 func (s *Store) endSessionTokensTx(tx *sql.Tx, where string, args ...any) error {

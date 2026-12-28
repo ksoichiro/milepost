@@ -24,6 +24,10 @@ const (
 	maxRunnerJobError  = 8000
 	maxRunnerJobList   = 500
 
+	// RunnerJobNotRun is the error of a one-shot job that was given up and
+	// turned out not to have begun.
+	RunnerJobNotRun = "The runner stopped before this ran"
+
 	runnerLostThreeTimes = "The runner was lost three times"
 	runnerLostOneShot    = "The runner was lost while this ran. It may have finished"
 	runnerClaimPrefix    = "mpjc_"
@@ -67,7 +71,7 @@ func runnerJobTx(tx *sql.Tx, id string) (*runnerJobRow, error) {
 // runnerJobViewTx turns a row into what the owner sees.
 func (s *Store) runnerJobViewTx(tx *sql.Tx, j *runnerJobRow) (*model.RunnerJob, error) {
 	out := &model.RunnerJob{ID: j.id, Key: j.key, Kind: j.kind, Class: j.class, Repeatable: j.repeatable,
-		RunnerID: j.runnerID, State: j.state, Claims: j.claims, Error: j.errMsg, CancelRequested: j.cancelRequested}
+		RunnerID: j.runnerID, State: j.state, Claims: j.claims, Error: j.errMsg, CancelRequested: j.cancelRequested, Lost: j.lost}
 	if err := tx.QueryRow(`SELECT COALESCE((SELECT prefix FROM projects WHERE id = ?), ''),
 		COALESCE((SELECT name FROM runners WHERE id = ?), ''), COALESCE((SELECT name FROM runners WHERE id = ?), '')`,
 		j.projectID, j.pinnedID, j.runnerID).Scan(&out.ProjectPrefix, &out.PinnedRunner, &out.Runner); err != nil {
@@ -589,6 +593,9 @@ func (s *Store) ClaimRunnerJobs(ctx context.Context, runnerID string, in model.R
 			if err != nil {
 				return err
 			}
+			if claimed == nil {
+				continue
+			}
 			for _, e := range list {
 				if e.runnerID == r.ID {
 					claimed.RepoPath = e.path
@@ -666,6 +673,8 @@ func mayClaim(j *runnerJobRow, r *runnerRow, list []projectRunnerRow, runners ma
 	return false
 }
 
+// claimRunnerJobTx gives the job to the runner. It returns nil when the job
+// ended instead, because what it is for is over.
 func (s *Store) claimRunnerJobTx(tx *sql.Tx, j *runnerJobRow, runnerID string) (*model.RunnerClaimedJob, error) {
 	token := newRunnerSecret(runnerClaimPrefix)
 	now := s.runnerNow()
@@ -677,6 +686,15 @@ func (s *Store) claimRunnerJobTx(tx *sql.Tx, j *runnerJobRow, runnerID string) (
 	out := &model.RunnerClaimedJob{ID: j.id, Kind: j.kind, Class: j.class, Repeatable: j.repeatable, ClaimToken: token}
 	if payload != "" {
 		out.Payload = json.RawMessage(payload)
+	}
+	if j.kind == model.RunnerJobSessionLaunch {
+		ok, err := s.launchClaimedTx(tx, out, runnerID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, s.finishRunnerJobTx(tx, j, model.RunnerJobFailed, nil, "The agent session is over")
+		}
 	}
 	return out, nil
 }
@@ -709,7 +727,7 @@ func (s *Store) ReportRunnerJob(ctx context.Context, runnerID, jobID string, in 
 				return requeueRunnerJobTx(tx, j)
 			}
 			// The owner has already been told that it failed and may have acted.
-			errMsg = "The runner stopped before this ran"
+			errMsg = RunnerJobNotRun
 		case model.RunnerOutcomeFailure:
 			if errMsg == "" {
 				errMsg = "The runner gave no reason"

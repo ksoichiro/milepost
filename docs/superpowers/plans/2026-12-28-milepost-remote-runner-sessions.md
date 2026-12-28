@@ -42,10 +42,10 @@ number has to be stored.
 
 ## Pull request 2: operations and places
 
-- [ ] **Task 6: kinds.** `worktree.*`, `session.*`, `git.*`, `gh.*`,
+- [x] **Task 6: kinds.** `worktree.*`, `session.*`, `git.*`, `gh.*`,
   `check.merge`, `disk.report`, `repo.create`, runner protocol 3.
-- [ ] **Task 7: the runner side** in `internal/runner/ops`.
-- [ ] **Task 8: the queued side** of each interface, with a late result of a
+- [x] **Task 7: the runner side** in `internal/runner/ops`.
+- [x] **Task 8: the queued side** of each interface, with a late result of a
   one-shot job and the pinned read that confirms the state after a loss.
 
 ## Pull request 3: a session from start to finish

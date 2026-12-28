@@ -4,10 +4,11 @@ Status: in progress. The owner settled the points in section 2 on the task.
 Slices 2 to 4 of section 13 are built: the interfaces with the Local Runner
 behind them (`internal/runner` lists where each one lives), the queue, runner
 registration, `milepost runner`, the operations `repo.check` and `probe.*`, and
-Refine and the other AI jobs. Of slice 5 the session token and the host's side
-of it are built (section 8.5). Agent sessions, Ask and merges do not go to a
-Remote Runner yet, and the web UI does not show runners. Sections 5.7 and 6.1
-have what building slices 3 and 4 settled.
+Refine and the other AI jobs. Of slice 5 the session token with the host's side
+of it (section 8.5) and the operations of a session (section 6.2) are built.
+Agent sessions, Ask and merges do not go to a Remote Runner yet, and the web UI
+does not show runners. Sections 5.7 and 6.1 have what building slices 3 and 4
+settled.
 Section 13 lists the delivery slices, and each slice updates this line and the
 user documents for what it ships.
 
@@ -392,6 +393,37 @@ stores what it read. Automatic work looks only at runners that are online.
 
 **Images.** A payload lists the images that the run shows. The runner may fetch
 those and no others, while it holds the job.
+
+### 6.2 Settled while building the operations of sessions
+
+- The kinds need runner protocol 3. A runner that speaks 2 keeps its probes and
+  AI jobs and is passed over for them.
+- They name their paths themselves, because a session stays at the path it began
+  with when the runner list changes. Only `worktree.create` can take the path of
+  the runner that claims it.
+- An operation that fails for a reason the server acts on (uncommitted changes,
+  a branch that moved, a missing base) is a successful job whose result holds the
+  error and its kind, as with the AI jobs.
+- A call either belongs to a piece of work (a start, a finish, a merge) or
+  somebody waits for it at a screen. A call of a piece of work waits for its
+  runner as long as it takes. Its job key is made from the work, the kind and the
+  content, so running the work again from its beginning finds the answers it
+  already has. A call for a screen makes a job that is dropped when nobody waits
+  any more, also after a restart of the server.
+- A read for a screen ends after 20 seconds. For a change, only the wait for a
+  runner to take it is limited: once it has begun, it is waited for.
+- A one-shot job that is lost is offered up to three times, to the runner that
+  was lost. Before each new try the server asks that runner something. It reports
+  its old results before it takes work, so a late result has arrived by then and
+  wins. Most operations can be repeated safely. The others are looked at first:
+  the branch in main, the state of the pull request, the hosts that run.
+- `worktree.create` writes the name of its work into the git configuration of
+  the branch before it makes the branch. A second try removes what the first one
+  left, since nobody was told about that worktree.
+- A runner writes down each agent host it starts, with the process ID and start
+  time. It signals a process only when both still match.
+- `session.launch` for a session that has ended fails at the claim. The runner
+  never sees it, and no token is made.
 
 ## 7. Agent sessions
 

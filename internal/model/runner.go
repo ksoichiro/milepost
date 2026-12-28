@@ -12,8 +12,9 @@ const LocalRunnerID = "local"
 
 // RunnerProtocol is the version of the runner API this build speaks. Raise it
 // when a runner has to know something new to do its work, such as a job kind.
-// 1 has the checks and probes, 2 adds the AI jobs.
-const RunnerProtocol = 2
+// 1 has the checks and probes, 2 adds the AI jobs, 3 adds the operations of
+// agent sessions.
+const RunnerProtocol = 3
 
 // RunnerProtocolSupported reports whether the server gives jobs to a runner
 // that speaks protocol p: its own number and the one before, so that the
@@ -61,6 +62,50 @@ const (
 	RunnerJobAIJudge      = "ai.judge"
 	RunnerJobAISortRead   = "ai.sort_read"
 	RunnerJobAISort       = "ai.sort"
+
+	RunnerJobGitFetch          = "git.fetch"
+	RunnerJobGitReadDir        = "git.read.dir"
+	RunnerJobGitReadMain       = "git.read.main_branch"
+	RunnerJobGitReadOrigin     = "git.read.origin"
+	RunnerJobGitReadWorktree   = "git.read.worktree"
+	RunnerJobGitReadWorktrees  = "git.read.worktrees"
+	RunnerJobGitReadTip        = "git.read.branch_tip"
+	RunnerJobGitReadChanges    = "git.read.changes"
+	RunnerJobGitReadFileDiff   = "git.read.file_diff"
+	RunnerJobGitReadFile       = "git.read.file"
+	RunnerJobGitReadReason     = "git.read.merge_reason"
+	RunnerJobGitReadFiles      = "git.read.branch_files"
+	RunnerJobGitReadDiffSize   = "git.read.diff_size"
+	RunnerJobGitReadMerges     = "git.read.branch_merges"
+	RunnerJobGitReadStandings  = "git.read.standings"
+	RunnerJobGitReadBranches   = "git.read.branches"
+	RunnerJobGitReadBase       = "git.read.branch_base"
+	RunnerJobGitReadGraph      = "git.read.graph"
+	RunnerJobGitReadMerged     = "git.read.merged"
+	RunnerJobGitReadMergedSHAs = "git.read.merged_shas"
+	RunnerJobGitReadMainMerge  = "git.read.main_merge"
+	RunnerJobGitReadCommit     = "git.read.merge_commit"
+	RunnerJobGitReadCommitDate = "git.read.commit_date"
+	RunnerJobGitMerge          = "git.merge"
+
+	RunnerJobGHReadView        = "gh.read.view"
+	RunnerJobGHReadCheck       = "gh.read.check"
+	RunnerJobGHReadFiles       = "gh.read.files"
+	RunnerJobGHReadMergeCommit = "gh.read.merge_commit"
+	RunnerJobGHMerge           = "gh.merge"
+	RunnerJobGHRerun           = "gh.rerun"
+
+	RunnerJobCheckMerge = "check.merge"
+	RunnerJobRepoCreate = "repo.create"
+	RunnerJobDiskReport = "disk.report"
+
+	RunnerJobWorktreeCreate = "worktree.create"
+	RunnerJobWorktreeClean  = "worktree.clean"
+	RunnerJobWorktreeRemove = "worktree.remove"
+
+	RunnerJobSessionLaunch = "session.launch"
+	RunnerJobSessionStop   = "session.stop"
+	RunnerJobSessionHosts  = "session.hosts"
 )
 
 // RunnerJobKind describes how the queue treats a kind of job.
@@ -97,6 +142,50 @@ var RunnerJobKinds = map[string]RunnerJobKind{
 	RunnerJobAIJudge:      {Class: RunnerClassAI, Repeatable: true, MinProtocol: 2},
 	RunnerJobAISortRead:   {Class: RunnerClassAI, Repeatable: true, MinProtocol: 2},
 	RunnerJobAISort:       {Class: RunnerClassAI, Repeatable: true, MinProtocol: 2},
+	// The operations of agent sessions. They name their paths themselves, since
+	// a session stays at the path it began with when the list changes. Only
+	// worktree.create can take the path of the runner that claims it, for a
+	// start that any runner of the project may take.
+	RunnerJobGitFetch:          {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadDir:        {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadMain:       {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadOrigin:     {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadWorktree:   {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadWorktrees:  {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadTip:        {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadChanges:    {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadFileDiff:   {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadFile:       {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadReason:     {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadFiles:      {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadDiffSize:   {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadMerges:     {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadStandings:  {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadBranches:   {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadBase:       {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadGraph:      {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadMerged:     {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadMergedSHAs: {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadMainMerge:  {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadCommit:     {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadCommitDate: {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobCheckMerge:        {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobDiskReport:        {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitMerge:          {Class: RunnerClassOps, Tool: "git", MinProtocol: 3},
+	RunnerJobRepoCreate:        {Class: RunnerClassOps, Tool: "git", MinProtocol: 3},
+	RunnerJobWorktreeCreate:    {Class: RunnerClassOps, Tool: "git", NeedsPath: true, MinProtocol: 3},
+	RunnerJobWorktreeClean:     {Class: RunnerClassOps, Tool: "git", MinProtocol: 3},
+	RunnerJobWorktreeRemove:    {Class: RunnerClassOps, Tool: "git", MinProtocol: 3},
+	RunnerJobGHReadView:        {Class: RunnerClassOps, Repeatable: true, Tool: "gh", MinProtocol: 3},
+	RunnerJobGHReadCheck:       {Class: RunnerClassOps, Repeatable: true, Tool: "gh", MinProtocol: 3},
+	RunnerJobGHReadFiles:       {Class: RunnerClassOps, Repeatable: true, Tool: "gh", MinProtocol: 3},
+	RunnerJobGHReadMergeCommit: {Class: RunnerClassOps, Repeatable: true, Tool: "gh", MinProtocol: 3},
+	RunnerJobGHMerge:           {Class: RunnerClassOps, Tool: "gh", MinProtocol: 3},
+	RunnerJobGHRerun:           {Class: RunnerClassOps, Tool: "gh", MinProtocol: 3},
+	// The tool of session.launch is the backend of the session.
+	RunnerJobSessionLaunch: {Class: RunnerClassOps, MinProtocol: 3},
+	RunnerJobSessionStop:   {Class: RunnerClassOps, MinProtocol: 3},
+	RunnerJobSessionHosts:  {Class: RunnerClassOps, Repeatable: true, MinProtocol: 3},
 }
 
 // RunnerProbeKinds are the kinds the owner can start on a runner.
@@ -248,6 +337,9 @@ type RunnerJob struct {
 	CreatedAt       time.Time  `json:"created_at"`
 	ClaimedAt       *time.Time `json:"claimed_at,omitempty" required:"false"`
 	FinishedAt      *time.Time `json:"finished_at,omitempty" required:"false"`
+	// Lost is set while the job failed only because its runner went away: it
+	// may have finished, and the runner can still say so.
+	Lost bool `json:"-"`
 	// Result is set only when a single job is read.
 	Result json.RawMessage `json:"result,omitempty" required:"false"`
 }

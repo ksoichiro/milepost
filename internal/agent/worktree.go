@@ -48,6 +48,13 @@ type Worktrees struct {
 	Root string
 	// Git runs git in dir and returns its stdout. Nil runs the git on PATH.
 	Git func(ctx context.Context, dir string, args ...string) (string, error)
+	// Owner names the work that CreateFrom makes a worktree for. It is written
+	// next to the branch, so that RemoveOwned finds a worktree whose maker was
+	// cut off before it could tell anyone. Empty writes nothing.
+	Owner string
+	// OriginBase lets a new worktree start from origin's copy of a base branch
+	// that is not in the repository.
+	OriginBase bool
 }
 
 func (w Worktrees) git(ctx context.Context, dir string, args ...string) (string, error) {
@@ -144,10 +151,15 @@ type Base struct {
 }
 
 // fromBase returns the commit of b: the branch tip when the branch exists in
-// repo, else the recorded SHA when that commit exists. It does not fetch,
-// because the branch lives in the repository the worktrees are made from.
+// repo, else origin's copy of it with OriginBase, else the recorded SHA when
+// that commit exists. It fetches only for origin's copy, because the branch
+// normally lives in the repository the worktrees are made from.
 func (w Worktrees) fromBase(ctx context.Context, repo string, b Base) (string, error) {
 	refs := []string{"refs/heads/" + b.Branch}
+	if w.OriginBase && !w.branchExists(ctx, repo, b.Branch) {
+		w.Fetch(ctx, repo)
+		refs = append(refs, "refs/remotes/origin/"+b.Branch)
+	}
 	if b.SHA != "" {
 		refs = append(refs, b.SHA)
 	}
@@ -157,7 +169,7 @@ func (w Worktrees) fromBase(ctx context.Context, repo string, b Base) (string, e
 			return strings.TrimSpace(out), nil
 		}
 	}
-	return "", fmt.Errorf("base branch %s not found in the repository", b.Branch)
+	return "", &wireError{msg: fmt.Sprintf("base branch %s not found in the repository", b.Branch), kind: ErrBaseMissing}
 }
 
 // Create makes a worktree at <Root>/<lower prefix>/<lower task> on a new
@@ -212,7 +224,11 @@ func (w Worktrees) CreateFrom(ctx context.Context, repo, task string, from Base)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return Worktree{}, fmt.Errorf("create worktree root: %w", err)
 		}
+		if err := w.own(ctx, repo, branch); err != nil {
+			return Worktree{}, err
+		}
 		if _, err := w.git(ctx, repo, "worktree", "add", "--no-track", "-b", branch, "--", path, base); err != nil {
+			w.disown(ctx, repo, branch)
 			// Another session took the path or the branch since the checks
 			// above. Judge by the state rather than git's message, so a real
 			// failure (no base commit, permissions) is still returned at once.
@@ -224,6 +240,67 @@ func (w Worktrees) CreateFrom(ctx context.Context, repo, task string, from Base)
 		return Worktree{Path: path, Branch: branch, BaseCommit: base}, nil
 	}
 	return Worktree{}, errors.New("no free worktree name found")
+}
+
+const ownerKey = "milepost-job"
+
+// own marks branch as made for Owner. It comes before the branch exists, so
+// there is no moment at which a worktree has no mark.
+func (w Worktrees) own(ctx context.Context, repo, branch string) error {
+	if w.Owner == "" {
+		return nil
+	}
+	_, err := w.git(ctx, repo, "config", "branch."+branch+"."+ownerKey, w.Owner)
+	return err
+}
+
+func (w Worktrees) disown(ctx context.Context, repo, branch string) {
+	if w.Owner != "" {
+		_, _ = w.git(context.WithoutCancel(ctx), repo, "config", "--unset", "branch."+branch+"."+ownerKey)
+	}
+}
+
+// RemoveOwned removes the worktrees and branches that an earlier try of the
+// same Owner made. Nothing can have worked in them: their maker never
+// reported them.
+func (w Worktrees) RemoveOwned(ctx context.Context, repo string) error {
+	if w.Owner == "" {
+		return nil
+	}
+	// It fails when no branch has the key.
+	out, _ := w.git(ctx, repo, "config", "--get-regexp", `^branch\..*\.`+ownerKey+"$")
+	var linked []Worktree
+	for line := range strings.Lines(out) {
+		key, owner, _ := strings.Cut(strings.TrimRight(line, "\n"), " ")
+		if owner != w.Owner {
+			continue
+		}
+		branch := strings.TrimSuffix(strings.TrimPrefix(key, "branch."), "."+ownerKey)
+		if linked == nil {
+			var err error
+			if linked, err = w.ListLinked(ctx, repo); err != nil {
+				return err
+			}
+		}
+		for _, wt := range linked {
+			if wt.Branch == branch {
+				if _, err := w.git(ctx, repo, "worktree", "remove", "--force", "--force", "--", wt.Path); err != nil {
+					return err
+				}
+			}
+		}
+		// A worktree without its directory still holds the branch.
+		if _, err := w.git(ctx, repo, "worktree", "prune"); err != nil {
+			return err
+		}
+		if w.branchExists(ctx, repo, branch) {
+			if _, err := w.git(ctx, repo, "branch", "-D", "--", branch); err != nil {
+				return err
+			}
+		}
+		w.disown(ctx, repo, branch)
+	}
+	return nil
 }
 
 // canonical resolves symlinks (on macOS /tmp is /private/tmp), so paths that

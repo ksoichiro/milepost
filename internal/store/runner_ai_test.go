@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -314,4 +315,44 @@ func TestAutoRefineFollowsTheRunnerList(t *testing.T) {
 	name := "Renamed"
 	_, err := e.s.UpdateProject(e.ctx, "test", "RUN", model.UpdateProjectInput{Name: &name})
 	e.must(err)
+}
+
+func TestRunnerUnavailable(t *testing.T) {
+	e := newRunnerEnv(t)
+	const kind = model.RunnerJobGitFetch
+	want := func(pinned, want string) {
+		t.Helper()
+		got, err := e.s.RunnerUnavailable(e.ctx, e.projectID(), pinned, kind)
+		e.must(err)
+		if got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	if _, err := e.s.RunnerUnavailable(e.ctx, e.projectID(), "", "none"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("an unknown kind: %v", err)
+	}
+	studio := e.add("studio")
+	e.list("studio=/work")
+	want("", "Runner studio has not connected yet")
+	e.beatWith(studio, model.RunnerHeartbeat{Protocol: 2})
+	want("", "Runner studio needs a newer milepost for this")
+	want(studio, "Runner studio needs a newer milepost for this")
+	e.beatWith(studio, model.RunnerHeartbeat{})
+	want("", "")
+	want(studio, "")
+
+	// A session stays on its runner, whoever else is in the list.
+	air := e.add("air")
+	want(air, "Runner air has not connected yet")
+	e.t = e.t.Add(time.Hour)
+	want("", "Runner studio is offline")
+	e.beat(air)
+	want("", "Runner studio is offline")
+	e.list("studio=/work", "air=/work")
+	want("", "")
+	want(studio, "Runner studio is offline")
+	disabled := false
+	_, err := e.s.UpdateRunner(e.ctx, "studio", model.UpdateRunnerInput{Enabled: &disabled})
+	e.must(err)
+	want(studio, "Runner studio is disabled")
 }

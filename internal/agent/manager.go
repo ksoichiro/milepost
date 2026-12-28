@@ -242,9 +242,7 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 	}
 	if c, ok := cfg.MergeCheck.(MergeCheck); ok && c.Dir == "" {
 		if w, ok := cfg.Worktrees.(Worktrees); ok && w.Root != "" {
-			// Hidden, so it is never taken for a project's directory of session
-			// worktrees.
-			c.Dir = filepath.Join(w.Root, ".checks")
+			c.Dir = filepath.Join(w.Root, CheckDirName)
 			cfg.MergeCheck = c
 		}
 	}

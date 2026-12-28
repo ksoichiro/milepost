@@ -114,6 +114,50 @@ func (s *Store) ChooseRunner(ctx context.Context, projectID, tool, kind string) 
 	return out, err
 }
 
+// RunnerUnavailable says why no runner would take a job of the kind now, or
+// "" when one would. pinnedID names the only runner that may run it.
+func (s *Store) RunnerUnavailable(ctx context.Context, projectID, pinnedID, kind string) (string, error) {
+	k, ok := model.RunnerJobKinds[kind]
+	if !ok {
+		return "", fmt.Errorf("%w: unknown runner job kind %q", ErrInvalid, kind)
+	}
+	var reason string
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		runners, err := s.runnersTx(tx)
+		if err != nil {
+			return err
+		}
+		// A pinned job names its path itself.
+		list, of := []projectRunnerRow{{runnerID: pinnedID, path: "-"}}, "this job"
+		if pinnedID == "" {
+			of = runnerListOwner(projectID)
+			if list, err = runnerListTx(tx, projectID); err != nil {
+				return err
+			}
+		}
+		c := chooseRunner(list, runners, k.Tool, k.NeedsPath, k.MinProtocol, of)
+		if c.Online {
+			return nil
+		}
+		if reason = c.Reason; reason != "" {
+			return nil
+		}
+		r := runners[c.RunnerID]
+		switch r.Status {
+		case model.RunnerDisabled:
+			reason = "Runner " + r.Name + " is disabled"
+		case model.RunnerNotConnected:
+			reason = "Runner " + r.Name + " has not connected yet"
+		case model.RunnerOffline:
+			reason = "Runner " + r.Name + " is offline"
+		default:
+			reason = "Runner " + r.Name + " needs a newer milepost for this"
+		}
+		return nil
+	})
+	return reason, err
+}
+
 // AwaitRunnerJob waits until the job has ended and returns it with its result.
 // It calls onChange with the job at first and at each change of its state or
 // claim. A waiting job that no runner of its list could ever run fails with
