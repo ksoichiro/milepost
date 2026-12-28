@@ -362,7 +362,7 @@ func TestTickRestartsFailedStartInsteadOfSending(t *testing.T) {
 	st, snd, starter, r := restartFixture(nil)
 	r.Tick(t.Context())
 	want(t, snd.ids())
-	exp := "milepost-auto-start FUD-1 {Prompt:do it Model:opus Effort:high PermissionMode:auto Backend:claude ImageIDs:[] Trigger:schedule BaseBranch: ReleasedBy:}"
+	exp := "milepost-auto-start FUD-1 {Prompt:do it Model:opus Effort:high PermissionMode:auto Backend:claude ImageIDs:[] Trigger:schedule BaseBranch: ReleasedBy: Runner:}"
 	if fmt.Sprint(starter.calls) != fmt.Sprint([]string{exp}) {
 		t.Fatalf("starts = %v, want %q", starter.calls, exp)
 	}
