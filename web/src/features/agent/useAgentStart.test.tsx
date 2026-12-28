@@ -25,14 +25,25 @@ function Harness({ category }: { category: Schemas["Task"]["status_category"] })
   );
 }
 
-function setup(repoPath: string | null, available = true) {
+function setup(
+  repoPath: string | null,
+  available = true,
+  runnerPaths: { runner: string; repo_path: string }[] = [],
+) {
   server.use(
     http.get("*/api/v1/agent-sessions/status", () =>
       HttpResponse.json({ available, reason: available ? "" : "no token" }),
     ),
     http.get("*/api/v1/projects", () =>
       HttpResponse.json([
-        { id: "p", prefix: "MOD", name: "Mod", repo_path: repoPath, archived_at: null },
+        {
+          id: "p",
+          prefix: "MOD",
+          name: "Mod",
+          repo_path: repoPath,
+          runner_paths: runnerPaths,
+          archived_at: null,
+        },
       ]),
     ),
   );
@@ -44,6 +55,16 @@ test("shiftARequiresRepoPath", async () => {
   expect(
     await screen.findByText("reason: Set the repository path in project settings"),
   ).toBeInTheDocument();
+});
+
+test("startAllowedWithACheckoutOnARunnerOnly", async () => {
+  const user = userEvent.setup();
+  setup(null, true, [{ runner: "studio", repo_path: "/there" }]);
+  renderWithProviders(<Harness category="todo" />, { route: "/" });
+  await waitFor(() => expect(screen.getByText("reason: none")).toBeInTheDocument());
+  await user.click(screen.getByRole("button", { name: "go" }));
+  expect(await screen.findByText("Start MOD-1 agent")).toBeInTheDocument();
+  expect(screen.getByText("studio: /there")).toBeInTheDocument();
 });
 
 test("startRefusedWhenUnavailable", async () => {

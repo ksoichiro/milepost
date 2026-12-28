@@ -13,6 +13,7 @@ import { toast } from "../../components/Toast";
 import { useOnline } from "../../lib/online";
 import { confirmStart } from "./startability";
 import { StartAgentDialog } from "./StartAgentDialog";
+import { repoPathText } from "../../lib/repoPath";
 
 type StartableTask = {
   display_id: string;
@@ -49,7 +50,7 @@ export function agentStartBlockReason(
 ): string | null {
   if (!online) return "You are offline";
   if (status?.available === false) return status.reason;
-  if (!project.repo_path) return "Set the repository path in project settings";
+  if (repoPathText(project) === "") return "Set the repository path in project settings";
   if (finishRunning) return FINISH_RUNNING;
   if (sessions.some((session) => busyStates.includes(session.state))) return AGENT_BUSY;
   return null;
@@ -120,11 +121,12 @@ export function useAgentStart(prefix: string, task: StartableTask | undefined) {
     });
   }
 
+  const repoPath = project ? repoPathText(project) : "";
   const dialog: ReactNode =
-    target && project?.repo_path ? (
+    target && project && repoPath !== "" ? (
       <StartAgentDialog
         task={{ ...target, prefix }}
-        repoPath={project.repo_path}
+        repoPath={repoPath}
         launchTemplate={project.launch_template}
         refineLanguage={project.refine_language}
         workKinds={project.work_kinds ?? []}

@@ -5,6 +5,7 @@ import { toast } from "../../components/Toast";
 import { useOnline } from "../../lib/online";
 import { BulkStartDialog } from "./BulkStartDialog";
 import { PROJECT_LOADING, agentStartBlockReason } from "./useAgentStart";
+import { repoPathText } from "../../lib/repoPath";
 
 // The bar button and Shift+A of a list with two or more rows ticked. It has the
 // block reasons of a start on one task, except the ones about that task's own
@@ -33,12 +34,13 @@ export function useBulkAgentStart(prefix: string, tasks: Task[], untick: (ids: s
     setTarget(tasks);
   }
 
+  const repoPath = project ? repoPathText(project) : "";
   const dialog: ReactNode =
-    target && project?.repo_path ? (
+    target && project && repoPath !== "" ? (
       <BulkStartDialog
         tasks={target}
         prefix={prefix}
-        repoPath={project.repo_path}
+        repoPath={repoPath}
         launchTemplate={project.launch_template}
         refineLanguage={project.refine_language}
         workKinds={project.work_kinds ?? []}
