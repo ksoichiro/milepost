@@ -222,6 +222,10 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	if !cfg.Agent.Stub && agentMgr != nil {
 		watcher.EnableReactions(agentMgr, gh)
 	}
+	if agentMgr != nil {
+		watcher.SetClient(agentMgr.TaskPRClient)
+		st.SetGitSource(agentMgr.GitSource)
+	}
 	go watcher.Run(prwatch.Interval)
 	go agentMgr.RunFileCleaner(sigCtx, time.Hour)
 	go agentMgr.RunEventOmitter(sigCtx, time.Hour)
@@ -245,6 +249,9 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	sched.SetRepoReader(runner.Local{})
 	sched.SetDefaultLanguage(cfg.Language)
 	sched.SetSwitchNotifier(notifier.EnqueueSwitch)
+	if agentMgr != nil {
+		sched.SetRemote(agentMgr.StartPlace, agentMgr.ResumeWaits)
+	}
 	go sched.Run(sigCtx, time.Minute)
 	// A nil *Manager in the interface would not be nil, so pass a nil interface.
 	// The manager treats every session as having a live host for hostStaleAfter
@@ -257,6 +264,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	resumer := autoresume.New(st, resumeSender, agentUnavailable, time.Now)
 	if agentMgr != nil {
 		resumer.SetStarter(agentMgr)
+		resumer.SetAway(agentMgr.ResumeWaits)
 	}
 	resumer.SetSlotMutex(&agentSlots)
 	go resumer.Run(sigCtx, resumeStartDelay, time.Minute)

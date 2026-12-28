@@ -165,6 +165,9 @@ type ManagerConfig struct {
 	// RemoteWait is how long a call that somebody waits for gives a runner;
 	// zero means the default.
 	RemoteWait time.Duration
+	// RemoteStartWait is how long Start waits for a start on a Remote Runner;
+	// zero means the default.
+	RemoteStartWait time.Duration
 }
 
 // Repos is what the manager needs from the repos manager.

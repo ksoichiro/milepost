@@ -197,7 +197,7 @@ var errAutoStartNeedsRepo = fmt.Errorf("%w: refine_auto_start needs a repo_path 
 
 // errAgentAutoStartNeedsRepo is the same rule for agent_auto_start: a session
 // needs a worktree of the repository.
-var errAgentAutoStartNeedsRepo = fmt.Errorf("%w: agent_auto_start needs a repo_path", ErrInvalid)
+var errAgentAutoStartNeedsRepo = fmt.Errorf("%w: agent_auto_start needs a repo_path or a runner with a path", ErrInvalid)
 
 // normalizeLocalFiles maps a pattern list the model rejects to ErrInvalid.
 func normalizeLocalFiles(in []string) ([]string, error) {
@@ -676,25 +676,28 @@ const UnreviewedMergedDays = 7
 // repository. Git runs outside any transaction and in parallel, and a git
 // problem leaves the count at 0, because the list must not fail for it.
 func (s *Store) fillUnreviewedMerged(ctx context.Context, out []model.ProjectSummary) {
-	l, ok := s.git.(gitstate.MergedSHALister)
-	if !ok {
-		return
-	}
 	now := time.Now().In(time.Local)
 	start := time.Date(now.Year(), now.Month(), now.Day()-(UnreviewedMergedDays-1), 0, 0, 0, 0, time.Local)
 	end := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.Local).Add(-time.Second)
 	shas := make([][]string, len(out))
 	var wg sync.WaitGroup
 	for i := range out {
-		if out[i].RepoPath == nil || !out[i].MergedReviewEnabled {
+		if !out[i].MergedReviewEnabled || (out[i].RepoPath == nil && s.gitSource == nil) {
 			continue
 		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			repo, err := s.repositoryOf(ctx, out[i].ID, out[i].RepoPath)
+			l, ok := repo.git.(gitstate.MergedSHALister)
+			if err != nil || !ok || (repo.path == "" && !repo.remote) {
+				return
+			}
 			c, cancel := context.WithTimeout(ctx, gitstate.ListDeadline)
 			defer cancel()
-			if got, err := l.MergedSHAs(c, *out[i].RepoPath, start, end); err == nil {
+			c, cancelSoon := repo.incidental(c)
+			defer cancelSoon()
+			if got, err := l.MergedSHAs(c, repo.path, start, end); err == nil {
 				shas[i] = got
 			}
 		}()
@@ -895,8 +898,14 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		}
 		agentAutoStart := p.AgentAutoStart
 		patch(&agentAutoStart, in.AgentAutoStart)
-		if agentAutoStart && repoPath == nil {
-			return errAgentAutoStartNeedsRepo
+		if agentAutoStart && (in.AgentAutoStart != nil || in.RepoPath != nil) {
+			ok, err := refineRepoTx(tx, p.ID, repoPath != nil)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return errAgentAutoStartNeedsRepo
+			}
 		}
 		autoStartUnblocked := p.AgentAutoStartUnblocked
 		patch(&autoStartUnblocked, in.AgentAutoStartUnblocked)

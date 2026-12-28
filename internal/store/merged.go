@@ -37,12 +37,13 @@ func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to, sha string)
 	if err != nil {
 		return nil, err
 	}
-	out := &model.MergedList{Items: []model.MergedItem{},
-		From: start.Format(mergedDateLayout), To: end.Format(mergedDateLayout)}
-	if p.RepoPath != nil {
-		out.RepoPath = *p.RepoPath
+	repo, err := s.repositoryOf(ctx, p.ID, p.RepoPath)
+	if err != nil {
+		return nil, err
 	}
-	m, ok := s.git.(gitstate.MergedLister)
+	out := &model.MergedList{Items: []model.MergedItem{}, RepoPath: repo.path,
+		From: start.Format(mergedDateLayout), To: end.Format(mergedDateLayout)}
+	m, ok := repo.git.(gitstate.MergedLister)
 	if !ok {
 		out.Error = "merged list is not available"
 		return out, nil
@@ -143,15 +144,15 @@ func reviewReasons(item model.MergedItem) []string {
 // mergedDay is the day (YYYY-MM-DD, server time zone) of the merge commit sha,
 // or "" when it is not a merge commit of main or git cannot tell.
 func (s *Store) mergedDay(ctx context.Context, prefix, sha string) string {
-	d, ok := s.git.(gitstate.MergeDater)
-	if !ok {
-		return ""
-	}
-	p, full, err := s.mainMerge(ctx, prefix, sha)
+	_, repo, full, err := s.mainMerge(ctx, prefix, sha)
 	if err != nil {
 		return ""
 	}
-	at, err := d.CommitDate(ctx, *p.RepoPath, full)
+	d, ok := repo.git.(gitstate.MergeDater)
+	if !ok {
+		return ""
+	}
+	at, err := d.CommitDate(ctx, repo.path, full)
 	if err != nil {
 		return ""
 	}

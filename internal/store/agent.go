@@ -1438,7 +1438,8 @@ const openForeignBlockers = `SELECT b.id FROM relations r
 	  AND bs.category NOT IN ('done', 'canceled')`
 
 // autoStartCond is what every auto start needs, whatever the time: a todo task
-// of an unarchived project with agent_auto_start on and a repo_path, without a
+// of an unarchived project with agent_auto_start on and a repository path, its
+// own or the one of a runner in its list, without a
 // live session and without a label of a work kind the project uses that has
 // skip_auto_start set. A task that must wait for a prerequisite is left out:
 // one open prerequisite has no branch with a head SHA yet, or more than one is
@@ -1447,7 +1448,8 @@ const openForeignBlockers = `SELECT b.id FROM relations r
 // tasks as t, projects as p and statuses as st.
 const autoStartCond = `p.agent_auto_start = 1
 			  AND ` + scheduleTemplateCond + `
-			  AND p.repo_path IS NOT NULL
+			  AND (p.repo_path IS NOT NULL
+			    OR EXISTS (SELECT 1 FROM project_runners pr WHERE pr.project_id = p.id AND pr.repo_path <> ''))
 			  AND p.archived_at IS NULL
 			  AND st.category = 'todo'
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id AND a.state IN ` + liveStates + `)
@@ -1475,7 +1477,7 @@ func (s *Store) AutoStartCandidates(ctx context.Context, triedSince time.Time) (
 func (s *Store) autoStartCandidates(ctx context.Context, releasedBy, join, cond string, args ...any) ([]model.AutoStartCandidate, error) {
 	out := []model.AutoStartCandidate{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT p.prefix, t.number, t.title, p.repo_path, p.launch_template, COALESCE(p.refine_language, ''), t.id, p.work_kinds, `+releasedBy+`
+		rows, err := tx.Query(`SELECT p.prefix, t.number, t.title, COALESCE(p.repo_path, ''), p.launch_template, COALESCE(p.refine_language, ''), t.id, p.work_kinds, `+releasedBy+`
 			FROM tasks t
 			JOIN projects p ON p.id = t.project_id
 			JOIN statuses st ON st.id = t.status_id

@@ -295,7 +295,7 @@ func (m *Manager) StartAsync(ctx context.Context, actor string, id model.Display
 
 // startInBackground is StartAsync after its checks. It releases the task with
 // unlock, and calls ended with the outcome when that is not nil.
-func (m *Manager) startInBackground(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, p *model.Project, pl *place, base *startBase, unlock func(), in StartInput, ended func(error)) (*StartAccepted, error) {
+func (m *Manager) startInBackground(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, p *model.Project, pl *place, base *startBase, unlock func(), in StartInput, w *startWaiter) (*StartAccepted, error) {
 	// The request may end any moment after this returns.
 	bg := context.WithoutCancel(ctx)
 	a, err := m.st.CreateAgentSession(bg, actor, id, model.NewAgentSession{
@@ -326,9 +326,9 @@ func (m *Manager) startInBackground(ctx context.Context, actor string, id model.
 	go func() {
 		defer unlock()
 		defer m.setProvisioning(a.ID, nil)
-		err := m.runStartJob(bg, actor, id, d.DisplayID, in, base, p, pl, a, job, false)
-		if ended != nil {
-			ended(err)
+		err := m.runStartJob(bg, actor, id, d.DisplayID, in, base, p, pl, a, job, false, w)
+		if w != nil {
+			w.ended <- err
 		}
 	}()
 	return &StartAccepted{Session: a, Job: job}, nil
@@ -362,7 +362,7 @@ func (m *Manager) failBeforeWorktree(ctx context.Context, sessionID, reason stri
 
 // runStartJob is the running part of StartAsync. The session fails with the
 // reason, the task gets a comment and the job ends, whichever step failed.
-func (m *Manager) runStartJob(ctx context.Context, actor string, id model.DisplayID, display string, in StartInput, base *startBase, p *model.Project, pl *place, a *model.AgentSession, job *model.AgentJob, resumed bool) error {
+func (m *Manager) runStartJob(ctx context.Context, actor string, id model.DisplayID, display string, in StartInput, base *startBase, p *model.Project, pl *place, a *model.AgentSession, job *model.AgentJob, resumed bool, w *startWaiter) error {
 	if pl.remote() {
 		ctx = withWork(ctx, startWork(a.ID))
 		defer m.releaseWork(ctx, startWork(a.ID))
@@ -372,13 +372,15 @@ func (m *Manager) runStartJob(ctx context.Context, actor string, id model.Displa
 	// that was canceled just before the server stopped.
 	if err != nil && pl.remote() && (pl.q.canceled.Load() || errors.Is(err, errWorkCanceled)) {
 		m.discardStart(ctx, actor, a.ID, job)
-		return errStartCanceled
+		return ErrStartCanceled
 	}
 	var reason string
 	if err != nil {
 		reason = strings.TrimPrefix(err.Error(), ErrStartFailed.Error()+": ")
-		if _, cerr := m.st.AddComment(ctx, actor, id, model.CreateCommentInput{Body: "Start failed: " + reason}); cerr != nil {
-			slog.Error("record start failure", "task", display, "err", cerr)
+		if !w.tells() {
+			if _, cerr := m.st.AddComment(ctx, actor, id, model.CreateCommentInput{Body: "Start failed: " + reason}); cerr != nil {
+				slog.Error("record start failure", "task", display, "err", cerr)
+			}
 		}
 	}
 	if _, cerr := m.st.CompleteAgentJob(ctx, job.ID, nil, nil, reason); cerr != nil {
@@ -446,7 +448,7 @@ func (m *Manager) launch(ctx context.Context, pl *place, a *model.AgentSession, 
 	}
 	reason := m.waitForInit(ctx, pl, sessionID, wake)
 	if reason == "" && pl.remote() && !pl.q.settle() {
-		reason = errStartCanceled.Error()
+		reason = ErrStartCanceled.Error()
 	}
 	if reason != "" {
 		return m.failStart(bg, pl, wt, a, proc, reason)
@@ -511,7 +513,7 @@ func (m *Manager) waitForInit(ctx context.Context, pl *place, sessionID string, 
 	var after int64
 	for {
 		if pl.remote() && pl.q.canceled.Load() {
-			return errStartCanceled.Error()
+			return ErrStartCanceled.Error()
 		}
 		evs, err := m.st.AgentEvents(ctx, sessionID, after, 0)
 		if err != nil {

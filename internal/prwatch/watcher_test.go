@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ksoichiro/milepost/internal/agent"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/prwatch"
 	"github.com/ksoichiro/milepost/internal/store"
@@ -188,4 +189,56 @@ func TestCheckSoon(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("status never appeared")
+}
+
+type fakeClient struct{ *fakeChecker }
+
+func (fakeClient) Rerun(context.Context, string, []int64) error { return nil }
+
+func TestWatchPausesWithoutARunner(t *testing.T) {
+	st := openStore(t)
+	before := linkPRs(t, st, 1)[1]
+	own := &fakeChecker{results: map[string]result{}}
+	there := &fakeChecker{results: map[string]result{prURL(1): {c: open()}}}
+	now := time.Now()
+	w := newWatcher(t, st, own, func() time.Time { return now })
+	away := true
+	w.SetClient(func(_ context.Context, taskID string) (agent.PRClient, error) {
+		if taskID != before.TaskID {
+			t.Errorf("asked for task %q", taskID)
+		}
+		if away {
+			return nil, fmt.Errorf("%w: offline", store.ErrUnavailable)
+		}
+		return fakeClient{there}, nil
+	})
+	end := func() time.Time {
+		t.Helper()
+		var s string
+		if err := st.DB().QueryRow(`SELECT watch_until FROM pull_requests`).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		at, err := time.Parse(time.RFC3339Nano, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	first := end()
+	// Far longer than the watch lasts.
+	for range 100 {
+		w.Tick(t.Context())
+		now = now.Add(10 * time.Minute)
+	}
+	if moved := end().Sub(first); moved != 990*time.Minute {
+		t.Fatalf("the watch moved by %s", moved)
+	}
+	away = false
+	w.Tick(t.Context())
+	if got := loadPRs(t, st)[1]; got.State == nil || len(there.called()) != 1 || len(own.called()) != 0 {
+		t.Fatalf("PR = %+v, asked %v and %v", got, there.called(), own.called())
+	}
+	if moved := end().Sub(first); moved != 990*time.Minute {
+		t.Fatalf("the watch moved by %s after a reading", moved)
+	}
 }

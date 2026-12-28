@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -69,7 +70,10 @@ type Scheduler struct {
 	unavailable func() string
 	now         func() time.Time
 	repos       runner.RepoReader
-	wake        chan struct{}
+	// place and away are nil without Remote Runners.
+	place func(ctx context.Context, id model.DisplayID, backend string) (agent.StartPlace, error)
+	away  func(ctx context.Context, c model.AgentResumeCandidate) bool
+	wake  chan struct{}
 	// onSwitch is told about each start on a backend other than the first.
 	onSwitch func(model.AutoStartSwitch)
 	// defaultLanguage fills {language} for a project without a refine language.
@@ -88,7 +92,7 @@ type Scheduler struct {
 	missing  map[model.DisplayID]bool
 	failures int
 	stopped  string
-	// limited holds the backends whose start was abandoned in the period, with
+	// limited holds, by limitKey, the backends whose start was abandoned in the period, with
 	// the time their limit ends (zero: the period's end), because the
 	// rejection that proved it went with the deleted session. abandoned
 	// counts the abandons per task, which bounds the retries.
@@ -107,6 +111,17 @@ type started struct {
 	sessionID string
 	task      model.DisplayID
 	backend   string
+	// runnerID is the machine it runs on.
+	runnerID string
+}
+
+// limitKey names a backend on a machine. Usage limits and the sign-in belong to
+// the account that is signed in there.
+func limitKey(runnerID, backend string) string {
+	if runnerID == model.LocalRunnerID {
+		return backend
+	}
+	return runnerID + "/" + backend
 }
 
 // New returns a scheduler. unavailable returns "" when agent sessions can be
@@ -124,6 +139,13 @@ func (s *Scheduler) SetSlotMutex(mu *sync.Mutex) { s.slots = mu }
 // SetRepoReader replaces the reader that tells whether a task's repository is
 // there; the default is the server's own machine. Call it before Run.
 func (s *Scheduler) SetRepoReader(r runner.RepoReader) { s.repos = r }
+
+// SetRemote sets what tells on which machine a task would start, and whether a
+// session that is due for a resume waits for its machine. Without it everything
+// is on the server's own. Call it before Run.
+func (s *Scheduler) SetRemote(place func(ctx context.Context, id model.DisplayID, backend string) (agent.StartPlace, error), away func(ctx context.Context, c model.AgentResumeCandidate) bool) {
+	s.place, s.away = place, away
+}
 
 // SetSwitchNotifier sets the function called when a session starts on a
 // backend after the first one. Call it before Run.
@@ -252,13 +274,13 @@ func (s *Scheduler) Tick(ctx context.Context) {
 			return
 		}
 		chain := cfg.Chain()
-		lim, err := s.limits(ctx, chain, start, end)
+		lim, err := s.limits(ctx, model.LocalRunnerID, chain, start, end)
 		if err != nil {
 			slog.Error("auto start: read rate limit", "err", err)
 			return
 		}
-		pick := firstFree(chain, lim)
-		if pick < 0 {
+		// The limits of other machines are looked at with the tasks.
+		if firstFree(chain, lim) < 0 && s.place == nil {
 			// Not sticky: a limit that resets inside the period frees its
 			// backend again, which the next tick sees.
 			slog.Info("auto start: every backend is at its usage limit")
@@ -269,7 +291,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 			slog.Error("auto start: count working sessions", "err", err)
 			return
 		}
-		pending, err := s.st.DueAgentResumes(ctx, s.now().Add(store.AgentResumeMargin))
+		pending, err := s.pendingResumes(ctx)
 		if err != nil {
 			slog.Error("auto start: count pending resumes", "err", err)
 			return
@@ -281,21 +303,28 @@ func (s *Scheduler) Tick(ctx context.Context) {
 			return
 		}
 		// A last start that was abandoned changes which backend is free.
-		if lim, err = s.limits(ctx, chain, start, end); err != nil {
+		if lim, err = s.limits(ctx, model.LocalRunnerID, chain, start, end); err != nil {
 			slog.Error("auto start: read rate limit", "err", err)
 			return
 		}
-		if pick = firstFree(chain, lim); pick < 0 {
-			return
-		}
-		c, ok := s.next(ctx, start, outside)
+		c, ok := s.next(ctx, chain, lim, start, end, outside)
 		if !ok {
 			return
 		}
-		if s.startOne(ctx, cfg, chain, start, end, pick, c) {
+		if s.startOne(ctx, cfg, chain, start, end, c) {
 			return
 		}
 	}
+}
+
+// pendingResumes returns the sessions a slot is kept for. One whose machine is
+// away cannot use it yet.
+func (s *Scheduler) pendingResumes(ctx context.Context) ([]model.AgentResumeCandidate, error) {
+	due, err := s.st.DueAgentResumes(ctx, s.now().Add(store.AgentResumeMargin))
+	if err != nil || s.away == nil {
+		return due, err
+	}
+	return slices.DeleteFunc(due, func(c model.AgentResumeCandidate) bool { return s.away(ctx, c) }), nil
 }
 
 // checkLast settles the session started last: a first turn that ended in an
@@ -366,19 +395,19 @@ func (s *Scheduler) signedOutFirstTurn(ctx context.Context, chain []model.AutoSt
 		}
 		err := s.starter.AbandonStart(context.WithoutCancel(ctx), Actor, last.sessionID)
 		if err == nil {
-			s.markSignedOut(last.backend, last.task, true)
+			s.markSignedOut(last.runnerID, last.backend, last.task, true)
 			slog.Info("auto start: abandoned a start that was not signed in", "task", last.task.String(), "backend", last.backend)
 			return
 		}
 		slog.Warn("auto start: could not abandon the session", "task", last.task.String(), "session", last.sessionID, "err", err)
 	}
-	s.markSignedOut(last.backend, last.task, false)
+	s.markSignedOut(last.runnerID, last.backend, last.task, false)
 	slog.Info("auto start: backend is not signed in, waiting for sign-in", "task", last.task.String(), "backend", last.backend, "detail", detail)
 }
 
 // startSignedOut handles a Start that returned a sign-in error, before
 // system/init, so that no session is left. The task is not counted as failed.
-func (s *Scheduler) startSignedOut(ctx context.Context, chain []model.AutoStartBackend, backend string, task model.DisplayID, startErr error) {
+func (s *Scheduler) startSignedOut(ctx context.Context, chain []model.AutoStartBackend, runnerID, backend string, task model.DisplayID, startErr error) {
 	s.mu.Lock()
 	n := s.abandoned[task]
 	s.mu.Unlock()
@@ -390,17 +419,17 @@ func (s *Scheduler) startSignedOut(ctx context.Context, chain []model.AutoStartB
 	if _, err := s.st.AddComment(context.WithoutCancel(ctx), Actor, task, model.CreateCommentInput{Body: body}); err != nil {
 		slog.Error("auto start: add sign-in comment", "task", task.String(), "err", err)
 	}
-	s.markSignedOut(backend, task, retry)
+	s.markSignedOut(runnerID, backend, task, retry)
 	slog.Info("auto start: start failed, backend is not signed in", "task", task.String(), "backend", backend, "retry", retry, "err", startErr)
 }
 
 // markSignedOut limits the backend to the period's end. The task is tried
 // again (on the next backend) only when retry is set.
-func (s *Scheduler) markSignedOut(backend string, task model.DisplayID, retry bool) {
+func (s *Scheduler) markSignedOut(runnerID, backend string, task model.DisplayID, retry bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.limited[backend] = time.Time{}
-	s.signedOut[backend] = true
+	s.limited[limitKey(runnerID, backend)] = time.Time{}
+	s.signedOut[limitKey(runnerID, backend)] = true
 	if retry {
 		s.abandoned[task]++
 		delete(s.tried, task)
@@ -422,7 +451,7 @@ func (s *Scheduler) abandon(ctx context.Context, chain []model.AutoStartBackend,
 	if len(chain) < 2 || n >= len(chain)-1 {
 		return false
 	}
-	found, until, err := s.st.AgentRateLimitRejectedUntil(ctx, start, model.LocalRunnerID, last.backend)
+	found, until, err := s.st.AgentRateLimitRejectedUntil(ctx, start, last.runnerID, last.backend)
 	if err != nil {
 		slog.Error("auto start: read rate limit", "err", err)
 		return false
@@ -430,7 +459,7 @@ func (s *Scheduler) abandon(ctx context.Context, chain []model.AutoStartBackend,
 	if !found && !usageLimitText.MatchString(detail) {
 		// A session that died without a result leaves no text to match, but the
 		// plan usage may still show the backend as used up.
-		lim, err := s.limits(ctx, chain, start, end)
+		lim, err := s.limits(ctx, last.runnerID, chain, start, end)
 		if err != nil {
 			slog.Error("auto start: read rate limit", "err", err)
 			return false
@@ -452,7 +481,7 @@ func (s *Scheduler) abandon(ctx context.Context, chain []model.AutoStartBackend,
 		return false
 	}
 	s.mu.Lock()
-	s.limited[last.backend] = until
+	s.limited[limitKey(last.runnerID, last.backend)] = until
 	s.abandoned[last.task]++
 	delete(s.tried, last.task)
 	s.mu.Unlock()
@@ -460,12 +489,12 @@ func (s *Scheduler) abandon(ctx context.Context, chain []model.AutoStartBackend,
 	return true
 }
 
-// limits returns, for each backend of the chain that is at its usage limit,
-// the time the limit ends. The sources: a rejected rate_limit_event since the
+// limits returns, for each backend of the chain that is at its usage limit on
+// the machine, the time the limit ends. The sources: a rejected rate_limit_event since the
 // period began, the latest plan usage with a window used up, and a start
 // abandoned in this period. A limit without a known end lasts to the period's
 // end, and one that has ended is no limit.
-func (s *Scheduler) limits(ctx context.Context, chain []model.AutoStartBackend, start, end time.Time) (map[string]time.Time, error) {
+func (s *Scheduler) limits(ctx context.Context, runnerID string, chain []model.AutoStartBackend, start, end time.Time) (map[string]time.Time, error) {
 	now := s.now()
 	out := map[string]time.Time{}
 	note := func(b string, until time.Time) {
@@ -477,14 +506,14 @@ func (s *Scheduler) limits(ctx context.Context, chain []model.AutoStartBackend, 
 		}
 	}
 	for _, c := range chain {
-		found, until, err := s.st.AgentRateLimitRejectedUntil(ctx, start, model.LocalRunnerID, c.Backend)
+		found, until, err := s.st.AgentRateLimitRejectedUntil(ctx, start, runnerID, c.Backend)
 		if err != nil {
 			return nil, err
 		}
 		if found {
 			note(c.Backend, until)
 		}
-		rl, err := s.st.LatestAgentRateLimit(ctx, model.LocalRunnerID, c.Backend)
+		rl, err := s.st.LatestAgentRateLimit(ctx, runnerID, c.Backend)
 		if err != nil {
 			return nil, err
 		}
@@ -494,7 +523,7 @@ func (s *Scheduler) limits(ctx context.Context, chain []model.AutoStartBackend, 
 			}
 		}
 		s.mu.Lock()
-		if until, ok := s.limited[c.Backend]; ok {
+		if until, ok := s.limited[limitKey(runnerID, c.Backend)]; ok {
 			note(c.Backend, until)
 		}
 		s.mu.Unlock()
@@ -563,9 +592,18 @@ func (s *Scheduler) dropRelease(ctx context.Context, id model.DisplayID) {
 	}
 }
 
-// next returns the first candidate not tried in this period whose
-// repository exists. Outside the windows only released tasks are candidates.
-func (s *Scheduler) next(ctx context.Context, start time.Time, outside bool) (model.AutoStartCandidate, bool) {
+// candidate is a task to start next: with which backend of the chain, and on
+// which machine.
+type candidate struct {
+	model.AutoStartCandidate
+	pick     int
+	runnerID string
+}
+
+// next returns the first candidate not tried in this period that can start now.
+// lim holds the backends at their limit on the server's own machine. Outside
+// the windows only released tasks are candidates.
+func (s *Scheduler) next(ctx context.Context, chain []model.AutoStartBackend, lim map[string]time.Time, start, end time.Time, outside bool) (candidate, bool) {
 	var cands []model.AutoStartCandidate
 	var err error
 	if outside {
@@ -575,33 +613,78 @@ func (s *Scheduler) next(ctx context.Context, start time.Time, outside bool) (mo
 	}
 	if err != nil {
 		slog.Error("auto start: list candidates", "err", err)
-		return model.AutoStartCandidate{}, false
+		return candidate{}, false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	for _, c := range cands {
-		if s.tried[c.DisplayID] {
+		s.mu.Lock()
+		tried := s.tried[c.DisplayID]
+		s.mu.Unlock()
+		if tried {
 			continue
 		}
-		// Not marked tried: the directory may come back within the period.
-		if s.repos.CheckDir(ctx, c.RepoPath) != nil {
-			if !s.missing[c.DisplayID] {
-				// Logged once per period, not on every tick.
-				s.missing[c.DisplayID] = true
-				slog.Info("auto start: skip task, repository is not a directory",
-					"task", c.DisplayID.String(), "repo_path", c.RepoPath)
-			}
-			continue
+		pick, runnerID, why := s.placeFor(ctx, chain, lim, start, end, c)
+		s.mu.Lock()
+		if why == "" && pick >= 0 {
+			s.tried[c.DisplayID] = true
+			s.mu.Unlock()
+			return candidate{AutoStartCandidate: c, pick: pick, runnerID: runnerID}, true
 		}
-		s.tried[c.DisplayID] = true
-		return c, true
+		// Not marked tried: the directory or the machine may come back within
+		// the period.
+		first := why != "" && !s.missing[c.DisplayID]
+		if first {
+			// Logged once per period, not on every tick.
+			s.missing[c.DisplayID] = true
+		}
+		s.mu.Unlock()
+		if first {
+			slog.Info("auto start: skip task", "task", c.DisplayID.String(), "reason", why)
+		}
 	}
-	return model.AutoStartCandidate{}, false
+	return candidate{}, false
+}
+
+// placeFor returns the first backend of the chain that is free on the machine
+// the task would start on, and that machine. A pick below 0 means that they are
+// all at their limit, and why is set when the task cannot start there now.
+func (s *Scheduler) placeFor(ctx context.Context, chain []model.AutoStartBackend, lim map[string]time.Time, start, end time.Time, c model.AutoStartCandidate) (pick int, runnerID, why string) {
+	for i := range chain {
+		if s.place == nil {
+			break
+		}
+		p, err := s.place(ctx, c.DisplayID, chain[i].Backend)
+		if err != nil {
+			return -1, "", err.Error()
+		}
+		if !p.Remote {
+			break
+		}
+		if p.Away != "" {
+			return -1, "", p.Away
+		}
+		over, err := s.limits(ctx, p.RunnerID, chain[i:i+1], start, end)
+		if err != nil {
+			return -1, "", err.Error()
+		}
+		if len(over) == 0 {
+			return i, p.RunnerID, ""
+		}
+		if i == len(chain)-1 {
+			return -1, "", ""
+		}
+	}
+	if pick = firstFree(chain, lim); pick < 0 {
+		return pick, "", ""
+	}
+	if s.repos.CheckDir(ctx, c.RepoPath) != nil {
+		return -1, "", "the repository is not a directory: " + c.RepoPath
+	}
+	return pick, model.LocalRunnerID, ""
 }
 
 // startOne starts the candidate and reports whether a session was started.
-func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, chain []model.AutoStartBackend, start, end time.Time, pick int, c model.AutoStartCandidate) bool {
-	b := chain[pick]
+func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, chain []model.AutoStartBackend, start, end time.Time, c candidate) bool {
+	b := chain[c.pick]
 	// The same order as the Start agent dialog: the project's template, the
 	// server's, then the built-in one.
 	tmpl := c.LaunchTemplate
@@ -615,7 +698,7 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 		tmpl = model.DefaultLaunchTemplate
 	}
 	in := agent.StartInput{
-		Prompt:         model.AppendWorkKindInstructions(renderPrompt(tmpl, c, cfg.AppURL, cmp.Or(c.Language, s.defaultLanguage)), c.WorkKindInstructions),
+		Prompt:         model.AppendWorkKindInstructions(renderPrompt(tmpl, c.AutoStartCandidate, cfg.AppURL, cmp.Or(c.Language, s.defaultLanguage)), c.WorkKindInstructions),
 		Backend:        b.Backend,
 		Model:          b.Model,
 		Effort:         b.Effort,
@@ -627,19 +710,23 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 	switch {
 	case err == nil:
 		s.mu.Lock()
-		s.last = &started{sessionID: sess.ID, task: c.DisplayID, backend: b.Backend}
+		s.last = &started{sessionID: sess.ID, task: c.DisplayID, backend: b.Backend, runnerID: c.runnerID}
 		s.mu.Unlock()
 		slog.Info("auto start: started agent session", "task", c.DisplayID.String(), "session", sess.ID, "backend", b.Backend, "released_by", c.ReleasedBy)
-		if pick > 0 {
+		if c.pick > 0 {
 			s.mu.Lock()
-			signedOut := s.signedOut[chain[0].Backend]
+			signedOut := s.signedOut[limitKey(c.runnerID, chain[0].Backend)]
 			s.mu.Unlock()
-			s.announceSwitch(ctx, c, chain[0].Backend, b.Backend, signedOut)
+			s.announceSwitch(ctx, c.AutoStartCandidate, chain[0].Backend, b.Backend, signedOut)
 		}
 		return true
 	case ctx.Err() != nil:
 		// The server is shutting down; the task did nothing wrong.
 		slog.Info("auto start: start cut short by shutdown", "task", c.DisplayID.String(), "err", err)
+	case errors.Is(err, agent.ErrStartCanceled):
+		// The owner did not want it any more. It stays marked tried.
+		slog.Info("auto start: the start was canceled", "task", c.DisplayID.String())
+		s.dropRelease(ctx, c.DisplayID)
 	case errors.Is(err, store.ErrConflict):
 		// The owner started it by hand meanwhile; it stays marked tried.
 		slog.Info("auto start: skip task, a session is already being started", "task", c.DisplayID.String(), "err", err)
@@ -647,10 +734,10 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 	default:
 		slog.Info("auto start: start failed", "task", c.DisplayID.String(), "err", err)
 		if signin.Failure(err.Error()) {
-			s.startSignedOut(ctx, chain, b.Backend, c.DisplayID, err)
+			s.startSignedOut(ctx, chain, c.runnerID, b.Backend, c.DisplayID, err)
 			return false
 		}
-		if s.startLimited(ctx, chain, start, end, b.Backend, c.DisplayID, err) {
+		if s.startLimited(ctx, chain, start, end, c.runnerID, b.Backend, c.DisplayID, err) {
 			return false
 		}
 		s.fail(ctx, c.DisplayID, err.Error())
@@ -664,7 +751,7 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 // the task be tried again on the next backend, and reports whether it did;
 // false leaves the error to count as a failed start. Like abandon, it needs
 // another backend and is bounded per task.
-func (s *Scheduler) startLimited(ctx context.Context, chain []model.AutoStartBackend, start, end time.Time, backend string, task model.DisplayID, startErr error) bool {
+func (s *Scheduler) startLimited(ctx context.Context, chain []model.AutoStartBackend, start, end time.Time, runnerID, backend string, task model.DisplayID, startErr error) bool {
 	s.mu.Lock()
 	n := s.abandoned[task]
 	s.mu.Unlock()
@@ -673,7 +760,7 @@ func (s *Scheduler) startLimited(ctx context.Context, chain []model.AutoStartBac
 	}
 	var until time.Time
 	if !usageLimitText.MatchString(startErr.Error()) {
-		lim, err := s.limits(ctx, chain, start, end)
+		lim, err := s.limits(ctx, runnerID, chain, start, end)
 		if err != nil {
 			slog.Error("auto start: read rate limit", "err", err)
 			return false
@@ -685,7 +772,7 @@ func (s *Scheduler) startLimited(ctx context.Context, chain []model.AutoStartBac
 		until = t
 	}
 	s.mu.Lock()
-	s.limited[backend] = until
+	s.limited[limitKey(runnerID, backend)] = until
 	s.abandoned[task]++
 	delete(s.tried, task)
 	s.mu.Unlock()
@@ -736,7 +823,7 @@ func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error) {
 	if err != nil {
 		return model.AutoStartStatus{}, err
 	}
-	pending, err := s.st.DueAgentResumes(ctx, s.now().Add(store.AgentResumeMargin))
+	pending, err := s.pendingResumes(ctx)
 	if err != nil {
 		return model.AutoStartStatus{}, err
 	}
@@ -777,7 +864,7 @@ func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error) {
 	if stopped == "" {
 		// A limit hit since the last tick shows before the next one runs.
 		chain := cfg.Chain()
-		lim, err := s.limits(ctx, chain, start, end)
+		lim, err := s.limits(ctx, model.LocalRunnerID, chain, start, end)
 		if err != nil {
 			return model.AutoStartStatus{}, err
 		}

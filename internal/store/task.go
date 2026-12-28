@@ -491,8 +491,16 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 	if err != nil {
 		return nil, err
 	}
-	s.fillBranchMerge(ctx, repoPath, out.Branches)
-	s.fillBranchBases(ctx, out.ProjectID, repoPath, out.Branches)
+	if len(out.Branches) > 0 {
+		repo, err := s.repositoryOf(ctx, out.ProjectID, &repoPath)
+		if err != nil {
+			return nil, err
+		}
+		gctx, cancel := repo.incidental(ctx)
+		defer cancel()
+		s.fillBranchMerge(gctx, repo, out.Branches)
+		s.fillBranchBases(gctx, out.ProjectID, repo, out.Branches)
+	}
 	merges := make([]*model.BranchMerge, len(out.Branches))
 	for i := range out.Branches {
 		merges[i] = &out.Branches[i].Merge

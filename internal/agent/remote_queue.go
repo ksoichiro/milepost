@@ -278,8 +278,8 @@ func decodeReply[Out any](result json.RawMessage) (Out, error) {
 // errWorkCanceled is the end of a job that was canceled before a runner did it.
 var errWorkCanceled = fmt.Errorf("%w: the work was canceled before a runner did it", store.ErrUnavailable)
 
-// errStartCanceled ends a start whose owner does not want it any more.
-var errStartCanceled = errors.New("the start was canceled")
+// ErrStartCanceled ends a start whose owner does not want it any more.
+var ErrStartCanceled = errors.New("the start was canceled")
 
 var errSlowRunner = errors.New("the runner did not answer in time")
 
@@ -305,7 +305,7 @@ func (q *remoteCalls) run(ctx context.Context, spec model.RunnerJobSpec, patient
 		if _, err := q.st.CancelRunnerJob(ctx, j.ID); err != nil && !errors.Is(err, store.ErrConflict) {
 			return nil, err
 		}
-		return nil, errStartCanceled
+		return nil, ErrStartCanceled
 	}
 	if patient {
 		return q.st.AwaitRunnerJob(ctx, j.ID, q.saw)

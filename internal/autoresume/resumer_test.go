@@ -414,3 +414,17 @@ func TestTickRestartCanceledRestoresWithoutComment(t *testing.T) {
 		t.Fatalf("comments = %v, restored = %v, want no comment and one restore", st.comments, st.restored)
 	}
 }
+
+func TestTickWaitsForTheRunner(t *testing.T) {
+	st, snd, r, _ := newFixture(1, "a", "b")
+	away := map[string]bool{"a": true}
+	r.SetAway(func(_ context.Context, c model.AgentResumeCandidate) bool { return away[c.SessionID] })
+	r.Tick(t.Context())
+	want(t, snd.ids(), "b")
+	if len(st.due) != 1 || len(st.takes) != 1 {
+		t.Fatalf("due = %v, takes = %v: the resume of a was taken", st.due, st.takes)
+	}
+	st.working, away["a"] = 0, false
+	r.Tick(t.Context())
+	want(t, snd.ids(), "b", "a")
+}

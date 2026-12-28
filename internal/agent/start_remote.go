@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,8 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/store"
@@ -21,25 +24,143 @@ type startPlan struct {
 	ReleasedBy string     `json:"released_by,omitempty"`
 }
 
-// startAndWait is Start on a Remote Runner. The start goes on when ctx ends.
+// remoteStartWait is how long a start on a Remote Runner is waited for. It is
+// longer than a start takes while the runner is there.
+const remoteStartWait = 90 * time.Second
+
+// startWaiter is a caller of Start that waits for a start on a Remote Runner.
+type startWaiter struct {
+	ended chan error
+
+	mu           sync.Mutex
+	left, failed bool
+}
+
+// tells reports whether the caller tells the owner why the start failed. If
+// not, the start has to.
+func (w *startWaiter) tells() bool {
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.failed = !w.left
+	return w.failed
+}
+
+// leave ends the waiting, unless the caller is about to hear of a failure.
+func (w *startWaiter) leave() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.left = !w.failed
+	return w.left
+}
+
+// startAndWait is Start on a Remote Runner. The start itself goes on when the
+// caller leaves. When the runner goes away meanwhile the caller gets the session
+// as it is, still starting, because that can take until the next day.
 func (m *Manager) startAndWait(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, p *model.Project, pl *place, base *startBase, unlock func(), in StartInput) (*model.AgentSession, error) {
-	ended := make(chan error, 1)
-	acc, err := m.startInBackground(ctx, actor, id, d, p, pl, base, unlock, in, func(err error) { ended <- err })
+	w := &startWaiter{ended: make(chan error, 1)}
+	acc, err := m.startInBackground(ctx, actor, id, d, p, pl, base, unlock, in, w)
 	if err != nil {
 		return nil, err
 	}
+	wait := time.NewTimer(cmp.Or(m.cfg.RemoteStartWait, remoteStartWait))
+	defer wait.Stop()
 	select {
-	case err := <-ended:
-		if err != nil {
-			if !errors.Is(err, ErrStartFailed) {
-				err = fmt.Errorf("%w: %w", ErrStartFailed, err)
-			}
-			return nil, err
-		}
-		return m.Session(context.WithoutCancel(ctx), acc.Session.ID)
+	case err = <-w.ended:
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		if w.leave() {
+			return nil, ctx.Err()
+		}
+		err = <-w.ended
+	case <-wait.C:
+		if !w.leave() {
+			err = <-w.ended
+		}
 	}
+	if err != nil {
+		if !errors.Is(err, ErrStartFailed) {
+			err = fmt.Errorf("%w: %w", ErrStartFailed, err)
+		}
+		return nil, err
+	}
+	return m.Session(context.WithoutCancel(ctx), acc.Session.ID)
+}
+
+// StartPlace says where a new session of a task would start.
+type StartPlace struct {
+	// Remote is false when the server starts it itself, without the queue.
+	Remote   bool
+	RunnerID string
+	// Away says why no runner would take the start now.
+	Away string
+}
+
+// StartPlace returns where a session of the task with this backend would start
+// now.
+func (m *Manager) StartPlace(ctx context.Context, id model.DisplayID, backend string) (StartPlace, error) {
+	if !m.cfg.RemoteSessions {
+		return StartPlace{}, nil
+	}
+	p, err := m.st.GetProject(ctx, id.Prefix)
+	if err != nil {
+		return StartPlace{}, err
+	}
+	c, err := m.st.ChooseRunner(ctx, p.ID, backend, model.RunnerJobWorktreeCreate)
+	if err != nil || !c.Queued {
+		return StartPlace{}, err
+	}
+	out := StartPlace{Remote: true, RunnerID: c.RunnerID}
+	if !c.Online {
+		out.Away = cmp.Or(c.Reason, "no runner of the project is online")
+	}
+	return out, nil
+}
+
+// ResumeWaits reports whether the machine that would go on with a session is
+// away.
+func (m *Manager) ResumeWaits(ctx context.Context, c model.AgentResumeCandidate) bool {
+	if !m.cfg.RemoteSessions {
+		return false
+	}
+	a, err := m.st.GetAgentSession(ctx, c.SessionID)
+	if err != nil {
+		slog.Error("look at the machine of a due resume", "session", c.SessionID, "err", err)
+		return false
+	}
+	if c.Restart {
+		pl, err := m.StartPlace(ctx, c.Task, a.Backend)
+		return err == nil && pl.Away != ""
+	}
+	return a.RunnerID != model.LocalRunnerID && m.runnerAway(ctx, m.there(a.ProjectID, a.RunnerID, ""))
+}
+
+// PRClient is what a watcher asks about a pull request.
+type PRClient interface {
+	PRChecker
+	PRRerunner
+}
+
+// TaskPRClient returns the gh of the task's project when that is on a Remote
+// Runner, and nil when it is the server's own. The error is
+// store.ErrUnavailable while no runner can be asked.
+func (m *Manager) TaskPRClient(ctx context.Context, taskID string) (PRClient, error) {
+	if !m.cfg.RemoteSessions {
+		return nil, nil
+	}
+	projectID, err := m.st.TaskProjectID(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	c, err := m.st.ChooseRunner(ctx, projectID, "", model.RunnerJobGHReadCheck)
+	if err != nil || !c.Queued {
+		return nil, err
+	}
+	if !c.Online {
+		return nil, fmt.Errorf("%w: %s", store.ErrUnavailable, cmp.Or(c.Reason, "no runner of the project is online"))
+	}
+	return RemoteGitHub{&remoteCalls{st: m.st, projectID: projectID, wait: m.cfg.RemoteWait}}, nil
 }
 
 // takenPlace returns the session and its place after a runner has made the
@@ -60,7 +181,7 @@ func (m *Manager) takenPlace(ctx context.Context, a *model.AgentSession, pl *pla
 	}
 	if !pl.q.settle() {
 		m.removeWorktree(ctx, now, cur, wt)
-		return nil, nil, errStartCanceled
+		return nil, nil, ErrStartCanceled
 	}
 	if err := m.needSpawner(now); err != nil {
 		m.removeWorktree(ctx, now, cur, wt)
@@ -107,12 +228,12 @@ func (m *Manager) cancelStart(sessionID string) bool {
 
 // discardStart leaves nothing of a canceled start.
 func (m *Manager) discardStart(ctx context.Context, actor, sessionID string, job *model.AgentJob) {
-	if _, err := m.st.CompleteAgentJob(ctx, job.ID, nil, nil, errStartCanceled.Error()); err != nil {
+	if _, err := m.st.CompleteAgentJob(ctx, job.ID, nil, nil, ErrStartCanceled.Error()); err != nil {
 		slog.Error("complete agent job", "job", job.ID, "err", err)
 	}
 	if err := m.st.DiscardStart(ctx, actor, sessionID); err != nil {
 		slog.Error("discard canceled start", "session", sessionID, "err", err)
-		m.failBeforeWorktree(ctx, sessionID, errStartCanceled.Error())
+		m.failBeforeWorktree(ctx, sessionID, ErrStartCanceled.Error())
 		return
 	}
 	m.forgetSession(sessionID)
@@ -186,7 +307,7 @@ func (m *Manager) resumeStart(ctx context.Context, job *model.AgentJob) error {
 	go func() {
 		defer unlock()
 		defer m.setProvisioning(a.ID, nil)
-		_ = m.runStartJob(bg, job.Actor, id, job.DisplayID, in, plan.Base, p, pl, a, job, true)
+		_ = m.runStartJob(bg, job.Actor, id, job.DisplayID, in, plan.Base, p, pl, a, job, true, nil)
 	}()
 	return nil
 }
