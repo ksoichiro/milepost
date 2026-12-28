@@ -124,7 +124,10 @@ ignored.
 - The top bar badge shows the queue next to the offline indicator: "Offline",
   "3 queued", or "1 needs attention" (conflict or failed). It opens the panel,
   a dialog listing every entry with its state and the actions above, and
-  "Send now".
+  "Send now". On phones, the offline badge uses a crossed-out Wi-Fi icon,
+  and the queue badge uses an upload icon and count. When attention is needed,
+  it uses a warning triangle and the attention count. Accessible names retain
+  the full text. Desktop badges keep their text.
 - Unsent rows: every `create` entry of a project is shown above the project's
   task list, in queue order, with its title and "Not sent" while it waits or
   "Failed" when the server refused it. Where the task was created does not matter
