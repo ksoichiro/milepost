@@ -13,7 +13,8 @@ type worktreesOutput struct{ Body *model.DiskReport }
 
 type worktreePathInput struct {
 	Body struct {
-		Path string `json:"path" minLength:"1" doc:"The worktree path, as GET /api/v1/worktrees lists it"`
+		Path     string `json:"path" minLength:"1" doc:"The worktree path, as GET /api/v1/worktrees lists it"`
+		RunnerID string `json:"runner_id,omitempty" required:"false" doc:"The machine it is on, as GET /api/v1/worktrees lists it; the server's own when left out"`
 	}
 }
 
@@ -31,7 +32,8 @@ func (s *server) registerWorktrees(api huma.API) {
 		Errors: []int{http.StatusServiceUnavailable},
 		Description: "Every linked worktree git lists for the repositories of the projects, plus directories under the " +
 			"worktree root that git does not list, largest first, with the free space of the volume. It reads the " +
-			"disk, so it can take a few seconds."},
+			"disk, so it can take a few seconds. The Remote Runners that projects have a checkout on are asked too. " +
+			"One that is offline is listed under runners with the reason."},
 		func(ctx context.Context, _ *struct{}) (*worktreesOutput, error) {
 			m, err := s.agentGate()
 			if err != nil {
@@ -54,7 +56,7 @@ func (s *server) registerWorktrees(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			freed, err := m.CleanWorktreeNow(ctx, in.Body.Path)
+			freed, err := m.CleanWorktreeNow(ctx, in.Body.RunnerID, in.Body.Path)
 			if err != nil {
 				return nil, mapAgentErr(err)
 			}
@@ -74,7 +76,7 @@ func (s *server) registerWorktrees(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if err := m.RemoveWorktreeNow(ctx, in.Body.Path); err != nil {
+			if err := m.RemoveWorktreeNow(ctx, in.Body.RunnerID, in.Body.Path); err != nil {
 				return nil, mapAgentErr(err)
 			}
 			return &noContent{}, nil

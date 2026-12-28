@@ -174,7 +174,11 @@ func projectOfTarget(tx *sql.Tx, target WriteTarget, id string) (*model.Project,
 }
 
 // RunnerPath is a project's checkout on a Remote Runner.
-type RunnerPath struct{ RunnerID, Runner, Path string }
+type RunnerPath struct {
+	RunnerID, Runner, Path string
+	// OriginURL is what the last check of the path found, "" when it failed.
+	OriginURL string
+}
 
 // ProjectRunnerPaths are the checkouts of one project.
 type ProjectRunnerPaths []RunnerPath
@@ -196,12 +200,20 @@ func (s *Store) RunnerPaths(ctx context.Context) (map[string]ProjectRunnerPaths,
 			prefix string
 			RunnerPath
 		}
-		rows, err := queryAll(tx, `SELECT p.prefix, r.id, r.name, pr.repo_path
+		rows, err := queryAll(tx, `SELECT p.prefix, r.id, r.name, pr.repo_path, pr.path_check
 			FROM project_runners pr JOIN projects p ON p.id = pr.project_id JOIN runners r ON r.id = pr.runner_id
 			WHERE pr.runner_id <> 'local' AND pr.repo_path <> '' ORDER BY p.prefix, pr.position`,
 			func(r rowScanner) (*row, error) {
 				var v row
-				return &v, r.Scan(&v.prefix, &v.RunnerID, &v.Runner, &v.Path)
+				var check string
+				if err := r.Scan(&v.prefix, &v.RunnerID, &v.Runner, &v.Path, &check); err != nil {
+					return nil, err
+				}
+				var c model.RunnerPathCheck
+				if check != "" && json.Unmarshal([]byte(check), &c) == nil && c.Path == v.Path && c.Error == "" {
+					v.OriginURL = c.OriginURL
+				}
+				return &v, nil
 			})
 		for _, r := range rows {
 			out[r.prefix] = append(out[r.prefix], r.RunnerPath)

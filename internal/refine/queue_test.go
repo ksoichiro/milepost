@@ -495,7 +495,11 @@ func TestQueueBlanksAndModel(t *testing.T) {
 	if _, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: ptr("opus")}); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.checkedModels(); !slices.Equal(got, []string{"opus"}) {
+	// The model of agent sessions is checked where work without a project runs.
+	if _, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{AgentModel: ptr("sonnet")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.checkedModels(); !slices.Equal(got, []string{"opus", "sonnet"}) {
 		t.Errorf("checked = %q", got)
 	}
 }

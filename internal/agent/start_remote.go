@@ -93,7 +93,8 @@ type StartPlace struct {
 	// Remote is false when the server starts it itself, without the queue.
 	Remote   bool
 	RunnerID string
-	// Away says why no runner would take the start now.
+	// Away says why no runner would take the start now, or why the server
+	// cannot do it itself.
 	Away string
 }
 
@@ -108,8 +109,11 @@ func (m *Manager) StartPlace(ctx context.Context, id model.DisplayID, backend st
 		return StartPlace{}, err
 	}
 	c, err := m.st.ChooseRunner(ctx, p.ID, backend, model.RunnerJobWorktreeCreate)
-	if err != nil || !c.Queued {
+	if err != nil {
 		return StartPlace{}, err
+	}
+	if !c.Queued {
+		return StartPlace{Away: m.localReason()}, nil
 	}
 	out := StartPlace{Remote: true, RunnerID: c.RunnerID}
 	if !c.Online {
@@ -133,7 +137,10 @@ func (m *Manager) ResumeWaits(ctx context.Context, c model.AgentResumeCandidate)
 		pl, err := m.StartPlace(ctx, c.Task, a.Backend)
 		return err == nil && pl.Away != ""
 	}
-	return a.RunnerID != model.LocalRunnerID && m.runnerAway(ctx, m.there(a.ProjectID, a.RunnerID, ""))
+	if a.RunnerID == model.LocalRunnerID {
+		return m.localReason() != ""
+	}
+	return m.runnerAway(ctx, m.there(a.ProjectID, a.RunnerID, ""))
 }
 
 // PRClient is what a watcher asks about a pull request.
@@ -312,13 +319,14 @@ func (m *Manager) resumeStart(ctx context.Context, job *model.AgentJob) error {
 	return nil
 }
 
-// chatRunner returns the runner a new chat of a project runs on. The owner
-// waits for the answer, so a chat does not wait for a runner.
-func (m *Manager) chatRunner(ctx context.Context, p *model.Project, tool string) (string, error) {
+// chatRunner returns the runner a new chat of a project runs on, or by the
+// default list one that belongs to no project. The owner waits for the answer,
+// so a chat does not wait for a runner.
+func (m *Manager) chatRunner(ctx context.Context, projectID, tool string) (string, error) {
 	if !m.cfg.RemoteSessions {
 		return model.LocalRunnerID, nil
 	}
-	c, err := m.st.ChooseRunner(ctx, p.ID, tool, model.RunnerJobSessionLaunch)
+	c, err := m.st.ChooseRunner(ctx, projectID, tool, model.RunnerJobSessionLaunch)
 	switch {
 	case err != nil:
 		return "", err

@@ -241,3 +241,74 @@ func TestAgentMessagesWaitForTheHost(t *testing.T) {
 	e.must(e.s.UpdateAgentSession(e.ctx, sid, model.AgentSessionUpdate{State: &finished}))
 	open()
 }
+
+func TestRevokingARunnerStopsItsSessions(t *testing.T) {
+	e := newRunnerEnv(t)
+	r, other := e.add("studio"), e.add("air")
+	put := func(on string, state model.AgentState) string {
+		id := e.session()
+		e.must(e.s.UpdateAgentSession(e.ctx, id, model.AgentSessionUpdate{RunnerID: &on, State: &state}))
+		_, err := e.s.db.Exec(`UPDATE agent_sessions SET resume_at = '2026-01-01T00:00:00Z' WHERE id = ? AND state <> 'finished'`, id)
+		e.must(err)
+		return id
+	}
+	send := func(id string) error {
+		return e.s.AddAgentMessage(e.ctx, model.AgentMessage{ID: "m" + id, SessionID: id, Text: "go on"})
+	}
+	running, failed, finished := put(r, model.AgentRunning), put(r, model.AgentFailed), put(r, model.AgentFinished)
+	elsewhere := put(other, model.AgentRunning)
+	e.must(send(running))
+	e.must(send(elsewhere))
+	_, err := e.s.RevokeRunner(e.ctx, "studio")
+	e.must(err)
+
+	for id, want := range map[string]string{running: "stopped Runner revoked", failed: "stopped Runner revoked", finished: "finished ", elsewhere: "running "} {
+		a, err := e.s.GetAgentSession(e.ctx, id)
+		e.must(err)
+		if got := string(a.State) + " " + a.StateDetail; got != want {
+			t.Errorf("session = %q, want %q", got, want)
+		}
+		if resumes := a.ResumeAt != nil; resumes != (id == elsewhere) {
+			t.Errorf("%s: resume at %v", want, a.ResumeAt)
+		}
+	}
+	open, err := e.s.SessionsWithOpenMessages(e.ctx)
+	e.must(err)
+	if !slices.Equal(open, []string{elsewhere}) {
+		t.Errorf("open messages of %v", open)
+	}
+	e.wantErr(send(failed), ErrConflict, "runner studio was revoked")
+	e.wantErr(e.s.CheckRunnerNotRevoked(e.ctx, r), ErrConflict, "cannot be continued")
+	e.must(e.s.CheckRunnerNotRevoked(e.ctx, other))
+	if name, err := e.s.RevokedRunner(e.ctx, r); err != nil || name != "studio" {
+		t.Errorf("revoked runner = %q, %v", name, err)
+	}
+	if err := e.s.AddRunnerCleanup(e.ctx, model.RunnerCleanup{RunnerID: r, WorktreePath: "/w"}); !errors.Is(err, ErrRunnerRevoked) {
+		t.Errorf("cleanup on a revoked runner: %v", err)
+	}
+}
+
+func TestRunnerPathsKnowTheOriginOfTheLastCheck(t *testing.T) {
+	e := newRunnerEnv(t)
+	e.add("studio")
+	_, err := e.s.SetProjectRunners(e.ctx, "test", "RUN", []model.ProjectRunnerInput{{Runner: "studio", RepoPath: "/work"}})
+	e.must(err)
+	for name, tc := range map[string]struct {
+		check model.RunnerPathCheck
+		want  string
+	}{
+		"found":      {model.RunnerPathCheck{Path: "/work", OriginURL: "https://example.test/r"}, "https://example.test/r"},
+		"failed":     {model.RunnerPathCheck{Path: "/work", OriginURL: "https://example.test/r", Error: "no"}, ""},
+		"other path": {model.RunnerPathCheck{Path: "/old", OriginURL: "https://example.test/r"}, ""},
+	} {
+		b, err := json.Marshal(tc.check)
+		e.must(err)
+		_, err = e.s.db.Exec(`UPDATE project_runners SET path_check = ?`, string(b))
+		e.must(err)
+		paths, err := e.s.RunnerPaths(e.ctx)
+		e.must(err)
+		if got := paths["RUN"]; len(got) != 1 || got[0].OriginURL != tc.want {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}

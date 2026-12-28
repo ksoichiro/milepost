@@ -2,12 +2,14 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // removeRemote removes a worktree on a Remote Runner that is no longer needed,
@@ -16,7 +18,12 @@ import (
 // example because it has uncommitted changes.
 func (m *Manager) removeRemote(ctx context.Context, c model.RunnerCleanup) bool {
 	ctx = withoutWork(ctx)
-	if err := m.st.AddRunnerCleanup(ctx, c); err != nil {
+	err := m.st.AddRunnerCleanup(ctx, c)
+	if errors.Is(err, store.ErrRunnerRevoked) {
+		// The worktree is the owner's to remove, and keptNote names it.
+		return false
+	}
+	if err != nil {
 		slog.Error("record worktree to remove", "session", c.SessionID, "path", c.WorktreePath, "err", err)
 		return false
 	}
@@ -119,6 +126,33 @@ func removeByStep(ctx context.Context, pl *place, c *model.RunnerCleanup) error 
 		return pl.worktrees.RemoveForce(ctx, c.RepoPath, c.WorktreePath, c.Branch)
 	}
 	return pl.worktrees.Remove(ctx, c.RepoPath, c.WorktreePath, c.Branch, false)
+}
+
+// keptNote names the worktrees that stay, for the comment about the end of the
+// sessions.
+func (m *Manager) keptNote(ctx context.Context, sessions []model.AgentSession, kept []string) string {
+	var here []string
+	left := ""
+	for _, path := range kept {
+		name := ""
+		if i := slices.IndexFunc(sessions, func(a model.AgentSession) bool {
+			return a.WorktreePath == path && a.State != model.AgentFinished
+		}); i >= 0 {
+			var err error
+			if name, err = m.st.RevokedRunner(ctx, sessions[i].RunnerID); err != nil {
+				slog.Error("look for the runner of a kept worktree", "path", path, "err", err)
+			}
+		}
+		if name == "" {
+			here = append(here, path)
+			continue
+		}
+		left += " The worktree `" + path + "` is left on the revoked runner " + name + "."
+	}
+	if len(here) == 0 {
+		return left
+	}
+	return " Worktrees kept (uncommitted changes, or the agent did not stop): `" + strings.Join(here, "`, `") + "`." + left
 }
 
 // laterNote names the worktrees of the sessions that wait for their runner, for

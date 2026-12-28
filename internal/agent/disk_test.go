@@ -139,7 +139,7 @@ func TestCleanWorktreeNowStopsIdleSessionThenCleans(t *testing.T) {
 	a := startIdle(t, e)
 	cache := ignoredCache(t, a.WorktreePath)
 
-	freed, err := e.m.CleanWorktreeNow(t.Context(), a.WorktreePath)
+	freed, err := e.m.CleanWorktreeNow(t.Context(), "", a.WorktreePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestCleanWorktreeNowRefusesWorkingSession(t *testing.T) {
 	waitFor(t, "running", func() bool { return e.state(t, a.ID) == model.AgentRunning })
 	cache := ignoredCache(t, a.WorktreePath)
 
-	if _, err := e.m.CleanWorktreeNow(t.Context(), a.WorktreePath); !errors.Is(err, store.ErrConflict) {
+	if _, err := e.m.CleanWorktreeNow(t.Context(), "", a.WorktreePath); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("CleanWorktreeNow of a running session = %v, want ErrConflict", err)
 	}
 	if _, err := os.Stat(cache); err != nil {
@@ -190,7 +190,7 @@ func TestCleanWorktreeNowWithoutSession(t *testing.T) {
 	manual := manualWorktree(t, e, "manual")
 	cache := ignoredCache(t, manual)
 
-	freed, err := e.m.CleanWorktreeNow(t.Context(), manual)
+	freed, err := e.m.CleanWorktreeNow(t.Context(), "", manual)
 	if err != nil || freed < 2048 {
 		t.Fatalf("CleanWorktreeNow = %d, %v", freed, err)
 	}
@@ -206,10 +206,10 @@ func TestDiskOperationsIgnorePathsOutsideTheListing(t *testing.T) {
 	if err := os.WriteFile(keep, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.m.CleanWorktreeNow(t.Context(), other); !errors.Is(err, store.ErrNotFound) {
+	if _, err := e.m.CleanWorktreeNow(t.Context(), "", other); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("clean of an unlisted path = %v, want ErrNotFound", err)
 	}
-	if err := e.m.RemoveWorktreeNow(t.Context(), other); !errors.Is(err, store.ErrNotFound) {
+	if err := e.m.RemoveWorktreeNow(t.Context(), "", other); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("remove of an unlisted path = %v, want ErrNotFound", err)
 	}
 	if _, err := os.Stat(keep); err != nil {
@@ -222,7 +222,7 @@ func TestRemoveWorktreeNow(t *testing.T) {
 
 	t.Run("clean manual worktree goes, branch stays", func(t *testing.T) {
 		manual := manualWorktree(t, e, "clean")
-		if err := e.m.RemoveWorktreeNow(t.Context(), manual); err != nil {
+		if err := e.m.RemoveWorktreeNow(t.Context(), "", manual); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(manual); !os.IsNotExist(err) {
@@ -238,7 +238,7 @@ func TestRemoveWorktreeNow(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(manual, "new.txt"), []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.m.RemoveWorktreeNow(t.Context(), manual); !errors.Is(err, store.ErrConflict) {
+		if err := e.m.RemoveWorktreeNow(t.Context(), "", manual); !errors.Is(err, store.ErrConflict) {
 			t.Fatalf("remove of a dirty worktree = %v, want ErrConflict", err)
 		}
 		if _, err := os.Stat(filepath.Join(manual, "new.txt")); err != nil {
@@ -256,13 +256,13 @@ func TestRemoveWorktreeNow(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(full, "f"), []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.m.RemoveWorktreeNow(t.Context(), empty); err != nil {
+		if err := e.m.RemoveWorktreeNow(t.Context(), "", empty); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(empty); !os.IsNotExist(err) {
 			t.Errorf("empty directory remains: %v", err)
 		}
-		if err := e.m.RemoveWorktreeNow(t.Context(), full); !errors.Is(err, store.ErrConflict) {
+		if err := e.m.RemoveWorktreeNow(t.Context(), "", full); !errors.Is(err, store.ErrConflict) {
 			t.Fatalf("remove of a directory with files = %v, want ErrConflict", err)
 		}
 		if _, err := os.Stat(filepath.Join(full, "f")); err != nil {
@@ -271,7 +271,7 @@ func TestRemoveWorktreeNow(t *testing.T) {
 	})
 	t.Run("a session's worktree is refused", func(t *testing.T) {
 		a := startStopped(t, e)
-		if err := e.m.RemoveWorktreeNow(t.Context(), a.WorktreePath); !errors.Is(err, store.ErrConflict) {
+		if err := e.m.RemoveWorktreeNow(t.Context(), "", a.WorktreePath); !errors.Is(err, store.ErrConflict) {
 			t.Fatalf("remove of a session worktree = %v, want ErrConflict", err)
 		}
 		if _, err := os.Stat(a.WorktreePath); err != nil {
@@ -287,7 +287,7 @@ func TestRemoveWorktreeNowOfFinishedSession(t *testing.T) {
 	if _, err := e.st.RecordAgentFinish(t.Context(), "tester", model.DisplayID{Prefix: "MOD", Number: 1}, "done", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.RemoveWorktreeNow(t.Context(), a.WorktreePath); err != nil {
+	if err := e.m.RemoveWorktreeNow(t.Context(), "", a.WorktreePath); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(a.WorktreePath); !os.IsNotExist(err) {
@@ -377,7 +377,7 @@ func TestWorktreeDiskShowsTheTaskOfAnUnregisteredDirectory(t *testing.T) {
 	if l = findRow(t, r, a.WorktreePath); l.Session == nil || !l.CanRemove {
 		t.Errorf("leftover of a finished session = %+v", l)
 	}
-	if err := e.m.RemoveWorktreeNow(t.Context(), a.WorktreePath); err != nil {
+	if err := e.m.RemoveWorktreeNow(t.Context(), "", a.WorktreePath); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(a.WorktreePath); !os.IsNotExist(err) {

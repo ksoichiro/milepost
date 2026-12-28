@@ -88,6 +88,9 @@ func TestHostSetNeedsASessionToken(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "no session token") {
 		t.Fatalf("err = %v", err)
 	}
+	if hosts.Files == filepath.Join(cfg.DataDir, "agents") {
+		t.Fatal("the hosts share the files of a server on this machine")
+	}
 	if live, err := hosts.Live(); err != nil || len(live) != 0 {
 		t.Fatalf("live = %v", live)
 	}

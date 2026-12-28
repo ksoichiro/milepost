@@ -43,6 +43,13 @@ type SessionLister interface {
 	Sessions() ([]string, bool)
 }
 
+// FileKeeper is an Executor that leaves files of agent sessions on the machine.
+// KeepFiles is called after every heartbeat with how long they stay, and does
+// not wait for their removal.
+type FileKeeper interface {
+	KeepFiles(retention time.Duration)
+}
+
 // Options configure a Worker. The zero times take their defaults.
 type Options struct {
 	API  API
@@ -291,6 +298,9 @@ func (w *Worker) beat(ctx context.Context, starting bool) (*model.RunnerHeartbea
 	out, err := w.o.API.Heartbeat(ctx, in)
 	if err != nil {
 		return nil, err
+	}
+	if e, ok := w.o.Exec.(FileKeeper); ok && out.SessionFilesMS > 0 {
+		e.KeepFiles(time.Duration(out.SessionFilesMS) * time.Millisecond)
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()

@@ -26,6 +26,7 @@ type WorktreeSession struct {
 
 // DiskWorktree is one row of the disk screen.
 type DiskWorktree struct {
+	RunnerID      string           `json:"runner_id" doc:"The machine the worktree is on, local for the server's own"`
 	Path          string           `json:"path"`
 	ProjectPrefix string           `json:"project_prefix" doc:"Empty for a directory that no project's repository lists"`
 	Branch        string           `json:"branch"`
@@ -45,4 +46,14 @@ type DiskReport struct {
 	FreeBytes  uint64         `json:"free_bytes" doc:"Free space of the volume that holds the worktree root"`
 	TotalBytes uint64         `json:"total_bytes"`
 	Worktrees  []DiskWorktree `json:"worktrees" nullable:"false" doc:"Largest first"`
+	Runners    []DiskRunner   `json:"runners,omitempty" required:"false" nullable:"false" doc:"The machines that were looked at, the server's own (local) first. Left out when that is the only one"`
+}
+
+// DiskRunner is one machine of the disk screen.
+type DiskRunner struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Error      string `json:"error" doc:"Why its worktrees are not listed, for example that it is offline; empty when they are"`
+	FreeBytes  uint64 `json:"free_bytes" doc:"Free space of the volume that holds the worktree root; 0 when it is not known"`
+	TotalBytes uint64 `json:"total_bytes"`
 }

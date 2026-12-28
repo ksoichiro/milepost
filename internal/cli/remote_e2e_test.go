@@ -1,0 +1,306 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/ksoichiro/milepost/internal/model"
+)
+
+// machine is one computer of the end to end test: its own home, config and
+// data, and only the programs it was given.
+type machine struct {
+	t    *testing.T
+	bin  string
+	home string
+	env  []string
+}
+
+func newMachine(t *testing.T, bin, path string, env ...string) *machine {
+	t.Helper()
+	home := t.TempDir()
+	return &machine{t: t, bin: bin, home: home, env: append([]string{
+		"HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "MILEPOST_DATA_DIR=" + filepath.Join(home, "data"),
+		"TMPDIR=" + os.TempDir(), "PATH=" + path, "SHELL=/usr/bin/false"}, env...)}
+}
+
+func (m *machine) command(name string, args ...string) *exec.Cmd {
+	c := exec.Command(name, args...) //nolint:gosec // git or the binary this test built
+	c.Env, c.Dir = m.env, m.home
+	return c
+}
+
+func (m *machine) must(stdin string, args ...string) string {
+	m.t.Helper()
+	c := m.command(m.bin, args...)
+	c.Stdin = strings.NewReader(stdin)
+	out, err := c.CombinedOutput()
+	if err != nil {
+		m.t.Fatalf("milepost %v: %v\n%s", args, err, out)
+	}
+	return string(out)
+}
+
+// serve runs a command until the test ends or stop is called.
+func (m *machine) serve(args ...string) (stop func()) {
+	m.t.Helper()
+	log, err := os.CreateTemp(m.home, "log-*")
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	c := m.command(m.bin, args...)
+	c.Stdout, c.Stderr = log, log
+	if err := c.Start(); err != nil {
+		m.t.Fatal(err)
+	}
+	stopped := false
+	stop = func() {
+		if stopped {
+			return
+		}
+		stopped = true
+		_ = c.Process.Signal(syscall.SIGTERM)
+		kill := time.AfterFunc(20*time.Second, func() { _ = c.Process.Kill() })
+		_ = c.Wait()
+		kill.Stop()
+		_ = log.Close()
+	}
+	m.t.Cleanup(func() {
+		stop()
+		if m.t.Failed() {
+			hosts, _ := filepath.Glob(filepath.Join(m.home, "data", "runner", "agents", "*.log"))
+			for _, name := range append(hosts, log.Name()) {
+				b, _ := os.ReadFile(name)
+				m.t.Logf("milepost %v, %s:\n%s", args, filepath.Base(name), b[max(0, len(b)-4000):])
+			}
+		}
+	})
+	return stop
+}
+
+// killHosts ends the hosts that a failed test left: they outlive the runner.
+func (m *machine) killHosts() {
+	files, _ := filepath.Glob(filepath.Join(m.home, "data", "runner", "hosts", "*.json"))
+	for _, name := range files {
+		var h struct{ PID int }
+		b, _ := os.ReadFile(name) //nolint:gosec // a file below the test's directory
+		if json.Unmarshal(b, &h) == nil && h.PID > 1 {
+			_ = syscall.Kill(h.PID, syscall.SIGTERM)
+		}
+	}
+}
+
+// api calls the server as the web UI does.
+type api struct {
+	t   *testing.T
+	url string
+}
+
+func (a api) call(method, path string, in, out any) error {
+	b, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, a.url+"/api/v1"+path, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer secret")
+	req.Header.Set("X-Milepost-Actor", "owner")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, err = io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, b)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(b, out)
+}
+
+func (a api) must(method, path string, in, out any) {
+	a.t.Helper()
+	if err := a.call(method, path, in, out); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+func freeAddress(t *testing.T) string {
+	t.Helper()
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	return l.Addr().String()
+}
+
+// A server that has neither claude nor git nor gh, and one runner that has
+// them, both as real processes.
+func TestSessionOnARunnerEndToEnd(t *testing.T) {
+	// A runner tells its hosts apart by the start time ps prints.
+	if err := exec.Command("ps", "-p", "1").Run(); err != nil {
+		t.Skipf("this environment does not allow ps: %v", err)
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git is not installed")
+	}
+	bin := filepath.Join(t.TempDir(), "milepost")
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "github.com/ksoichiro/milepost/cmd/milepost").CombinedOutput(); err != nil { //nolint:gosec // fixed arguments
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+
+	addr := freeAddress(t)
+	a := api{t, "http://" + addr}
+	server := newMachine(t, bin, t.TempDir(), "MILEPOST_LISTEN="+addr, "MILEPOST_URL="+a.url, "MILEPOST_TOKEN=secret",
+		"MILEPOST_REFINE_CLAUDE_PATH=/nonexistent/claude")
+	// The runner says that it has claude because of this file. Its sessions use
+	// the stub.
+	claude := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(claude, []byte("#!/bin/sh\necho '2.0.0 (Claude Code)'\n"), 0o700); err != nil { //nolint:gosec // it has to be executable
+		t.Fatal(err)
+	}
+	studio := newMachine(t, bin, filepath.Dir(git)+":/usr/bin:/bin", "MILEPOST_URL="+a.url, "MILEPOST_AGENT_STUB=1",
+		"MILEPOST_REFINE_CLAUDE_PATH="+claude)
+
+	t.Cleanup(studio.killHosts)
+	repo := filepath.Join(studio.home, "repo")
+	for _, args := range [][]string{{"init", "-q", "-b", "main", repo},
+		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "x"}} {
+		if out, err := studio.command(git, args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	server.serve("server", "run")
+	var runners []model.Runner
+	waitFor(t, "answer of the server", func() bool { return a.call(http.MethodGet, "/runners", nil, &runners) == nil })
+	var status struct {
+		Available bool
+		Reason    string
+	}
+	a.must(http.MethodGet, "/agent-sessions/status", nil, &status)
+	if status.Available || !strings.Contains(status.Reason, "/nonexistent/claude") {
+		t.Fatalf("a server without tools: %+v", status)
+	}
+
+	var enr model.RunnerEnrollment
+	if err := json.Unmarshal([]byte(server.must("", "runner", "add", "studio", "--json")), &enr); err != nil {
+		t.Fatal(err)
+	}
+	studio.must(enr.Code+"\n", "runner", "register")
+	server.must("", "project", "create", "ABC", "--name", "Name")
+	server.must("", "project", "update", "ABC", "--runner", "studio="+repo)
+	server.must("", "task", "create", "-p", "ABC", "work")
+	a.must(http.MethodGet, "/agent-sessions/status", nil, &status)
+	if !status.Available {
+		t.Fatalf("with a listed runner: %+v", status)
+	}
+
+	stop := studio.serve("runner", "run")
+	waitFor(t, "runner", func() bool {
+		a.must(http.MethodGet, "/runners", nil, &runners)
+		return slices.ContainsFunc(runners, func(r model.Runner) bool { return r.Name == "studio" && r.Status == model.RunnerOnline })
+	})
+	a.must(http.MethodPost, "/tasks/ABC-1/agent-sessions", map[string]any{"prompt": "STUB-ASK please"}, nil)
+	task := func() (*model.TaskDetail, model.AgentSession) {
+		t.Helper()
+		var d model.TaskDetail
+		a.must(http.MethodGet, "/tasks/ABC-1", nil, &d)
+		if len(d.AgentSessions) != 1 {
+			t.Fatalf("sessions = %+v", d.AgentSessions)
+		}
+		return &d, d.AgentSessions[0]
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			_, s := task()
+			t.Logf("session = %+v", s)
+		}
+	})
+	state := func(want model.AgentState) func() bool {
+		return func() bool { _, s := task(); return s.State == want }
+	}
+	waitFor(t, "question", state(model.AgentRequiresAction))
+	_, s := task()
+	if !strings.Contains(s.WorktreePath, filepath.Base(studio.home)) || s.RunnerID != enr.Runner.ID {
+		t.Errorf("the session is not on the runner: %+v", s)
+	}
+
+	path := "/agent-sessions/" + s.ID
+	events := func() []model.AgentEvent {
+		t.Helper()
+		var out struct{ Events []model.AgentEvent }
+		a.must(http.MethodGet, path+"/events", nil, &out)
+		return out.Events
+	}
+	var question struct {
+		RequestID string `json:"request_id"`
+		Request   struct {
+			Input map[string]any `json:"input"`
+		} `json:"request"`
+	}
+	for _, e := range events() {
+		if e.Type == "control_request/can_use_tool" {
+			if err := json.Unmarshal(e.Payload, &question); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if question.RequestID == "" {
+		t.Fatalf("no question in %+v", events())
+	}
+	question.Request.Input["answers"] = map[string]string{"Which color?": "Blue"}
+	a.must(http.MethodPost, path+"/answers",
+		map[string]any{"request_id": question.RequestID, "behavior": "allow", "updated_input": question.Request.Input}, nil)
+	waitFor(t, "reply to the answer", func() bool {
+		return slices.ContainsFunc(events(), func(e model.AgentEvent) bool { return strings.Contains(string(e.Payload), "Chosen: Blue") })
+	})
+	waitFor(t, "end of the turn", state(model.AgentIdle))
+
+	// The agent outlives the runner, but finishing waits for it.
+	stop()
+	a.must(http.MethodPost, "/tasks/ABC-1/finish", map[string]any{"merge": []string{}}, nil)
+	waitFor(t, "waiting job", func() bool {
+		var jobs []model.RunnerJob
+		a.must(http.MethodGet, "/runner-jobs", nil, &jobs)
+		return slices.ContainsFunc(jobs, func(j model.RunnerJob) bool {
+			return j.State == model.RunnerJobWaiting && j.PinnedRunner == "studio"
+		})
+	})
+	if _, s := task(); s.State == model.AgentFinished {
+		t.Fatal("finished without the runner")
+	}
+	if _, err := os.Stat(s.WorktreePath); err != nil {
+		t.Fatal(err)
+	}
+
+	studio.serve("runner", "run")
+	waitFor(t, "finished session", state(model.AgentFinished))
+	waitFor(t, "done task", func() bool { d, _ := task(); return d.StatusCategory == model.CategoryDone })
+	waitFor(t, "cleanup", func() bool { _, err := os.Stat(s.WorktreePath); return os.IsNotExist(err) })
+}

@@ -201,3 +201,13 @@ func TestRunnerOwnerEndpoints(t *testing.T) {
 		t.Errorf("defaults = %+v, %v", l, err)
 	}
 }
+
+func TestHeartbeatSaysHowLongSessionFilesStay(t *testing.T) {
+	t.Parallel()
+	ts, c := newTestServer(t, withServerToken, func(o *server.Options) { o.SessionFiles = time.Hour })
+	r := connectRunner(t, ts.URL, c, "studio")
+	out, err := r.Heartbeat(t.Context(), beat(false))
+	if err != nil || out.SessionFilesMS != time.Hour.Milliseconds() {
+		t.Fatalf("reply = %+v, %v", out, err)
+	}
+}

@@ -2892,6 +2892,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "runners": {
+            "description": "The machines that were looked at, the server's own (local) first. Left out when that is the only one",
+            "items": {
+              "$ref": "#/components/schemas/DiskRunner"
+            },
+            "type": "array"
+          },
           "total_bytes": {
             "format": "int64",
             "minimum": 0,
@@ -2909,6 +2916,40 @@
           "free_bytes",
           "total_bytes",
           "worktrees"
+        ],
+        "type": "object"
+      },
+      "DiskRunner": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "Why its worktrees are not listed, for example that it is offline; empty when they are",
+            "type": "string"
+          },
+          "free_bytes": {
+            "description": "Free space of the volume that holds the worktree root; 0 when it is not known",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "total_bytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "error",
+          "free_bytes",
+          "total_bytes"
         ],
         "type": "object"
       },
@@ -2960,6 +3001,10 @@
             "description": "False for a directory under the worktree root that git does not list",
             "type": "boolean"
           },
+          "runner_id": {
+            "description": "The machine the worktree is on, local for the server's own",
+            "type": "string"
+          },
           "session": {
             "$ref": "#/components/schemas/WorktreeSession",
             "description": "The agent session that owns the worktree, left out for none"
@@ -2970,6 +3015,7 @@
           }
         },
         "required": [
+          "runner_id",
           "path",
           "project_prefix",
           "branch",
@@ -6593,6 +6639,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "session_files_ms": {
+            "description": "How long the files of an agent session that no longer runs stay on the runner",
+            "format": "int64",
+            "type": "integer"
+          },
           "supported": {
             "type": "boolean"
           }
@@ -9749,6 +9800,10 @@
           "path": {
             "description": "The worktree path, as GET /api/v1/worktrees lists it",
             "minLength": 1,
+            "type": "string"
+          },
+          "runner_id": {
+            "description": "The machine it is on, as GET /api/v1/worktrees lists it; the server's own when left out",
             "type": "string"
           }
         },
@@ -15469,7 +15524,7 @@
     },
     "/api/v1/runners/{name}/revoke": {
       "post": {
-        "description": "Takes effect on its next request. Its jobs go back to the queue or fail. Files on that machine stay.",
+        "description": "Takes effect on its next request. Its jobs go back to the queue or fail, and its sessions are stopped and cannot be continued. Files on that machine stay.",
         "operationId": "revoke-runner",
         "parameters": [
           {
@@ -18577,7 +18632,7 @@
     },
     "/api/v1/worktrees": {
       "get": {
-        "description": "Every linked worktree git lists for the repositories of the projects, plus directories under the worktree root that git does not list, largest first, with the free space of the volume. It reads the disk, so it can take a few seconds.",
+        "description": "Every linked worktree git lists for the repositories of the projects, plus directories under the worktree root that git does not list, largest first, with the free space of the volume. It reads the disk, so it can take a few seconds. The Remote Runners that projects have a checkout on are asked too. One that is offline is listed under runners with the reason.",
         "operationId": "list-worktrees",
         "responses": {
           "200": {

@@ -127,9 +127,7 @@ func (m *Manager) runCloseCleanup(ctx context.Context, actor string, id model.Di
 		}
 	}
 	comment := "Finished the agent sessions because the task was closed."
-	if len(kept) > 0 {
-		comment += " Worktrees kept (uncommitted changes, or the agent did not stop): `" + strings.Join(kept, "`, `") + "`."
-	}
+	comment += m.keptNote(ctx, open, kept)
 	comment += m.laterNote(ctx, open)
 	// The stops can take a while. Keep whatever status the task has now, so a
 	// reopen in the meantime is not undone.

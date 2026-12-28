@@ -2,8 +2,10 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -347,5 +349,36 @@ func TestRemoteSessionNeverSignalsHere(t *testing.T) {
 	r.wantCleaned(h, a)
 	if r.count(model.RunnerJobSessionStop) == 0 {
 		t.Fatal("the runner was not asked to stop the host")
+	}
+}
+
+func TestFinishAfterTheRunnerWasRevoked(t *testing.T) {
+	t.Parallel()
+	r, m, _, a, stop := runningSession(t, false)
+	r.away(stop)
+	r.silent(a.ID)
+	_, err := r.st.RevokeRunner(t.Context(), "studio")
+	r.must(err)
+	for name, err := range map[string]error{
+		"send":    m.Send(t.Context(), a.ID, "go on", nil),
+		"restart": m.Restart(t.Context(), a.ID),
+	} {
+		if !errors.Is(err, store.ErrConflict) || !strings.Contains(err.Error(), "runner studio was revoked") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	job := r.finish(m)
+	if job.State != model.AgentJobSucceeded || !slices.Equal(job.KeptWorktrees, []string{a.WorktreePath}) {
+		t.Fatalf("job = %+v", job)
+	}
+	if s := r.task().AgentSessions[0].State; s != model.AgentFinished {
+		t.Fatalf("session %s", s)
+	}
+	_, c := r.comments(finishedComment)
+	if !strings.Contains(c, "The worktree `"+a.WorktreePath+"` is left on the revoked runner studio.") || strings.Contains(c, "Worktrees kept") {
+		t.Fatalf("comment = %q", c)
+	}
+	if !isDir(a.WorktreePath) {
+		t.Fatal("the worktree is gone")
 	}
 }

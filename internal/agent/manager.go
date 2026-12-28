@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -162,6 +163,9 @@ type ManagerConfig struct {
 	// RemoteSessions lets sessions start on Remote Runners. Without it a project
 	// with a runner list works on the server's own machine as before.
 	RemoteSessions bool
+	// LocalReason says why the server cannot run agents itself, "" when it can.
+	// Nil means that it can.
+	LocalReason func() string
 	// RemoteWait is how long a call that somebody waits for gives a runner;
 	// zero means the default.
 	RemoteWait time.Duration
@@ -322,6 +326,17 @@ func (m *Manager) Notify(sessionID string) {
 	}
 }
 
+// NotifyAll wakes the subscribers of every session, after a write that can have
+// changed many.
+func (m *Manager) NotifyAll() {
+	m.mu.Lock()
+	ids := slices.Collect(maps.Keys(m.subs))
+	m.mu.Unlock()
+	for _, id := range ids {
+		m.Notify(id)
+	}
+}
+
 // HostInfo returns what the session's host needs to start claude.
 // Every session gets the instruction to ask with AskUserQuestion. A chat also
 // gets its own instructions and the tools it may not use, on every start and
@@ -408,11 +423,16 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 		return info, nil
 	}
 	if info.Help {
-		dir, err := m.helpDir()
+		a, err := m.st.GetAgentSession(ctx, sessionID)
 		if err != nil {
 			return nil, err
 		}
-		info.Worktree = dir
+		// A host on another machine makes its own empty directory.
+		if a.RunnerID == model.LocalRunnerID {
+			if info.Worktree, err = m.helpDir(); err != nil {
+				return nil, err
+			}
+		}
 		info.AppendSystemPrompt = strings.TrimRight(HelpSystemPrompt(m.cfg.DefaultLanguage), "\n") + "\n\n" + AskInstruction
 		info.DisallowedTools = helpDisallowedTools()
 		info.AllowedTools = helpAllowedTools()

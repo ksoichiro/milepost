@@ -48,4 +48,5 @@ export type MoveChange = Schemas["MoveChange"];
 export type MovedOutTask = Schemas["MovedOutTask"];
 
 export type DiskReport = Schemas["DiskReport"];
+export type DiskRunner = Schemas["DiskRunner"];
 export type DiskWorktree = Schemas["DiskWorktree"];

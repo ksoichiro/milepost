@@ -265,11 +265,17 @@ func (m *Manager) StartHelpChat(ctx context.Context, actor string, in ChatInput)
 	if err := checkBackendChoices(StartInput{Backend: in.Backend, Model: in.Model, Effort: in.Effort}); err != nil {
 		return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 	}
-	if m.cfg.Spawn == nil {
-		return nil, errors.New("agent sessions have no host spawner")
-	}
-	if _, err := m.helpDir(); err != nil {
+	runnerID, err := m.chatRunner(ctx, "", cmp.Or(in.Backend, model.AgentBackendClaude))
+	if err != nil {
 		return nil, err
+	}
+	if runnerID == model.LocalRunnerID {
+		if err := m.needSpawner(m.here("")); err != nil {
+			return nil, err
+		}
+		if _, err := m.helpDir(); err != nil {
+			return nil, err
+		}
 	}
 	a, err := m.st.CreateHelpChat(ctx, actor, model.NewAgentChat{
 		Backend: in.Backend, ConversationID: newConversationID(in.Backend), Model: in.Model, Effort: in.Effort, Prompt: in.Prompt})
@@ -282,10 +288,19 @@ func (m *Manager) StartHelpChat(ctx context.Context, actor string, in ChatInput)
 		return nil, err
 	}
 	defer release()
-	if _, err := m.st.GetAgentSession(ctx, a.ID); err != nil {
+	if runnerID != model.LocalRunnerID {
+		if err := m.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{RunnerID: &runnerID}); err != nil {
+			return nil, err
+		}
+	}
+	if a, err = m.st.GetAgentSession(ctx, a.ID); err != nil {
 		return nil, err
 	}
-	if err := m.launch(ctx, m.here(""), a, "", nil); err != nil {
+	pl := m.here("")
+	if runnerID != model.LocalRunnerID {
+		pl = m.there("", runnerID, "")
+	}
+	if err := m.launch(ctx, pl, a, "", nil); err != nil {
 		return nil, err
 	}
 	return m.Session(context.WithoutCancel(ctx), a.ID)
@@ -335,7 +350,7 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 	if err != nil {
 		return nil, err
 	}
-	runnerID, err := m.chatRunner(ctx, p, cmp.Or(in.Backend, model.AgentBackendClaude))
+	runnerID, err := m.chatRunner(ctx, p.ID, cmp.Or(in.Backend, model.AgentBackendClaude))
 	if err != nil {
 		return nil, err
 	}

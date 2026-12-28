@@ -113,6 +113,9 @@ type Options struct {
 	RepoReader runner.RepoReader
 	// RunnerLogDir holds the run logs runners send. When empty, they get 503.
 	RunnerLogDir string
+	// SessionFiles is how long a runner keeps the files of an agent session
+	// that no longer runs there. Zero leaves them.
+	SessionFiles time.Duration
 	// TaskImageGrace is how long an image that nothing owns is kept before a
 	// sweep removes it. Zero means one hour; tests shorten it.
 	TaskImageGrace time.Duration
@@ -308,7 +311,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerAgent(api)
 	s.registerAgentStream(r)
 	s.registerUpdater(api)
-	s.registerRunner(api, opts.RunnerLogDir)
+	s.registerRunner(api, opts.RunnerLogDir, opts.SessionFiles)
 	s.registerRunners(api)
 	return api
 }

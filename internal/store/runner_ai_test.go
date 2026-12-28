@@ -356,3 +356,40 @@ func TestRunnerUnavailable(t *testing.T) {
 	e.must(err)
 	want(studio, "Runner studio is disabled")
 }
+
+func TestRemoteRunnerListed(t *testing.T) {
+	e := newRunnerEnv(t)
+	want := func(listed bool) {
+		e.Helper()
+		got, err := e.s.RemoteRunnerListed(e.ctx)
+		e.must(err)
+		if got != listed {
+			e.Fatalf("listed = %v, want %v", got, listed)
+		}
+	}
+	e.add("a")
+	e.add("b")
+	want(false)
+	_, err := e.s.SetProjectRunners(e.ctx, "test", "RUN", []model.ProjectRunnerInput{{Runner: model.LocalRunnerID}})
+	e.must(err)
+	want(false)
+
+	// A runner that is offline still counts.
+	_, err = e.s.SetProjectRunners(e.ctx, "test", "RUN", []model.ProjectRunnerInput{{Runner: "a", RepoPath: "/a"}})
+	e.must(err)
+	want(true)
+	off, on := false, true
+	_, err = e.s.UpdateRunner(e.ctx, "a", model.UpdateRunnerInput{Enabled: &off})
+	e.must(err)
+	want(false)
+	_, err = e.s.UpdateRunner(e.ctx, "a", model.UpdateRunnerInput{Enabled: &on})
+	e.must(err)
+	want(true)
+	_, err = e.s.RevokeRunner(e.ctx, "a")
+	e.must(err)
+	want(false)
+
+	_, err = e.s.SetDefaultRunners(e.ctx, "test", []string{"b"})
+	e.must(err)
+	want(true)
+}

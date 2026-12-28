@@ -26,13 +26,12 @@ import (
 
 // newAgentManager builds the agent session manager. Missing claude or git
 // is not fatal: the reason is reported through the status endpoint and
-// sessions that already run keep working. The returned func gives the current
-// reason ("" when sessions can start), which changes when a re-detection finds
-// claude, and each new host gets the CLI paths of the latest detection.
-func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *binaries.Detector, rp *repos.Manager) (*agent.Manager, func() string, error) {
+// sessions that already run keep working. The reason changes when a
+// re-detection finds claude, and each new host gets the CLI paths of the latest detection.
+func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *binaries.Detector, rp *repos.Manager) (*agent.Manager, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return nil, nil, fmt.Errorf("find own executable: %w", err)
+		return nil, fmt.Errorf("find own executable: %w", err)
 	}
 	claudeArgv, codexArgv := agentArgv(exe, cfg, det)
 	_, gitErr := lookGit()
@@ -47,11 +46,11 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *b
 		return strings.Join(reasons, "; ")
 	}
 	if r := reason(); r != "" {
-		slog.Warn("agent sessions are unavailable", "reason", r)
+		slog.Warn("agent sessions cannot run on this machine", "reason", r)
 	}
 	spoolDir := filepath.Join(cfg.DataDir, "agents")
 	if err := os.MkdirAll(spoolDir, 0o755); err != nil {
-		return nil, nil, fmt.Errorf("create agents dir: %w", err)
+		return nil, fmt.Errorf("create agents dir: %w", err)
 	}
 	restrictedRepoRoot := ""
 	if cfg.Agent.Stub && cfg.Token == "" {
@@ -71,7 +70,9 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *b
 		Images:             images.New(cfg.DataDir),
 		PendingImages:      images.NewPendingStore(cfg.DataDir),
 		Repos:              rp,
-	}), reason, nil
+		RemoteSessions:     true,
+		LocalReason:        reason,
+	}), nil
 }
 
 // agentArgv returns how a host starts claude and codex. The path is read for
@@ -176,10 +177,12 @@ func newHostSet(cfg config.Config, det *binaries.Detector, url string) (*agent.H
 	if err != nil {
 		return nil, fmt.Errorf("find own executable: %w", err)
 	}
-	spoolDir := filepath.Join(cfg.DataDir, "agents")
+	// Apart from the files of a server on this machine, see HostSet.Files.
+	spoolDir := filepath.Join(cfg.DataDir, "runner", "agents")
 	claude, codex := agentArgv(exe, cfg, det)
 	return &agent.HostSet{
-		Dir: filepath.Join(cfg.DataDir, "runner", "hosts"),
+		Dir:   filepath.Join(cfg.DataDir, "runner", "hosts"),
+		Files: spoolDir,
 		Spawn: func(in agent.SessionLaunch) (agent.HostProcess, error) {
 			if in.Token == "" {
 				return agent.HostProcess{}, errors.New("the server sent no session token")

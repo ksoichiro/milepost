@@ -114,6 +114,37 @@ func (s *Store) ChooseRunner(ctx context.Context, projectID, tool, kind string) 
 	return out, err
 }
 
+// RemoteRunnerListed reports whether a project or the default list names a
+// Remote Runner that may take work.
+func (s *Store) RemoteRunnerListed(ctx context.Context) (bool, error) {
+	found := false
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		ids, err := defaultRunnerIDsTx(tx)
+		if err != nil {
+			return err
+		}
+		listed, err := queryAll(tx, `SELECT DISTINCT runner_id FROM project_runners`, func(r rowScanner) (*string, error) {
+			var id string
+			return &id, r.Scan(&id)
+		})
+		if err != nil {
+			return fmt.Errorf("list the runners of projects: %w", err)
+		}
+		runners, err := s.runnersTx(tx)
+		if err != nil {
+			return err
+		}
+		for _, id := range append(ids, listed...) {
+			r := runners[id]
+			if r != nil && id != model.LocalRunnerID && r.RevokedAt == nil && r.Status != model.RunnerDisabled {
+				found = true
+			}
+		}
+		return nil
+	})
+	return found, err
+}
+
 // RunnerUnavailable says why no runner would take a job of the kind now, or
 // "" when one would. pinnedID names the only runner that may run it.
 func (s *Store) RunnerUnavailable(ctx context.Context, projectID, pinnedID, kind string) (string, error) {

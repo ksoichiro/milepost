@@ -17,7 +17,11 @@ func (s *Store) AddAgentMessage(ctx context.Context, m model.AgentMessage) error
 		return err
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		if _, err := agentSessionByID(tx, m.SessionID); err != nil {
+		a, err := agentSessionByID(tx, m.SessionID)
+		if err != nil {
+			return err
+		}
+		if err := refuseRevokedTx(tx, a.RunnerID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`INSERT INTO agent_messages (id, session_id, text, images, created_at) VALUES (?, ?, ?, ?, ?)`,
@@ -89,10 +93,12 @@ func (s *Store) CloseAgentMessage(ctx context.Context, sessionID, id, outcome, n
 	return closed, err
 }
 
+const sessionFinishedNote = "The session was finished"
+
 // withdrawMessagesTx gives up the messages of a session that is over.
-func withdrawMessagesTx(tx *sql.Tx, sessionID string) error {
-	if _, err := tx.Exec(`UPDATE agent_messages SET closed_at = ?, outcome = 'withdrawn', note = 'The session was finished', text = '', images = '[]'
-		WHERE session_id = ? AND closed_at IS NULL`, nowString(), sessionID); err != nil {
+func withdrawMessagesTx(tx *sql.Tx, sessionID, note string) error {
+	if _, err := tx.Exec(`UPDATE agent_messages SET closed_at = ?, outcome = 'withdrawn', note = ?, text = '', images = '[]'
+		WHERE session_id = ? AND closed_at IS NULL`, nowString(), note, sessionID); err != nil {
 		return fmt.Errorf("withdraw agent messages: %w", err)
 	}
 	return nil

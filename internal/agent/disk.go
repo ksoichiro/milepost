@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,8 +10,10 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 
+	"github.com/ksoichiro/milepost/internal/gitstate"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/store"
 )
@@ -29,45 +32,118 @@ type diskEntry struct {
 	registered bool
 }
 
-// diskEntries lists the linked worktrees of every project's repository, then
-// the directories under the worktree root that no repository lists.
-func (m *Manager) diskEntries(ctx context.Context) ([]diskEntry, error) {
+// diskProject is a project's repository on one machine.
+type diskProject struct {
+	prefix     string
+	repo       string
+	localFiles []string
+}
+
+// diskPlace is one machine of the disk screen.
+type diskPlace struct {
+	*place
+	id, name string
+	projects []diskProject
+}
+
+func (d *diskPlace) at(repo string) *place {
+	p := *d.place
+	p.repo = repo
+	return &p
+}
+
+// diskPlaces returns the server's own machine and the Remote Runners that
+// projects have a checkout on.
+func (m *Manager) diskPlaces(ctx context.Context) ([]*diskPlace, error) {
 	projects, err := m.st.ListProjects(ctx, false)
 	if err != nil {
 		return nil, err
 	}
-	var repos []string
-	var owners []*model.Project
+	out := []*diskPlace{{place: m.here(""), id: model.LocalRunnerID, name: model.LocalRunnerID}}
+	byID := map[string]*diskPlace{}
 	for i := range projects {
 		p := &projects[i]
-		if p.RepoPath == nil || *p.RepoPath == "" {
+		if p.RepoPath != nil && *p.RepoPath != "" {
+			out[0].projects = append(out[0].projects, diskProject{p.Prefix, *p.RepoPath, p.AgentLocalFiles})
+		}
+		if !m.cfg.RemoteSessions {
 			continue
 		}
-		repos, owners = append(repos, *p.RepoPath), append(owners, p)
+		list, err := m.st.ProjectRunners(ctx, p.Prefix)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range list {
+			if r.RunnerID == model.LocalRunnerID || r.RepoPath == "" || r.Status == model.RunnerRevoked {
+				continue
+			}
+			d := byID[r.RunnerID]
+			if d == nil {
+				d = &diskPlace{place: m.there("", r.RunnerID, ""), id: r.RunnerID, name: r.Name}
+				byID[r.RunnerID] = d
+				out = append(out, d)
+			}
+			d.projects = append(d.projects, diskProject{p.Prefix, r.RepoPath, p.AgentLocalFiles})
+		}
 	}
-	if repos, err = m.cfg.Worktrees.ResolvePaths(ctx, repos); err != nil {
+	slices.SortStableFunc(out[1:], func(a, b *diskPlace) int { return strings.Compare(a.name, b.name) })
+	return out, nil
+}
+
+// diskPlace returns the machine with the ID, empty for the server's own.
+func (m *Manager) diskPlace(ctx context.Context, runnerID string) (*diskPlace, error) {
+	places, err := m.diskPlaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	runnerID = cmp.Or(runnerID, model.LocalRunnerID)
+	for _, d := range places {
+		if d.id == runnerID {
+			return d, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: no project has a checkout on runner %s", store.ErrNotFound, runnerID)
+}
+
+// diskEntries lists the linked worktrees of every project's repository, then
+// the directories under the worktree root that no repository lists.
+func (d *diskPlace) diskEntries(ctx context.Context) ([]diskEntry, error) {
+	repos := make([]string, len(d.projects))
+	for i, p := range d.projects {
+		repos[i] = p.repo
+	}
+	repos, err := d.worktrees.ResolvePaths(ctx, repos)
+	if err != nil {
 		return nil, err
 	}
 	var out []diskEntry
 	seenRepo := map[string]bool{}
 	known := map[string]bool{}
 	for i, repo := range repos {
-		p := owners[i]
-		if seenRepo[repo] || m.cfg.RepoReader.CheckDir(ctx, repo) != nil {
+		p := d.projects[i]
+		if seenRepo[repo] {
+			continue
+		}
+		if err := d.repos.CheckDir(ctx, repo); offline(err) {
+			return nil, err
+		} else if err != nil {
 			continue
 		}
 		seenRepo[repo] = true
-		list, err := m.cfg.Worktrees.ListLinked(ctx, repo)
+		list, err := d.worktrees.ListLinked(ctx, repo)
+		if offline(err) {
+			return nil, err
+		}
 		if err != nil {
 			// One broken repository must not hide the others.
-			slog.Warn("list worktrees for the disk screen", "project", p.Prefix, "err", err)
+			slog.Warn("list worktrees for the disk screen", "project", p.prefix, "runner", d.name, "err", err)
 			continue
 		}
 		paths := make([]string, len(list))
 		for j, w := range list {
 			paths[j] = w.Path
 		}
-		if paths, err = m.cfg.Worktrees.ResolvePaths(ctx, paths); err != nil {
+		if paths, err = d.worktrees.ResolvePaths(ctx, paths); err != nil {
 			return nil, err
 		}
 		for j, c := range paths {
@@ -75,13 +151,13 @@ func (m *Manager) diskEntries(ctx context.Context) ([]diskEntry, error) {
 				continue
 			}
 			known[c] = true
-			out = append(out, diskEntry{path: c, branch: list[j].Branch, repo: repo, prefix: p.Prefix,
-				localFiles: p.AgentLocalFiles, registered: true})
+			out = append(out, diskEntry{path: c, branch: list[j].Branch, repo: repo, prefix: p.prefix,
+				localFiles: p.localFiles, registered: true})
 		}
 	}
 	// <root>/<project>/<name>: a directory there that git does not list is a
 	// leftover of a removed worktree.
-	dirs, err := m.cfg.Worktrees.ListUnderRoot(ctx)
+	dirs, err := d.worktrees.ListUnderRoot(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -95,13 +171,13 @@ func (m *Manager) diskEntries(ctx context.Context) ([]diskEntry, error) {
 
 // sessionsByPath returns the newest task session of each worktree, by its
 // resolved path.
-func (m *Manager) sessionsByPath(ctx context.Context) (map[string]model.WorktreeSession, error) {
-	sessions, err := m.st.WorktreeSessions(ctx)
+func (m *Manager) sessionsByPath(ctx context.Context, d *diskPlace) (map[string]model.WorktreeSession, error) {
+	sessions, err := m.st.WorktreeSessions(ctx, d.id)
 	if err != nil {
 		return nil, err
 	}
 	paths := slices.Collect(maps.Keys(sessions))
-	resolved, err := m.cfg.Worktrees.ResolvePaths(ctx, paths)
+	resolved, err := d.worktrees.ResolvePaths(ctx, paths)
 	if err != nil {
 		return nil, err
 	}
@@ -113,17 +189,56 @@ func (m *Manager) sessionsByPath(ctx context.Context) (map[string]model.Worktree
 }
 
 // WorktreeDisk measures every worktree of every project for the disk screen,
-// largest first.
+// largest first. A Remote Runner that cannot be asked is named with the reason
+// and does not hide the other machines.
 func (m *Manager) WorktreeDisk(ctx context.Context) (*model.DiskReport, error) {
-	entries, err := m.diskEntries(ctx)
+	places, err := m.diskPlaces(ctx)
 	if err != nil {
 		return nil, err
 	}
-	sessions, err := m.sessionsByPath(ctx)
+	out := &model.DiskReport{Worktrees: []model.DiskWorktree{}}
+	runners := make([]model.DiskRunner, len(places))
+	rows := make([][]model.DiskWorktree, len(places))
+	errs := make([]error, len(places))
+	var wg sync.WaitGroup
+	for i, d := range places {
+		wg.Go(func() {
+			r := model.DiskRunner{ID: d.id, Name: d.name}
+			rows[i], errs[i] = m.placeDisk(ctx, d)
+			if errs[i] == nil {
+				r.FreeBytes, r.TotalBytes = d.worktrees.FreeSpace(ctx)
+			} else if d.remote() {
+				r.Error, rows[i], errs[i] = errs[i].Error(), nil, nil
+			}
+			runners[i] = r
+		})
+	}
+	wg.Wait()
+	if err := errors.Join(append(errs, ctx.Err())...); err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out.Worktrees = append(out.Worktrees, r...)
+	}
+	sort.SliceStable(out.Worktrees, func(a, b int) bool { return out.Worktrees[a].SizeBytes > out.Worktrees[b].SizeBytes })
+	out.FreeBytes, out.TotalBytes = runners[0].FreeBytes, runners[0].TotalBytes
+	if len(runners) > 1 {
+		out.Runners = runners
+	}
+	return out, nil
+}
+
+// placeDisk measures the worktrees on one machine.
+func (m *Manager) placeDisk(ctx context.Context, d *diskPlace) ([]model.DiskWorktree, error) {
+	entries, err := d.diskEntries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	branches, err := m.branchStates(ctx, entries)
+	sessions, err := m.sessionsByPath(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	branches, err := m.branchStates(ctx, d, entries)
 	if err != nil {
 		return nil, err
 	}
@@ -137,27 +252,26 @@ func (m *Manager) WorktreeDisk(ctx context.Context) (*model.DiskReport, error) {
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			rows[i], errs[i] = m.measure(ctx, entries[i], sessions)
-			rows[i].BranchState = branches[i]
+			rows[i], errs[i] = d.measure(ctx, entries[i], sessions)
+			rows[i].RunnerID, rows[i].BranchState = d.id, branches[i]
 		}()
 	}
 	wg.Wait()
-	if err := errors.Join(append(errs, ctx.Err())...); err != nil {
-		return nil, err
-	}
-	sort.SliceStable(rows, func(a, b int) bool { return rows[a].SizeBytes > rows[b].SizeBytes })
-	free, total := m.cfg.Worktrees.FreeSpace(ctx)
-	return &model.DiskReport{FreeBytes: free, TotalBytes: total, Worktrees: rows}, nil
+	return rows, errors.Join(errs...)
 }
 
 // branchStates returns the branch state of each entry, empty for one without a
 // branch. The branches of a repository are judged together.
-func (m *Manager) branchStates(ctx context.Context, entries []diskEntry) ([]string, error) {
+func (m *Manager) branchStates(ctx context.Context, d *diskPlace, entries []diskEntry) ([]string, error) {
 	byRepo := map[string][]int{}
 	for i, e := range entries {
 		if e.branch != "" {
 			byRepo[e.repo] = append(byRepo[e.repo], i)
 		}
+	}
+	var git gitstate.Evaluator
+	if d.remote() {
+		git = RemoteState{d.q}
 	}
 	out := make([]string, len(entries))
 	for repo, idx := range byRepo {
@@ -165,7 +279,7 @@ func (m *Manager) branchStates(ctx context.Context, entries []diskEntry) ([]stri
 		for j, i := range idx {
 			names[j] = entries[i].branch
 		}
-		states, err := m.st.BranchStates(ctx, repo, names)
+		states, err := m.st.BranchStates(ctx, git, repo, names)
 		if err != nil {
 			return nil, err
 		}
@@ -176,8 +290,8 @@ func (m *Manager) branchStates(ctx context.Context, entries []diskEntry) ([]stri
 	return out, nil
 }
 
-func (m *Manager) measure(ctx context.Context, e diskEntry, sessions map[string]model.WorktreeSession) (model.DiskWorktree, error) {
-	u, err := m.cfg.Worktrees.Measure(ctx, e.path, e.registered)
+func (d *diskPlace) measure(ctx context.Context, e diskEntry, sessions map[string]model.WorktreeSession) (model.DiskWorktree, error) {
+	u, err := d.worktrees.Measure(ctx, e.path, e.registered)
 	if err != nil {
 		return model.DiskWorktree{}, err
 	}
@@ -219,13 +333,13 @@ func (m *Manager) measure(ctx context.Context, e diskEntry, sessions map[string]
 
 // findDiskEntry returns the entry for path from a fresh listing. Only a path
 // that the listing contains is ever acted on.
-func (m *Manager) findDiskEntry(ctx context.Context, path string) (diskEntry, error) {
-	resolved, err := m.cfg.Worktrees.ResolvePaths(ctx, []string{path})
+func (d *diskPlace) findDiskEntry(ctx context.Context, path string) (diskEntry, error) {
+	resolved, err := d.worktrees.ResolvePaths(ctx, []string{path})
 	if err != nil {
 		return diskEntry{}, err
 	}
 	want := resolved[0]
-	entries, err := m.diskEntries(ctx)
+	entries, err := d.diskEntries(ctx)
 	if err != nil {
 		return diskEntry{}, err
 	}
@@ -238,8 +352,8 @@ func (m *Manager) findDiskEntry(ctx context.Context, path string) (diskEntry, er
 }
 
 // sessionAt returns the newest task session that owns path.
-func (m *Manager) sessionAt(ctx context.Context, path string) (*model.WorktreeSession, error) {
-	sessions, err := m.sessionsByPath(ctx)
+func (m *Manager) sessionAt(ctx context.Context, d *diskPlace, path string) (*model.WorktreeSession, error) {
+	sessions, err := m.sessionsByPath(ctx, d)
 	if err != nil {
 		return nil, err
 	}
@@ -298,21 +412,26 @@ func (m *Manager) stopLocked(bg context.Context, sessionID string) error {
 }
 
 // CleanWorktreeNow deletes the ignored files of the worktree at path for the
-// disk screen and returns the bytes freed. A session's worktree is claimed like
+// disk screen and returns the bytes freed. runnerID names its machine, empty for
+// the server's own. A session's worktree is claimed like
 // a Continue or a finish, so no host starts in the tree meanwhile. An idle
 // session's host is stopped first, a working one is store.ErrConflict.
-func (m *Manager) CleanWorktreeNow(ctx context.Context, path string) (int64, error) {
-	e, err := m.findDiskEntry(ctx, path)
+func (m *Manager) CleanWorktreeNow(ctx context.Context, runnerID, path string) (int64, error) {
+	d, err := m.diskPlace(ctx, runnerID)
+	if err != nil {
+		return 0, err
+	}
+	e, err := d.findDiskEntry(ctx, path)
 	if err != nil {
 		return 0, err
 	}
 	if !e.registered {
 		return 0, fmt.Errorf("%w: %s is not a git worktree", store.ErrConflict, e.path)
 	}
-	if err := m.checkRepoPath(e.repo); err != nil {
+	if err := m.checkPlace(d.at(e.repo)); err != nil {
 		return 0, err
 	}
-	ws, err := m.sessionAt(ctx, e.path)
+	ws, err := m.sessionAt(ctx, d, e.path)
 	if err != nil {
 		return 0, err
 	}
@@ -350,10 +469,10 @@ func (m *Manager) CleanWorktreeNow(ctx context.Context, path string) (int64, err
 	}
 	cctx, cancel := context.WithTimeout(ctx, worktreeCleanTimeout)
 	defer cancel()
-	freed, found, err := m.cfg.Worktrees.CleanIgnored(cctx, e.path, files)
+	freed, found, err := d.worktrees.CleanIgnored(cctx, e.path, files)
 	// A clean that failed or timed out may have removed local files already.
 	if found {
-		warn := m.cfg.Worktrees.CopyLocalFiles(ctx, e.repo, e.path, files)
+		warn := d.worktrees.CopyLocalFiles(ctx, e.repo, e.path, files)
 		if a != nil {
 			m.appendWarnings(ctx, a.ID, warn)
 		}
@@ -413,12 +532,16 @@ func (m *Manager) claimTask(ctx context.Context, taskID, sessionID string) (func
 // git does not list. A dirty worktree is store.ErrConflict and stays. The
 // branch is kept. The worktree of a session that is not finished goes through
 // Finish instead.
-func (m *Manager) RemoveWorktreeNow(ctx context.Context, path string) error {
-	e, err := m.findDiskEntry(ctx, path)
+func (m *Manager) RemoveWorktreeNow(ctx context.Context, runnerID, path string) error {
+	d, err := m.diskPlace(ctx, runnerID)
 	if err != nil {
 		return err
 	}
-	ws, err := m.sessionAt(ctx, e.path)
+	e, err := d.findDiskEntry(ctx, path)
+	if err != nil {
+		return err
+	}
+	ws, err := m.sessionAt(ctx, d, e.path)
 	if err != nil {
 		return err
 	}
@@ -428,12 +551,12 @@ func (m *Manager) RemoveWorktreeNow(ctx context.Context, path string) error {
 		return fmt.Errorf("%w: the worktree belongs to %s, finish the task instead", store.ErrConflict, ws.TaskDisplayID)
 	}
 	if !e.registered {
-		return m.cfg.Worktrees.RemoveEmpty(ctx, e.path)
+		return d.worktrees.RemoveEmpty(ctx, e.path)
 	}
-	if err := m.checkRepoPath(e.repo); err != nil {
+	if err := m.checkPlace(d.at(e.repo)); err != nil {
 		return err
 	}
-	err = m.cfg.Worktrees.Remove(ctx, e.repo, e.path, e.branch, false)
+	err = d.worktrees.Remove(ctx, e.repo, e.path, e.branch, false)
 	if errors.Is(err, ErrWorktreeDirty) {
 		return fmt.Errorf("%w: %v", store.ErrConflict, err)
 	}
