@@ -207,9 +207,12 @@ func (h *HostSet) stop(ctx context.Context, path string) error {
 }
 
 // Live returns the sessions whose host runs.
-func (h *HostSet) Live() []string {
+func (h *HostSet) Live() ([]string, error) {
 	out := []string{}
-	files, _ := os.ReadDir(h.Dir)
+	files, err := os.ReadDir(h.Dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
 	for _, f := range files {
 		id, ok := strings.CutSuffix(f.Name(), ".json")
 		path, err := h.file(id)
@@ -225,5 +228,5 @@ func (h *HostSet) Live() []string {
 			out = append(out, id)
 		}
 	}
-	return out
+	return out, nil
 }

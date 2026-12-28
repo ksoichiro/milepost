@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -48,6 +49,9 @@ type Store struct {
 	refineNotifier func(model.RefineFinished)
 	// git computes the merge state of recorded branches when a task is read.
 	git gitstate.Evaluator
+	// gitSource names the machine that has a project's repository when it is
+	// not this one.
+	gitSource GitSource
 	// runners is the in-memory part of the runner job queue.
 	runners runnerState
 }
@@ -55,6 +59,54 @@ type Store struct {
 // SetGitState replaces the evaluator that reads the merge state of recorded
 // branches. Tests use it to avoid running git. Set it before serving requests.
 func (s *Store) SetGitState(e gitstate.Evaluator) { s.git = e }
+
+// GitSource says what reads a project's repository and where it is there.
+// repoPath is the path on the server. A nil evaluator stands for the server's
+// own git.
+type GitSource func(ctx context.Context, projectID, repoPath string) (gitstate.Evaluator, string, error)
+
+// SetGitSource lets projects have their repository on another machine. Set it
+// before serving requests.
+func (s *Store) SetGitSource(f GitSource) { s.gitSource = f }
+
+// incidentalGitWait bounds the git reads of a screen that is about something
+// else, when they go to another machine.
+const incidentalGitWait = 5 * time.Second
+
+// repository is a project's repository and what reads it.
+type repository struct {
+	git    gitstate.Evaluator
+	path   string
+	remote bool
+}
+
+// incidental bounds a read that the caller can do without.
+func (r repository) incidental(ctx context.Context) (context.Context, context.CancelFunc) {
+	if r.remote {
+		return context.WithTimeout(ctx, incidentalGitWait)
+	}
+	return ctx, func() {}
+}
+
+// repositoryOf finds the repository of a project. It must run outside of any
+// transaction.
+func (s *Store) repositoryOf(ctx context.Context, projectID string, repoPath *string) (repository, error) {
+	r := repository{git: s.git}
+	if repoPath != nil {
+		r.path = *repoPath
+	}
+	if s.gitSource == nil {
+		return r, nil
+	}
+	e, path, err := s.gitSource(ctx, projectID, r.path)
+	if err != nil {
+		return r, err
+	}
+	if e != nil {
+		r.git, r.path, r.remote = e, path, true
+	}
+	return r, nil
+}
 
 // SetAgentNotifier registers fn to be called once per badge transition to
 // needs_you, your_turn or failed, and for events sent with NotifyAgent such as

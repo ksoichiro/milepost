@@ -124,6 +124,17 @@ type agentMessageInput struct {
 	}
 }
 
+type agentMessagesOutput struct {
+	Body struct {
+		Messages []model.AgentMessage `json:"messages" nullable:"false"`
+	}
+}
+
+type agentWithdrawInput struct {
+	SID     string `path:"sid"`
+	Message string `path:"message" doc:"Message ID"`
+}
+
 type agentShellInput struct {
 	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	SID   string `path:"sid" doc:"Agent session ID"`
@@ -593,7 +604,8 @@ func (s *server) registerAgent(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "send-agent-message", Method: http.MethodPost,
 		Path: agentSessionsBasePath + "/messages", Summary: "Send a message to the agent", Tags: tags,
 		Description: "Starts a host that resumes the conversation when the session has none. " +
-			"Answers 503 when the agent does not take the message in time.",
+			"Answers 503 when the agent does not take the message in time. A message to a session on a Remote Runner " +
+			"that cannot be reached is kept and delivered when the runner is back.",
 		DefaultStatus: http.StatusNoContent, Errors: []int{http.StatusServiceUnavailable}},
 		func(ctx context.Context, in *agentMessageInput) (*noContent, error) {
 			m, err := s.agentGate()
@@ -606,6 +618,38 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, mapAgentErr(err)
 			}
 			if err := m.Send(ctx, in.SID, in.Body.Text, in.Body.ImageIDs); err != nil {
+				return nil, mapAgentErr(err)
+			}
+			return &noContent{}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "list-agent-messages", Method: http.MethodGet,
+		Path: agentSessionsBasePath + "/messages", Summary: "List the messages that wait to be delivered", Tags: tags,
+		Description: "Messages to a session on a Remote Runner that the agent has not taken yet, oldest first."},
+		func(ctx context.Context, in *agentSessionInput) (*agentMessagesOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			msgs, err := m.Messages(ctx, in.SID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &agentMessagesOutput{}
+			out.Body.Messages = append([]model.AgentMessage{}, msgs...)
+			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "withdraw-agent-message", Method: http.MethodDelete,
+		Path: agentSessionsBasePath + "/messages/{message}", Summary: "Withdraw a message that waits to be delivered", Tags: tags,
+		Description:   "Answers 409 when the agent is taking the message now, and 404 when it does not wait any more.",
+		DefaultStatus: http.StatusNoContent, Errors: []int{http.StatusConflict}},
+		func(ctx context.Context, in *agentWithdrawInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := m.Withdraw(ctx, in.SID, in.Message); err != nil {
 				return nil, mapAgentErr(err)
 			}
 			return &noContent{}, nil

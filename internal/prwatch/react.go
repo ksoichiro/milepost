@@ -64,7 +64,7 @@ func settled(c model.PRCheck) bool {
 // react runs after reading c of pr was recorded; pr holds the reading and
 // reaction state from before. Errors are logged, never returned: gh or the
 // agent may be unavailable, and the next reading tries again.
-func (w *Watcher) react(ctx context.Context, pr model.PullRequest, c model.PRCheck) {
+func (w *Watcher) react(ctx context.Context, pr model.PullRequest, c model.PRCheck, rerunner agent.PRRerunner) {
 	if c.State == model.PRStateMerged && (pr.State == nil || *pr.State != model.PRStateMerged) {
 		if err := w.st.RestartSiblingPullRequestWatches(ctx, pr.TaskID, pr.ID); err != nil {
 			w.warn("restart sibling pull request watches", pr, err)
@@ -119,7 +119,7 @@ func (w *Watcher) react(ctx context.Context, pr model.PullRequest, c model.PRChe
 		}
 		switch a {
 		case ActRerun:
-			if w.rerun(ctx, pr, c, now) {
+			if w.rerun(ctx, rerunner, pr, c, now) {
 				continue
 			}
 			// Nothing was rerun, so this reading is handled as if there had
@@ -166,10 +166,10 @@ func (w *Watcher) react(ctx context.Context, pr model.PullRequest, c model.PRChe
 // worked. After a rerun the reading is stored as pending: GitHub has moved
 // the rollup to pending, and the rerun's result must read as a change even
 // when it completes between two ticks.
-func (w *Watcher) rerun(ctx context.Context, pr model.PullRequest, c model.PRCheck, now time.Time) bool {
+func (w *Watcher) rerun(ctx context.Context, r agent.PRRerunner, pr model.PullRequest, c model.PRCheck, now time.Time) bool {
 	rctx, cancel := context.WithTimeout(ctx, w.timeout)
 	defer cancel()
-	if err := w.rerunner.Rerun(rctx, pr.URL, c.FailedRuns); err != nil {
+	if err := r.Rerun(rctx, pr.URL, c.FailedRuns); err != nil {
 		w.warn("rerun failed jobs", pr, err)
 		return false
 	}

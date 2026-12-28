@@ -19,17 +19,17 @@ const draftFileLimit = 200
 // be abbreviated. note is the owner's note from the review panel, which may
 // not be saved yet. defaultLanguage applies when the project sets none.
 func (s *Store) MergedPreventionDraft(ctx context.Context, prefix, sha, note, defaultLanguage string) (*model.PreventionDraft, error) {
-	p, full, err := s.mainMerge(ctx, prefix, sha)
+	p, repo, full, err := s.mainMerge(ctx, prefix, sha)
 	if err != nil {
 		return nil, err
 	}
-	r, ok := s.git.(gitstate.MergeReader)
+	r, ok := repo.git.(gitstate.MergeReader)
 	if !ok {
 		return nil, fmt.Errorf("%w: merge commit %s", ErrNotFound, sha)
 	}
 	gctx, cancel := context.WithTimeout(ctx, gitstate.ListDeadline)
 	defer cancel()
-	res := r.MergeCommit(gctx, *p.RepoPath, full)
+	res := r.MergeCommit(gctx, repo.path, full)
 	if len(res.Commits) == 0 {
 		return nil, fmt.Errorf("read merge commit %s: %s", full, res.Error)
 	}

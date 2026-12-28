@@ -169,6 +169,45 @@ func (s *Store) StopPullRequestWatch(ctx context.Context, prID string) error {
 	})
 }
 
+// PausePullRequestWatch moves the end of the watch and of the hold of a pull
+// request by the time in which nobody could ask GitHub about it.
+func (s *Store) PausePullRequestWatch(ctx context.Context, prID string, by time.Duration) error {
+	if by <= 0 {
+		return nil
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		ends := make([]sql.NullString, 2)
+		err := tx.QueryRow(`SELECT watch_until, hold_until FROM pull_requests WHERE id = ?`, prID).Scan(&ends[0], &ends[1])
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		for i := range ends {
+			if !ends[i].Valid {
+				continue
+			}
+			t, err := parseTime(ends[i].String)
+			if err != nil {
+				return err
+			}
+			ends[i].String = formatTime(t.Add(by))
+		}
+		_, err = tx.Exec(`UPDATE pull_requests SET watch_until = ?, hold_until = ? WHERE id = ?`, ends[0], ends[1], prID)
+		return err
+	})
+}
+
+// TaskProjectID returns the ID of the project of a task.
+func (s *Store) TaskProjectID(ctx context.Context, taskID string) (string, error) {
+	var id string
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		return notFoundIfNoRows(tx.QueryRow(`SELECT project_id FROM tasks WHERE id = ?`, taskID).Scan(&id), "task "+taskID)
+	})
+	return id, err
+}
+
 // SavePullRequestReaction overwrites the reaction state of a pull request.
 // Like a status reading it leaves updated_at alone. A deleted row is not an
 // error, for the same reason as in RecordPullRequestCheck.

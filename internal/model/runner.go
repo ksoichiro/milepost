@@ -394,6 +394,9 @@ type RunnerHeartbeat struct {
 	Capabilities RunnerCapabilities `json:"capabilities"`
 	Previews     []RunnerPreview    `json:"previews,omitempty" required:"false" maxItems:"200"`
 	Jobs         []RunnerHeldJob    `json:"jobs,omitempty" required:"false" maxItems:"200"`
+	// Sessions are the agent sessions whose host runs on the machine. Without
+	// it the runner does not know, and no session is judged by the heartbeat.
+	Sessions *[]string `json:"sessions,omitempty" required:"false" maxItems:"1000"`
 }
 
 // RunnerHeartbeatReply tells a runner which of its jobs are no longer its own

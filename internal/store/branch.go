@@ -102,14 +102,14 @@ func loadBranches(tx *sql.Tx, taskID string) ([]model.TaskBranch, error) {
 // It runs outside any transaction because git can be slow. A branch that
 // reached origin/main is stored so later reads skip git (best effort: a failed
 // write only costs a recheck).
-func (s *Store) fillBranchMerge(ctx context.Context, repoPath string, branches []model.TaskBranch) {
+func (s *Store) fillBranchMerge(ctx context.Context, repo repository, branches []model.TaskBranch) {
 	for i := range branches {
 		b := &branches[i]
 		if b.Merge.Stage != "" {
 			markStaleCheck(b)
 			continue
 		}
-		b.Merge = s.git.Evaluate(ctx, repoPath, b.Branch, b.HeadSHA)
+		b.Merge = repo.git.Evaluate(ctx, repo.path, b.Branch, b.HeadSHA)
 		markStaleCheck(b)
 		if b.Merge.Stage != model.BranchStagePushed {
 			continue
@@ -256,13 +256,13 @@ func projectRepoPath(tx *sql.Tx, projectID string) (string, error) {
 
 // fillBranchBases adds where each branch was cut from. It is best effort like
 // the merge state: a store without a Lister, or a git problem, leaves Base nil.
-func (s *Store) fillBranchBases(ctx context.Context, projectID, repoPath string, branches []model.TaskBranch) {
-	l, ok := s.git.(gitstate.Lister)
-	if !ok || repoPath == "" {
+func (s *Store) fillBranchBases(ctx context.Context, projectID string, repo repository, branches []model.TaskBranch) {
+	l, ok := repo.git.(gitstate.Lister)
+	if !ok || (repo.path == "" && !repo.remote) {
 		return
 	}
 	for i := range branches {
-		base := l.Base(ctx, repoPath, branches[i].Branch)
+		base := l.Base(ctx, repo.path, branches[i].Branch)
 		if base == nil {
 			continue
 		}
@@ -371,12 +371,13 @@ func (s *Store) listProjectBranches(ctx context.Context, prefix, cursor string, 
 	if err != nil {
 		return nil, err
 	}
-	out := &model.ProjectBranches{Branches: []model.ProjectBranch{}}
-	if p.RepoPath != nil {
-		out.RepoPath = *p.RepoPath
+	repo, err := s.repositoryOf(ctx, p.ID, p.RepoPath)
+	if err != nil {
+		return nil, err
 	}
+	out := &model.ProjectBranches{Branches: []model.ProjectBranch{}, RepoPath: repo.path}
 	tasksOf := func(branch string) []model.ProjectBranchTask { return branchTasks(records[branch]) }
-	l, ok := s.git.(gitstate.Lister)
+	l, ok := repo.git.(gitstate.Lister)
 	if !ok {
 		out.Error = "branch overview is not available"
 		return out, nil
@@ -426,7 +427,7 @@ func (s *Store) listProjectBranches(ctx context.Context, prefix, cursor string, 
 	if room := limit - len(out.Branches); len(take) > room {
 		take = take[:room]
 	}
-	merges := s.evaluateAll(ctx, out.RepoPath, len(take), func(i int) (string, string) {
+	merges := evaluateAll(ctx, repo, len(take), func(i int) (string, string) {
 		return take[i], recordedHead(records[take[i]])
 	})
 	for i, name := range take {

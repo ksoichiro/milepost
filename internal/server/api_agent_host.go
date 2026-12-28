@@ -223,7 +223,7 @@ func (s *server) registerAgentHost(api huma.API) {
 			if err := m.CheckHost(ctx, in.SID, in.HostToken); err != nil {
 				return nil, hostErr(err)
 			}
-			if err := m.AckCommand(in.SID, in.CID); err != nil {
+			if err := m.AckCommand(ctx, in.SID, in.CID); err != nil {
 				return nil, mapErr(err)
 			}
 			return &noContent{}, nil

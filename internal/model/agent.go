@@ -82,6 +82,9 @@ type AgentSession struct {
 	RunnerID string `json:"runner_id" required:"false" doc:"The runner the session is on: local for the server's own machine, empty while the start waits for a runner"`
 	// RunnerRepoPath is where the repository is on a Remote Runner.
 	RunnerRepoPath string `json:"-"`
+	// HostMissed counts the heartbeats in a row of the session's Remote Runner
+	// that did not name its host.
+	HostMissed int `json:"-"`
 	// PreviewURL is filled by the server from the worktree's preview and is
 	// never stored.
 	PreviewURL *string `json:"preview_url"`

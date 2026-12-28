@@ -632,7 +632,7 @@ func newOrphanEnv(t *testing.T, stopGrace time.Duration, exit func(e *orphanEnv)
 				return
 			}
 			for _, c := range cmds {
-				_ = e.m.AckCommand(e.sid, c.ID)
+				_ = e.m.AckCommand(hostCtx, e.sid, c.ID)
 				if c.Kind == "stop" && !e.gotStop.Swap(true) && exit != nil {
 					time.Sleep(200 * time.Millisecond)
 					exit(e)

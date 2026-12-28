@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/ksoichiro/milepost/internal/gitstate"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/store"
@@ -83,10 +84,15 @@ func (m *Manager) sourcePlace(ctx context.Context, p *model.Project) (*place, er
 	if p.RepoPath != nil {
 		repo = *p.RepoPath
 	}
+	return m.sourceOf(ctx, p.ID, repo)
+}
+
+// sourceOf is the sourcePlace of a project whose path on the server is repo.
+func (m *Manager) sourceOf(ctx context.Context, projectID, repo string) (*place, error) {
 	if !m.cfg.RemoteSessions {
 		return m.here(repo), nil
 	}
-	c, err := m.st.ChooseRunner(ctx, p.ID, "", model.RunnerJobGitReadReason)
+	c, err := m.st.ChooseRunner(ctx, projectID, "", model.RunnerJobGitReadReason)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +103,16 @@ func (m *Manager) sourcePlace(ctx context.Context, p *model.Project) (*place, er
 		repo = c.RepoPath
 	}
 	// Without a runner that could do it, each call says why.
-	return m.there(p.ID, c.RunnerID, repo), nil
+	return m.there(projectID, c.RunnerID, repo), nil
+}
+
+// GitSource says what reads the repository of a project for the store.
+func (m *Manager) GitSource(ctx context.Context, projectID, repo string) (gitstate.Evaluator, string, error) {
+	pl, err := m.sourceOf(ctx, projectID, repo)
+	if err != nil || !pl.remote() {
+		return nil, repo, err
+	}
+	return RemoteState{pl.q}, pl.repo, nil
 }
 
 // taskSource is the sourcePlace of a task's project.

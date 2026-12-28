@@ -22,7 +22,7 @@ import (
 const (
 	agentSessionCols = `id, task_id, conversation_id, worktree_path, branch, base_commit, model, effort,
 		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, resume_kind, attention,
-		project_id, kind, title, subject_task_id, done_at <> '', backend, runner_id, runner_repo_path`
+		project_id, kind, title, subject_task_id, done_at <> '', backend, runner_id, runner_repo_path, host_missed`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
 
@@ -38,7 +38,7 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var project sql.NullString
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ConversationID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&a.Trigger, &created, &updated, &finished, &resume, &a.ResumeKind, &a.Attention, &project, &kind, &a.Title, &a.SubjectTaskID, &a.Done, &a.Backend, &a.RunnerID, &a.RunnerRepoPath); err != nil {
+		&a.Trigger, &created, &updated, &finished, &resume, &a.ResumeKind, &a.Attention, &project, &kind, &a.Title, &a.SubjectTaskID, &a.Done, &a.Backend, &a.RunnerID, &a.RunnerRepoPath, &a.HostMissed); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
@@ -520,6 +520,10 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 	}
 	if u.State != nil {
 		add("state", string(*u.State))
+		if *u.State == model.AgentStarting {
+			// A host that is about to start was not missing.
+			sets = append(sets, "host_missed = 0")
+		}
 		if *u.State == model.AgentFinished {
 			sets = append(sets, "resume_at = ''")
 			// state_detail explains failed and stopped only. An explicit
@@ -579,6 +583,11 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 			return err
 		} else if n == 0 {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
+		}
+		if u.State != nil && *u.State == model.AgentFinished {
+			if err := withdrawMessagesTx(tx, sessionID); err != nil {
+				return err
+			}
 		}
 		if u.RetrySignIn && u.State != nil && *u.State == model.AgentFailed {
 			if err := s.scheduleSignInRestart(tx, a); err != nil {
@@ -1341,6 +1350,9 @@ func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.Di
 				finished, now, now, a.ID); err != nil {
 				return fmt.Errorf("finish agent session: %w", err)
 			}
+			if err := withdrawMessagesTx(tx, a.ID); err != nil {
+				return err
+			}
 			sid := a.ID
 			if err := appendActivity(tx, t.ID, actor, "agent_session", &sid, &finished); err != nil {
 				return err
@@ -1426,7 +1438,8 @@ const openForeignBlockers = `SELECT b.id FROM relations r
 	  AND bs.category NOT IN ('done', 'canceled')`
 
 // autoStartCond is what every auto start needs, whatever the time: a todo task
-// of an unarchived project with agent_auto_start on and a repo_path, without a
+// of an unarchived project with agent_auto_start on and a repository path, its
+// own or the one of a runner in its list, without a
 // live session and without a label of a work kind the project uses that has
 // skip_auto_start set. A task that must wait for a prerequisite is left out:
 // one open prerequisite has no branch with a head SHA yet, or more than one is
@@ -1435,7 +1448,8 @@ const openForeignBlockers = `SELECT b.id FROM relations r
 // tasks as t, projects as p and statuses as st.
 const autoStartCond = `p.agent_auto_start = 1
 			  AND ` + scheduleTemplateCond + `
-			  AND p.repo_path IS NOT NULL
+			  AND (p.repo_path IS NOT NULL
+			    OR EXISTS (SELECT 1 FROM project_runners pr WHERE pr.project_id = p.id AND pr.repo_path <> ''))
 			  AND p.archived_at IS NULL
 			  AND st.category = 'todo'
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id AND a.state IN ` + liveStates + `)
@@ -1463,7 +1477,7 @@ func (s *Store) AutoStartCandidates(ctx context.Context, triedSince time.Time) (
 func (s *Store) autoStartCandidates(ctx context.Context, releasedBy, join, cond string, args ...any) ([]model.AutoStartCandidate, error) {
 	out := []model.AutoStartCandidate{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT p.prefix, t.number, t.title, p.repo_path, p.launch_template, COALESCE(p.refine_language, ''), t.id, p.work_kinds, `+releasedBy+`
+		rows, err := tx.Query(`SELECT p.prefix, t.number, t.title, COALESCE(p.repo_path, ''), p.launch_template, COALESCE(p.refine_language, ''), t.id, p.work_kinds, `+releasedBy+`
 			FROM tasks t
 			JOIN projects p ON p.id = t.project_id
 			JOIN statuses st ON st.id = t.status_id

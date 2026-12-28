@@ -70,6 +70,8 @@ type Resumer struct {
 	starter     Starter
 	unavailable func() string
 	now         func() time.Time
+	// away is nil without Remote Runners.
+	away func(ctx context.Context, c model.AgentResumeCandidate) bool
 
 	// tick serializes Tick; mu guards waiting.
 	tick  sync.Mutex
@@ -90,6 +92,10 @@ func New(st Store, sender Sender, unavailable func() string, now func() time.Tim
 // SetStarter sets what restarts a session that failed to start on the sign-in.
 // Without one such a session is left alone.
 func (r *Resumer) SetStarter(s Starter) { r.starter = s }
+
+// SetAway sets what tells that the machine a session is on cannot be reached.
+// Its resume waits until it can.
+func (r *Resumer) SetAway(f func(ctx context.Context, c model.AgentResumeCandidate) bool) { r.away = f }
 
 // SetSlotMutex coordinates slot allocation with auto start.
 func (r *Resumer) SetSlotMutex(mu *sync.Mutex) { r.slots = mu }
@@ -154,6 +160,9 @@ func (r *Resumer) Tick(ctx context.Context) {
 	for _, c := range due {
 		if ctx.Err() != nil {
 			return
+		}
+		if r.away != nil && r.away(ctx, c) {
+			continue
 		}
 		if working >= cfg.MaxWorking {
 			r.logWaiting(c, working, cfg.MaxWorking)
@@ -248,6 +257,9 @@ func (r *Resumer) restart(ctx context.Context, c model.AgentResumeCandidate) boo
 		if rerr := r.st.RestoreAgentResume(context.WithoutCancel(ctx), c.SessionID, c.ResumeAt, c.Kind); rerr != nil {
 			slog.Error("auto resume: restore resume", "session", c.SessionID, "err", rerr)
 		}
+		return false
+	case errors.Is(err, agent.ErrStartCanceled):
+		slog.Info("auto resume: the restart was canceled", "task", c.Task.String(), "session", c.SessionID)
 		return false
 	case errors.Is(err, store.ErrConflict):
 		// The owner (or auto start) took the task over; nothing to restart.

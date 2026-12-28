@@ -34,12 +34,13 @@ func (s *Store) ProjectBranchGraph(ctx context.Context, prefix string, limit int
 	if err != nil {
 		return nil, err
 	}
-	out := &model.BranchGraph{Commits: []model.GraphCommit{}, Branches: []model.ProjectBranch{},
-		Unplaced: []model.ProjectBranch{}, Tags: []model.GraphTag{}}
-	if p.RepoPath != nil {
-		out.RepoPath = *p.RepoPath
+	repo, err := s.repositoryOf(ctx, p.ID, p.RepoPath)
+	if err != nil {
+		return nil, err
 	}
-	g, ok := s.git.(gitstate.Grapher)
+	out := &model.BranchGraph{Commits: []model.GraphCommit{}, Branches: []model.ProjectBranch{},
+		Unplaced: []model.ProjectBranch{}, Tags: []model.GraphTag{}, RepoPath: repo.path}
+	g, ok := repo.git.(gitstate.Grapher)
 	if !ok {
 		out.Error = "branch graph is not available"
 		return out, nil
@@ -78,7 +79,7 @@ func (s *Store) ProjectBranchGraph(ctx context.Context, prefix string, limit int
 			labels = append(labels, label{g.name, g.sha})
 		}
 	}
-	merges := s.evaluateAll(ctx, out.RepoPath, len(labels), func(i int) (string, string) { return labels[i].name, labels[i].sha })
+	merges := evaluateAll(ctx, repo, len(labels), func(i int) (string, string) { return labels[i].name, labels[i].sha })
 	byLabel := make(map[string]model.BranchMerge, len(labels))
 	for i, l := range labels {
 		byLabel[l.name] = merges[i]
@@ -109,13 +110,13 @@ func (s *Store) ProjectBranchGraph(ctx context.Context, prefix string, limit int
 
 // evaluateAll judges n branches, item(i) naming the i-th. It uses the batch
 // interface when the evaluator has one and falls back to one call per branch.
-func (s *Store) evaluateAll(ctx context.Context, repo string, n int, item func(i int) (name, sha string)) []model.BranchMerge {
+func evaluateAll(ctx context.Context, repo repository, n int, item func(i int) (name, sha string)) []model.BranchMerge {
 	items := make([]gitstate.EvalItem, n)
 	for i := range items {
 		items[i].Branch, items[i].HeadSHA = item(i)
 	}
-	if b, ok := s.git.(gitstate.BatchEvaluator); ok {
-		return b.EvaluateMany(ctx, repo, items)
+	if b, ok := repo.git.(gitstate.BatchEvaluator); ok {
+		return b.EvaluateMany(ctx, repo.path, items)
 	}
 	res := make([]model.BranchMerge, n)
 	for i, it := range items {
@@ -123,7 +124,7 @@ func (s *Store) evaluateAll(ctx context.Context, repo string, n int, item func(i
 			res[i] = model.BranchMerge{Stage: model.BranchStageBranch, Error: "not judged: the branch graph took too long"}
 			continue
 		}
-		res[i] = s.git.Evaluate(ctx, repo, it.Branch, it.HeadSHA)
+		res[i] = repo.git.Evaluate(ctx, repo.path, it.Branch, it.HeadSHA)
 	}
 	return res
 }

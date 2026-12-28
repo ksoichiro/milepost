@@ -385,14 +385,38 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List the messages that wait to be delivered
+         * @description Messages to a session on a Remote Runner that the agent has not taken yet, oldest first.
+         */
+        get: operations["list-agent-messages"];
         put?: never;
         /**
          * Send a message to the agent
-         * @description Starts a host that resumes the conversation when the session has none. Answers 503 when the agent does not take the message in time.
+         * @description Starts a host that resumes the conversation when the session has none. Answers 503 when the agent does not take the message in time. A message to a session on a Remote Runner that cannot be reached is kept and delivered when the runner is back.
          */
         post: operations["send-agent-message"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/messages/{message}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw a message that waits to be delivered
+         * @description Answers 409 when the agent is taking the message now, and 404 when it does not wait any more.
+         */
+        delete: operations["withdraw-agent-message"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2654,6 +2678,13 @@ export interface components {
             readonly $schema?: string;
             events: components["schemas"]["AgentEvent"][] | null;
         };
+        AgentMessage: {
+            /** Format: date-time */
+            created_at: string;
+            id: string;
+            image_ids: string[] | null;
+            text: string;
+        };
         AgentMessageInputBody: {
             /**
              * Format: uri
@@ -2665,6 +2696,15 @@ export interface components {
             image_ids?: string[] | null;
             /** @description The message to the agent; may be empty when image_ids is not */
             text?: string;
+        };
+        AgentMessagesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentMessagesOutputBody.json
+             */
+            readonly $schema?: string;
+            messages: components["schemas"]["AgentMessage"][];
         };
         AgentPollOutputBody: {
             /**
@@ -4392,6 +4432,7 @@ export interface components {
             previews?: components["schemas"]["RunnerPreview"][] | null;
             /** Format: int64 */
             protocol: number;
+            sessions?: string[];
             starting?: boolean;
             version: string;
         };
@@ -6303,6 +6344,38 @@ export interface operations {
             };
         };
     };
+    "list-agent-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMessagesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "send-agent-message": {
         parameters: {
             query?: never;
@@ -6349,6 +6422,55 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "withdraw-agent-message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+                /** @description Message ID */
+                message: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

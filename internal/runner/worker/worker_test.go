@@ -559,3 +559,49 @@ func TestClaimOutlivesTheBodyReadTimeout(t *testing.T) {
 		t.Errorf("%d jobs after %s", len(out.Jobs), d)
 	}
 }
+
+// hosting is an executor that knows which sessions have a host.
+type hosting struct {
+	stub
+	live  []string
+	known bool
+}
+
+func (h hosting) Sessions() ([]string, bool) { return h.live, h.known }
+
+// beats records what a worker says in its heartbeats.
+type beats struct {
+	worker.API
+	in chan model.RunnerHeartbeat
+}
+
+func (b beats) Heartbeat(ctx context.Context, in model.RunnerHeartbeat) (*model.RunnerHeartbeatReply, error) {
+	select {
+	case b.in <- in:
+	default:
+	}
+	return b.API.Heartbeat(ctx, in)
+}
+
+func TestHeartbeatNamesTheSessions(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		exec worker.Executor
+		want string
+	}{
+		"hosts":            {hosting{done, []string{"a", "b"}, true}, `["a","b"]`},
+		"no hosts":         {hosting{done, []string{}, true}, `[]`},
+		"cannot say":       {hosting{done, nil, false}, `null`},
+		"never has a host": {stub(done), `null`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			b := beats{e.api(), make(chan model.RunnerHeartbeat, 1)}
+			e.run(worker.Options{API: b, Exec: tc.exec})
+			if got, err := json.Marshal(receive(t, b.in, "heartbeat").Sessions); err != nil || string(got) != tc.want {
+				t.Fatalf("sessions = %s, %v, want %s", got, err, tc.want)
+			}
+		})
+	}
+}

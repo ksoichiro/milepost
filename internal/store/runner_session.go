@@ -60,7 +60,7 @@ func (s *Store) launchClaimedTx(tx *sql.Tx, job *model.RunnerClaimedJob, runnerI
 	if err != nil {
 		return false, err
 	}
-	if _, err := tx.Exec(`UPDATE agent_sessions SET runner_id = ? WHERE id = ?`, runnerID, id); err != nil {
+	if _, err := tx.Exec(`UPDATE agent_sessions SET runner_id = ?, host_missed = 0 WHERE id = ?`, runnerID, id); err != nil {
 		return false, fmt.Errorf("record the runner of a session: %w", err)
 	}
 	if payload["token"], err = s.issueSessionTokenTx(tx, id, runnerID); err != nil {

@@ -31,6 +31,10 @@ type Watcher struct {
 	// means reactions are off.
 	sender   Sender
 	rerunner agent.PRRerunner
+	// client is nil without Remote Runners.
+	client func(ctx context.Context, taskID string) (agent.PRClient, error)
+	// ticked is the time of the last Tick, which only Tick uses.
+	ticked time.Time
 
 	mu   sync.Mutex
 	busy map[string]bool
@@ -40,6 +44,27 @@ type Watcher struct {
 // CheckSoon.
 func New(ctx context.Context, st *store.Store, c agent.PRChecker, now func() time.Time) *Watcher {
 	return &Watcher{ctx: ctx, st: st, checker: c, now: now, timeout: checkTimeout, busy: map[string]bool{}}
+}
+
+// SetClient sets what finds the gh of a task's project. A nil client stands for
+// the server's own, and store.ErrUnavailable means that nobody can be asked
+// now, which pauses the watch. Call it before Run.
+func (w *Watcher) SetClient(f func(ctx context.Context, taskID string) (agent.PRClient, error)) {
+	w.client = f
+}
+
+// clientFor returns what to ask about pr.
+func (w *Watcher) clientFor(ctx context.Context, pr model.PullRequest) (agent.PRChecker, agent.PRRerunner, error) {
+	if w.client != nil {
+		c, err := w.client(ctx, pr.TaskID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if c != nil {
+			return c, c, nil
+		}
+	}
+	return w.checker, w.rerunner, nil
 }
 
 // Run ticks every interval until the Watcher's context ends.
@@ -61,7 +86,9 @@ func (w *Watcher) Run(every time.Duration) {
 // hold the tick for as long as Manager.Send waits for the agent's host to
 // acknowledge the message.
 func (w *Watcher) Tick(ctx context.Context) {
-	prs, err := w.st.ListWatchedPullRequests(ctx, w.now())
+	now, last := w.now(), w.ticked
+	w.ticked = now
+	prs, err := w.st.ListWatchedPullRequests(ctx, now)
 	if err != nil {
 		slog.Warn("list watched pull requests", "err", err)
 		return
@@ -70,7 +97,11 @@ func (w *Watcher) Tick(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		w.check(ctx, pr)
+		if err := w.check(ctx, pr); errors.Is(err, store.ErrUnavailable) && !last.IsZero() {
+			if err := w.st.PausePullRequestWatch(ctx, pr.ID, now.Sub(last)); err != nil && w.ctx.Err() == nil {
+				slog.Warn("pause pull request watch", "url", pr.URL, "err", err)
+			}
+		}
 	}
 }
 
@@ -85,7 +116,7 @@ func (w *Watcher) CheckSoon(prID string) {
 			}
 			return
 		}
-		w.check(w.ctx, *pr)
+		_ = w.check(w.ctx, *pr)
 	}()
 }
 
@@ -103,7 +134,7 @@ func (w *Watcher) Refresh(ctx context.Context, prs []model.PullRequest) {
 		if pr.CheckedAt != nil && now.Sub(*pr.CheckedAt) < Interval {
 			continue
 		}
-		w.checkThen(ctx, pr, true)
+		_ = w.checkThen(ctx, pr, true)
 	}
 }
 
@@ -128,15 +159,16 @@ func (w *Watcher) release(prID string) {
 	delete(w.busy, prID)
 }
 
-func (w *Watcher) check(ctx context.Context, pr model.PullRequest) {
-	w.checkThen(ctx, pr, false)
+func (w *Watcher) check(ctx context.Context, pr model.PullRequest) error {
+	return w.checkThen(ctx, pr, false)
 }
 
 // checkThen records a reading of pr and reacts to it, in the background when
 // background is set. The pull request stays claimed until the reaction ends.
-func (w *Watcher) checkThen(ctx context.Context, pr model.PullRequest, background bool) {
+// It returns the error of the reading.
+func (w *Watcher) checkThen(ctx context.Context, pr model.PullRequest, background bool) error {
 	if !w.claim(pr.ID) {
-		return
+		return nil
 	}
 	handedOff := false
 	defer func() {
@@ -153,14 +185,21 @@ func (w *Watcher) checkThen(ctx context.Context, pr model.PullRequest, backgroun
 			if !errors.Is(err, store.ErrNotFound) {
 				w.warn("load pull request to check", pr, err)
 			}
-			return
+			return nil
 		}
 		pr = *p
 	}
 	cctx, cancel := context.WithTimeout(ctx, w.timeout)
 	defer cancel()
-	c, err := w.checker.Check(cctx, pr.URL)
+	checker, rerunner, err := w.clientFor(cctx, pr)
+	var c model.PRCheck
+	if err == nil {
+		c, err = checker.Check(cctx, pr.URL)
+	}
 	switch {
+	case errors.Is(err, store.ErrUnavailable):
+		// Not worth a warning every 30 seconds until the runner is back.
+		slog.Debug("check pull request", "url", pr.URL, "err", err)
 	case errors.Is(err, store.ErrNotFound):
 		// GitHub does not know it: nothing will change, so stop asking.
 		if err := w.st.StopPullRequestWatch(ctx, pr.ID); err != nil && w.ctx.Err() == nil {
@@ -173,10 +212,10 @@ func (w *Watcher) checkThen(ctx context.Context, pr model.PullRequest, backgroun
 			if w.ctx.Err() == nil {
 				slog.Warn("record pull request check", "url", pr.URL, "err", err)
 			}
-			return
+			return nil
 		}
 		if w.sender == nil {
-			return
+			return nil
 		}
 		// A reaction sends messages and advances counters that are saved
 		// afterwards; a caller leaving halfway must not cut it short.
@@ -184,10 +223,11 @@ func (w *Watcher) checkThen(ctx context.Context, pr model.PullRequest, backgroun
 			handedOff = true
 			go func() {
 				defer w.release(pr.ID)
-				w.react(w.ctx, pr, c)
+				w.react(w.ctx, pr, c, rerunner)
 			}()
-			return
+			return nil
 		}
-		w.react(context.WithoutCancel(ctx), pr, c)
+		w.react(context.WithoutCancel(ctx), pr, c, rerunner)
 	}
+	return err
 }

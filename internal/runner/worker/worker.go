@@ -37,6 +37,12 @@ type Executor interface {
 	Capabilities() model.RunnerCapabilities
 }
 
+// SessionLister is an Executor that starts agent sessions. Sessions returns
+// those whose host runs, or false when it cannot say.
+type SessionLister interface {
+	Sessions() ([]string, bool)
+}
+
 // Options configure a Worker. The zero times take their defaults.
 type Options struct {
 	API  API
@@ -276,6 +282,11 @@ func (w *Worker) beat(ctx context.Context, starting bool) (*model.RunnerHeartbea
 		}
 	}
 	w.mu.Unlock()
+	if e, ok := w.o.Exec.(SessionLister); ok {
+		if live, known := e.Sessions(); known {
+			in.Sessions = &live
+		}
+	}
 	sent := wallNow()
 	out, err := w.o.API.Heartbeat(ctx, in)
 	if err != nil {

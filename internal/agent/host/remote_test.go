@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ksoichiro/milepost/internal/agent/stream"
 	"github.com/ksoichiro/milepost/internal/client"
 	"github.com/ksoichiro/milepost/internal/model"
 )
@@ -99,5 +100,68 @@ func TestRemoteHostGivesTheAgentATokenFile(t *testing.T) {
 	facts, err := ReadProjectFacts(tokenFile)
 	if err != nil || facts.Prefix != "MOD" || facts.Worktree != info.Worktree || !slices.Equal(facts.InstructionPaths, info.InstructionPaths) {
 		t.Errorf("facts = %+v, %v", facts, err)
+	}
+}
+
+// repeat hands out a message under an ID it had before, as the server does
+// when it never heard that the message was taken.
+func (f *fakeServer) repeat(id, text string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pending = append(f.pending, model.AgentCommand{ID: id, Kind: "message", Line: stream.UserMessage(text)})
+	f.kick()
+}
+
+// TestRemoteHostTakesAMessageOnce repeats a message to the host that took it
+// and to the one after it.
+func TestRemoteHostTakesAMessageOnce(t *testing.T) {
+	t.Parallel()
+	f, c := newFakeServer(t, newInfo("hello"))
+	spool := t.TempDir()
+	mod := func(cfg *Config) { cfg.Token, cfg.SpoolDir = testSessionToken, spool }
+	written := func() (n int) {
+		for _, e := range f.sorted() {
+			if e.Source == "owner" && strings.Contains(string(e.Payload), "stored text") {
+				n++
+			}
+		}
+		return n
+	}
+	acks := func(n int) {
+		t.Helper()
+		for end := time.Now().Add(15 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			got := 0
+			for _, id := range f.ackedIDs() {
+				if id == "M1" {
+					got++
+				}
+			}
+			if got == n {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatalf("%d acks of the message, want %d", got, n)
+			}
+		}
+	}
+	r := startHost(t, c, mod)
+	f.waitEvent(isState("idle"))
+	f.repeat("M1", "stored text")
+	acks(1)
+	f.repeat("M1", "stored text")
+	acks(2)
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	r = startHost(t, c, mod)
+	f.repeat("M1", "stored text")
+	acks(3)
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if n := written(); n != 1 {
+		t.Fatalf("claude got the message %d times", n)
 	}
 }

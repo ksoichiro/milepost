@@ -311,6 +311,27 @@ func (q *Queue) Discard(sessionID, reason string) {
 	delete(q.sessions, sessionID)
 }
 
+// Withdraw takes back a command its host has not been given yet. It reports
+// false when the host has it. A command that is not queued is fine.
+func (q *Queue) Withdraw(sessionID, commandID, reason string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	list := q.sessions[sessionID]
+	for i, e := range list {
+		if e.cmd.ID != commandID {
+			continue
+		}
+		if e.delivered {
+			return false
+		}
+		q.setLocked(sessionID, append(list[:i:i], list[i+1:]...))
+		e.failure = reason
+		close(e.acked)
+		return true
+	}
+	return true
+}
+
 func (q *Queue) finish(sessionID, commandID, failure string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()

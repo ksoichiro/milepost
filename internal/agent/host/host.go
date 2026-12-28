@@ -166,6 +166,10 @@ type host struct {
 	// answered holds the request_ids of the control_responses already
 	// written to this claude process, so a re-sent answer is not written twice.
 	answered map[string]bool
+	// taken holds the IDs of the messages written to claude, by this host and
+	// the ones before it (loadTaken). The server repeats a stored message until
+	// it hears that it was taken.
+	taken map[string]bool
 
 	kick chan struct{}
 
@@ -235,6 +239,7 @@ func Run(ctx context.Context, cfg Config) error {
 	// once a newer host has fetched the start parameters.
 	h.cfg.Client = cfg.Client.WithHostToken(info.HostToken)
 	isCodex := info.Backend == model.AgentBackendCodex
+	h.loadTaken()
 	if err := h.openSpool(info.LastSeq); err != nil {
 		// Without a spool the events still go up from memory.
 		h.logf("spool: %v", err)
@@ -906,6 +911,10 @@ func (h *host) write(c model.AgentCommand) error {
 	if h.ending.Load() {
 		return fmt.Errorf("command %s: claude is ending", c.ID)
 	}
+	if c.Kind == "message" && h.wasTaken(c.ID) {
+		h.logf("command %s: the message was already taken; not written again", c.ID)
+		return nil
+	}
 	// claude reads base64 images, the server and the events keep references.
 	// Fetching comes before the lock because it is slow.
 	toClaude := line.Bytes()
@@ -958,8 +967,55 @@ func (h *host) write(c model.AgentCommand) error {
 		}
 		h.answered[reqID] = true
 	}
+	if c.Kind == "message" {
+		h.takeLocked(c.ID)
+	}
 	h.recordLocked("owner", stream.Kind(e), line.Bytes())
 	return nil
+}
+
+func (h *host) takenPath() string {
+	return filepath.Join(h.cfg.SpoolDir, h.cfg.SessionID+".taken")
+}
+
+// loadTaken reads which messages earlier hosts of the session took. Only a
+// host on a Remote Runner gets stored messages.
+func (h *host) loadTaken() {
+	h.taken = map[string]bool{}
+	if !h.remote || h.cfg.SpoolDir == "" {
+		return
+	}
+	b, err := os.ReadFile(h.takenPath())
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		h.logf("read the taken messages: %v", err)
+	}
+	for id := range strings.FieldsSeq(string(b)) {
+		h.taken[id] = true
+	}
+}
+
+func (h *host) wasTaken(id string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return id != "" && h.taken[id]
+}
+
+func (h *host) takeLocked(id string) {
+	if !h.remote || id == "" {
+		return
+	}
+	h.taken[id] = true
+	if h.cfg.SpoolDir == "" {
+		return
+	}
+	f, err := os.OpenFile(h.takenPath(), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if err == nil {
+		_, err = f.WriteString(id + "\n")
+		err = errors.Join(err, f.Close())
+	}
+	if err != nil {
+		h.logf("note a taken message: %v", err)
+	}
 }
 
 // imageFetchError is a message the host could not send because an image of it

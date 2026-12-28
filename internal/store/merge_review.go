@@ -17,7 +17,7 @@ func (s *Store) PutMergedReview(ctx context.Context, actor, prefix, sha string, 
 	if in.Verdict != model.MergedVerdictOK && in.Verdict != model.MergedVerdictProblem {
 		return nil, fmt.Errorf("%w: verdict must be ok or problem", ErrInvalid)
 	}
-	p, full, err := s.mainMerge(ctx, prefix, sha)
+	p, _, full, err := s.mainMerge(ctx, prefix, sha)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func (s *Store) PutMergedReview(ctx context.Context, actor, prefix, sha string, 
 // main branch. Removing a mark that is not there is not an error, but a SHA
 // that is not such a merge commit is ErrNotFound.
 func (s *Store) DeleteMergedReview(ctx context.Context, actor, prefix, sha string) error {
-	p, full, err := s.mainMerge(ctx, prefix, sha)
+	p, _, full, err := s.mainMerge(ctx, prefix, sha)
 	if err != nil {
 		return err
 	}
@@ -70,28 +70,32 @@ func (s *Store) DeleteMergedReview(ctx context.Context, actor, prefix, sha strin
 
 // mainMerge resolves sha to the full SHA of a merge commit on the project's
 // main branch. git runs outside any transaction, because it can take seconds.
-func (s *Store) mainMerge(ctx context.Context, prefix, sha string) (*model.Project, string, error) {
+func (s *Store) mainMerge(ctx context.Context, prefix, sha string) (*model.Project, repository, string, error) {
 	var p *model.Project
 	if err := s.readTx(ctx, func(tx *sql.Tx) error {
 		var err error
 		p, err = projectByPrefix(tx, prefix)
 		return err
 	}); err != nil {
-		return nil, "", err
+		return nil, repository{}, "", err
+	}
+	repo, err := s.repositoryOf(ctx, p.ID, p.RepoPath)
+	if err != nil {
+		return nil, repo, "", err
 	}
 	notMerge := fmt.Errorf("%w: merge commit %s", ErrNotFound, sha)
-	m, ok := s.git.(gitstate.MergeChecker)
-	if !ok || p.RepoPath == nil {
-		return nil, "", notMerge
+	m, ok := repo.git.(gitstate.MergeChecker)
+	if !ok || (repo.path == "" && !repo.remote) {
+		return nil, repo, "", notMerge
 	}
-	full, err := m.MainMerge(ctx, *p.RepoPath, sha)
+	full, err := m.MainMerge(ctx, repo.path, sha)
 	if err != nil {
-		return nil, "", err
+		return nil, repo, "", err
 	}
 	if full == "" {
-		return nil, "", notMerge
+		return nil, repo, "", notMerge
 	}
-	return p, full, nil
+	return p, repo, full, nil
 }
 
 // mergeReviews reads the marks of the given merge commits, keyed by SHA.
