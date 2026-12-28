@@ -808,6 +808,16 @@
             "description": "The host loads the embedded milepost plugin into claude (task sessions)",
             "type": "boolean"
           },
+          "instruction_paths": {
+            "description": "The project's own agent instruction paths; only for a host on a runner, empty means the default list",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "last_seq": {
             "description": "Highest stored event seq; the host numbers new events after it",
             "format": "int64",
@@ -827,6 +837,10 @@
             "type": "string"
           },
           "permission_mode": {
+            "type": "string"
+          },
+          "project_prefix": {
+            "description": "Prefix of the session's project; only for a host on a runner",
             "type": "string"
           },
           "prompt": {
@@ -4543,6 +4557,15 @@
               "null"
             ]
           },
+          "runner_paths": {
+            "items": {
+              "$ref": "#/components/schemas/RunnerPath"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -4914,6 +4937,15 @@
               "null"
             ]
           },
+          "runner_paths": {
+            "items": {
+              "$ref": "#/components/schemas/RunnerPath"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "schedule_runs": {
             "items": {
               "$ref": "#/components/schemas/ScheduleRun"
@@ -5146,6 +5178,15 @@
           },
           "repo_url": {
             "type": "string"
+          },
+          "runner_paths": {
+            "items": {
+              "$ref": "#/components/schemas/RunnerPath"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "unreviewed_merged_count": {
             "format": "int64",
@@ -6697,6 +6738,23 @@
         "required": [
           "claim_token",
           "outcome"
+        ],
+        "type": "object"
+      },
+      "RunnerPath": {
+        "additionalProperties": false,
+        "properties": {
+          "repo_path": {
+            "type": "string"
+          },
+          "runner": {
+            "description": "Runner name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runner",
+          "repo_path"
         ],
         "type": "object"
       },
@@ -10751,6 +10809,18 @@
             "schema": {
               "description": "Agent session ID",
               "type": "string"
+            }
+          },
+          {
+            "description": "Highest event seq in the host's spool; the server numbers its own events after it",
+            "explode": false,
+            "in": "query",
+            "name": "spool_seq",
+            "schema": {
+              "description": "Highest event seq in the host's spool; the server numbers its own events after it",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],

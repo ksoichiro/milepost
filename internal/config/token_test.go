@@ -186,3 +186,24 @@ func TestTokenFileWinsOverLegacyKey(t *testing.T) {
 		t.Errorf("warnings = %v, want the deprecation still reported", warnings)
 	}
 }
+
+// An agent session on a runner names its token this way. The machine's own
+// config belongs to its owner and must not be used in its place.
+func TestTokenFileEnvComesBeforeTheConfig(t *testing.T) {
+	home := isolate(t)
+	writeConfig(t, home, "token_command = \"echo cmd\"\n")
+	writeTokenFile(t, filepath.Join(configDir(home), "token"), "default")
+	path := filepath.Join(t.TempDir(), "session-token")
+	t.Setenv("MILEPOST_TOKEN_FILE", path)
+	if _, _, err := load(); err == nil || !strings.Contains(err.Error(), path) {
+		t.Errorf("a missing file: err = %v, want one that names it", err)
+	}
+	writeTokenFile(t, path, "mpst_x\n")
+	if c, _ := loadWarnings(t); c.Token != "mpst_x" {
+		t.Errorf("Token = %q, want the session token", c.Token)
+	}
+	t.Setenv("MILEPOST_TOKEN", "from-env")
+	if c, _ := loadWarnings(t); c.Token != "from-env" {
+		t.Errorf("Token = %q, want MILEPOST_TOKEN first", c.Token)
+	}
+}

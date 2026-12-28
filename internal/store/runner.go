@@ -397,6 +397,9 @@ func (s *Store) RevokeRunner(ctx context.Context, name string) (*model.Runner, e
 		if _, err := tx.Exec(`DELETE FROM runner_enrollments WHERE runner_id = ?`, r.ID); err != nil {
 			return fmt.Errorf("drop runner codes: %w", err)
 		}
+		if err := s.endSessionTokensTx(tx, `runner_id = ?`, r.ID); err != nil {
+			return err
+		}
 		// A lost one-shot job waits for a late result that can no longer come.
 		if _, err := tx.Exec(`UPDATE runner_jobs SET lost = 0 WHERE runner_id = ? AND lost = 1`, r.ID); err != nil {
 			return fmt.Errorf("close lost jobs: %w", err)

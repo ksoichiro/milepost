@@ -285,6 +285,9 @@ func (s *server) registerTasks(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			if err := s.allowTargetProject(ctx, in.Body.Project); err != nil {
+				return nil, mapErr(err)
+			}
 			res, err := s.st.MoveTaskToProject(ctx, actorFrom(in.Actor), id, in.Body)
 			if err != nil {
 				return nil, mapErr(err)

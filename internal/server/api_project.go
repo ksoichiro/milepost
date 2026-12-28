@@ -122,6 +122,14 @@ func (s *server) registerProjects(api huma.API) {
 					ps[i].RepoURL = s.repoReader.OriginURL(ctx, *ps[i].RepoPath)
 				}
 			}
+			paths, err := s.st.RunnerPaths(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			for i := range ps {
+				ps[i].RunnerPaths = paths[ps[i].Prefix].Paths()
+				useRunnerPath(ctx, &ps[i].Project, paths)
+			}
 			return &projectsOutput{Body: ps}, nil
 		})
 	huma.Register(api, huma.Operation{OperationID: "create-project", Method: http.MethodPost,
@@ -140,6 +148,11 @@ func (s *server) registerProjects(api huma.API) {
 			if err != nil {
 				return nil, mapErr(err)
 			}
+			paths, err := s.st.RunnerPaths(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			useRunnerPath(ctx, p, paths)
 			return &projectOutput{Body: p}, nil
 		})
 	huma.Register(api, huma.Operation{OperationID: "update-project", Method: http.MethodPatch,

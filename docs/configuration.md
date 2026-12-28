@@ -132,8 +132,9 @@ set. Keep it out of `config.toml` itself, which agents may be asked to read.
 
 | Key | Environment | Default |
 | --- | --- | --- |
-| `token_command` | | none. A shell command whose output is the token, such as `/usr/bin/security find-generic-password -s milepost -w`. Used when `MILEPOST_TOKEN` is unset. Runs on every server and CLI start, and an error or empty output stops milepost. |
-| `token_file` | | `token` next to `config.toml` (`~/.config/milepost/token`), skipped when absent. Used when neither `MILEPOST_TOKEN` nor `token_command` is set. A `token_file` that cannot be read stops milepost. |
+| `token_command` | | none. A shell command whose output is the token, such as `/usr/bin/security find-generic-password -s milepost -w`. Used when `MILEPOST_TOKEN` and `MILEPOST_TOKEN_FILE` are unset. Runs on every server and CLI start, and an error or empty output stops milepost. |
+| `token_file` | | `token` next to `config.toml` (`~/.config/milepost/token`), skipped when absent. Used when `MILEPOST_TOKEN`, `MILEPOST_TOKEN_FILE` and `token_command` are all unset. A `token_file` that cannot be read stops milepost. |
+| | `MILEPOST_TOKEN_FILE` | none. A file with the token, read when `MILEPOST_TOKEN` is unset and before everything in `config.toml`. milepost sets it for agent sessions on a Remote Runner. A file that is missing or empty stops the command. |
 | `token` | `MILEPOST_TOKEN` | none. The environment variable wins over everything. The config key is deprecated: it is still read last, with a warning. |
 
 ### Runners on other machines

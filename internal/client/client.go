@@ -792,10 +792,14 @@ func (c *Client) RestartAgentSession(ctx context.Context, sessionID string, afte
 	return c.do(ctx, http.MethodPost, agentSessionPath(sessionID)+"/restart", nil, in, nil)
 }
 
-// AgentHostInfo returns the session's start parameters.
-func (c *Client) AgentHostInfo(ctx context.Context, sessionID string) (*AgentHostInfo, error) {
+// AgentHostInfo returns the session's start parameters. spoolSeq is the highest event seq in the host's spool, 0 for none.
+func (c *Client) AgentHostInfo(ctx context.Context, sessionID string, spoolSeq int64) (*AgentHostInfo, error) {
 	var out AgentHostInfo
-	if err := c.do(ctx, http.MethodGet, agentSessionPath(sessionID)+"/host", nil, nil, &out); err != nil {
+	q := url.Values{}
+	if spoolSeq > 0 {
+		q.Set("spool_seq", strconv.FormatInt(spoolSeq, 10))
+	}
+	if err := c.do(ctx, http.MethodGet, agentSessionPath(sessionID)+"/host", q, nil, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

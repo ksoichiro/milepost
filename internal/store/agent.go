@@ -269,6 +269,15 @@ func (s *Store) AgentHostToken(ctx context.Context, sessionID string) (string, e
 	return token, err
 }
 
+// SetAgentSpoolSeq keeps the largest event number in the spool of a session's
+// host, which the host reports because the file may be on another machine.
+func (s *Store) SetAgentSpoolSeq(ctx context.Context, sessionID string, seq int64) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE agent_sessions SET spool_seq = MAX(spool_seq, ?) WHERE id = ?`, seq, sessionID)
+		return err
+	})
+}
+
 // ListAgentSessions returns a task's sessions, newest first.
 func (s *Store) ListAgentSessions(ctx context.Context, taskID string) ([]model.AgentSession, error) {
 	var out []model.AgentSession
@@ -782,7 +791,7 @@ func (s *Store) AppendHostEvent(ctx context.Context, sessionID, typ string, payl
 		}
 		_, err := tx.Exec(
 			`INSERT INTO agent_events (id, session_id, seq, source, type, payload, created_at)
-			 SELECT ?, s.id, MAX((SELECT COALESCE(MAX(seq), 0) FROM agent_events WHERE session_id = s.id), s.rate_limit_seq, ?) + 1, 'host', ?, ?, ?
+			 SELECT ?, s.id, MAX((SELECT COALESCE(MAX(seq), 0) FROM agent_events WHERE session_id = s.id), s.rate_limit_seq, s.spool_seq, ?) + 1, 'host', ?, ?, ?
 			 FROM agent_sessions s WHERE s.id = ?`,
 			ulid.Make().String(), minSeq, typ, string(payload), nowString(), sessionID)
 		return err

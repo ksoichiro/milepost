@@ -4,7 +4,8 @@ Status: in progress. The owner settled the points in section 2 on the task.
 Slices 2 to 4 of section 13 are built: the interfaces with the Local Runner
 behind them (`internal/runner` lists where each one lives), the queue, runner
 registration, `milepost runner`, the operations `repo.check` and `probe.*`, and
-Refine and the other AI jobs. Agent sessions, Ask and merges do not go to a
+Refine and the other AI jobs. Of slice 5 the session token and the host's side
+of it are built (section 8.5). Agent sessions, Ask and merges do not go to a
 Remote Runner yet, and the web UI does not show runners. Sections 5.7 and 6.1
 have what building slices 3 and 4 settled.
 Section 13 lists the delivery slices, and each slice updates this line and the
@@ -594,6 +595,22 @@ tasks in projects that list its runner. If such a project also lists `local` and
 starts Todo tasks automatically, that agent can cause a session on the server's
 machine. This is accepted, since the owner put both into one list. Projects that
 do not list the runner are out of its reach.
+
+### 8.5 Settled while building the session token
+
+- A host on a runner ends when the server answers 410, on a poll or on an
+  upload, or 401 five times in a row. Any other answer starts the count again,
+  and an unreachable server does not count. A host on the server's own machine
+  keeps its behavior: it still uploads what is left after a 410.
+- The host sends the highest event number in its spool when it fetches its start
+  parameters. The server numbers its own events after it, so a log the server
+  has not seen yet keeps its place.
+- The agent's environment also gets `MILEPOST_URL`, because the runner's own
+  configuration may name another server.
+- The guard uses the stored project facts only for a command in the repository
+  of the session's worktree. In any other checkout it has nothing to go by and
+  lets the command pass, as before.
+- The project list has the paths of the runners in `runner_paths`.
 
 ## 9. Runner API
 
