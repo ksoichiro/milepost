@@ -204,7 +204,7 @@ func TestManualUsageLimitDoesNotLimitAutoRefine(t *testing.T) {
 	}
 	claude.next(t).reply <- usageLimit("Claude")
 	waitState(t, s, manual, model.RefinementFailed)
-	if limited, err := m.atLimit(t.Context(), model.RefineBackendClaude); err != nil || limited {
+	if limited, err := m.atLimit(t.Context(), "", model.RefineBackendClaude); err != nil || limited {
 		t.Errorf("atLimit = %v, %v; want a manual failure to leave claude free", limited, err)
 	}
 }

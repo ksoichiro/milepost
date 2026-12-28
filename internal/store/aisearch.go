@@ -240,7 +240,7 @@ func (s *Store) FailAISearch(ctx context.Context, id, msg string) error {
 func (s *Store) InterruptAISearches(ctx context.Context) (int, error) {
 	n := 0
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`UPDATE ai_searches SET state = 'failed', error = 'interrupted by a restart', finished_at = ? WHERE state = 'running'`, nowString())
+		res, err := tx.Exec(`UPDATE ai_searches SET state = 'failed', error = 'interrupted by a restart', finished_at = ? WHERE state = 'running' AND `+noRunnerWork(model.RunnerWorkSearch, "ai_searches.id"), nowString())
 		if err != nil {
 			return err
 		}

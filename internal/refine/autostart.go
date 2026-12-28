@@ -85,23 +85,62 @@ func (a *AutoStarter) startDue(ctx context.Context) {
 		slog.Error("refine auto start: read limit", "err", err)
 		return
 	}
-	ids, err := a.st.RefineAutoStartCandidates(ctx, a.now().Add(-delay), limit)
-	if err != nil {
-		slog.Error("refine auto start: list candidates", "err", err)
-		return
-	}
-	for _, id := range ids {
+	before := a.now().Add(-delay)
+	err = startUpTo(limit, func(n int) ([]model.DisplayID, error) {
+		return a.st.RefineAutoStartCandidates(ctx, before, n)
+	}, func(id model.DisplayID) model.DisplayID { return id }, func(id model.DisplayID) error {
 		_, err := a.start.StartAuto(ctx, id)
 		switch {
 		case err == nil:
 			slog.Info("refine auto start: started", "task", id.String())
 		case errors.Is(err, ErrUnavailable):
-			// Nothing can start until the server is fixed; try again next tick.
-			return
+			return err
 		case errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrNotFound):
 			// A manual run or a delete got there first.
 		default:
 			slog.Warn("refine auto start: could not start", "task", id.String(), "err", err)
+		}
+		return nil
+	})
+	if err != nil {
+		slog.Error("refine auto start: list candidates", "err", err)
+	}
+}
+
+// startUpTo starts at most limit of what list returns, which is the first n
+// candidates. A project that start answers with ErrNoRunner waits, and its
+// candidates do not count: they would come first again on every tick and keep
+// the other projects from ever starting. Any other error means that nothing
+// can start until the server is fixed, so the next tick tries again.
+func startUpTo[T any](limit int, list func(n int) ([]T, error), task func(T) model.DisplayID, start func(T) error) error {
+	waiting := map[string]bool{}
+	tried := map[model.DisplayID]bool{}
+	for n, left := limit, limit; ; n *= 2 {
+		found, err := list(n)
+		if err != nil {
+			return err
+		}
+		for _, c := range found {
+			id := task(c)
+			if left == 0 {
+				return nil
+			}
+			if waiting[id.Prefix] || tried[id] {
+				continue
+			}
+			tried[id] = true
+			err := start(c)
+			switch {
+			case errors.Is(err, ErrNoRunner):
+				waiting[id.Prefix] = true
+			case err != nil:
+				return nil
+			default:
+				left--
+			}
+		}
+		if len(waiting) == 0 || left == 0 || len(found) < n {
+			return nil
 		}
 	}
 }
@@ -115,22 +154,24 @@ func (a *AutoStarter) retrySignIn(ctx context.Context) {
 		slog.Error("refine sign-in retry: read limit", "err", err)
 		return
 	}
-	due, err := a.st.TakeSignInRetries(ctx, a.now(), limit)
-	if err != nil {
-		slog.Error("refine sign-in retry: list due runs", "err", err)
-		return
-	}
-	for _, r := range due {
+	now := a.now()
+	err = startUpTo(limit, func(n int) ([]store.SignInRetry, error) {
+		return a.st.TakeSignInRetries(ctx, now, n)
+	}, func(r store.SignInRetry) model.DisplayID { return r.Task }, func(r store.SignInRetry) error {
 		_, err := a.start.RetryAuto(ctx, r)
 		switch {
 		case err == nil:
 			slog.Info("refine sign-in retry: started", "task", r.Task.String())
 		case errors.Is(err, ErrUnavailable):
-			return
+			return err
 		case errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrNotFound):
 			// The owner started a run or the task is gone.
 		default:
 			slog.Warn("refine sign-in retry: could not start", "task", r.Task.String(), "err", err)
 		}
+		return nil
+	})
+	if err != nil {
+		slog.Error("refine sign-in retry: list due runs", "err", err)
 	}
 }

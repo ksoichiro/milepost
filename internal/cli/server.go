@@ -166,7 +166,8 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	// run it again.
 	det := newDetector(cfg.Refine)
 	det.Detect(sigCtx)
-	manager := newRefineManager(st, cfg.DataDir, cfg.Refine, cfg.Agent, cfg.Sort, cfg.Language, images.NewTaskStore(cfg.DataDir), det)
+	taskImages := images.NewTaskStore(cfg.DataDir)
+	manager := newRefineManager(st, cfg.DataDir, cfg.Refine, cfg.Agent, cfg.Sort, cfg.Language, taskImages, det)
 	defer manager.Close()
 	manager.SetAnalysisNotifier(notifier.EnqueueAnalysis)
 	if err := manager.Recover(sigCtx); err != nil {
@@ -215,7 +216,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	// before the task is closed.
 	go agentMgr.RunWorktreeCleaner(sigCtx, agent.AutoMergeSweepInterval)
 	runLogDir := filepath.Join(cfg.DataDir, "refine-logs")
-	stopRunners, err := startRunners(sigCtx, st, cfg, det, login, runLogDir)
+	stopRunners, err := startRunners(sigCtx, st, cfg, det, login, runLogDir, taskImages.Open)
 	if err != nil {
 		return fmt.Errorf("recover runner jobs: %w", err)
 	}

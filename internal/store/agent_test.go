@@ -736,7 +736,7 @@ func rateLimit(status string, five, seven float64, resets int64) string {
 
 func latestRateLimit(t *testing.T, s *Store) model.AgentRateLimit {
 	t.Helper()
-	rl, err := s.LatestAgentRateLimit(t.Context(), "")
+	rl, err := s.LatestAgentRateLimit(t.Context(), model.LocalRunnerID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -889,7 +889,7 @@ func TestAgentRateLimitIsPerBackend(t *testing.T) {
 	if rl := latestRateLimit(t, s); rl.FiveHour.Utilization != 0.1 {
 		t.Errorf("claude = %v, want 0.1", rl.FiveHour.Utilization)
 	}
-	rl, err := s.LatestAgentRateLimit(t.Context(), model.AgentBackendCodex)
+	rl, err := s.LatestAgentRateLimit(t.Context(), model.LocalRunnerID, model.AgentBackendCodex)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -902,7 +902,7 @@ func TestAgentRateLimitIsPerBackend(t *testing.T) {
 	rej.CreatedAt = at
 	mustAppend(t, s, cx.ID, rej)
 	for backend, want := range map[string]bool{"": false, model.AgentBackendClaude: false, model.AgentBackendCodex: true} {
-		got, _, err := s.AgentRateLimitRejectedUntil(t.Context(), at.Add(-time.Hour), backend)
+		got, _, err := s.AgentRateLimitRejectedUntil(t.Context(), at.Add(-time.Hour), model.LocalRunnerID, backend)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1120,7 +1120,7 @@ func TestAgentRateLimitRejectedUntil(t *testing.T) {
 	mustAppend(t, s, a.ID, ev(1, "allowed", `,"resetsAt":1`))
 	check := func(since time.Time, backend string, wantFound bool, wantUntil time.Time) {
 		t.Helper()
-		found, until, err := s.AgentRateLimitRejectedUntil(t.Context(), since, backend)
+		found, until, err := s.AgentRateLimitRejectedUntil(t.Context(), since, model.LocalRunnerID, backend)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1422,14 +1422,14 @@ func TestAgentRateLimitSnapshot(t *testing.T) {
 		t.Fatalf("empty store has usage: %+v", rl)
 	}
 	info := json.RawMessage(`{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.3,"resetsAt":1793422800,"status":"allowed"}}}`)
-	if err := s.StoreAgentRateLimitSnapshot(ctx, "", info); err != nil {
+	if err := s.StoreAgentRateLimitSnapshot(ctx, model.LocalRunnerID, "", info); err != nil {
 		t.Fatal(err)
 	}
 	rl := latestRateLimit(t, s)
 	if rl.FiveHour == nil || rl.FiveHour.Utilization != 0.3 || rl.SevenDay != nil || rl.ReceivedAt == nil {
 		t.Fatalf("snapshot not read: %+v", rl)
 	}
-	if other, err := s.LatestAgentRateLimit(ctx, model.AgentBackendCodex); err != nil || other.FiveHour != nil {
+	if other, err := s.LatestAgentRateLimit(ctx, model.LocalRunnerID, model.AgentBackendCodex); err != nil || other.FiveHour != nil {
 		t.Fatalf("codex must not see the claude snapshot: %+v %v", other, err)
 	}
 	// A session that reports later wins over the snapshot.
@@ -1443,7 +1443,7 @@ func TestAgentRateLimitSnapshot(t *testing.T) {
 	}
 	// And a newer snapshot wins over the session.
 	time.Sleep(2 * time.Millisecond)
-	if err := s.StoreAgentRateLimitSnapshot(ctx, "claude", info); err != nil {
+	if err := s.StoreAgentRateLimitSnapshot(ctx, model.LocalRunnerID, "claude", info); err != nil {
 		t.Fatal(err)
 	}
 	if rl := latestRateLimit(t, s); rl.FiveHour.Utilization != 0.3 {

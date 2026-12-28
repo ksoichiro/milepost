@@ -31,6 +31,8 @@ type API interface {
 	Claim(ctx context.Context, in model.RunnerClaimRequest, wait time.Duration) (*model.RunnerClaimReply, error)
 	AppendLog(ctx context.Context, jobID string, in model.RunnerJobLog) (*model.RunnerJobLogSize, error)
 	Report(ctx context.Context, jobID string, in model.RunnerJobReport) error
+	// Image reads an image that the claimed job shows.
+	Image(ctx context.Context, jobID, claimToken, imageID string) (model.RefineImage, error)
 }
 
 // Remote is the API of a server on another machine.
@@ -77,12 +79,20 @@ func (r Remote) Report(ctx context.Context, jobID string, in model.RunnerJobRepo
 	return remoteErr(r.Client.Report(ctx, jobID, in), ErrGone)
 }
 
+// Image implements API.
+func (r Remote) Image(ctx context.Context, jobID, claimToken, imageID string) (model.RefineImage, error) {
+	data, mediaType, err := r.Client.Image(ctx, jobID, claimToken, imageID)
+	return model.RefineImage{MediaType: mediaType, Data: data}, remoteErr(err, ErrGone)
+}
+
 // Local is the API for the server's own machine. It calls the store, under the
 // same rules as every other runner.
 type Local struct {
 	Store *store.Store
 	// Log appends to the run log of a claim; nil keeps no logs.
 	Log func(name string, offset int64, data []byte) (int64, error)
+	// Images reads the image of a task; nil has none.
+	Images func(taskID, imageID string) (data []byte, mediaType string, err error)
 }
 
 func localErr(err, conflict error) error {
@@ -123,4 +133,17 @@ func (l Local) AppendLog(ctx context.Context, jobID string, in model.RunnerJobLo
 
 func (l Local) Report(ctx context.Context, jobID string, in model.RunnerJobReport) error {
 	return localErr(l.Store.ReportRunnerJob(ctx, model.LocalRunnerID, jobID, in), ErrGone)
+}
+
+// Image implements API.
+func (l Local) Image(ctx context.Context, jobID, claimToken, imageID string) (model.RefineImage, error) {
+	if l.Images == nil {
+		return model.RefineImage{}, ErrRefused
+	}
+	taskID, err := l.Store.RunnerJobImageTask(ctx, model.LocalRunnerID, jobID, claimToken, imageID)
+	if err != nil {
+		return model.RefineImage{}, localErr(err, ErrGone)
+	}
+	data, mediaType, err := l.Images(taskID, imageID)
+	return model.RefineImage{MediaType: mediaType, Data: data}, err
 }

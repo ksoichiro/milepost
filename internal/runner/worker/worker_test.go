@@ -54,7 +54,7 @@ func TestMain(m *testing.M) {
 // stub is an executor that runs a function.
 type stub func(ctx context.Context, job model.RunnerClaimedJob, log io.Writer) (json.RawMessage, error)
 
-func (s stub) Run(ctx context.Context, job model.RunnerClaimedJob, log io.Writer) (json.RawMessage, error) {
+func (s stub) Run(ctx context.Context, job model.RunnerClaimedJob, log io.Writer, _ func(context.Context, string) (model.RefineImage, error)) (json.RawMessage, error) {
 	return s(ctx, job, log)
 }
 func (stub) Refresh(context.Context) {}

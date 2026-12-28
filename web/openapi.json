@@ -14757,6 +14757,85 @@
         ]
       }
     },
+    "/api/v1/runner/jobs/{id}/images/{image}": {
+      "get": {
+        "description": "Only images the job names can be read, and only under its current claim. 409 means that the claim is no longer current.",
+        "operationId": "get-runner-job-image",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "image",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The claim_token of the job",
+            "in": "header",
+            "name": "X-Milepost-Claim-Token",
+            "required": true,
+            "schema": {
+              "description": "The claim_token of the job",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The image",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "An image that a claimed job shows",
+        "tags": [
+          "runner"
+        ]
+      }
+    },
     "/api/v1/runner/jobs/{id}/log": {
       "post": {
         "description": "409 means that the claim is no longer current, or that the offset is past the end of the log.",

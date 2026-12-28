@@ -1723,10 +1723,10 @@ func TestCheckTaskBlanks(t *testing.T) {
 	f.checkOut = map[int]string{1: "保存先は SQLite と JSON のどちらにするか"}
 	m := newTestManager(t, newStore(t), f, Config{Language: "Japanese"})
 
-	if got := m.CheckTaskBlanks(t.Context(), "", "t", "plain"); got != "plain" || len(f.checks) != 0 {
+	if got := m.CheckTaskBlanks(t.Context(), "", "", "t", "plain"); got != "plain" || len(f.checks) != 0 {
 		t.Errorf("no blanks: got %q, checks %d", got, len(f.checks))
 	}
-	got := m.CheckTaskBlanks(t.Context(), "", "t", blankBody)
+	got := m.CheckTaskBlanks(t.Context(), "", "", "t", blankBody)
 	if want := "a **[要確認: 保存先は SQLite と JSON のどちらにするか]** b"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -1737,7 +1737,7 @@ func TestCheckTaskBlanks(t *testing.T) {
 	f.mu.Lock()
 	f.checkBlanksErr = &Error{Kind: model.RefineErrorOther, Reason: "nope"}
 	f.mu.Unlock()
-	if got := m.CheckTaskBlanks(t.Context(), "English", "t", blankBody); got != blankBody {
+	if got := m.CheckTaskBlanks(t.Context(), "", "English", "t", blankBody); got != blankBody {
 		t.Errorf("on failure got %q, want the body unchanged", got)
 	}
 }

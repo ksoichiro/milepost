@@ -3,7 +3,6 @@ package refine
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 
@@ -19,11 +18,11 @@ func (m *Manager) SetAnalysisNotifier(fn func(model.AnalysisFinished)) { m.analy
 // default backend and runs it in the background. periodDays and maxRuns of zero
 // mean the defaults. A second start while one runs is ErrConflict.
 func (m *Manager) StartAnalysis(ctx context.Context, actor, prefix, trigger string, periodDays, maxRuns int) (*model.RefineAnalysis, error) {
-	b, name, err := m.pick("")
+	p, err := m.st.GetProject(ctx, prefix)
 	if err != nil {
 		return nil, err
 	}
-	p, err := m.st.GetProject(ctx, prefix)
+	b, name, err := m.pickOn(ctx, p.ID, "", model.RunnerJobAIAnalyze, trigger == model.AnalysisAuto)
 	if err != nil {
 		return nil, err
 	}
@@ -37,8 +36,13 @@ func (m *Manager) StartAnalysis(ctx context.Context, actor, prefix, trigger stri
 	if err != nil {
 		return nil, err
 	}
+	w, err := m.beginWork(ctx, b, model.RunnerWorkAnalysis, a.ID, workState{ProjectID: p.ID, Backend: name, Project: p.Prefix})
+	if err != nil {
+		m.failAnalysis(a.ID, asErrorOr(err, "The analysis failed."))
+		return nil, err
+	}
 	m.wg.Add(1)
-	go m.runAnalysis(*a, *p, b, name)
+	go m.runAnalysis(*a, *p, b, name, w)
 	return a, nil
 }
 
@@ -53,8 +57,9 @@ func (m *Manager) failAnalysis(id string, e *Error) {
 	}
 }
 
-func (m *Manager) runAnalysis(a model.RefineAnalysis, p model.Project, b *backend, name string) {
+func (m *Manager) runAnalysis(a model.RefineAnalysis, p model.Project, b *backend, name string, w *work) {
 	defer m.wg.Done()
+	defer w.release()
 	fail := func(reason string, err error) {
 		slog.Warn("refine analysis failed", "analysis", a.ID, "reason", reason, "err", err)
 		detail := ""
@@ -111,15 +116,14 @@ func (m *Manager) runAnalysis(a model.RefineAnalysis, p model.Project, b *backen
 	}
 	sugg, err := an.Analyze(m.ctx, in)
 	if err != nil {
+		if w.parked() {
+			return
+		}
 		if m.ctx.Err() != nil {
 			m.failAnalysis(a.ID, &Error{Kind: model.RefineErrorInterrupted, Reason: "The server stopped during the analysis."})
 			return
 		}
-		var re *Error
-		if !errors.As(err, &re) {
-			re = &Error{Kind: model.RefineErrorOther, Reason: "The analysis failed.", Detail: err.Error()}
-		}
-		m.failAnalysis(a.ID, re)
+		m.failAnalysis(a.ID, asErrorOr(err, "The analysis failed."))
 		return
 	}
 	drafts := make([]store.RefineSuggestionDraft, len(sugg))

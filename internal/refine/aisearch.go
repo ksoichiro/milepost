@@ -335,7 +335,7 @@ func containsFold(list []string, s string) bool {
 // StartAISearch records a running AI search of the project on the default
 // backend and runs it in the background.
 func (m *Manager) StartAISearch(ctx context.Context, actor, prefix, text, savedFilterID string) (*model.AISearch, error) {
-	b, name, err := m.pick("")
+	b, name, err := m.pickOn(ctx, "", "", model.RunnerJobAITranslate, false)
 	if err != nil {
 		return nil, err
 	}
@@ -349,8 +349,13 @@ func (m *Manager) StartAISearch(ctx context.Context, actor, prefix, text, savedF
 	if err != nil {
 		return nil, err
 	}
+	w, err := m.beginWork(ctx, b, model.RunnerWorkSearch, s.ID, workState{Backend: name})
+	if err != nil {
+		m.failAISearch(s.ID, asErrorOr(err, "The search failed."))
+		return nil, err
+	}
 	m.wg.Add(1)
-	go m.runAISearch(*s, b, name)
+	go m.runAISearch(*s, b, name, w)
 	return s, nil
 }
 
@@ -366,20 +371,20 @@ func (m *Manager) failAISearch(id string, e *Error) {
 
 // failAISearchCall records a failed model call: an interruption when the
 // server is stopping, the runner's own error otherwise.
-func (m *Manager) failAISearchCall(id string, err error) {
+func (m *Manager) failAISearchCall(id string, w *work, err error) {
+	if w.parked() {
+		return
+	}
 	if m.ctx.Err() != nil {
 		m.failAISearch(id, &Error{Kind: model.RefineErrorInterrupted, Reason: "The server stopped during the search."})
 		return
 	}
-	var re *Error
-	if !errors.As(err, &re) {
-		re = &Error{Kind: model.RefineErrorOther, Reason: "The search failed.", Detail: err.Error()}
-	}
-	m.failAISearch(id, re)
+	m.failAISearch(id, asErrorOr(err, "The search failed."))
 }
 
-func (m *Manager) runAISearch(s model.AISearch, b *backend, name string) {
+func (m *Manager) runAISearch(s model.AISearch, b *backend, name string, w *work) {
 	defer m.wg.Done()
+	defer w.release()
 	fail := func(reason string, err error) {
 		slog.Warn("ai search failed", "search", s.ID, "reason", reason, "err", err)
 		detail := ""
@@ -413,7 +418,7 @@ func (m *Manager) runAISearch(s model.AISearch, b *backend, name string) {
 		Language: lang, ProjectName: p.Name, Model: modelName, Text: s.Text, Vocabulary: *vocab,
 	})
 	if err != nil {
-		m.failAISearchCall(s.ID, err)
+		m.failAISearchCall(s.ID, w, err)
 		return
 	}
 	if tr.Query != "" {
@@ -451,7 +456,7 @@ func (m *Manager) runAISearch(s model.AISearch, b *backend, name string) {
 		Text: s.Text, Remainder: res.Remainder, Candidates: cands,
 	})
 	if err != nil {
-		m.failAISearchCall(s.ID, err)
+		m.failAISearchCall(s.ID, w, err)
 		return
 	}
 	res.Compared = len(cands)

@@ -28,8 +28,9 @@ import (
 // Executor does the work of a job.
 type Executor interface {
 	// Run runs a job. When ctx ends it stops the programs it started and
-	// returns soon. log receives the run log.
-	Run(ctx context.Context, job model.RunnerClaimedJob, log io.Writer) (json.RawMessage, error)
+	// returns soon. log receives the run log, and image reads an image that the
+	// job shows.
+	Run(ctx context.Context, job model.RunnerClaimedJob, log io.Writer, image func(ctx context.Context, id string) (model.RefineImage, error)) (json.RawMessage, error)
 	// Refresh looks again at what the machine has.
 	Refresh(ctx context.Context)
 	// Capabilities returns what the latest look found.
@@ -517,7 +518,9 @@ func (w *Worker) exec(ctx context.Context, j *job, log io.Writer) (out json.RawM
 			out, err = nil, fmt.Errorf("the runner failed: %v", p)
 		}
 	}()
-	return w.o.Exec.Run(ctx, j.RunnerClaimedJob, log)
+	return w.o.Exec.Run(ctx, j.RunnerClaimedJob, log, func(ctx context.Context, id string) (model.RefineImage, error) {
+		return w.o.API.Image(ctx, j.ID, j.ClaimToken, id)
+	})
 }
 
 // finish stores the report, frees the slot and sends the report. The job is

@@ -17,17 +17,17 @@ import (
 // until is the latest reset time those events name; it is the zero time when
 // none names a usable one, and the caller then counts the limit as lasting as
 // long as it cares about.
-func (s *Store) AgentRateLimitRejectedUntil(ctx context.Context, since time.Time, backend string) (found bool, until time.Time, err error) {
+func (s *Store) AgentRateLimitRejectedUntil(ctx context.Context, since time.Time, runnerID, backend string) (found bool, until time.Time, err error) {
 	if backend == "" {
 		backend = model.AgentBackendClaude
 	}
 	err = s.readTx(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.Query(`SELECT COALESCE(json_extract(e.payload, '$.rate_limit_info.resetsAt'), 0)
 			FROM agent_events e JOIN agent_sessions a ON a.id = e.session_id
-			WHERE e.type = 'rate_limit_event' AND a.backend = ?
+			WHERE e.type = 'rate_limit_event' AND a.runner_id = ? AND a.backend = ?
 			  AND json_extract(e.payload, '$.rate_limit_info.status') = 'rejected'
 			  AND (e.created_at >= ? OR COALESCE(json_extract(e.payload, '$.rate_limit_info.resetsAt'), 0) > ?)`,
-			backend, formatTime(since), time.Now().Unix())
+			runnerID, backend, formatTime(since), time.Now().Unix())
 		if err != nil {
 			return err
 		}

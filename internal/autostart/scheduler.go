@@ -41,8 +41,8 @@ type Store interface {
 	AutoStartCandidates(ctx context.Context, triedSince time.Time) ([]model.AutoStartCandidate, error)
 	ReleasedAutoStartCandidates(ctx context.Context) ([]model.AutoStartCandidate, error)
 	DropAutoStartRelease(ctx context.Context, id model.DisplayID) error
-	AgentRateLimitRejectedUntil(ctx context.Context, since time.Time, backend string) (bool, time.Time, error)
-	LatestAgentRateLimit(ctx context.Context, backend string) (model.AgentRateLimit, error)
+	AgentRateLimitRejectedUntil(ctx context.Context, since time.Time, runnerID, backend string) (bool, time.Time, error)
+	LatestAgentRateLimit(ctx context.Context, runnerID, backend string) (model.AgentRateLimit, error)
 	AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error)
 	AgentFirstResult(ctx context.Context, sessionID string) (found, isError bool, detail string, err error)
 	GetAgentSession(ctx context.Context, sessionID string) (*model.AgentSession, error)
@@ -422,7 +422,7 @@ func (s *Scheduler) abandon(ctx context.Context, chain []model.AutoStartBackend,
 	if len(chain) < 2 || n >= len(chain)-1 {
 		return false
 	}
-	found, until, err := s.st.AgentRateLimitRejectedUntil(ctx, start, last.backend)
+	found, until, err := s.st.AgentRateLimitRejectedUntil(ctx, start, model.LocalRunnerID, last.backend)
 	if err != nil {
 		slog.Error("auto start: read rate limit", "err", err)
 		return false
@@ -477,14 +477,14 @@ func (s *Scheduler) limits(ctx context.Context, chain []model.AutoStartBackend, 
 		}
 	}
 	for _, c := range chain {
-		found, until, err := s.st.AgentRateLimitRejectedUntil(ctx, start, c.Backend)
+		found, until, err := s.st.AgentRateLimitRejectedUntil(ctx, start, model.LocalRunnerID, c.Backend)
 		if err != nil {
 			return nil, err
 		}
 		if found {
 			note(c.Backend, until)
 		}
-		rl, err := s.st.LatestAgentRateLimit(ctx, c.Backend)
+		rl, err := s.st.LatestAgentRateLimit(ctx, model.LocalRunnerID, c.Backend)
 		if err != nil {
 			return nil, err
 		}

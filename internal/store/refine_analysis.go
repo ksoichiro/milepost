@@ -211,7 +211,7 @@ func (s *Store) FailRefineAnalysis(ctx context.Context, id, msg string) error {
 func (s *Store) InterruptRefineAnalyses(ctx context.Context) (int, error) {
 	n := 0
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`UPDATE refine_analyses SET state = 'failed', error = 'interrupted by a restart', finished_at = ? WHERE state = 'running'`, nowString())
+		res, err := tx.Exec(`UPDATE refine_analyses SET state = 'failed', error = 'interrupted by a restart', finished_at = ? WHERE state = 'running' AND `+noRunnerWork(model.RunnerWorkAnalysis, "refine_analyses.id"), nowString())
 		if err != nil {
 			return err
 		}

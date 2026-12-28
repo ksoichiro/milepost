@@ -1122,20 +1122,20 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 // and what a usage refresh read from the CLI. Plan usage is per account, so
 // which session reported it does not matter, but each backend has its own
 // account and windows. A missing window stays nil.
-func (s *Store) LatestAgentRateLimit(ctx context.Context, backend string) (model.AgentRateLimit, error) {
+func (s *Store) LatestAgentRateLimit(ctx context.Context, runnerID, backend string) (model.AgentRateLimit, error) {
 	if backend == "" {
 		backend = model.AgentBackendClaude
 	}
 	var out model.AgentRateLimit
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		var raw, at string
-		err := tx.QueryRow(`SELECT rate_limit, rate_limit_at FROM agent_sessions WHERE rate_limit <> '' AND backend = ?
-			ORDER BY rate_limit_at DESC, id DESC LIMIT 1`, backend).Scan(&raw, &at)
+		err := tx.QueryRow(`SELECT rate_limit, rate_limit_at FROM agent_sessions WHERE rate_limit <> '' AND runner_id = ? AND backend = ?
+			ORDER BY rate_limit_at DESC, id DESC LIMIT 1`, runnerID, backend).Scan(&raw, &at)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		var snapRaw, snapAt string
-		err = tx.QueryRow(`SELECT rate_limit, received_at FROM agent_rate_limit_snapshots WHERE backend = ?`, backend).Scan(&snapRaw, &snapAt)
+		err = tx.QueryRow(`SELECT rate_limit, received_at FROM agent_rate_limit_snapshots WHERE runner_id = ? AND backend = ?`, runnerID, backend).Scan(&snapRaw, &snapAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -1182,15 +1182,12 @@ func (s *Store) LatestAgentRateLimit(ctx context.Context, backend string) (model
 
 // StoreAgentRateLimitSnapshot keeps rate_limit_info read from a CLI as the
 // backend's newest plan usage (empty means claude).
-func (s *Store) StoreAgentRateLimitSnapshot(ctx context.Context, backend string, info json.RawMessage) error {
+func (s *Store) StoreAgentRateLimitSnapshot(ctx context.Context, runnerID, backend string, info json.RawMessage) error {
 	if backend == "" {
 		backend = model.AgentBackendClaude
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO agent_rate_limit_snapshots (backend, rate_limit, received_at) VALUES (?, ?, ?)
-			ON CONFLICT (backend) DO UPDATE SET rate_limit = excluded.rate_limit, received_at = excluded.received_at`,
-			backend, string(info), formatTime(time.Now()))
-		return err
+		return storeRateLimitTx(tx, runnerID, backend, info, time.Now())
 	})
 }
 

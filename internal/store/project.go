@@ -193,7 +193,7 @@ func errInboxRepo(prefix string) error {
 
 // errAutoStartNeedsRepo rejects auto start on a project without a repository:
 // the result is not accurate enough without one to read.
-var errAutoStartNeedsRepo = fmt.Errorf("%w: refine_auto_start needs a repo_path", ErrInvalid)
+var errAutoStartNeedsRepo = fmt.Errorf("%w: refine_auto_start needs a repo_path or a runner with a path", ErrInvalid)
 
 // errAgentAutoStartNeedsRepo is the same rule for agent_auto_start: a session
 // needs a worktree of the repository.
@@ -798,8 +798,16 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		patch(&autoApply, in.RefineAutoApply)
 		autoStart := p.RefineAutoStart
 		patch(&autoStart, in.RefineAutoStart)
-		if autoStart && repoPath == nil {
-			return errAutoStartNeedsRepo
+		// Only a change of these is refused: a project can lose its last path
+		// otherwise, and that must not block a rename.
+		if autoStart && (in.RefineAutoStart != nil || in.RepoPath != nil) {
+			ok, err := refineRepoTx(tx, p.ID, repoPath != nil)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return errAutoStartNeedsRepo
+			}
 		}
 		autoBackend := p.RefineAutoBackend
 		if err := patchNormalized(&autoBackend, in.RefineAutoBackend, normalizeAutoBackend); err != nil {

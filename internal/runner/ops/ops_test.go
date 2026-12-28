@@ -49,7 +49,7 @@ func run[T any](t *testing.T, r *Runner, kind string, payload any) (T, error) {
 		t.Fatal(err)
 	}
 	var out T
-	raw, err := r.Run(context.Background(), model.RunnerClaimedJob{Kind: kind, Payload: b}, io.Discard)
+	raw, err := r.Run(context.Background(), model.RunnerClaimedJob{Kind: kind, Payload: b}, io.Discard, nil)
 	if err == nil {
 		if err := json.Unmarshal(raw, &out); err != nil {
 			t.Fatal(err)
@@ -67,7 +67,7 @@ func TestProbeVersions(t *testing.T) {
 		"git":    script(t, "git", `echo "git version 2.50.0"; echo more`),
 		"gh":     script(t, "gh", `case "$1" in --version) echo "gh version 2.80.0";; auth) echo gho_verysecret;; esac`),
 	})
-	raw, err := r.Run(context.Background(), model.RunnerClaimedJob{Kind: model.RunnerJobProbeVersions}, io.Discard)
+	raw, err := r.Run(context.Background(), model.RunnerClaimedJob{Kind: model.RunnerJobProbeVersions}, io.Discard, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestUsageAndUnknownKind(t *testing.T) {
 	if _, err := run[string](t, r, "shell.run", map[string]string{"command": "true"}); err == nil || !strings.Contains(err.Error(), "does not know") {
 		t.Errorf("unknown kind: %v", err)
 	}
-	if _, err := r.Run(context.Background(), model.RunnerClaimedJob{Kind: model.RunnerJobRepoCheck, Payload: json.RawMessage(`[`)}, io.Discard); err == nil {
+	if _, err := r.Run(context.Background(), model.RunnerClaimedJob{Kind: model.RunnerJobRepoCheck, Payload: json.RawMessage(`[`)}, io.Discard, nil); err == nil {
 		t.Error("a broken payload was accepted")
 	}
 }
@@ -204,7 +204,7 @@ func TestCanceledJobStopsItsProgram(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	if _, err := r.Run(ctx, model.RunnerClaimedJob{Kind: model.RunnerJobProbeCodexModels}, io.Discard); err == nil {
+	if _, err := r.Run(ctx, model.RunnerClaimedJob{Kind: model.RunnerJobProbeCodexModels}, io.Discard, nil); err == nil {
 		t.Error("no error")
 	}
 	if d := time.Since(start); d > 5*time.Second {

@@ -415,7 +415,7 @@ func (s *Store) FailInboxSort(ctx context.Context, sortID string, kind model.Ref
 func (s *Store) InterruptInboxSorts(ctx context.Context) (int, error) {
 	n := 0
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`UPDATE inbox_sorts SET state = 'failed', error_kind = ?, error_detail = 'The server restarted while sorting.', finished_at = ? WHERE state = 'running'`,
+		res, err := tx.Exec(`UPDATE inbox_sorts SET state = 'failed', error_kind = ?, error_detail = 'The server restarted while sorting.', finished_at = ? WHERE state = 'running' AND `+noRunnerWork(model.RunnerWorkSort, "inbox_sorts.id"),
 			string(model.RefineErrorInterrupted), nowString())
 		if err != nil {
 			return err

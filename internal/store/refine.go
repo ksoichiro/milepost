@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -267,7 +268,7 @@ func refineComments(tx *sql.Tx, taskID string) ([]model.RefineComment, error) {
 func (s *Store) MarkRefinementProcessStarted(ctx context.Context, rid string) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
 		now := nowString()
-		res, err := tx.Exec(`UPDATE refinements SET process_started_at = ?, updated_at = ? WHERE id = ?`, now, now, rid)
+		res, err := tx.Exec(`UPDATE refinements SET process_started_at = COALESCE(process_started_at, ?), updated_at = ? WHERE id = ?`, now, now, rid)
 		if err != nil {
 			return fmt.Errorf("mark refinement started: %w", err)
 		}
@@ -505,7 +506,7 @@ func (s *Store) InterruptRefinements(ctx context.Context, comment string) (int, 
 	var fins []*model.RefineFinished
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		fins = nil
-		rows, err := tx.Query(`SELECT id FROM refinements WHERE state = 'running' ORDER BY started_at, id`)
+		rows, err := tx.Query(`SELECT id FROM refinements WHERE state = 'running' AND ` + noRunnerWork(model.RunnerWorkRefinement, "refinements.id") + ` ORDER BY started_at, id`)
 		if err != nil {
 			return err
 		}
@@ -771,7 +772,8 @@ func moveReviewedToTodo(tx *sql.Tx, actor string, id model.DisplayID, t *model.T
 }
 
 // RefineAutoStartCandidates returns the tasks that automatic refine should
-// start on: backlog tasks of opted-in, unarchived projects with a repository,
+// start on: backlog tasks of opted-in, unarchived projects with a repository
+// here or on a runner that is online (see autoRefineProjectsTx),
 // that no refinement has ever touched and whose title and body were last
 // edited at or before the given time, at most limit of them. The wait is measured from title and
 // body edits only, so comments, priority and status changes do not restart
@@ -781,18 +783,26 @@ func (s *Store) RefineAutoStartCandidates(ctx context.Context, before time.Time,
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		const lastEdit = `MAX(t.created_at, COALESCE((SELECT MAX(a.at) FROM activity a
 			WHERE a.task_id = t.id AND a.field IN ('title', 'body')), t.created_at))`
+		projects, err := s.autoRefineProjectsTx(tx)
+		if err != nil {
+			return err
+		}
+		eligible, err := json.Marshal(projects)
+		if err != nil {
+			return err
+		}
 		rows, err := tx.Query(
 			`SELECT p.prefix, t.number
 			   FROM tasks t
 			   JOIN projects p ON p.id = t.project_id
 			   JOIN statuses st ON st.id = t.status_id
-			  WHERE p.refine_auto_start = 1 AND p.repo_path IS NOT NULL AND p.repo_path <> ''
+			  WHERE p.id IN (SELECT value FROM json_each(?))
 			    AND `+scheduleTemplateCond+`
 			    AND p.archived_at IS NULL AND st.category = 'backlog'
 			    AND NOT EXISTS (SELECT 1 FROM refinements r WHERE r.task_id = t.id)
 			    AND `+lastEdit+` <= ?
 			  ORDER BY `+lastEdit+`, t.id
-			  LIMIT ?`, formatTime(before), limit)
+			  LIMIT ?`, string(eligible), formatTime(before), limit)
 		if err != nil {
 			return err
 		}
