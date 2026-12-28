@@ -55,10 +55,14 @@ func (m *Manager) ReadFile(ctx context.Context, sessionID, rel string) (FileCont
 	if a.Kind == model.AgentKindChat {
 		return FileContent{}, fmt.Errorf("%w: agent session %s is a chat, it has no worktree", store.ErrInvalid, sessionID)
 	}
-	if fi, err := os.Stat(a.WorktreePath); a.State == model.AgentFinished || err != nil || !fi.IsDir() {
+	there, err := m.worktreeThere(ctx, a)
+	if err != nil {
+		return FileContent{}, err
+	}
+	if !there {
 		return FileContent{}, fmt.Errorf("%w: the worktree of this session is gone", store.ErrNotFound)
 	}
-	f, err := readWorktreeFile(a.WorktreePath, rel)
+	f, err := m.cfg.Worktrees.ReadFile(ctx, a.WorktreePath, rel)
 	if err != nil || f.Kind != FileText {
 		return f, err
 	}

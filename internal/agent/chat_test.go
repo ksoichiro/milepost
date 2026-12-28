@@ -514,7 +514,7 @@ func TestStartChatWithoutRepository(t *testing.T) {
 	chats := filepath.Join(t.TempDir(), "ask-chat")
 	e := newStartEnv(t, 10*time.Second, func(c *agent.ManagerConfig) {
 		c.DefaultLanguage = "English"
-		c.Worktrees.Git = log.git
+		setGit(c, log.git)
 		c.ChatDir = chats
 	}, hostSpawner(t))
 	ctx := t.Context()
@@ -767,7 +767,7 @@ func newTaskChatEnv(t *testing.T) (*startEnv, *gitLog) {
 	inner := hostSpawner(t)
 	e := newStartEnv(t, 10*time.Second, func(c *agent.ManagerConfig) {
 		c.DefaultLanguage = "English"
-		c.Worktrees.Git = log.git
+		setGit(c, log.git)
 	}, func(serverURL func() string) agent.Spawner {
 		spawn := inner(serverURL)
 		return func(sid string) (agent.HostProcess, error) {

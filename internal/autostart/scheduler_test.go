@@ -15,6 +15,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/agent"
 	"github.com/ksoichiro/milepost/internal/autoresume"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/store"
 )
 
@@ -594,6 +595,22 @@ func TestTickSkipsMissingRepo(t *testing.T) {
 	if got := f.status(); got.State != model.AutoStartActive {
 		t.Errorf("status = %+v, want active", got)
 	}
+}
+
+// noRepos is a runner none of whose repositories are there.
+type noRepos struct{ runner.Local }
+
+func (noRepos) CheckDir(context.Context, string) error { return errors.New("not here") }
+
+func TestTickAsksTheRepoReader(t *testing.T) {
+	f := newFixture(t)
+	f.add(1)
+	f.s.SetRepoReader(noRepos{})
+	f.s.Tick(t.Context())
+	f.wantStarts()
+	f.s.SetRepoReader(runner.Local{})
+	f.s.Tick(t.Context())
+	f.wantStarts("FUDA-1")
 }
 
 func TestStatus(t *testing.T) {

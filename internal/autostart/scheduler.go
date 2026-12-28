@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/agent"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/signin"
 	"github.com/ksoichiro/milepost/internal/store"
 )
@@ -68,6 +68,7 @@ type Scheduler struct {
 	starter     Starter
 	unavailable func() string
 	now         func() time.Time
+	repos       runner.RepoReader
 	wake        chan struct{}
 	// onSwitch is told about each start on a backend other than the first.
 	onSwitch func(model.AutoStartSwitch)
@@ -112,13 +113,17 @@ type started struct {
 // started and the reason otherwise.
 func New(st Store, starter Starter, unavailable func() string, now func() time.Time) *Scheduler {
 	return &Scheduler{
-		st: st, starter: starter, unavailable: unavailable, now: now,
+		st: st, starter: starter, unavailable: unavailable, now: now, repos: runner.Local{},
 		wake: make(chan struct{}, 1),
 	}
 }
 
 // SetSlotMutex coordinates slot allocation with auto resume.
 func (s *Scheduler) SetSlotMutex(mu *sync.Mutex) { s.slots = mu }
+
+// SetRepoReader replaces the reader that tells whether a task's repository is
+// there; the default is the server's own machine. Call it before Run.
+func (s *Scheduler) SetRepoReader(r runner.RepoReader) { s.repos = r }
 
 // SetSwitchNotifier sets the function called when a session starts on a
 // backend after the first one. Call it before Run.
@@ -579,7 +584,7 @@ func (s *Scheduler) next(ctx context.Context, start time.Time, outside bool) (mo
 			continue
 		}
 		// Not marked tried: the directory may come back within the period.
-		if fi, err := os.Stat(c.RepoPath); err != nil || !fi.IsDir() {
+		if s.repos.CheckDir(ctx, c.RepoPath) != nil {
 			if !s.missing[c.DisplayID] {
 				// Logged once per period, not on every tick.
 				s.missing[c.DisplayID] = true

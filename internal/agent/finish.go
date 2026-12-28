@@ -5,14 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/ksoichiro/milepost/internal/gitstate"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/preview"
 	"github.com/ksoichiro/milepost/internal/store"
@@ -68,10 +66,23 @@ func (m *Manager) Changes(ctx context.Context, sessionID string) ([]Change, erro
 	if a.Kind == model.AgentKindChat {
 		return nil, fmt.Errorf("%w: agent session %s is a chat, it has no worktree", store.ErrInvalid, sessionID)
 	}
-	if fi, err := os.Stat(a.WorktreePath); a.State == model.AgentFinished || err != nil || !fi.IsDir() {
+	there, err := m.worktreeThere(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if !there {
 		return []Change{}, nil
 	}
 	return m.cfg.Worktrees.Changes(ctx, a.WorktreePath, a.BaseCommit)
+}
+
+// worktreeThere reports whether the session still has a worktree to read.
+func (m *Manager) worktreeThere(ctx context.Context, a *model.AgentSession) (bool, error) {
+	if a.State == model.AgentFinished {
+		return false, nil
+	}
+	st, err := m.cfg.Worktrees.Check(ctx, a.WorktreePath)
+	return st.Dir, err
 }
 
 func (m *Manager) github() GitHub {
@@ -676,7 +687,7 @@ func (m *Manager) finishSession(ctx context.Context, id model.DisplayID, d *mode
 	if m.branchMergedLocally(d, a, mergedNow) {
 		// Commits made after the merge must survive the removal.
 		var main string
-		if main, err = (gitstate.Git{}).MainBranch(ctx, repo); err == nil {
+		if main, err = m.cfg.RepoReader.MainBranch(ctx, repo); err == nil {
 			err = m.cfg.Worktrees.RemoveMerged(ctx, repo, a.WorktreePath, a.Branch, main)
 		}
 	} else {
@@ -705,16 +716,16 @@ func (m *Manager) recordBranchTip(ctx context.Context, id model.DisplayID, a mod
 	if a.Branch == "" {
 		return
 	}
-	// The worktree is gone for a session whose directory was removed by hand.
-	if !exists(a.WorktreePath) {
-		return
-	}
-	out, err := m.cfg.Worktrees.git(ctx, a.WorktreePath, "rev-parse", "refs/heads/"+a.Branch)
+	tip, err := m.cfg.Worktrees.BranchTip(ctx, a.WorktreePath, a.Branch)
 	if err != nil {
 		slog.Warn("read tip of agent session branch", "session", a.ID, "branch", a.Branch, "err", err)
 		return
 	}
-	in := model.RecordBranchInput{Branch: a.Branch, HeadSHA: strings.TrimSpace(out), AgentID: a.ID}
+	// The worktree is gone for a session whose directory was removed by hand.
+	if tip == "" {
+		return
+	}
+	in := model.RecordBranchInput{Branch: a.Branch, HeadSHA: tip, AgentID: a.ID}
 	if _, err := m.st.RecordBranch(ctx, a.Actor, id, in); err != nil {
 		slog.Warn("record branch tip of agent session", "session", a.ID, "branch", a.Branch, "err", err)
 	}
@@ -838,7 +849,7 @@ func (m *Manager) mapRepoDirs(ctx context.Context, own string, tasks []model.Tas
 		if err != nil || p.RepoPath == nil {
 			continue
 		}
-		if fi, err := os.Stat(*p.RepoPath); err == nil && fi.IsDir() && !slices.Contains(dirs, *p.RepoPath) {
+		if m.cfg.RepoReader.CheckDir(ctx, *p.RepoPath) == nil && !slices.Contains(dirs, *p.RepoPath) {
 			dirs = append(dirs, *p.RepoPath)
 		}
 	}

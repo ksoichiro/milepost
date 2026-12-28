@@ -27,7 +27,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/prwatch"
 	"github.com/ksoichiro/milepost/internal/refine"
-	"github.com/ksoichiro/milepost/internal/repos"
+	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/store"
 )
 
@@ -80,7 +80,7 @@ type Options struct {
 	AgentReasonFunc func() string
 	// Binaries reports and re-detects the claude and codex binaries. When nil
 	// the binaries endpoints answer 503.
-	Binaries *binaries.Detector
+	Binaries BinaryDetector
 	// UsageProbe reads the current plan usage of a backend from its CLI. When
 	// nil the usage refresh endpoint answers 503.
 	UsageProbe func(ctx context.Context, backend string) (json.RawMessage, error)
@@ -108,7 +108,9 @@ type Options struct {
 	TaskImages *images.Store
 	// Repos creates and clones project repositories. When nil, Create
 	// repository answers 503.
-	Repos *repos.Manager
+	Repos RepoCreator
+	// RepoReader reads the projects' checkouts; nil means runner.Local{}.
+	RepoReader runner.RepoReader
 	// TaskImageGrace is how long an image that nothing owns is kept before a
 	// sweep removes it. Zero means one hour; tests shorten it.
 	TaskImageGrace time.Duration
@@ -119,6 +121,21 @@ type Options struct {
 type AutoStartScheduler interface {
 	Status(ctx context.Context) (model.AutoStartStatus, error)
 	Wake()
+}
+
+// BinaryDetector finds the claude and codex binaries of the machine that runs
+// them. binaries.Detector is the Local Runner's implementation.
+type BinaryDetector interface {
+	// Snapshot returns what the last detection found.
+	Snapshot() []binaries.Info
+	// Detect looks again, and later runs and sessions use what it finds.
+	Detect(ctx context.Context) []binaries.Info
+}
+
+// RepoCreator makes a project's checkout with git init or git clone and sets
+// its repo_path. repos.Manager is the Local Runner's implementation.
+type RepoCreator interface {
+	Create(ctx context.Context, st *store.Store, actor, prefix, cloneURL string) (*model.Project, error)
 }
 
 type server struct {
@@ -134,13 +151,14 @@ type server struct {
 	// agentReason is Options.AgentReason.
 	agentReason     string
 	agentReasonFunc func() string
-	binaries        *binaries.Detector
+	binaries        BinaryDetector
 	usageProbe      func(ctx context.Context, backend string) (json.RawMessage, error)
 	usageProbeMu    sync.Mutex // one CLI run at a time: each one spends a little usage
 	hasToken        bool
 	autoStart       AutoStartScheduler
 	taskImages      *images.Store
-	repos           *repos.Manager
+	repos           RepoCreator
+	repoReader      runner.RepoReader
 	imageGrace      time.Duration
 	version         string
 	updaterDir      string
@@ -257,10 +275,13 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 		cfg.Servers = []*huma.Server{{URL: base}}
 	}
 	api := humachi.New(r, cfg)
+	if opts.RepoReader == nil {
+		opts.RepoReader = runner.Local{}
+	}
 
 	s := &server{st: st, backupDir: opts.BackupDir, pruneBackups: opts.PruneBackups, refine: opts.Refine,
 		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, agentReasonFunc: opts.AgentReasonFunc, binaries: opts.Binaries, usageProbe: opts.UsageProbe, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart,
-		taskImages: opts.TaskImages, imageGrace: opts.TaskImageGrace, repos: opts.Repos,
+		taskImages: opts.TaskImages, imageGrace: opts.TaskImageGrace, repos: opts.Repos, repoReader: opts.RepoReader,
 		version: opts.Version, updaterDir: opts.UpdaterDir, updaterRepo: opts.UpdaterRepo}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)

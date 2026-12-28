@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ksoichiro/milepost/internal/runner"
 )
 
 // fetchTimeout keeps an unreachable remote from holding up a run.
@@ -21,13 +23,15 @@ type Snapshot struct {
 	Ref     string
 	SHA     string
 	Warning string
-	remove  bool
+	// Release frees what was made for the run. Nil when there is nothing to
+	// free, as for the repository itself.
+	Release func()
 }
 
 // Close removes a directory made for the run. It never removes the repository.
 func (s Snapshot) Close() {
-	if s.remove {
-		_ = os.RemoveAll(s.Dir)
+	if s.Release != nil {
+		s.Release()
 	}
 }
 
@@ -37,6 +41,44 @@ func (s Snapshot) Checked() string {
 		return ""
 	}
 	return "Checked against " + s.Ref + " at " + s.SHA[:min(len(s.SHA), 7)] + "."
+}
+
+func removeDir(dir string) func() { return func() { _ = os.RemoveAll(dir) } }
+
+// Workspace prepares the directory a refine run reads, on the machine that
+// runs the backend's CLI.
+type Workspace interface {
+	// CheckRepo returns nil when path is a directory, else why it is not.
+	CheckRepo(ctx context.Context, path string) error
+	// Snapshot takes the tree of the repository a run reads. It never fails:
+	// a problem ends in reading something else, with a Warning.
+	Snapshot(ctx context.Context, repo string) Snapshot
+	// Empty makes an empty directory for a run without a repository.
+	Empty(ctx context.Context) (Snapshot, error)
+}
+
+// localWorkspace is the Local Runner's Workspace: the server's own machine.
+type localWorkspace struct {
+	runner.Local
+	snapshots snapshotter
+}
+
+var _ Workspace = (*localWorkspace)(nil)
+
+func (w *localWorkspace) CheckRepo(ctx context.Context, path string) error {
+	return w.CheckDir(ctx, path)
+}
+
+func (w *localWorkspace) Snapshot(ctx context.Context, repo string) Snapshot {
+	return w.snapshots.Take(ctx, repo)
+}
+
+func (w *localWorkspace) Empty(context.Context) (Snapshot, error) {
+	dir, err := os.MkdirTemp("", "milepost-refine-")
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return Snapshot{Dir: dir, Release: removeDir(dir)}, nil
 }
 
 // snapshotter extracts the remote default branch into a temporary directory so
@@ -83,7 +125,7 @@ func (sn *snapshotter) Take(ctx context.Context, repo string) Snapshot {
 		_ = os.RemoveAll(dir)
 		return inPlace(err.Error())
 	}
-	return Snapshot{Dir: dir, Ref: ref, SHA: sha, Warning: warning, remove: true}
+	return Snapshot{Dir: dir, Ref: ref, SHA: sha, Warning: warning, Release: removeDir(dir)}
 }
 
 // resolve fetches origin and returns the ref to read: the remote default
