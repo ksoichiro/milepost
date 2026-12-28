@@ -32,7 +32,7 @@ func TestRunnerJobSaysWhatItIsForAndWaitsFor(t *testing.T) {
 	for key, session := range map[string]string{
 		"agent/start-" + a.ID + "/git.fetch/abc/1/1":    a.ID,
 		"agent/finish-" + job.ID + "/git.fetch/abc/1/1": a.ID,
-		"refinement/" + rc.ID + "/run/1":      "",
+		"refinement/" + rc.ID + "/run/1":                "",
 	} {
 		j := e.enqueue(model.RunnerJobSpec{Key: key, Kind: model.RunnerJobGitFetch, ProjectID: e.projectID()})
 		got, err := e.s.GetRunnerJob(e.ctx, j.ID)

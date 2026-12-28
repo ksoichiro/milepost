@@ -493,7 +493,7 @@ export interface paths {
         put?: never;
         /**
          * Stop the agent's host and keep the worktree
-         * @description Ends the host of an idle session. The session is stopped afterwards and Continue resumes it. Answers 409 unless the session is idle.
+         * @description Ends the host of an idle session. The session is stopped afterwards and Continue resumes it. A start that still waits for a Remote Runner is canceled instead: the session is removed and the task gets its earlier status back. Answers 409 unless the session is idle.
          */
         post: operations["stop-agent-session"];
         delete?: never;

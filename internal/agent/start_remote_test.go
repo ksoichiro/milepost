@@ -185,7 +185,8 @@ func TestRemoteStart(t *testing.T) {
 func TestRemoteStartCanceledWhileWaiting(t *testing.T) {
 	t.Parallel()
 	for name, cancel := range map[string]func(*remoteRig, *Manager, string){
-		"stop": func(_ *remoteRig, m *Manager, sid string) { m.Stop(sid) },
+		"stop":      func(_ *remoteRig, m *Manager, sid string) { m.Stop(sid) },
+		"stop host": func(r *remoteRig, m *Manager, sid string) { r.must(m.StopHost(r.Context(), sid)) },
 		"job": func(r *remoteRig, _ *Manager, _ string) {
 			var id string
 			eventually(r.T, "a waiting job", func() bool {

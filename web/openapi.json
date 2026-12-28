@@ -11706,7 +11706,7 @@
     },
     "/api/v1/agent-sessions/{sid}/stop": {
       "post": {
-        "description": "Ends the host of an idle session. The session is stopped afterwards and Continue resumes it. Answers 409 unless the session is idle.",
+        "description": "Ends the host of an idle session. The session is stopped afterwards and Continue resumes it. A start that still waits for a Remote Runner is canceled instead: the session is removed and the task gets its earlier status back. Answers 409 unless the session is idle.",
         "operationId": "stop-agent-session",
         "parameters": [
           {
