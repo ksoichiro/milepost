@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/config"
 	"github.com/ksoichiro/milepost/internal/gitenv"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/refine"
 	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/runner/ops"
 	"github.com/ksoichiro/milepost/internal/runner/worker"
@@ -29,7 +31,7 @@ import (
 
 func newRunnerCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "runner", Short: "Run work for a server on another machine, and manage such machines"}
-	cmd.AddCommand(newRunnerListCmd(a), newRunnerAddCmd(a), newRunnerRevokeCmd(a), newRunnerRegisterCmd(), newRunnerRunCmd())
+	cmd.AddCommand(newRunnerListCmd(a), newRunnerAddCmd(a), newRunnerRevokeCmd(a), newRunnerDefaultCmd(a), newRunnerJobsCmd(a), newRunnerCancelCmd(a), newRunnerRegisterCmd(), newRunnerRunCmd())
 	return cmd
 }
 
@@ -123,6 +125,111 @@ func newRunnerRevokeCmd(a *app) *cobra.Command {
 				return printJSON(cmd.OutOrStdout(), r)
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "revoked runner %s\n", r.Name)
+			return err
+		},
+	}
+}
+
+func newRunnerDefaultCmd(a *app) *cobra.Command {
+	var clearList bool
+	cmd := &cobra.Command{
+		Use:   "default [NAME...]",
+		Short: "Show or set the runners of work that belongs to no project",
+		Long: "Show or set the runners of work that belongs to no project with its own list,\n" +
+			"such as AI search and Inbox sort. The names are in order of preference, and\n" +
+			"\"local\" is the server's own machine. An empty list runs the work on the server.",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if clearList && len(args) > 0 {
+				return errors.New("give either runner names or --clear")
+			}
+			var list []model.ProjectRunner
+			var err error
+			if clearList || len(args) > 0 {
+				list, err = a.client.SetDefaultRunners(ctx(cmd), args)
+			} else {
+				list, err = a.client.DefaultRunners(ctx(cmd))
+			}
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), list)
+			}
+			if len(list) == 0 {
+				_, err = fmt.Fprintln(cmd.OutOrStdout(), "no default runners, the work runs on the server")
+				return err
+			}
+			rows := make([][]string, 0, len(list))
+			for _, r := range list {
+				rows = append(rows, []string{r.Name, r.Status})
+			}
+			printTable(cmd.OutOrStdout(), []string{"NAME", "STATUS"}, rows)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&clearList, "clear", false, "empty the list, so that the work runs on the server")
+	return cmd
+}
+
+func newRunnerJobsCmd(a *app) *cobra.Command {
+	var all bool
+	cmd := &cobra.Command{
+		Use:   "jobs",
+		Short: "List the jobs that wait for a runner or run on one",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			// One request per state: the server cuts a long list off, and ended
+			// jobs must not push out what still waits.
+			states := []string{model.RunnerJobWaiting, model.RunnerJobRunning}
+			if all {
+				states = []string{""}
+			}
+			jobs := []model.RunnerJob{}
+			for _, state := range states {
+				got, err := a.client.ListRunnerJobs(ctx(cmd), state, "")
+				if err != nil {
+					return err
+				}
+				jobs = append(jobs, got...)
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), jobs)
+			}
+			rows := make([][]string, 0, len(jobs))
+			for _, j := range jobs {
+				on := j.Runner
+				if on == "" {
+					on = j.PinnedRunner
+				}
+				rows = append(rows, []string{j.ID, j.Kind, j.State, on, j.ProjectPrefix, j.CreatedAt.Local().Format("2006-01-02 15:04:05"), j.Error})
+			}
+			printTable(cmd.OutOrStdout(), []string{"ID", "KIND", "STATE", "RUNNER", "PROJECT", "CREATED", "ERROR"}, rows)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&all, "all", false, "also list jobs that ended")
+	return cmd
+}
+
+func newRunnerCancelCmd(a *app) *cobra.Command {
+	return &cobra.Command{
+		Use:   "cancel <JOB-ID>",
+		Short: "Cancel a job that waits for a runner or runs on one",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			j, err := a.client.CancelRunnerJob(ctx(cmd), args[0])
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), j)
+			}
+			// A running job ends once its runner has stopped it.
+			text := "canceled"
+			if !j.Final() {
+				text = "asked the runner to stop"
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", j.ID, text)
 			return err
 		},
 	}
@@ -222,13 +329,42 @@ func newRunnerOps(cfg config.Config, det *binaries.Detector, login []string) *op
 		}
 		return p
 	}
+	readTools, _ := refine.CleanReadTools(cfg.Sort.ReadTools)
 	return &ops.Runner{
+		AI:         refine.NewExecutor(newAIBackend(cfg.Refine, det), readTools, cfg.Sort.CodexRead),
 		Detector:   det,
 		Find:       find,
 		Usage:      usageprobe.Prober{Path: det.Path, Reason: det.Reason}.Probe,
 		Repos:      runner.Local{},
 		Env:        login,
 		SkipSignIn: cfg.Agent.Stub,
+	}
+}
+
+// newAIBackend returns how this machine starts claude and codex for a job. The
+// path is read for every job, since the detection can find another one later.
+func newAIBackend(rc config.Refine, det *binaries.Detector) func(string, time.Duration) (refine.Runner, error) {
+	// Empty turns the read step of an inbox sort off, as on the server.
+	guard, err := os.Executable()
+	if err != nil {
+		slog.Warn("inbox sort: the read step is off, the milepost binary was not found", "err", err)
+		guard = ""
+	}
+	return func(name string, timeout time.Duration) (refine.Runner, error) {
+		path := det.Path(name)
+		if path == "" {
+			if reason := det.Reason(name); reason != "" {
+				return nil, errors.New(reason)
+			}
+			return nil, fmt.Errorf("%s was not found on this machine", name)
+		}
+		if timeout <= 0 {
+			timeout = time.Duration(rc.Timeout)
+		}
+		if name == model.RefineBackendCodex {
+			return &refine.CodexRunner{Path: path, Timeout: timeout}, nil
+		}
+		return &refine.ClaudeRunner{Path: path, Timeout: timeout, GuardPath: guard}, nil
 	}
 }
 

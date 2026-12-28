@@ -53,6 +53,9 @@ func scanRunnerJobRow(r rowScanner) (*runnerJobRow, error) {
 		&j.state, &j.claimHash, &j.errMsg, &j.claims, &j.losses, &j.lost, &j.cancelRequested, &j.createdAt, &j.claimedAt, &j.finishedAt)
 }
 
+// minProtocol is the first protocol of a runner that knows the job's kind.
+func (j *runnerJobRow) minProtocol() int { return model.RunnerJobKinds[j.kind].MinProtocol }
+
 func runnerJobTx(tx *sql.Tx, id string) (*runnerJobRow, error) {
 	j, err := scanRunnerJobRow(tx.QueryRow(`SELECT `+runnerJobCols+` FROM runner_jobs WHERE id = ?`, id))
 	if err != nil {
@@ -64,7 +67,7 @@ func runnerJobTx(tx *sql.Tx, id string) (*runnerJobRow, error) {
 // runnerJobViewTx turns a row into what the owner sees.
 func (s *Store) runnerJobViewTx(tx *sql.Tx, j *runnerJobRow) (*model.RunnerJob, error) {
 	out := &model.RunnerJob{ID: j.id, Key: j.key, Kind: j.kind, Class: j.class, Repeatable: j.repeatable,
-		State: j.state, Claims: j.claims, Error: j.errMsg, CancelRequested: j.cancelRequested}
+		RunnerID: j.runnerID, State: j.state, Claims: j.claims, Error: j.errMsg, CancelRequested: j.cancelRequested}
 	if err := tx.QueryRow(`SELECT COALESCE((SELECT prefix FROM projects WHERE id = ?), ''),
 		COALESCE((SELECT name FROM runners WHERE id = ?), ''), COALESCE((SELECT name FROM runners WHERE id = ?), '')`,
 		j.projectID, j.pinnedID, j.runnerID).Scan(&out.ProjectPrefix, &out.PinnedRunner, &out.Runner); err != nil {
@@ -285,22 +288,24 @@ func (s *Store) ReleaseRunnerJobs(ctx context.Context, prefix string) error {
 	if prefix == "" {
 		return fmt.Errorf("%w: a key prefix is required", ErrInvalid)
 	}
-	return s.withRunnerTx(ctx, func(tx *sql.Tx) error {
-		jobs, err := queryAll(tx, `SELECT `+runnerJobCols+` FROM runner_jobs WHERE substr(key, 1, ?) = ? AND released_at IS NULL`,
-			scanRunnerJobRow, len(prefix), prefix)
-		if err != nil {
-			return fmt.Errorf("list jobs to release: %w", err)
+	return s.withRunnerTx(ctx, func(tx *sql.Tx) error { return s.releaseRunnerJobsTx(tx, prefix) })
+}
+
+func (s *Store) releaseRunnerJobsTx(tx *sql.Tx, prefix string) error {
+	jobs, err := queryAll(tx, `SELECT `+runnerJobCols+` FROM runner_jobs WHERE substr(key, 1, ?) = ? AND released_at IS NULL`,
+		scanRunnerJobRow, len(prefix), prefix)
+	if err != nil {
+		return fmt.Errorf("list jobs to release: %w", err)
+	}
+	for i := range jobs {
+		if err := s.cancelRunnerJobTx(tx, &jobs[i]); err != nil {
+			return err
 		}
-		for i := range jobs {
-			if err := s.cancelRunnerJobTx(tx, &jobs[i]); err != nil {
-				return err
-			}
-			if err := s.releaseRunnerJobTx(tx, jobs[i].id, true); err != nil {
-				return err
-			}
+		if err := s.releaseRunnerJobTx(tx, jobs[i].id, true); err != nil {
+			return err
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 func (s *Store) releaseRunnerJobTx(tx *sql.Tx, id string, clear bool) error {
@@ -366,6 +371,12 @@ func (s *Store) finishRunnerJobTx(tx *sql.Tx, j *runnerJobRow, state string, res
 		var caps model.RunnerCapabilities
 		if state == model.RunnerJobSucceeded && json.Unmarshal(result, &caps) == nil {
 			if err := saveCapabilitiesTx(tx, j.pinnedID, caps); err != nil {
+				return err
+			}
+		}
+	case model.RunnerJobProbeUsage:
+		if state == model.RunnerJobSucceeded {
+			if err := s.recordUsageTx(tx, j, result); err != nil {
 				return err
 			}
 		}
@@ -590,6 +601,10 @@ func (s *Store) ClaimRunnerJobs(ctx context.Context, runnerID string, in model.R
 	if err != nil {
 		return nil, err
 	}
+	if len(out.Jobs) > 0 {
+		// Those who wait for a job's end also want to know that it has begun.
+		s.wakeRunners()
+	}
 	return out, nil
 }
 
@@ -633,7 +648,7 @@ func canTake(r *runnerRow, tool string) bool {
 // the list is a fallback for a runner that is away, not a way to spread load.
 // A runner without a path for a job that needs one never could run it.
 func mayClaim(j *runnerJobRow, r *runnerRow, list []projectRunnerRow, runners map[string]*runnerRow) bool {
-	if !canTake(r, j.tool) {
+	if !canTake(r, j.tool) || r.Protocol < j.minProtocol() {
 		return false
 	}
 	if j.pinnedID != "" {
@@ -644,7 +659,7 @@ func mayClaim(j *runnerJobRow, r *runnerRow, list []projectRunnerRow, runners ma
 		if e.runnerID == r.ID {
 			return usable
 		}
-		if o := runners[e.runnerID]; usable && o != nil && o.Online && canTake(o, j.tool) {
+		if o := runners[e.runnerID]; usable && readyRunner(o, j.tool, j.minProtocol()) {
 			return false
 		}
 	}
@@ -712,15 +727,9 @@ func (s *Store) ReportRunnerJob(ctx context.Context, runnerID, jobID string, in 
 func (s *Store) RunnerJobLogName(ctx context.Context, runnerID, jobID, token string) (string, error) {
 	var name string
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		if _, err := s.activeRunnerTx(tx, runnerID); err != nil {
-			return err
-		}
-		j, err := runnerJobTx(tx, jobID)
+		j, err := s.heldRunnerJobTx(tx, runnerID, jobID, token)
 		if err != nil {
 			return err
-		}
-		if j.state != model.RunnerJobRunning || !j.heldBy(runnerID, token) {
-			return errStaleClaim
 		}
 		name = fmt.Sprintf("job-%s-%d", j.id, j.claims)
 		return nil

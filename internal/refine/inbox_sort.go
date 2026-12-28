@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/oklog/ulid/v2"
+
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/store"
 )
@@ -16,7 +18,7 @@ import (
 // second start while one runs ErrConflict. Manual runs, like a manual
 // Refine, neither fall back to another backend nor retry a sign-in.
 func (m *Manager) StartSort(ctx context.Context, actor string, id model.DisplayID) (*model.InboxSort, error) {
-	b, name, err := m.pick("")
+	b, name, err := m.pickOn(ctx, "", "", model.RunnerJobAISort, false)
 	if err != nil {
 		return nil, err
 	}
@@ -30,8 +32,9 @@ func (m *Manager) StartSort(ctx context.Context, actor string, id model.DisplayI
 	if err != nil {
 		return nil, err
 	}
-	m.wg.Add(1)
-	go m.runSort(*x, b, name, nil)
+	if err := m.launchSort(ctx, *x, b, name, nil); err != nil {
+		return nil, err
+	}
 	return x, nil
 }
 
@@ -43,7 +46,7 @@ func (m *Manager) StartSortAuto(ctx context.Context, id model.DisplayID) (*model
 	if err != nil {
 		return nil, err
 	}
-	b, name, rest, skipped, err := m.pickAuto(ctx, p.RefineAutoBackend)
+	b, name, rest, skipped, err := m.pickAuto(ctx, "", model.RunnerJobAISort, p.RefineAutoBackend)
 	if err != nil {
 		return nil, err
 	}
@@ -59,8 +62,9 @@ func (m *Manager) StartSortAuto(ctx context.Context, id model.DisplayID) (*model
 	if skipped != "" {
 		m.noteSwitch(model.RefineContext{DisplayID: id.String(), RefinementID: x.ID}, skipped, name, model.RefineErrorUsageLimit)
 	}
-	m.wg.Add(1)
-	go m.runSort(*x, b, name, rest)
+	if err := m.launchSort(ctx, *x, b, name, rest); err != nil {
+		return nil, err
+	}
 	return x, nil
 }
 
@@ -68,7 +72,7 @@ func (m *Manager) StartSortAuto(ctx context.Context, id model.DisplayID) (*model
 // on the backend that run used and with no fallback left to switch to.
 // ErrConflict means the retry is no longer wanted.
 func (m *Manager) RetrySortAuto(ctx context.Context, retry store.SortRetry) (*model.InboxSort, error) {
-	b, name, err := m.pick(retry.Backend)
+	b, name, err := m.pickOn(ctx, "", retry.Backend, model.RunnerJobAISort, false)
 	if err != nil {
 		return nil, err
 	}
@@ -81,32 +85,51 @@ func (m *Manager) RetrySortAuto(ctx context.Context, retry store.SortRetry) (*mo
 	if err != nil {
 		return nil, err
 	}
-	m.wg.Add(1)
 	// An empty rest that is not nil marks the run as automatic.
-	go m.runSort(*x, b, name, []string{})
+	if err := m.launchSort(ctx, *x, b, name, []string{}); err != nil {
+		return nil, err
+	}
 	return x, nil
+}
+
+// launchSort runs a sort whose row was just created or reopened. Call it with
+// mu held.
+func (m *Manager) launchSort(ctx context.Context, x model.InboxSort, b *backend, name string, rest []string) error {
+	// A retry reopens the same sort, whose earlier jobs must not answer it.
+	w, err := m.beginWork(ctx, b, model.RunnerWorkSort, x.ID, workState{Round: ulid.Make().String(), Backend: name, Rest: rest})
+	if err != nil {
+		m.failSort(x.ID, asErrorOr(err, "The sort failed."))
+		return err
+	}
+	m.wg.Add(1)
+	go m.runSort(x, b, name, rest, w)
+	return nil
 }
 
 // switchSortOnLimit is switchOnLimit for a sort: an automatic sort whose
 // backend is at the usage limit or signed out moves to the next free backend
 // of rest. ok is false for any other error, for a manual sort (rest is nil)
 // and when nothing is left.
-func (m *Manager) switchSortOnLimit(x model.InboxSort, displayID, name string, rest []string, re *Error) (next string, nb *backend, left []string, ok bool) {
+func (m *Manager) switchSortOnLimit(x model.InboxSort, w *work, displayID, name string, rest []string, re *Error) (next string, nb *backend, left []string, ok bool) {
 	if (re.Kind != model.RefineErrorUsageLimit && re.Kind != model.RefineErrorAuth) || rest == nil {
 		return "", nil, nil, false
 	}
 	if re.Kind == model.RefineErrorUsageLimit {
 		m.lmu.Lock()
-		m.limited[name] = m.now().Add(usageLimitCooldown)
+		m.limited[limitedOn(w.runner(), name)] = m.now().Add(usageLimitCooldown)
 		m.lmu.Unlock()
 	}
 	for i, n := range rest {
-		cb, _, err := m.pick(n)
+		cb, err := m.pickNext(m.writeCtx, w, model.RunnerJobAISort, n)
 		if err != nil {
 			continue
 		}
-		if limited, err := m.atLimit(m.writeCtx, n); err != nil || limited {
+		if limited, err := m.atLimit(m.writeCtx, cb.runnerID, n); err != nil || limited {
 			continue
+		}
+		if err := w.switchTo(m.writeCtx, n, rest[i+1:], re.Kind); err != nil {
+			slog.Warn("inbox sort auto switch: could not save the next step", "sort", x.ID, "err", err)
+			return "", nil, nil, false
 		}
 		if err := m.st.SwitchInboxSortBackend(m.writeCtx, x.ID, n); err != nil {
 			slog.Warn("inbox sort auto switch: could not move the sort", "sort", x.ID, "err", err)
@@ -121,11 +144,7 @@ func (m *Manager) switchSortOnLimit(x model.InboxSort, displayID, name string, r
 // canRead reports whether the backend may open links: claude with read tools
 // set, codex when the owner trusts its configuration (inbox design 6.1).
 func (m *Manager) canRead(name string) bool {
-	if name == model.RefineBackendCodex {
-		return m.cfg.SortCodexRead
-	}
-	kept, _ := CleanReadTools(m.cfg.SortReadTools)
-	return len(kept) > 0
+	return canReadLinks(name, m.cfg.SortReadTools, m.cfg.SortCodexRead)
 }
 
 func (m *Manager) failSort(id string, e *Error) {
@@ -138,11 +157,11 @@ func (m *Manager) failSort(id string, e *Error) {
 	}
 }
 
-// asError returns err as an *Error, worded as a failed sort when it is not one.
-func asError(err error) *Error {
+// asErrorOr returns err as an *Error, with the reason given when it is not one.
+func asErrorOr(err error, reason string) *Error {
 	var re *Error
 	if !errors.As(err, &re) {
-		re = &Error{Kind: model.RefineErrorOther, Reason: "The sort failed.", Detail: err.Error()}
+		re = &Error{Kind: model.RefineErrorOther, Reason: reason, Detail: err.Error()}
 	}
 	return re
 }
@@ -150,15 +169,18 @@ func asError(err error) *Error {
 // runSort executes one sort. rest is what an automatic sort falls back to when
 // its backend is at the usage limit or signed out; nil marks a manual sort,
 // which does neither that nor wait for a sign-in.
-func (m *Manager) runSort(x model.InboxSort, b *backend, name string, rest []string) {
+func (m *Manager) runSort(x model.InboxSort, b *backend, name string, rest []string, w *work) {
 	defer m.wg.Done()
+	defer w.release()
 	interrupted := &Error{Kind: model.RefineErrorInterrupted, Reason: "The server stopped while sorting."}
-	select {
-	case m.sem <- struct{}{}:
-		defer func() { <-m.sem }()
-	case <-m.ctx.Done():
-		m.failSort(x.ID, interrupted)
-		return
+	if w == nil {
+		select {
+		case m.sem <- struct{}{}:
+			defer func() { <-m.sem }()
+		case <-m.ctx.Done():
+			m.failSort(x.ID, interrupted)
+			return
+		}
 	}
 	in, err := m.st.InboxSortInput(m.writeCtx, x.ID)
 	if err != nil {
@@ -166,7 +188,10 @@ func (m *Manager) runSort(x model.InboxSort, b *backend, name string, rest []str
 		return
 	}
 	for {
-		re, readState, readText, out := m.sortOnce(x, b, name, in)
+		re, readState, readText, out := m.sortOnce(x, b, name, in, w)
+		if re != nil && w.parked() {
+			return
+		}
 		if re == nil {
 			if _, err := m.st.FinishInboxSort(m.writeCtx, x.ID, model.SortResult{
 				ReadState: readState, ReadText: readText,
@@ -179,7 +204,7 @@ func (m *Manager) runSort(x model.InboxSort, b *backend, name string, rest []str
 			return
 		}
 		if re.Kind != model.RefineErrorInterrupted {
-			if next, nextB, left, ok := m.switchSortOnLimit(x, in.Task.DisplayID, name, rest, re); ok {
+			if next, nextB, left, ok := m.switchSortOnLimit(x, w, in.Task.DisplayID, name, rest, re); ok {
 				b, name, rest = nextB, next, left
 				continue
 			}
@@ -199,7 +224,7 @@ func (m *Manager) runSort(x model.InboxSort, b *backend, name string, rest []str
 // sortOnce runs the read step and the sort step on one backend. It returns an
 // error to record when the sort cannot finish, else the read step's outcome
 // and the sort's output.
-func (m *Manager) sortOnce(x model.InboxSort, b *backend, name string, in *model.SortInput) (re *Error, readState string, readText string, out SortOutput) {
+func (m *Manager) sortOnce(x model.InboxSort, b *backend, name string, in *model.SortInput, w *work) (re *Error, readState string, readText string, out SortOutput) {
 	interrupted := &Error{Kind: model.RefineErrorInterrupted, Reason: "The server stopped while sorting."}
 	sorter, ok := b.runner.(Sorter)
 	if !ok {
@@ -215,13 +240,17 @@ func (m *Manager) sortOnce(x model.InboxSort, b *backend, name string, in *model
 	readState = model.SortReadNone
 	switch {
 	case !HasURL(task):
-	case !m.canRead(name):
+	case w == nil && !m.canRead(name):
 		readState = model.SortReadUnavailable
 	default:
 		r, err := sorter.SortRead(m.ctx, SortReadInput{Language: lang, Model: mdl, Task: task, Tools: m.cfg.SortReadTools})
 		switch {
 		case m.ctx.Err() != nil:
 			return interrupted, "", "", out
+		case w.isCanceled():
+			return asErrorOr(err, "The sort failed."), "", "", out
+		case errors.Is(err, errReadUnavailable):
+			readState = model.SortReadUnavailable
 		case err != nil:
 			// A failed read still leaves the text to sort from.
 			slog.Warn("inbox sort: the read step failed", "sort", x.ID, "err", err)
@@ -246,7 +275,7 @@ func (m *Manager) sortOnce(x model.InboxSort, b *backend, name string, in *model
 		if m.ctx.Err() != nil {
 			return interrupted, "", "", out
 		}
-		return asError(err), "", "", out
+		return asErrorOr(err, "The sort failed."), "", "", out
 	}
 	return nil, readState, readText, out
 }

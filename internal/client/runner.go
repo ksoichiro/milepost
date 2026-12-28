@@ -2,6 +2,8 @@ package client
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"time"
@@ -69,6 +71,35 @@ func (r *Runner) AppendLog(ctx context.Context, jobID string, in model.RunnerJob
 		return nil, err
 	}
 	return &out, nil
+}
+
+// maxRunnerImage bounds an image a runner reads.
+const maxRunnerImage = 16 << 20
+
+// Image reads an image that a claimed job shows.
+func (r *Runner) Image(ctx context.Context, jobID, claimToken, imageID string) (data []byte, mediaType string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, runnerUploadTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		r.c.base+"/api/v1/runner/jobs/"+url.PathEscape(jobID)+"/images/"+url.PathEscape(imageID), nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+r.c.token)
+	req.Header.Set("X-Milepost-Claim-Token", claimToken)
+	resp, err := r.c.http.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", decodeError(resp)
+	}
+	data, err = io.ReadAll(io.LimitReader(resp.Body, maxRunnerImage+1))
+	if err == nil && len(data) > maxRunnerImage {
+		err = errors.New("the image is too large")
+	}
+	return data, resp.Header.Get("Content-Type"), err
 }
 
 // Report says how a job ended.

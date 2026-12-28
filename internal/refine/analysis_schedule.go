@@ -69,6 +69,8 @@ func (a *AnalysisScheduler) Tick(ctx context.Context) {
 		switch {
 		case err == nil:
 			slog.Info("refine analysis: started", "project", prefix)
+		case errors.Is(err, ErrNoRunner):
+			// Only this project waits, for one of its runners.
 		case errors.Is(err, ErrUnavailable):
 			// Nothing can start until the server is fixed; try again next tick.
 			return

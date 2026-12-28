@@ -28,13 +28,14 @@ const (
 // none. Every other route has to be in ownerRoutes, so a new one fails the test
 // below until someone decides who may use it.
 var notServerToken = map[string]opens{
-	"GET /api/v1/health":                 byNobody,
-	"GET /schemas/{}":                    byNobody, // the shapes of the public API, no data
-	"POST /api/v1/runner/register":       byNobody, // its one-time code is the credential
-	"POST /api/v1/runner/heartbeat":      byRunner,
-	"POST /api/v1/runner/claim":          byRunner,
-	"POST /api/v1/runner/jobs/{}/log":    byRunner,
-	"POST /api/v1/runner/jobs/{}/result": byRunner,
+	"GET /api/v1/health":                   byNobody,
+	"GET /schemas/{}":                      byNobody, // the shapes of the public API, no data
+	"POST /api/v1/runner/register":         byNobody, // its one-time code is the credential
+	"POST /api/v1/runner/heartbeat":        byRunner,
+	"POST /api/v1/runner/claim":            byRunner,
+	"POST /api/v1/runner/jobs/{}/log":      byRunner,
+	"GET /api/v1/runner/jobs/{}/images/{}": byRunner,
+	"POST /api/v1/runner/jobs/{}/result":   byRunner,
 }
 
 func TestEveryRouteHasItsToken(t *testing.T) {

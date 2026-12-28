@@ -370,7 +370,7 @@ func (s *server) registerAgent(api huma.API) {
 		func(ctx context.Context, in *struct {
 			Backend string `query:"backend" enum:"claude,codex" default:"claude" doc:"The CLI whose plan usage to return"`
 		}) (*agentRateLimitOutput, error) {
-			rl, err := s.st.LatestAgentRateLimit(ctx, in.Backend)
+			rl, err := s.st.LatestAgentRateLimit(ctx, model.LocalRunnerID, in.Backend)
 			if err != nil {
 				return nil, mapErr(err)
 			}
@@ -397,10 +397,10 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, huma.Error502BadGateway("could not read usage from " + in.Backend + ": " + err.Error())
 			}
-			if err := s.st.StoreAgentRateLimitSnapshot(ctx, in.Backend, info); err != nil {
+			if err := s.st.StoreAgentRateLimitSnapshot(ctx, model.LocalRunnerID, in.Backend, info); err != nil {
 				return nil, mapErr(err)
 			}
-			rl, err := s.st.LatestAgentRateLimit(ctx, in.Backend)
+			rl, err := s.st.LatestAgentRateLimit(ctx, model.LocalRunnerID, in.Backend)
 			if err != nil {
 				return nil, mapErr(err)
 			}

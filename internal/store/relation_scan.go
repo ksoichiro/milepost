@@ -188,7 +188,7 @@ func (s *Store) FailRelationScan(ctx context.Context, id, msg string) error {
 func (s *Store) InterruptRelationScans(ctx context.Context) (int, error) {
 	n := 0
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`UPDATE relation_scans SET state = 'failed', error = 'interrupted by a restart', finished_at = ? WHERE state = 'running'`, nowString())
+		res, err := tx.Exec(`UPDATE relation_scans SET state = 'failed', error = 'interrupted by a restart', finished_at = ? WHERE state = 'running' AND `+noRunnerWork(model.RunnerWorkScan, "relation_scans.id"), nowString())
 		if err != nil {
 			return err
 		}

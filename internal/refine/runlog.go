@@ -31,9 +31,24 @@ func withRunLog(ctx context.Context, path string) context.Context {
 	return context.WithValue(ctx, runLogKey{}, path)
 }
 
+// withRunLogWriter is withRunLog for a log that is not a file here.
+func withRunLogWriter(ctx context.Context, w io.Writer) context.Context {
+	if w == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, runLogKey{}, w)
+}
+
+type nopCloser struct{ io.Writer }
+
+func (nopCloser) Close() error { return nil }
+
 // openRunLog opens the run log named in ctx. It returns nil when there is none
 // or it cannot be opened: a missing log must never fail the run.
-func openRunLog(ctx context.Context) *os.File {
+func openRunLog(ctx context.Context) io.WriteCloser {
+	if w, ok := ctx.Value(runLogKey{}).(io.Writer); ok {
+		return nopCloser{w}
+	}
 	path, _ := ctx.Value(runLogKey{}).(string)
 	if path == "" {
 		return nil

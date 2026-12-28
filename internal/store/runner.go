@@ -541,6 +541,15 @@ func (s *Store) SetProjectRunners(ctx context.Context, actor, prefix string, in 
 		if err := checkLocalMergeRunnersTx(tx, p.ID, p.Integration); err != nil {
 			return err
 		}
+		if p.RefineAutoStart {
+			ok, err := refineRepoTx(tx, p.ID, p.RepoPath != nil)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return errAutoStartNeedsRepo
+			}
+		}
 		if err := s.enqueueRepoChecksTx(tx, p.ID); err != nil {
 			return err
 		}

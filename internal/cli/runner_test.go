@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/client"
 	"github.com/ksoichiro/milepost/internal/config"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/refine"
 	"github.com/ksoichiro/milepost/internal/server"
 	"github.com/ksoichiro/milepost/internal/store"
 )
@@ -313,7 +315,7 @@ func TestStartRunners(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stop, err := startRunners(t.Context(), e.st, cfg, newDetector(cfg.Refine), nil, t.TempDir())
+	stop, err := startRunners(t.Context(), e.st, cfg, newDetector(cfg.Refine), nil, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,4 +334,103 @@ func TestStartRunners(t *testing.T) {
 		j, err := e.client.GetRunnerJob(context.Background(), job.ID)
 		return err == nil && j.State == model.RunnerJobSucceeded
 	})
+}
+
+func TestRunnerDefaultAndJobs(t *testing.T) {
+	e := newRunnerEnv(t)
+	e.must("", "runner", "add", "studio")
+	if out := e.must("", "runner", "default"); !strings.Contains(out, "runs on the server") {
+		t.Errorf("empty default printed %q", out)
+	}
+	out := e.must("", "runner", "default", "studio", "local")
+	if a, b := strings.Index(out, "studio"), strings.Index(out, "local"); a < 0 || b < a {
+		t.Errorf("default printed %q", out)
+	}
+	if _, err := e.run(t.Context(), "", "runner", "default", "studio", "--clear"); err == nil {
+		t.Error("names and --clear were accepted together")
+	}
+	if again := e.must("", "runner", "default"); again != out {
+		t.Errorf("default is now %q, want %q", again, out)
+	}
+
+	job, _, err := e.st.EnqueueRunnerJob(t.Context(), model.RunnerJobSpec{Key: "k/1", Kind: model.RunnerJobAIModel, Tool: "claude", Payload: model.RunnerAIPayload{Backend: "claude"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := e.must("", "runner", "jobs"); !strings.Contains(out, job.ID) || !strings.Contains(out, "waiting") {
+		t.Errorf("jobs printed %q", out)
+	}
+	if out := e.must("", "runner", "cancel", job.ID); !strings.Contains(out, "canceled") {
+		t.Errorf("cancel printed %q", out)
+	}
+	if out := e.must("", "runner", "jobs"); strings.Contains(out, job.ID) {
+		t.Errorf("an ended job is listed: %q", out)
+	}
+	if out := e.must("", "runner", "jobs", "--all"); !strings.Contains(out, job.ID) {
+		t.Errorf("jobs --all printed %q", out)
+	}
+	if out := e.must("", "runner", "default", "--clear"); !strings.Contains(out, "runs on the server") {
+		t.Errorf("clear printed %q", out)
+	}
+}
+
+// A server with neither a CLI nor the repository refines on another machine,
+// over the network and with that machine's own claude.
+func TestRefineThroughARunner(t *testing.T) {
+	e := newRunnerEnv(t)
+	repo := t.TempDir()
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil { //nolint:gosec // fixed arguments
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	bin := filepath.Join(t.TempDir(), "claude")
+	script := `#!/bin/sh
+case "$1" in --version) echo "2.0.0 (Claude Code)"; exit 0;; esac
+cat >/dev/null
+echo '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{"title":"Refined title","body":"Refined body"}}'
+`
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil { //nolint:gosec // a stub that has to be executable
+		t.Fatal(err)
+	}
+	t.Setenv("MILEPOST_REFINE_CLAUDE_PATH", bin)
+
+	var enr model.RunnerEnrollment
+	if err := json.Unmarshal([]byte(e.must("", "runner", "add", "studio", "--json")), &enr); err != nil {
+		t.Fatal(err)
+	}
+	e.must(enr.Code, "runner", "register")
+	e.must("", "project", "create", "ABC", "--name", "Name")
+	e.must("", "project", "update", "ABC", "--runner", "studio="+repo)
+	e.must("", "task", "create", "-p", "ABC", "rough")
+
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	ended := make(chan error, 1)
+	go func() {
+		_, err := e.run(ctx, "", "runner", "run")
+		ended <- err
+	}()
+	waitFor(t, "the runner", func() bool { return e.status("studio") == model.RunnerOnline })
+
+	light := ""
+	m := refine.NewManager(e.st, nil, refine.Config{Language: "English", LightModel: &light}, "claude was not found")
+	defer m.Close()
+	id, _ := model.ParseDisplayID("ABC-1")
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	var got *model.TaskDetail
+	waitFor(t, "the refinement", func() bool {
+		var err error
+		got, err = e.st.GetTask(context.Background(), id)
+		return err == nil && len(got.Refinements) > 0 && got.Refinements[0].State != model.RefinementRunning
+	})
+	if r := got.Refinements[0]; r.State != model.RefinementSucceeded {
+		t.Errorf("refinement = %+v, comments = %+v", r, got.Comments)
+	}
+	stop()
+	if err := waitErr(t, ended); err != nil {
+		t.Errorf("runner run: %v", err)
+	}
 }

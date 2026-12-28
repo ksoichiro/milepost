@@ -91,6 +91,18 @@ type backend struct {
 	runner Runner
 	path   string
 	reason string
+	// queued marks a backend whose calls are jobs for the runners, runnerID
+	// the runner a new one would go to.
+	queued   bool
+	runnerID string
+}
+
+// limitedOn names the backend of one runner: each machine has its own account.
+func limitedOn(runnerID, name string) string {
+	if runnerID == "" || runnerID == model.LocalRunnerID {
+		return name
+	}
+	return runnerID + "/" + name
 }
 
 // Manager queues refine runs and records their outcome through the store.
@@ -127,7 +139,7 @@ type Manager struct {
 	// images loads the task images a run shows to claude. Nil means none.
 	images ImageLoader
 
-	// limited holds the backends an automatic run found at their usage limit,
+	// limited holds the backends (limitedOn) an automatic run found at their usage limit,
 	// with the time they are tried again. It is memory only: after a restart
 	// the first run finds out again, at the cost of one failed call.
 	lmu     sync.Mutex
@@ -302,11 +314,6 @@ func (m *Manager) start(ctx context.Context, actor string, id model.DisplayID, n
 	// rest is what automatic refine falls back to if this run hits the usage limit.
 	var rest []string
 	var skipped string
-	if !auto {
-		if b, name, err = m.pick(name); err != nil {
-			return nil, err
-		}
-	}
 	// Looked up before StartRefinement so a bad path leaves no row behind.
 	// The task's project, not id.Prefix: an old ID of a moved task names
 	// another project.
@@ -315,11 +322,14 @@ func (m *Manager) start(ctx context.Context, actor string, id model.DisplayID, n
 		return nil, err
 	}
 	if auto {
-		if b, name, rest, skipped, err = m.pickAuto(ctx, p.RefineAutoBackend); err != nil {
-			return nil, err
-		}
+		b, name, rest, skipped, err = m.pickAuto(ctx, p.ID, model.RunnerJobAIRefine, p.RefineAutoBackend)
+	} else {
+		b, name, err = m.pickOn(ctx, p.ID, name, model.RunnerJobAIRefine, false)
 	}
-	if p.RepoPath != nil {
+	if err != nil {
+		return nil, err
+	}
+	if p.RepoPath != nil && !b.queued {
 		if err := m.checkRepo(ctx, *p.RepoPath); err != nil {
 			return nil, fmt.Errorf("%w: repo_path %s: %v", store.ErrInvalid, *p.RepoPath, err)
 		}
@@ -337,8 +347,9 @@ func (m *Manager) start(ctx context.Context, actor string, id model.DisplayID, n
 	if skipped != "" {
 		m.noteSwitch(*rc, skipped, name, model.RefineErrorUsageLimit)
 	}
-	m.wg.Add(1)
-	go m.run(m.track(rc.RefinementID), *rc, b, name, rest, false)
+	if err := m.launch(ctx, p.ID, *rc, b, name, rest, false); err != nil {
+		return nil, err
+	}
 	return r, nil
 }
 
@@ -347,15 +358,15 @@ func (m *Manager) start(ctx context.Context, actor string, id model.DisplayID, n
 // ErrConflict means the retry is no longer wanted, for instance because the
 // owner pressed Retry first.
 func (m *Manager) RetryAuto(ctx context.Context, retry store.SignInRetry) (*model.Refinement, error) {
-	b, name, err := m.pick(retry.Backend)
-	if err != nil {
-		return nil, err
-	}
 	p, err := m.st.GetProject(ctx, retry.Task.Prefix)
 	if err != nil {
 		return nil, err
 	}
-	if p.RepoPath != nil {
+	b, name, err := m.pickOn(ctx, p.ID, retry.Backend, model.RunnerJobAIRefine, false)
+	if err != nil {
+		return nil, err
+	}
+	if p.RepoPath != nil && !b.queued {
 		if err := m.checkRepo(ctx, *p.RepoPath); err != nil {
 			return nil, fmt.Errorf("%w: repo_path %s: %v", store.ErrInvalid, *p.RepoPath, err)
 		}
@@ -369,10 +380,25 @@ func (m *Manager) RetryAuto(ctx context.Context, retry store.SignInRetry) (*mode
 	if err != nil {
 		return nil, err
 	}
-	m.wg.Add(1)
 	// An empty rest that is not nil marks the run as automatic.
-	go m.run(m.track(rc.RefinementID), *rc, b, name, []string{}, true)
+	if err := m.launch(ctx, p.ID, *rc, b, name, []string{}, true); err != nil {
+		return nil, err
+	}
 	return r, nil
+}
+
+// launch runs a refinement whose row was just created. Call it with mu held.
+func (m *Manager) launch(ctx context.Context, projectID string, rc model.RefineContext, b *backend, name string, rest []string, retry bool) error {
+	task := model.PackRefineContext(rc)
+	w, err := m.beginWork(ctx, b, model.RunnerWorkRefinement, rc.RefinementID,
+		workState{ProjectID: projectID, Backend: name, Rest: rest, Retry: retry, Context: &task})
+	if err != nil {
+		m.finishFailed(rc.RefinementID, err)
+		return err
+	}
+	m.wg.Add(1)
+	go m.run(m.track(rc.RefinementID), rc, b, name, rest, retry, w)
+	return nil
 }
 
 // track registers a run for Stop and returns its context. Call it with mu held.
@@ -429,43 +455,35 @@ func (m *Manager) Stop(ctx context.Context, id model.DisplayID, rid string) (*mo
 
 // run executes one refinement. ctx is the run's own context (track), which
 // Stop and Close cancel. retry marks the retry of a run that failed for want
-// of a sign-in (RetryAuto).
-func (m *Manager) run(ctx context.Context, rc model.RefineContext, b *backend, name string, rest []string, retry bool) {
+// of a sign-in (RetryAuto). w is nil when the CLI runs in this process.
+func (m *Manager) run(ctx context.Context, rc model.RefineContext, b *backend, name string, rest []string, retry bool, w *work) {
 	defer m.wg.Done()
 	// Deferred second so it runs after every other deferred cleanup: Stop
 	// returns only when the run is fully over.
 	defer m.untrack(rc.RefinementID)
-	select {
-	case m.sem <- struct{}{}:
-		defer func() { <-m.sem }()
-	case <-ctx.Done():
-		m.fail(rc.RefinementID, m.cutShort())
-		return
-	}
-
-	if err := m.checkRepo(ctx, rc.RepoPath); err != nil {
-		m.fail(rc.RefinementID, &Error{
-			Kind: model.RefineErrorRepoMissing, Reason: "Repository path " + rc.RepoPath + " does not exist.",
-			Detail: err.Error(),
-		})
-		return
-	}
-	if err := m.markStarted(m.writeCtx, rc.RefinementID); err != nil {
-		m.finishFailed(rc.RefinementID, err)
-		return
-	}
-
 	var snap Snapshot
-	if rc.RepoPath != "" {
-		snap = m.snapshot(ctx, rc.RepoPath)
-	} else {
-		var err error
-		if snap, err = m.cfg.Workspace.Empty(ctx); err != nil {
-			m.fail(rc.RefinementID, &Error{Kind: model.RefineErrorOther, Reason: "Refine failed.", Detail: err.Error()})
+	if w == nil {
+		select {
+		case m.sem <- struct{}{}:
+			defer func() { <-m.sem }()
+		case <-ctx.Done():
+			m.fail(rc.RefinementID, m.cutShort())
 			return
 		}
+		var ok bool
+		if snap, ok = m.prepare(ctx, rc); !ok {
+			return
+		}
+		defer snap.Close()
+	} else {
+		// The runner counts its own runs, and takes the snapshot.
+		defer w.release()
+		w.onRun = func() {
+			if err := m.markStarted(m.writeCtx, rc.RefinementID); err != nil {
+				slog.Warn("could not mark the refinement started", "refinement_id", rc.RefinementID, "err", err)
+			}
+		}
 	}
-	defer snap.Close()
 	workDir := snap.Dir
 	if rc.Language == "" {
 		rc.Language = m.cfg.Language
@@ -492,6 +510,10 @@ func (m *Manager) run(ctx context.Context, rc model.RefineContext, b *backend, n
 			slog.Info("refine model selected", "refinement_id", rc.RefinementID, "backend", name, "difficulty", difficulty, "model", selectedModel)
 			logDifficulty(withRunLog(ctx, RunLogPath(m.cfg.LogDir, rc.RefinementID)), name, difficulty, selectedModel)
 		}
+		if w != nil && (ctx.Err() != nil || w.isCanceled()) {
+			m.cut(rc.RefinementID, w)
+			return
+		}
 		rc.Attached = nil
 		imageWarning = m.attachImages(&rc, name)
 
@@ -503,41 +525,53 @@ func (m *Manager) run(ctx context.Context, rc model.RefineContext, b *backend, n
 		}
 		if ctx.Err() != nil {
 			// Close or Stop cancelled the run, whatever the runner called it.
-			m.fail(rc.RefinementID, m.cutShort())
+			m.cut(rc.RefinementID, w)
 			return
 		}
 		var re *Error
 		if !errors.As(err, &re) {
 			re = &Error{Kind: model.RefineErrorOther, Reason: "Refine failed.", Detail: err.Error()}
 		}
-		if next, nextB, left, ok := m.switchOnLimit(rc, name, rest, re); ok {
+		if next, nextB, left, ok := m.switchOnLimit(rc, w, name, rest, re); ok {
 			b, name, rest = nextB, next, left
 			continue
 		}
 		if m.waitForSignIn(rc, rest, retry, re) {
 			return
 		}
-		re = m.noteRunFailure(rc, name, re, time.Since(began), logPath)
+		elapsed := time.Since(began)
+		if w != nil {
+			elapsed, logPath = w.lastRun()
+		}
+		re = m.noteRunFailure(rc, name, re, elapsed, logPath)
 		m.fail(rc.RefinementID, re)
 		return
 	}
-	if rc.RepoPath == "" {
+	warning, checked := snap.Warning, snap.Checked()
+	if w != nil {
+		warning, checked = w.refined.Warning, w.refined.Checked
+		if n := w.refined.Images; n > 0 {
+			imageWarning = strings.TrimSpace(fmt.Sprintf("%s The runner could not load %d attached images, so the proposal was written without seeing them.", imageWarning, n))
+		}
+	}
+	hasRepo := w != nil || rc.RepoPath != ""
+	if !hasRepo {
 		// Without a repository there is no evidence to cite (the prompt does
 		// not ask), so an objection here is unfounded.
 		out.Objection = nil
 	}
-	if rc.RepoPath != "" {
-		out.Note = snap.Warning
-		if o := out.Objection; o != nil && snap.Checked() != "" {
-			o.Reason = strings.TrimSpace(o.Reason + " " + snap.Checked())
+	if hasRepo {
+		out.Note = warning
+		if o := out.Objection; o != nil && checked != "" {
+			o.Reason = strings.TrimSpace(o.Reason + " " + checked)
 		}
 	}
 	out.Note = strings.TrimSpace(out.Note + " " + imageWarning)
 	out.Body = m.checkBlanks(ctx, rc, out, b, name)
-	if ctx.Err() != nil && m.ctx.Err() == nil {
+	if (ctx.Err() != nil && m.ctx.Err() == nil) || w.isCanceled() || w.parked() {
 		// The owner stopped the run during the blank check: no proposal should
 		// appear after Stop. Close still keeps the proposal (checkBlanks).
-		m.fail(rc.RefinementID, m.cutShort())
+		m.cut(rc.RefinementID, w)
 		return
 	}
 	if difficulty != "" {
@@ -545,6 +579,39 @@ func (m *Manager) run(ctx context.Context, rc model.RefineContext, b *backend, n
 	}
 	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, out.Label, out.Objection, ProposalComment(out)); err != nil {
 		m.finishFailed(rc.RefinementID, err)
+	}
+}
+
+// prepare readies the directory a run in this process reads. When it cannot it
+// records the failure and returns false.
+func (m *Manager) prepare(ctx context.Context, rc model.RefineContext) (snap Snapshot, ok bool) {
+	if err := m.checkRepo(ctx, rc.RepoPath); err != nil {
+		m.fail(rc.RefinementID, &Error{
+			Kind: model.RefineErrorRepoMissing, Reason: "Repository path " + rc.RepoPath + " does not exist.",
+			Detail: err.Error(),
+		})
+		return snap, false
+	}
+	if err := m.markStarted(m.writeCtx, rc.RefinementID); err != nil {
+		m.finishFailed(rc.RefinementID, err)
+		return snap, false
+	}
+	if rc.RepoPath != "" {
+		return m.snapshot(ctx, rc.RepoPath), true
+	}
+	snap, err := m.cfg.Workspace.Empty(ctx)
+	if err != nil {
+		m.fail(rc.RefinementID, &Error{Kind: model.RefineErrorOther, Reason: "Refine failed.", Detail: err.Error()})
+		return snap, false
+	}
+	return snap, true
+}
+
+// cut ends a run that was cut short. Queued work that the server's stop cut
+// short stays running, for the next server to go on with.
+func (m *Manager) cut(rid string, w *work) {
+	if !w.parked() {
+		m.fail(rid, m.cutShort())
 	}
 }
 
@@ -594,45 +661,53 @@ func (m *Manager) autoChain(ctx context.Context, projectBackend string) ([]strin
 // the usual usage_limit failure comment. rest is what remains after the pick,
 // and skipped names the first backend of the chain when the pick is another one
 // because that one was at its limit.
-func (m *Manager) pickAuto(ctx context.Context, projectBackend string) (b *backend, name string, rest []string, skipped string, err error) {
+func (m *Manager) pickAuto(ctx context.Context, projectID, kind, projectBackend string) (b *backend, name string, rest []string, skipped string, err error) {
 	chain, err := m.autoChain(ctx, projectBackend)
 	if err != nil {
 		return nil, "", nil, "", err
 	}
 	// The first backend decides the error when nothing in the chain can run,
 	// as before the fallbacks existed.
-	_, _, firstErr := m.pick(chain[0])
+	first, _, firstErr := m.pickOn(ctx, projectID, chain[0], kind, true)
 	if errors.Is(firstErr, store.ErrInvalid) {
 		// A bad project setting must not be hidden by a fallback.
 		return nil, "", nil, "", firstErr
 	}
 	choice := -1
 	for i, n := range chain {
-		if _, _, perr := m.pick(n); perr != nil {
+		nb, _, perr := m.pickOn(ctx, projectID, n, kind, true)
+		if perr != nil {
 			continue
 		}
 		if choice < 0 {
-			choice = i
+			choice, b = i, nb
 		}
-		limited, lerr := m.atLimit(ctx, n)
+		limited, lerr := m.atLimit(ctx, nb.runnerID, n)
 		if lerr != nil {
 			return nil, "", nil, "", lerr
 		}
 		if !limited {
-			choice = i
+			choice, b = i, nb
 			break
 		}
 	}
 	if choice < 0 {
 		return nil, "", nil, "", firstErr
 	}
-	b, name, _ = m.pick(chain[choice])
 	if choice > 0 {
-		if limited, _ := m.atLimit(ctx, chain[0]); limited {
-			skipped = chain[0]
+		// No runner that has the first backend is another reason than its limit.
+		// On the direct path the limit counts even when the CLI is missing here.
+		on := ""
+		if first != nil {
+			on = first.runnerID
+		}
+		if first != nil || !b.queued {
+			if limited, _ := m.atLimit(ctx, on, chain[0]); limited {
+				skipped = chain[0]
+			}
 		}
 	}
-	return b, name, chain[choice+1:], skipped, nil
+	return b, chain[choice], chain[choice+1:], skipped, nil
 }
 
 // switchOnLimit decides what an automatic run does when its backend reports the
@@ -641,7 +716,7 @@ func (m *Manager) pickAuto(ctx context.Context, projectBackend string) (b *backe
 // refinement there and returns it. ok is false for any other error, for a manual
 // run (rest is nil) and when nothing is left, which leaves the usual failure (or,
 // for a missing sign-in, the wait of waitForSignIn).
-func (m *Manager) switchOnLimit(rc model.RefineContext, name string, rest []string, re *Error) (next string, nb *backend, left []string, ok bool) {
+func (m *Manager) switchOnLimit(rc model.RefineContext, w *work, name string, rest []string, re *Error) (next string, nb *backend, left []string, ok bool) {
 	if re.Kind != model.RefineErrorUsageLimit && re.Kind != model.RefineErrorAuth {
 		return "", nil, nil, false
 	}
@@ -651,16 +726,20 @@ func (m *Manager) switchOnLimit(rc model.RefineContext, name string, rest []stri
 	}
 	if re.Kind == model.RefineErrorUsageLimit {
 		m.lmu.Lock()
-		m.limited[name] = m.now().Add(usageLimitCooldown)
+		m.limited[limitedOn(w.runner(), name)] = m.now().Add(usageLimitCooldown)
 		m.lmu.Unlock()
 	}
 	for i, n := range rest {
-		cb, _, err := m.pick(n)
+		cb, err := m.pickNext(m.writeCtx, w, model.RunnerJobAIRefine, n)
 		if err != nil {
 			continue
 		}
-		if limited, err := m.atLimit(m.writeCtx, n); err != nil || limited {
+		if limited, err := m.atLimit(m.writeCtx, cb.runnerID, n); err != nil || limited {
 			continue
+		}
+		if err := w.switchTo(m.writeCtx, n, rest[i+1:], re.Kind); err != nil {
+			slog.Warn("refine auto switch: could not save the next step", "refinement_id", rc.RefinementID, "err", err)
+			return "", nil, nil, false
 		}
 		if err := m.st.SwitchRefinementBackend(m.writeCtx, rc.RefinementID, n); err != nil {
 			slog.Warn("refine auto switch: could not move the refinement", "refinement_id", rc.RefinementID, "err", err)
@@ -721,28 +800,30 @@ func backendLabel(name string) string {
 	return "Claude Code"
 }
 
-// atLimit reports whether the backend is at its usage limit now. Two sources:
+// atLimit reports whether the backend is at its usage limit on the runner now
+// (an empty runnerID is this machine). Two sources:
 // a limit an automatic run met itself, and what agent sessions on the same CLI
 // stored (a rejected rate_limit_event, or plan usage with a window used up whose
 // reset is still ahead). A rejection without a usable reset time says nothing
 // about how long it lasts, so it does not count here.
-func (m *Manager) atLimit(ctx context.Context, name string) (bool, error) {
+func (m *Manager) atLimit(ctx context.Context, runnerID, name string) (bool, error) {
 	now := m.now()
+	runnerID = cmp.Or(runnerID, model.LocalRunnerID)
 	m.lmu.Lock()
-	until, ok := m.limited[name]
+	until, ok := m.limited[limitedOn(runnerID, name)]
 	m.lmu.Unlock()
 	if ok && until.After(now) {
 		return true, nil
 	}
 	// Reset times are at most a week ahead, so older events cannot matter.
-	found, until, err := m.st.AgentRateLimitRejectedUntil(ctx, now.Add(-7*24*time.Hour), name)
+	found, until, err := m.st.AgentRateLimitRejectedUntil(ctx, now.Add(-7*24*time.Hour), runnerID, name)
 	if err != nil {
 		return false, err
 	}
 	if found && until.After(now) {
 		return true, nil
 	}
-	rl, err := m.st.LatestAgentRateLimit(ctx, name)
+	rl, err := m.st.LatestAgentRateLimit(ctx, runnerID, name)
 	if err != nil {
 		return false, err
 	}
@@ -887,13 +968,23 @@ func (m *Manager) checkBlanks(ctx context.Context, rc model.RefineContext, out O
 // rewritten, for a task an agent wrote directly (no refine run). It uses the
 // default backend and the same check as a refine run. Any failure, including
 // an unavailable backend, returns body unchanged: the write must not be lost
-// over a polish step. language "" means the server default.
-func (m *Manager) CheckTaskBlanks(ctx context.Context, language, title, body string) string {
+// over a polish step. language "" means the server default. A project with a
+// runner list uses its runners, when one is online now.
+func (m *Manager) CheckTaskBlanks(ctx context.Context, prefix, language, title, body string) string {
 	blanks := FindBlanks(body)
 	if len(blanks) == 0 {
 		return body
 	}
-	b, name, err := m.pick("")
+	projectID := ""
+	if prefix != "" {
+		p, err := m.st.GetProject(ctx, prefix)
+		if err != nil {
+			// The write itself reports it.
+			return body
+		}
+		projectID = p.ID
+	}
+	b, name, err := m.pickOn(ctx, projectID, "", model.RunnerJobAIBlanks, true)
 	if err != nil {
 		return body
 	}
@@ -901,6 +992,14 @@ func (m *Manager) CheckTaskBlanks(ctx context.Context, language, title, body str
 	if err != nil {
 		slog.Warn("task blank check failed", "err", err)
 		return body
+	}
+	if b.queued {
+		var release func()
+		b, release = m.transient(name, transientBlanks, projectID)
+		defer release()
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, shortWait)
+		defer cancel()
 	}
 	labels := make([]string, len(blanks))
 	for i, bl := range blanks {
@@ -1206,7 +1305,8 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			return nil, err
 		}
 		if *agent.Model != stored.Model {
-			if err := m.probe(ctx, model.RefineBackendClaude, *agent.Model); err != nil {
+			// Agent sessions run in the server itself.
+			if err := m.probeHere(ctx, model.RefineBackendClaude, *agent.Model); err != nil {
 				return nil, err
 			}
 		}
@@ -1309,8 +1409,32 @@ func (m *Manager) AutoStartLimit(ctx context.Context) (int, error) {
 }
 
 // probe checks that the backend's CLI can use value, reporting a refusal as
-// ErrInvalid with refine's reason.
+// ErrInvalid with refine's reason. With a default runner list a runner checks
+// it, and has to be online: somebody waits for the answer.
 func (m *Manager) probe(ctx context.Context, name, value string) error {
+	c, err := m.st.ChooseRunner(ctx, "", name, model.RunnerJobAIModel)
+	if err != nil {
+		return err
+	}
+	if !c.Queued {
+		return m.probeHere(ctx, name, value)
+	}
+	if _, _, err := m.pickOn(ctx, "", name, model.RunnerJobAIModel, true); err != nil {
+		return err
+	}
+	b, release := m.transient(name, transientModelCheck, "")
+	defer release()
+	wait, cancel := context.WithTimeout(ctx, shortWait)
+	defer cancel()
+	err = b.runner.CheckModel(wait, value)
+	if wait.Err() != nil && ctx.Err() == nil {
+		return noRunnerError("The runner " + c.Name + " did not check the model in time.")
+	}
+	return refusedModel(err)
+}
+
+// probeHere is probe with the CLI of this machine.
+func (m *Manager) probeHere(ctx context.Context, name, value string) error {
 	b := m.backend(name)
 	if b == nil {
 		return fmt.Errorf("%w: refine backend %s is not configured", ErrUnavailable, name)
@@ -1318,17 +1442,19 @@ func (m *Manager) probe(ctx context.Context, name, value string) error {
 	if b.path == "" {
 		return b.unavailableError()
 	}
-	if err := b.runner.CheckModel(ctx, value); err != nil {
-		var re *Error
-		if errors.As(err, &re) {
-			return fmt.Errorf("%w: %s", store.ErrInvalid, re.Reason)
-		}
-		return err
-	}
-	return nil
+	return refusedModel(b.runner.CheckModel(ctx, value))
 }
 
-// Recover fails refinements left running by a previous server process.
+func refusedModel(err error) error {
+	var re *Error
+	if errors.As(err, &re) {
+		return fmt.Errorf("%w: %s", store.ErrInvalid, re.Reason)
+	}
+	return err
+}
+
+// Recover fails refinements left running by a previous server process. The work
+// of the runners goes on instead.
 func (m *Manager) Recover(ctx context.Context) error {
 	comment := FailureComment(&Error{Kind: model.RefineErrorInterrupted, Reason: "The server restarted while refining."})
 	n, err := m.st.InterruptRefinements(ctx, comment)
@@ -1366,7 +1492,7 @@ func (m *Manager) Recover(ctx context.Context) error {
 	if n > 0 {
 		slog.Info("interrupted inbox sorts from a previous run", "count", n)
 	}
-	return nil
+	return m.resume(ctx)
 }
 
 // Close cancels running refinements and waits for their goroutines.

@@ -3,7 +3,6 @@ package refine
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 
@@ -14,7 +13,11 @@ import (
 // StartRelationScan records a running scan of the task on the default backend
 // and runs it in the background. A second start while one runs is ErrConflict.
 func (m *Manager) StartRelationScan(ctx context.Context, actor string, id model.DisplayID) (*model.RelationScan, error) {
-	b, name, err := m.pick("")
+	p, err := m.st.TaskProject(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	b, name, err := m.pickOn(ctx, p.ID, "", model.RunnerJobAIRelate, false)
 	if err != nil {
 		return nil, err
 	}
@@ -28,8 +31,13 @@ func (m *Manager) StartRelationScan(ctx context.Context, actor string, id model.
 	if err != nil {
 		return nil, err
 	}
+	w, err := m.beginWork(ctx, b, model.RunnerWorkScan, sc.ID, workState{ProjectID: p.ID, Backend: name, Task: id.String()})
+	if err != nil {
+		m.failRelationScan(sc.ID, asErrorOr(err, "The scan failed."))
+		return nil, err
+	}
 	m.wg.Add(1)
-	go m.runRelationScan(*sc, id, b, name)
+	go m.runRelationScan(*sc, id, b, name, w)
 	return sc, nil
 }
 
@@ -43,8 +51,9 @@ func (m *Manager) failRelationScan(id string, e *Error) {
 	}
 }
 
-func (m *Manager) runRelationScan(sc model.RelationScan, id model.DisplayID, b *backend, name string) {
+func (m *Manager) runRelationScan(sc model.RelationScan, id model.DisplayID, b *backend, name string, w *work) {
 	defer m.wg.Done()
+	defer w.release()
 	fail := func(reason string, err error) {
 		slog.Warn("relation scan failed", "scan", sc.ID, "reason", reason, "err", err)
 		detail := ""
@@ -85,15 +94,14 @@ func (m *Manager) runRelationScan(sc model.RelationScan, id model.DisplayID, b *
 		Scan:        *input,
 	})
 	if err != nil {
+		if w.parked() {
+			return
+		}
 		if m.ctx.Err() != nil {
 			m.failRelationScan(sc.ID, &Error{Kind: model.RefineErrorInterrupted, Reason: "The server stopped during the scan."})
 			return
 		}
-		var re *Error
-		if !errors.As(err, &re) {
-			re = &Error{Kind: model.RefineErrorOther, Reason: "The scan failed.", Detail: err.Error()}
-		}
-		m.failRelationScan(sc.ID, re)
+		m.failRelationScan(sc.ID, asErrorOr(err, "The scan failed."))
 		return
 	}
 	drafts := make([]store.RelationCandidateDraft, len(found))

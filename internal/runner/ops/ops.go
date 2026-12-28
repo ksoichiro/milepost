@@ -18,6 +18,7 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/binaries"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/refine"
 	"github.com/ksoichiro/milepost/internal/runner"
 )
 
@@ -48,6 +49,8 @@ type Runner struct {
 	// SkipSignIn leaves out whether the tools are signed in, for a throwaway
 	// server that must not look at the owner's accounts.
 	SkipSignIn bool
+	// AI runs the ai.* jobs.
+	AI *refine.Executor
 
 	mu   sync.Mutex
 	caps model.RunnerCapabilities
@@ -163,7 +166,10 @@ func (r *Runner) claudeSignedIn(ctx context.Context, path string) *bool {
 }
 
 // Run implements worker.Executor.
-func (r *Runner) Run(ctx context.Context, job model.RunnerClaimedJob, _ io.Writer) (json.RawMessage, error) {
+func (r *Runner) Run(ctx context.Context, job model.RunnerClaimedJob, log io.Writer, image func(context.Context, string) (model.RefineImage, error)) (json.RawMessage, error) {
+	if r.AI != nil && strings.HasPrefix(job.Kind, "ai.") {
+		return r.AI.Do(ctx, job, log, image)
+	}
 	switch job.Kind {
 	case model.RunnerJobRepoCheck:
 		var in model.RunnerRepoCheckPayload

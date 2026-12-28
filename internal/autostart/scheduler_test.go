@@ -157,7 +157,7 @@ func (f *fakeStore) removeReleased(id model.DisplayID) {
 	f.released = slices.DeleteFunc(f.released, func(c model.AutoStartCandidate) bool { return c.DisplayID == id })
 }
 
-func (f *fakeStore) AgentRateLimitRejectedUntil(_ context.Context, since time.Time, backend string) (bool, time.Time, error) {
+func (f *fakeStore) AgentRateLimitRejectedUntil(_ context.Context, since time.Time, _, backend string) (bool, time.Time, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.since = append(f.since, since)
@@ -167,7 +167,7 @@ func (f *fakeStore) AgentRateLimitRejectedUntil(_ context.Context, since time.Ti
 	return f.rejected, time.Time{}, nil
 }
 
-func (f *fakeStore) LatestAgentRateLimit(_ context.Context, backend string) (model.AgentRateLimit, error) {
+func (f *fakeStore) LatestAgentRateLimit(_ context.Context, _, backend string) (model.AgentRateLimit, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.usage[backend], nil

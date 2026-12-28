@@ -12,7 +12,8 @@ const LocalRunnerID = "local"
 
 // RunnerProtocol is the version of the runner API this build speaks. Raise it
 // when a runner has to know something new to do its work, such as a job kind.
-const RunnerProtocol = 1
+// 1 has the checks and probes, 2 adds the AI jobs.
+const RunnerProtocol = 2
 
 // RunnerProtocolSupported reports whether the server gives jobs to a runner
 // that speaks protocol p: its own number and the one before, so that the
@@ -49,6 +50,17 @@ const (
 	RunnerJobProbeVersions    = "probe.versions"
 	RunnerJobProbeCodexModels = "probe.codex_models"
 	RunnerJobProbeUsage       = "probe.usage"
+
+	RunnerJobAIRefine     = "ai.refine"
+	RunnerJobAIDifficulty = "ai.difficulty"
+	RunnerJobAIBlanks     = "ai.blanks"
+	RunnerJobAIModel      = "ai.model"
+	RunnerJobAIAnalyze    = "ai.analyze"
+	RunnerJobAIRelate     = "ai.relate"
+	RunnerJobAITranslate  = "ai.translate"
+	RunnerJobAIJudge      = "ai.judge"
+	RunnerJobAISortRead   = "ai.sort_read"
+	RunnerJobAISort       = "ai.sort"
 )
 
 // RunnerJobKind describes how the queue treats a kind of job.
@@ -61,6 +73,8 @@ type RunnerJobKind struct {
 	Tool string
 	// NeedsPath means the job works in the project's checkout.
 	NeedsPath bool
+	// MinProtocol is the first protocol that has the kind, 0 for all.
+	MinProtocol int
 }
 
 // RunnerJobKinds is the closed list of what a runner can be asked to do.
@@ -72,6 +86,17 @@ var RunnerJobKinds = map[string]RunnerJobKind{
 	RunnerJobProbeCodexModels: {Class: RunnerClassOps, Repeatable: true, Tool: "codex"},
 	// The tool of probe.usage is the backend it asks about.
 	RunnerJobProbeUsage: {Class: RunnerClassOps, Repeatable: true},
+	// The tool of an AI job is its backend. Refine reads the project's checkout.
+	RunnerJobAIRefine:     {Class: RunnerClassAI, Repeatable: true, NeedsPath: true, MinProtocol: 2},
+	RunnerJobAIDifficulty: {Class: RunnerClassAI, Repeatable: true, MinProtocol: 2},
+	RunnerJobAIBlanks:     {Class: RunnerClassAI, Repeatable: true, MinProtocol: 2},
+	RunnerJobAIModel:      {Class: RunnerClassAI, Repeatable: true, MinProtocol: 2},
+	RunnerJobAIAnalyze:    {Class: RunnerClassAI, Repeatable: true, MinProtocol: 2},
+	RunnerJobAIRelate:     {Class: RunnerClassAI, Repeatable: true, MinProtocol: 2},
+	RunnerJobAITranslate:  {Class: RunnerClassAI, Repeatable: true, MinProtocol: 2},
+	RunnerJobAIJudge:      {Class: RunnerClassAI, Repeatable: true, MinProtocol: 2},
+	RunnerJobAISortRead:   {Class: RunnerClassAI, Repeatable: true, MinProtocol: 2},
+	RunnerJobAISort:       {Class: RunnerClassAI, Repeatable: true, MinProtocol: 2},
 }
 
 // RunnerProbeKinds are the kinds the owner can start on a runner.
@@ -215,6 +240,7 @@ type RunnerJob struct {
 	ProjectPrefix   string     `json:"project_prefix,omitempty" required:"false"`
 	PinnedRunner    string     `json:"pinned_runner,omitempty" required:"false" doc:"Name of the only runner that may run it"`
 	Runner          string     `json:"runner,omitempty" required:"false" doc:"Name of the runner that claimed it last"`
+	RunnerID        string     `json:"-"`
 	State           string     `json:"state" enum:"waiting,running,succeeded,failed,canceled"`
 	Claims          int        `json:"claims"`
 	Error           string     `json:"error,omitempty" required:"false"`

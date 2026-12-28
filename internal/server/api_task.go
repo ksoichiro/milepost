@@ -148,7 +148,7 @@ func (s *server) polishAgentBody(ctx context.Context, actor, agentHeader, prefix
 	if p, err := s.st.GetProject(ctx, prefix); err == nil && p.RefineLanguage != nil {
 		lang = *p.RefineLanguage
 	}
-	*body = s.refine.CheckTaskBlanks(ctx, lang, title, *body)
+	*body = s.refine.CheckTaskBlanks(ctx, prefix, lang, title, *body)
 }
 
 func (s *server) registerTasks(api huma.API) {

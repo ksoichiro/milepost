@@ -1,11 +1,12 @@
 # milepost: agent runners on other machines
 
 Status: in progress. The owner settled the points in section 2 on the task.
-Slices 2 and 3 of section 13 are built: the interfaces with the Local Runner
+Slices 2 to 4 of section 13 are built: the interfaces with the Local Runner
 behind them (`internal/runner` lists where each one lives), the queue, runner
-registration, `milepost runner` and the operations `repo.check` and `probe.*`.
-A Remote Runner can be connected and checked, but no Refine run, AI job or agent
-session goes to it yet. Section 5.7 has what building slice 3 settled.
+registration, `milepost runner`, the operations `repo.check` and `probe.*`, and
+Refine and the other AI jobs. Agent sessions, Ask and merges do not go to a
+Remote Runner yet, and the web UI does not show runners. Sections 5.7 and 6.1
+have what building slices 3 and 4 settled.
 Section 13 lists the delivery slices, and each slice updates this line and the
 user documents for what it ships.
 
@@ -108,6 +109,8 @@ All tables are new except where noted.
 | `runner_enrollments` | Hash of a one-time code, runner, expiry, used time. |
 | `project_runners` | Project, runner, position, `repo_path` on that runner, result and time of the last path check. |
 | `runner_jobs` | See section 5. |
+| `runner_work` | One row per AI run that uses the queue, with what a restarted server needs to go on with it. See section 6.1. |
+| `agent_rate_limit_snapshots` (changed) | `runner_id` joins the primary key, `local` for the existing rows. Each machine signs in to its own account. |
 | `runner_session_tokens` | Token hash, session, runner, created and revoked time. |
 | `runner_cleanups` | Runner, worktree path, branch, reason. It has no foreign key to the task, so cleanup survives deleting the task. |
 | `agent_messages` | Messages the owner sent to a remote session: waiting, delivered or withdrawn. |
@@ -336,6 +339,58 @@ Some of today's calls sit inside requests that must not need a runner:
 
 Run logs of AI jobs are sent while the job runs, by offset, and stored in
 `refine-logs` on the server like local ones, one file per claim.
+
+### 6.1 Settled while building the AI jobs
+
+**Where work goes.** Refine, analysis and relation scan follow the runner list of
+the project. AI search, Inbox sort, the blank check of an agent's text and the
+check of a refine model follow the default list. An empty list keeps the direct
+path on the server, which writes nothing to the queue. The model of agent
+sessions is still checked on the server until slice 5, since sessions run there.
+
+**Kinds.** `ai.refine`, `ai.difficulty`, `ai.blanks`, `ai.model`, `ai.analyze`,
+`ai.relate`, `ai.translate`, `ai.judge`, `ai.sort_read` and `ai.sort`. The tool a
+job needs is its backend. Only `ai.refine` needs a path, and it always needs one:
+with a runner list and no path in it Refine is refused with the reason, and does
+not run in an empty directory. The kinds need protocol 2. A runner that speaks 1
+keeps its probes and is passed over for them.
+
+**The server decides, the runner runs.** The timeout and the models are the
+server's settings and travel in the payload. `[sort] read_tools` and
+`codex_read` are read from the configuration of the runner, because they widen
+what a CLI may do on that machine. A failure with a kind (usage limit, not signed
+in, timeout) is a successful job whose result holds the error, so the server can
+act on the kind. A failed job means that the runner could not run the step.
+
+**Resuming.** The table `runner_work` has one row per piece of work that uses the
+queue, keyed like its jobs (`refinement/<id>`). It holds what the first run knew
+and a second one could not find out again: the text the run started from, the
+backend, the backends left to switch to, whether it was automatic, and the
+number of the attempt. A backend switch writes the row before it changes the
+Refinement, and a resume starts at the attempt the row names, so it cannot take
+another path because a usage limit has passed meanwhile. The startup pass that
+fails direct work leaves rows named there alone. The row and the jobs go when the
+work is final.
+
+**Waiting.** A piece of work does not hold one of the server's `max_concurrent`
+slots, since the runner has its own (`local` has as many as `max_concurrent`).
+Automatic work of a project that no runner can take now is passed over, and does
+not use up the number of runs that one tick may start. The run counts as started when its first job
+is claimed. When no runner in the list could ever take the job (all revoked,
+without the tool, or removed from the list), the work fails with that reason
+instead of waiting for nothing.
+
+**Cancel.** Stop on a Refine run cancels its job, waiting or running, and records
+the run as stopped without waiting for the runner. Analyses, relation scans, AI
+searches and Inbox sorts have no Stop of their own. Canceling their job
+(`milepost runner cancel`) ends them with the reason "Canceled".
+
+**Usage limits.** The stored limits have a runner column, and so does the
+server's memory of a backend that reported its limit. A `probe.usage` of a runner
+stores what it read. Automatic work looks only at runners that are online.
+
+**Images.** A payload lists the images that the run shows. The runner may fetch
+those and no others, while it holds the job.
 
 ## 7. Agent sessions
 
@@ -641,6 +696,20 @@ project path with a check mark are the finished state.
 
 The same can be done with `milepost runner list`, `milepost runner add`,
 `milepost runner revoke` and `milepost project update --runner name=path`.
+
+**Default runners from the command line.** Use this once, when AI search, Inbox
+sort and the other work without a repository should also leave the server's own
+machine. `milepost runner default` prints the list. `milepost runner default
+studio local` sets it, first choice first. `milepost runner default --clear`
+empties it, and the work runs on the server directly again. It changes nothing
+for projects: each has its own list. Work that is already waiting follows the new
+list. After `--clear` it goes to the server's own machine, and ends with the
+reason when that machine does not have the tool.
+
+**What waits, from the command line.** `milepost runner jobs` lists what waits or
+runs and on which runner (`--all` adds what has ended). `milepost runner cancel
+<job ID>` cancels one. For a Refine run, Stop on the task does the same. Nothing
+has to be done when a runner comes back: it takes what waits for it.
 
 The layout of the "Runners" section and of the waiting state is a proposal. The
 owner looks at screenshots of a first version before it is final.

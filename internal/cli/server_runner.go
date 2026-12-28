@@ -10,6 +10,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/binaries"
 	"github.com/ksoichiro/milepost/internal/config"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/refine"
 	"github.com/ksoichiro/milepost/internal/runner/worker"
 	"github.com/ksoichiro/milepost/internal/server"
 	"github.com/ksoichiro/milepost/internal/store"
@@ -21,7 +22,7 @@ const localRunnerStopGrace = 5 * time.Second
 // startRunners recovers the runner queue and starts its sweep and the worker
 // that is the runner "local". The returned function stops both and waits, and
 // must be called before the store closes.
-func startRunners(parent context.Context, st *store.Store, cfg config.Config, det *binaries.Detector, login []string, logDir string) (func(), error) {
+func startRunners(parent context.Context, st *store.Store, cfg config.Config, det *binaries.Detector, login []string, logDir string, taskImages refine.ImageLoader) (func(), error) {
 	if err := st.RecoverRunnerJobs(parent); err != nil {
 		return nil, err
 	}
@@ -29,10 +30,10 @@ func startRunners(parent context.Context, st *store.Store, cfg config.Config, de
 	// The server looked for the CLIs when it started, and the owner can repeat it.
 	exec.KeepDetection = true
 	w := worker.New(worker.Options{
-		API:      worker.Local{Store: st, Log: server.RunnerLogAppender(logDir)},
+		API:      worker.Local{Store: st, Log: server.RunnerLogAppender(logDir), Images: taskImages},
 		Exec:     exec,
 		StateDir: filepath.Join(cfg.DataDir, "runner-spool"),
-		Version:  Version, MaxAI: model.DefaultRunnerMaxAI, MaxOps: model.DefaultRunnerMaxOps,
+		Version:  Version, MaxAI: max(cfg.Refine.MaxConcurrent, 1), MaxOps: model.DefaultRunnerMaxOps,
 		StopGrace: localRunnerStopGrace,
 	})
 	ctx, cancel := context.WithCancel(parent)

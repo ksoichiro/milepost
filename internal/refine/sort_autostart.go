@@ -85,6 +85,8 @@ func (a *SortAutoStarter) startDue(ctx context.Context, limit int) {
 		switch {
 		case err == nil:
 			slog.Info("inbox auto sort: started", "task", id.String())
+		case errors.Is(err, ErrNoRunner):
+			// Only this project waits, for one of its runners.
 		case errors.Is(err, ErrUnavailable):
 			// Nothing can start until the server is fixed; try again next tick.
 			return
@@ -107,6 +109,8 @@ func (a *SortAutoStarter) retrySignIn(ctx context.Context, limit int) {
 		switch {
 		case err == nil:
 			slog.Info("inbox sort sign-in retry: started", "task", r.Task.String())
+		case errors.Is(err, ErrNoRunner):
+			// Only this project waits, for one of its runners.
 		case errors.Is(err, ErrUnavailable):
 			return
 		case errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrNotFound):

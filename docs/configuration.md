@@ -140,10 +140,10 @@ set. Keep it out of `config.toml` itself, which agents may be asked to read.
 
 A runner is a machine that does work for a server elsewhere. This is being built
 in steps ([design](superpowers/specs/2026-12-27-milepost-remote-runner-design.md)).
-Today a runner can be connected, reports which of `claude`, `codex`, `git` and
-`gh` it has, and checks the repository paths you give it. Refine, Ask and agent
-sessions still run on the server's machine, also for a project that lists a
-runner.
+Today a runner reports which of `claude`, `codex`, `git` and `gh` it has, checks
+the repository paths you give it, and runs Refine, analysis, relation scans, AI
+search and Inbox sort. Ask and agent sessions still run on the server's machine,
+also for a project that lists a runner.
 
 The server needs a [token](#server-token) before you can add a runner. The
 machine must reach the server over `https`, for example through
@@ -164,6 +164,24 @@ machine must reach the server over `https`, for example through
 5. `milepost runner list` shows each runner's status and tools, and
    `milepost project show ABC` whether the path was found. A path on a machine
    that is offline shows "not checked yet" until it is back.
+
+Refine, analysis and relation scans of a project run on the first runner in its
+list that is online and has the tool. Refine also needs a path on that runner. AI
+search, Inbox sort and the other work without a repository use a list of their own:
+`milepost runner default laptop local` sets it, `milepost runner default` prints
+it, and `milepost runner default --clear` returns that work to the server's
+machine.
+
+When no runner is there, the work waits. `milepost runner jobs` lists what waits
+or runs (`--all` adds what has ended), and `milepost runner cancel <job ID>` ends
+one. Work goes on after a restart of the server. A job whose runner was lost
+starts again, and fails when that happens for the third time. For work that waits longer than you want, list a second
+runner or `local`.
+
+On the server's own machine, `[refine] max_concurrent` limits the jobs too. The
+models and timeouts are the server's settings. `[sort] read_tools` and
+`codex_read` are read from the `config.toml` of the machine that runs the job,
+because they allow a tool on that machine.
 
 `milepost runner revoke laptop` ends a runner's access. It deletes nothing on that
 machine.

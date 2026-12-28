@@ -167,6 +167,14 @@ type runnerResultInput struct {
 	Body model.RunnerJobReport
 }
 
+// runnerImageInput has the claim token in a header, which logs of the request
+// path do not show.
+type runnerImageInput struct {
+	ID         string `path:"id"`
+	Image      string `path:"image"`
+	ClaimToken string `header:"X-Milepost-Claim-Token" required:"true" doc:"The claim_token of the job"`
+}
+
 // registerRunner mounts what a runner process calls. Every operation here needs
 // the runner token, except the registration that hands it out.
 func (s *server) registerRunner(api huma.API, logDir string) {
@@ -241,6 +249,32 @@ func (s *server) registerRunner(api huma.API, logDir string) {
 				return nil, mapErr(fmt.Errorf("write run log in %s: %w", filepath.Base(logs.dir), err))
 			}
 			return &runnerLogOutput{Body: model.RunnerJobLogSize{Size: size}}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "get-runner-job-image", Method: http.MethodGet,
+		Path: runnerPrefix + "jobs/{id}/images/{image}", Summary: "An image that a claimed job shows",
+		Description: "Only images the job names can be read, and only under its current claim. 409 means that the claim is no longer current.",
+		Tags:        tags,
+		Responses: map[string]*huma.Response{"200": {Description: "The image", Content: map[string]*huma.MediaType{
+			"image/*": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}}}},
+		func(ctx context.Context, in *runnerImageInput) (*agentImageOutput, error) {
+			id, err := runnerFrom(ctx)
+			if err != nil {
+				return nil, err
+			}
+			imgs, err := s.taskImageGate()
+			if err != nil {
+				return nil, err
+			}
+			taskID, err := s.st.RunnerJobImageTask(ctx, id, in.ID, in.ClaimToken, in.Image)
+			if err != nil {
+				return nil, runnerErr(err)
+			}
+			data, mediaType, err := imgs.Open(taskID, in.Image)
+			if err != nil {
+				return nil, mapTaskImageErr(err)
+			}
+			return &agentImageOutput{ContentType: mediaType, CacheControl: "no-store", NoSniff: "nosniff", Body: data}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "report-runner-job", Method: http.MethodPost,
