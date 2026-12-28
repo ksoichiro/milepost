@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
 import type { DiskReport, DiskWorktree } from "../../api/types";
+import { agentJob } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 import { formatBytes } from "./bytes";
@@ -129,6 +130,32 @@ test("removingASessionWorktreeFinishesItsTaskKeepingTheStatusAfterConfirming", a
       body: { merge: [], status: "In Progress" },
     }),
   );
+});
+
+test("theRowLeavesTheListOnceTheFinishJobHasRemovedTheWorktree", async () => {
+  serve([row({ path: "/wt/big", session: idleSession })]);
+  let removed = false;
+  server.use(
+    http.get("*/api/v1/worktrees", () =>
+      HttpResponse.json({
+        free_bytes: 1,
+        total_bytes: 2,
+        worktrees: removed ? [] : [row({ path: "/wt/big", session: idleSession })],
+      }),
+    ),
+    // The job answers 202 first and removes the worktree afterwards.
+    http.get("*/api/v1/agent-jobs/J1", () => {
+      removed = true;
+      return HttpResponse.json(agentJob({ id: "J1", state: "succeeded" }));
+    }),
+  );
+  const user = userEvent.setup();
+  renderApp("/disk");
+
+  await user.click(await screen.findByRole("button", { name: "Remove worktree" }));
+  await user.click(screen.getByRole("button", { name: "Confirm remove" }));
+
+  await waitFor(() => expect(screen.queryByText("/wt/big")).not.toBeInTheDocument());
 });
 
 test("removingAWorktreeWithoutASessionUsesTheRemoveEndpoint", async () => {
