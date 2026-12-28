@@ -157,3 +157,16 @@ test("showsUnreviewedMergesOnMergedAndNotOnTheProjectRow", async () => {
   expect(await within(merged).findByLabelText("Unreviewed merges: 2")).toBeInTheDocument();
   expect(screen.queryByLabelText(/^Needs you/)).toBeNull();
 });
+
+test.each([
+  { where: "inAProject", currentPrefix: "MOD", route: "/p/MOD" },
+  { where: "outsideAProject", currentPrefix: undefined, route: "/preferences" },
+])("diskItemLinksToTheDiskScreenAbovePreferences_$where", async ({ currentPrefix, route }) => {
+  renderWithProviders(<ProjectMenu currentPrefix={currentPrefix} />, { route });
+
+  await userEvent.click(await screen.findByRole("button", { name: "Project menu" }));
+
+  expect(await screen.findByRole("menuitem", { name: "Disk" })).toHaveAttribute("href", "/disk");
+  const names = screen.getAllByRole("menuitem").map((item) => item.textContent);
+  expect(names.indexOf("Preferences")).toBe(names.indexOf("Disk") + 1);
+});
