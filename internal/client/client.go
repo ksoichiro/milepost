@@ -176,6 +176,20 @@ func (c *Client) ListProjects(ctx context.Context, includeArchived bool) ([]mode
 	return out, nil
 }
 
+// ListProjectSummaries is ListProjects with the fields only the list has, such
+// as the GitHub URL of the repository.
+func (c *Client) ListProjectSummaries(ctx context.Context, includeArchived bool) ([]model.ProjectSummary, error) {
+	q := url.Values{}
+	if includeArchived {
+		q.Set("include_archived", "true")
+	}
+	var out []model.ProjectSummary
+	if err := c.do(ctx, http.MethodGet, "/api/v1/projects", q, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *Client) CreateProject(ctx context.Context, in model.CreateProjectInput) (*model.Project, error) {
 	var out model.Project
 	if err := c.do(ctx, http.MethodPost, "/api/v1/projects", nil, in, &out); err != nil {

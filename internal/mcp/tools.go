@@ -236,6 +236,13 @@ type usageDocsIn struct {
 	Name string `json:"name,omitempty" jsonschema:"document to return (readme, deploy, webui or skill); omit to list them"`
 }
 
+// projectItem is a project as list_projects returns it: without the counts of
+// model.ProjectSummary, which are badges for the web UI.
+type projectItem struct {
+	model.Project
+	RepoURL string `json:"repo_url"`
+}
+
 func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext) {
 	add(s, c, "get_usage_docs", "Return milepost's own user documentation, the version embedded in this binary: how to install, "+
 		"configure (config.toml keys and environment variables), deploy and use milepost, including how each Web UI screen works (the webui document). Call it when the user asks how to use "+
@@ -250,9 +257,10 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			}
 			return result{data: map[string]any{"name": d.Name, "content": d.Content}, text: d.Content}, nil
 		})
-	add(s, c, "list_projects", "List all projects with their prefixes, the language to write in, and which one is the inbox. "+idNote,
+	add(s, c, "list_projects", "List all projects with their prefixes, the language to write in, and which one is the inbox. "+
+		"repo_url is the project's GitHub repository (empty when unknown): use it when you cannot reach repo_path, a path on the milepost server's machine. "+idNote,
 		func(ctx context.Context, c *client.Client, _ none) (result, error) {
-			ps, err := c.ListProjects(ctx, false)
+			ps, err := c.ListProjectSummaries(ctx, false)
 			if err != nil {
 				return result{}, err
 			}
@@ -263,11 +271,16 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			if st, err := c.RefineStatus(ctx); err == nil {
 				defaultLang = st.DefaultLanguage
 			}
+			out := make([]projectItem, 0, len(ps))
 			var b strings.Builder
 			for _, p := range ps {
+				out = append(out, projectItem{Project: p.Project, RepoURL: p.RepoURL})
 				fmt.Fprintf(&b, "- %s: %s", p.Prefix, p.Name)
 				if p.RepoPath != nil && *p.RepoPath != "" {
 					fmt.Fprintf(&b, " (%s)", *p.RepoPath)
+				}
+				if p.RepoURL != "" {
+					fmt.Fprintf(&b, " [repo: %s]", p.RepoURL)
 				}
 				if p.Inbox {
 					b.WriteString(" [inbox]")
@@ -281,7 +294,7 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 				}
 				b.WriteString("\n")
 			}
-			return result{items(ps), orNone(b.String())}, nil
+			return result{items(out), orNone(b.String())}, nil
 		})
 
 	add(s, c, "list_tasks", "List tasks matching a query, paginated by cursor. "+idNote+queryNote,

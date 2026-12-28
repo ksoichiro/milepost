@@ -1,12 +1,14 @@
 package server_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,10 +17,19 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/mcpoauth"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/server"
 	"github.com/ksoichiro/milepost/internal/store"
 	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
+
+// runnerOrigin is a runner whose checkouts have another origin than the
+// server's own disk shows.
+type runnerOrigin struct{ runner.Local }
+
+func (runnerOrigin) OriginURL(context.Context, string) string {
+	return "https://github.com/runner/r"
+}
 
 func TestRemoteOAuthMCP(t *testing.T) {
 	t.Parallel()
@@ -36,6 +47,15 @@ func TestRemoteOAuthMCP(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	repoDir := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "git@github.com:o/r.git"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repoDir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if _, err := st.UpdateProject(ctx, "owner", "OWNER", model.UpdateProjectInput{RepoPath: &repoDir}); err != nil {
+		t.Fatal(err)
+	}
 	const origin = "https://milepost.example"
 	const resource = origin + "/mcp"
 	const owner = "owner-test-credential"
@@ -44,7 +64,7 @@ func TestRemoteOAuthMCP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := server.New(st, server.Options{Token: owner, MCPAllowRemote: true, MCPOAuth: o})
+	h := server.New(st, server.Options{Token: owner, MCPAllowRemote: true, MCPOAuth: o, RepoReader: runnerOrigin{}})
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
 
@@ -165,6 +185,20 @@ func TestRemoteOAuthMCP(t *testing.T) {
 	}
 	if got := invoke(roSession, "list_tasks", nil, false); !strings.Contains(got, "OWNER example") || strings.Contains(got, "SECRET example") {
 		t.Fatal("task list was not grant-scoped")
+	}
+	// A remote client cannot use the server's paths, only the repository URL,
+	// which comes from the RepoReader and not from the server's disk.
+	if got := invoke(roSession, "list_projects", nil, false); !strings.Contains(got, "repo_url") || !strings.Contains(got, "https://github.com/runner/r") ||
+		strings.Contains(got, "repo_path") || strings.Contains(got, repoDir) || strings.Contains(got, "SECRET") {
+		t.Fatalf("scoped projects = %s", got)
+	}
+	for _, tool := range result.Tools {
+		if tool.Name == "list_projects" && !strings.Contains(tool.Description, "repo_url") {
+			t.Errorf("list_projects description lacks repo_url: %q", tool.Description)
+		}
+	}
+	if got := invoke(roSession, "get_usage_docs", nil, false); !strings.Contains(got, "repo_url") {
+		t.Errorf("scoped usage docs lack repo_url: %s", got)
 	}
 	invoke(roSession, "get_task", map[string]any{"id": "SECRET-1"}, true)
 	invoke(roSession, "list_milestones", map[string]any{"project": "SECRET"}, true)

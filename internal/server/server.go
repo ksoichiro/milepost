@@ -187,6 +187,9 @@ func New(st *store.Store, opts Options) http.Handler {
 		})
 	})
 
+	if opts.RepoReader == nil {
+		opts.RepoReader = runner.Local{}
+	}
 	registerAPI(r, st, opts)
 
 	defaultActor := opts.MCPActor
@@ -215,7 +218,7 @@ func New(st *store.Store, opts Options) http.Handler {
 	mounted := legacy
 	if opts.MCPOAuth != nil && opts.Token != "" && opts.MCPAllowRemote {
 		opts.MCPOAuth.Mount(root)
-		scoped := milepostmcp.NewScopedServer(opts.Version)
+		scoped := milepostmcp.NewScopedServer(opts.Version, opts.RepoReader)
 		protected := opts.MCPOAuth.Protect(mcp.NewStreamableHTTPHandler(func(_ *http.Request) *mcp.Server {
 			return scoped
 		}, &mcp.StreamableHTTPOptions{DisableLocalhostProtection: true, SessionTimeout: time.Hour}))
@@ -277,9 +280,6 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 		cfg.Servers = []*huma.Server{{URL: base}}
 	}
 	api := humachi.New(r, cfg)
-	if opts.RepoReader == nil {
-		opts.RepoReader = runner.Local{}
-	}
 
 	s := &server{st: st, backupDir: opts.BackupDir, pruneBackups: opts.PruneBackups, refine: opts.Refine,
 		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, agentReasonFunc: opts.AgentReasonFunc, binaries: opts.Binaries, usageProbe: opts.UsageProbe, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart,
