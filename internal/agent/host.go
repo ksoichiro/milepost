@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"log/slog"
 	"syscall"
 	"time"
@@ -13,6 +14,9 @@ import (
 // alone, since its pid may be reused. It reports false when the host is
 // known to still be running afterwards.
 func (m *Manager) stopHost(proc HostProcess) bool {
+	if proc.Stop != nil {
+		return proc.Stop(context.Background())
+	}
 	if proc.PID <= 0 {
 		return true
 	}
@@ -58,12 +62,17 @@ func (m *Manager) stopHost(proc HostProcess) bool {
 	return proc.Done == nil
 }
 
-func (m *Manager) spawnHost(sessionID string) (HostProcess, error) {
+// awaitPoll notes that a host is about to start for the session.
+func (m *Manager) awaitPoll(sessionID string) {
 	m.mu.Lock()
-	// A host can poll before Spawn returns, so mark it before starting it.
+	defer m.mu.Unlock()
 	m.awaitingPoll[sessionID] = struct{}{}
 	delete(m.procs, sessionID)
-	m.mu.Unlock()
+}
+
+func (m *Manager) spawnHost(sessionID string) (HostProcess, error) {
+	// A host can poll before Spawn returns, so mark it before starting it.
+	m.awaitPoll(sessionID)
 	p, err := m.cfg.Spawn(sessionID)
 	m.mu.Lock()
 	if err != nil {

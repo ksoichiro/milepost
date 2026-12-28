@@ -72,6 +72,7 @@ func (f *fakePRs) MergeCommit(context.Context, string) (string, error) { return 
 type remoteRig struct {
 	*testing.T
 	st       *store.Store
+	db       string
 	q        *remoteCalls
 	exec     *RemoteExecutor
 	gh       *fakePRs
@@ -83,6 +84,7 @@ type remoteRig struct {
 	// the job.
 	during   func(j model.RunnerClaimedJob) fate
 	ran      []string
+	notify   func(sessionID string)
 	instance string
 }
 
@@ -103,12 +105,13 @@ const (
 
 func newRemoteRig(t *testing.T) *remoteRig {
 	t.Helper()
-	st, err := storetest.Open(t.Context(), filepath.Join(t.TempDir(), "milepost.db"))
+	db := filepath.Join(t.TempDir(), "milepost.db")
+	st, err := storetest.Open(t.Context(), db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	r := &remoteRig{T: t, st: st, repo: canonical(newRepo(t)), gh: &fakePRs{state: "OPEN"}}
+	r := &remoteRig{T: t, st: st, db: db, repo: canonical(newRepo(t)), gh: &fakePRs{state: "OPEN"}}
 	p, err := st.CreateProject(t.Context(), "test", model.CreateProjectInput{Prefix: "RUN", Name: "Runners"})
 	r.must(err)
 	en, err := st.AddRunner(t.Context(), "studio")
@@ -146,8 +149,8 @@ func (r *remoteRig) restart(ctx context.Context) {
 	}
 }
 
-// start runs the runner until the test ends.
-func (r *remoteRig) start() {
+// start runs the runner until the test ends or the returned function is called.
+func (r *remoteRig) start() (stop func()) {
 	ctx, cancel := context.WithCancel(r.Context())
 	r.restart(ctx)
 	done := make(chan struct{})
@@ -166,7 +169,9 @@ func (r *remoteRig) start() {
 			}
 		}
 	}()
-	r.Cleanup(func() { cancel(); <-done })
+	stop = func() { cancel(); <-done }
+	r.Cleanup(stop)
+	return stop
 }
 
 func (r *remoteRig) work(ctx context.Context, j model.RunnerClaimedJob) {

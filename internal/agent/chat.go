@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	_ "embed"
 	"errors"
@@ -284,7 +285,7 @@ func (m *Manager) StartHelpChat(ctx context.Context, actor string, in ChatInput)
 	if _, err := m.st.GetAgentSession(ctx, a.ID); err != nil {
 		return nil, err
 	}
-	if err := m.launch(ctx, a.ID, "", nil); err != nil {
+	if err := m.launch(ctx, m.here(""), a, "", nil); err != nil {
 		return nil, err
 	}
 	return m.Session(context.WithoutCancel(ctx), a.ID)
@@ -334,18 +335,24 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 	if err != nil {
 		return nil, err
 	}
-	if err := m.ensureCheckout(ctx, p); err != nil {
+	runnerID, err := m.chatRunner(ctx, p, cmp.Or(in.Backend, model.AgentBackendClaude))
+	if err != nil {
 		return nil, err
 	}
-	repo := ""
-	if p.RepoPath != nil {
-		repo = *p.RepoPath
-	}
-	if err := m.checkChatDir(ctx, p.ID, repo); err != nil {
-		return nil, err
-	}
-	if m.cfg.Spawn == nil {
-		return nil, errors.New("agent sessions have no host spawner")
+	if runnerID == model.LocalRunnerID {
+		if err := m.ensureCheckout(ctx, p); err != nil {
+			return nil, err
+		}
+		repo := ""
+		if p.RepoPath != nil {
+			repo = *p.RepoPath
+		}
+		if err := m.checkChatDir(ctx, p.ID, repo); err != nil {
+			return nil, err
+		}
+		if err := m.needSpawner(m.here(repo)); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := m.checkPendingImages(p.ID, in.ImageIDs); err != nil {
 		return nil, err
@@ -370,16 +377,25 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 	defer release()
 	// The row is visible before the slot is taken, so a delete may have won the
 	// race. Starting a host for a deleted chat would leave it running.
-	if _, err := m.st.GetAgentSession(ctx, a.ID); err != nil {
+	if runnerID != model.LocalRunnerID {
+		if err := m.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{RunnerID: &runnerID}); err != nil {
+			return nil, err
+		}
+	}
+	if a, err = m.st.GetAgentSession(ctx, a.ID); err != nil {
+		return nil, err
+	}
+	pl, err := m.sessionPlace(ctx, a)
+	if err != nil {
 		return nil, err
 	}
 	// After the store has accepted the task, so a refused one costs no fetch.
 	// The chat is told to compare the task with origin, not with whatever
 	// the checkout last fetched.
-	if in.Task != "" && repo != "" {
-		m.cfg.Worktrees.Fetch(ctx, repo)
+	if in.Task != "" && pl.repo != "" {
+		pl.worktrees.Fetch(ctx, pl.repo)
 	}
-	if err := m.launch(ctx, a.ID, "", nil); err != nil {
+	if err := m.launch(ctx, pl, a, pl.repo, nil); err != nil {
 		return nil, err
 	}
 	return m.Session(context.WithoutCancel(ctx), a.ID)

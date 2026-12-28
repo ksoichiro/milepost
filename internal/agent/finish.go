@@ -781,6 +781,10 @@ func (m *Manager) waitHostGone(ctx context.Context, sessionID string, wake <-cha
 	defer tick.Stop()
 	for {
 		cur, err := m.st.GetAgentSession(ctx, sessionID)
+		if errors.Is(err, store.ErrNotFound) {
+			// A start that was canceled leaves no session.
+			return true
+		}
 		if err != nil {
 			slog.Warn("read agent session at finish", "session", sessionID, "err", err)
 			return false

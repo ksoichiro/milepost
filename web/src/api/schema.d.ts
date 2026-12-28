@@ -2769,6 +2769,8 @@ export interface components {
              * @enum {string}
              */
             resume_kind?: "usage_limit" | "sign_in" | "";
+            /** @description The runner the session is on: local for the server's own machine, empty while the start waits for a runner */
+            runner_id?: string;
             state: string;
             state_detail: string;
             /** @description The task a chat asks about; null for a task session and for a plain project chat */

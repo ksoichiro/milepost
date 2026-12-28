@@ -472,3 +472,32 @@ var RunnerJobStates = []string{RunnerJobWaiting, RunnerJobRunning, RunnerJobSucc
 
 // ValidRunnerProbeKind reports whether kind can be started by the owner.
 func ValidRunnerProbeKind(kind string) bool { return slices.Contains(RunnerProbeKinds, kind) }
+
+// Steps of a RunnerCleanup: under which condition the worktree is removed.
+const (
+	// CleanupMerged removes the worktree and the branch, which was merged into
+	// Target.
+	CleanupMerged = "merged"
+	// CleanupPRMerged removes the worktree and the branch, whose pull request
+	// was merged at the commit Target.
+	CleanupPRMerged = "pr_merged"
+	// CleanupKeepBranch removes the worktree and leaves the branch.
+	CleanupKeepBranch = "keep_branch"
+	// CleanupForce removes the worktree and the branch, whatever they contain.
+	CleanupForce = "force"
+)
+
+// RunnerCleanup is a worktree on a Remote Runner that is no longer needed and
+// waits for its runner to be removed.
+type RunnerCleanup struct {
+	ID           string
+	RunnerID     string
+	ProjectID    string
+	SessionID    string
+	RepoPath     string
+	WorktreePath string
+	Branch       string
+	Step         string
+	Target       string
+	Reason       string
+}

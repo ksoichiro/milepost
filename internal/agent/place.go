@@ -1,0 +1,118 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/runner"
+	"github.com/ksoichiro/milepost/internal/store"
+)
+
+// place is the machine a session or a project's work is on: the server's own,
+// or a Remote Runner's. The steps of the manager are the same on both.
+type place struct {
+	// repo is the repository's path on that machine. It is empty while no
+	// runner has taken a start.
+	repo      string
+	worktrees WorktreeRunner
+	repos     runner.RepoReader
+	git       LocalGit
+	github    GitHub
+	check     BranchChecker
+	// q is nil for the server's own machine.
+	q *remoteCalls
+}
+
+func (p *place) remote() bool { return p.q != nil }
+
+// here is the server's own machine.
+func (m *Manager) here(repo string) *place {
+	return &place{repo: repo, worktrees: m.cfg.Worktrees, repos: m.cfg.RepoReader, git: m.localGit(), github: m.github(), check: m.cfg.MergeCheck}
+}
+
+// there is a Remote Runner. An empty runnerID leaves it to the project's list
+// which one does the work.
+func (m *Manager) there(projectID, runnerID, repo string) *place {
+	q := &remoteCalls{st: m.st, projectID: projectID, runnerID: runnerID, wait: m.cfg.RemoteWait}
+	return &place{repo: repo, worktrees: RemoteWorktrees{q}, repos: RemoteRepo{q}, git: RemoteGit{q}, github: RemoteGitHub{q}, check: RemoteCheck{q}, q: q}
+}
+
+// sessionPlace is where a session's worktree and host are.
+func (m *Manager) sessionPlace(ctx context.Context, a *model.AgentSession) (*place, error) {
+	if a.RunnerID != model.LocalRunnerID {
+		return m.there(a.ProjectID, a.RunnerID, a.RunnerRepoPath), nil
+	}
+	repo, err := m.st.AgentSessionRepo(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	return m.here(repo), nil
+}
+
+// projectPlace is where new work of a project goes. tool is what the runner
+// needs for it, empty when git is enough. A project without a runner list
+// works on the server's own machine, without the queue.
+func (m *Manager) projectPlace(ctx context.Context, p *model.Project, tool string) (*place, error) {
+	if m.cfg.RemoteSessions {
+		c, err := m.st.ChooseRunner(ctx, p.ID, tool, model.RunnerJobWorktreeCreate)
+		if err != nil {
+			return nil, err
+		}
+		if c.Queued {
+			if c.RunnerID == "" {
+				return nil, fmt.Errorf("%w: %s", store.ErrInvalid, c.Reason)
+			}
+			pl := m.there(p.ID, "", "")
+			pl.q.tool = tool
+			return pl, nil
+		}
+	}
+	if p.RepoPath == nil || *p.RepoPath == "" {
+		return nil, fmt.Errorf("%w: project %s has no repository path", store.ErrInvalid, p.Prefix)
+	}
+	return m.here(*p.RepoPath), nil
+}
+
+// checkPlace refuses a repository outside of the directory the server is
+// limited to. The limit is about the server's own files.
+func (m *Manager) checkPlace(p *place) error {
+	if p.remote() {
+		return nil
+	}
+	return m.checkRepoPath(p.repo)
+}
+
+// launchHost starts the host of a session, whose agent works in dir. It
+// returns once the host's process exists, which on a Remote Runner can take
+// until that machine is back.
+func (m *Manager) launchHost(ctx context.Context, p *place, a *model.AgentSession, dir string) (HostProcess, error) {
+	if !p.remote() {
+		return m.spawnHost(a.ID)
+	}
+	m.awaitPoll(a.ID)
+	hosts := RemoteHosts{p.q}
+	// Asked for apart from the start, which may have been canceled.
+	proc := HostProcess{Stop: func(ctx context.Context) bool {
+		return RemoteHosts{m.there(a.ProjectID, p.q.runner(), p.repo).q}.Stop(ctx, a.ID) == nil
+	}}
+	if err := hosts.Launch(ctx, a.ID, dir, a.Backend); err != nil {
+		m.mu.Lock()
+		delete(m.awaitingPoll, a.ID)
+		m.mu.Unlock()
+		return proc, err
+	}
+	return proc, nil
+}
+
+// needSpawner says that this server cannot start hosts itself.
+func (m *Manager) needSpawner(p *place) error {
+	if p.remote() || m.cfg.Spawn != nil {
+		return nil
+	}
+	return errors.New("agent sessions have no host spawner")
+}
+
+// offline reports whether err means that the runner could not be asked now.
+func offline(err error) bool { return errors.Is(err, store.ErrUnavailable) }

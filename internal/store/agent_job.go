@@ -13,7 +13,7 @@ import (
 
 const (
 	agentJobCols = `j.id, j.task_id, p.prefix || '-' || t.number, j.kind, j.state, j.actor, j.request, j.result,
-		j.created_at, j.finished_at`
+		j.created_at, j.finished_at, j.plan`
 	agentJobFrom   = ` FROM agent_jobs j JOIN tasks t ON t.id = j.task_id JOIN projects p ON p.id = t.project_id`
 	defaultJobList = 50
 )
@@ -41,9 +41,9 @@ func nonNil(s []string) []string {
 
 func scanAgentJob(r rowScanner) (*model.AgentJob, error) {
 	var j model.AgentJob
-	var req, res, created string
+	var req, res, created, plan string
 	var finished sql.NullString
-	if err := r.Scan(&j.ID, &j.TaskID, &j.DisplayID, &j.Kind, &j.State, &j.Actor, &req, &res, &created, &finished); err != nil {
+	if err := r.Scan(&j.ID, &j.TaskID, &j.DisplayID, &j.Kind, &j.State, &j.Actor, &req, &res, &created, &finished, &plan); err != nil {
 		return nil, err
 	}
 	var rq agentJobRequest
@@ -56,6 +56,9 @@ func scanAgentJob(r rowScanner) (*model.AgentJob, error) {
 	}
 	j.Merge, j.Status, j.SessionID = nonNil(rq.Merge), rq.Status, rq.SessionID
 	j.Merged, j.KeptWorktrees, j.Error = nonNil(rs.Merged), nonNil(rs.KeptWorktrees), rs.Error
+	if plan != "" {
+		j.Plan = json.RawMessage(plan)
+	}
 	var err error
 	if j.CreatedAt, err = parseTime(created); err != nil {
 		return nil, err
@@ -198,7 +201,8 @@ func (s *Store) ListAgentJobs(ctx context.Context, f model.AgentJobFilter) ([]mo
 }
 
 // FailRunningAgentJobs marks every running job failed with reason, for jobs
-// whose worker died with the server. It returns how many changed.
+// whose worker died with the server. A job with a plan goes on instead. It
+// returns how many changed.
 func (s *Store) FailRunningAgentJobs(ctx context.Context, reason string) (int, error) {
 	var n int
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
@@ -206,7 +210,7 @@ func (s *Store) FailRunningAgentJobs(ctx context.Context, reason string) (int, e
 		if err != nil {
 			return err
 		}
-		r, err := tx.Exec(`UPDATE agent_jobs SET state = ?, result = ?, finished_at = ? WHERE state = ?`,
+		r, err := tx.Exec(`UPDATE agent_jobs SET state = ?, result = ?, finished_at = ? WHERE state = ? AND plan = ''`,
 			model.AgentJobFailed, string(res), nowString(), model.AgentJobRunning)
 		if err != nil {
 			return err
@@ -216,4 +220,34 @@ func (s *Store) FailRunningAgentJobs(ctx context.Context, reason string) (int, e
 		return err
 	})
 	return n, err
+}
+
+// SaveAgentJobPlan stores what the owner of a running job needs to go on with
+// it after a restart of the server.
+func (s *Store) SaveAgentJobPlan(ctx context.Context, jobID string, plan any) error {
+	b, err := json.Marshal(plan)
+	if err != nil {
+		return fmt.Errorf("encode agent job plan: %w", err)
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		r, err := tx.Exec(`UPDATE agent_jobs SET plan = ? WHERE id = ? AND state = ?`, string(b), jobID, model.AgentJobRunning)
+		if err != nil {
+			return fmt.Errorf("save agent job plan: %w", err)
+		}
+		if n, err := r.RowsAffected(); err != nil || n > 0 {
+			return err
+		}
+		return fmt.Errorf("%w: no running agent job %s", ErrConflict, jobID)
+	})
+}
+
+// PlannedAgentJobs returns the running jobs that have a plan, the oldest first.
+func (s *Store) PlannedAgentJobs(ctx context.Context) ([]model.AgentJob, error) {
+	var out []model.AgentJob
+	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
+		out, err = queryAll(tx, `SELECT `+agentJobCols+agentJobFrom+` WHERE j.state = ? AND j.plan <> '' ORDER BY j.created_at, j.id`,
+			scanAgentJob, model.AgentJobRunning)
+		return err
+	})
+	return out, err
 }

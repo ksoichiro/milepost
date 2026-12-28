@@ -78,6 +78,10 @@ type AgentSession struct {
 	ResumeAt       *time.Time `json:"resume_at" doc:"When the server resumes the session after the usage limit or a failed sign-in, null when none is pending or auto resume is off"`
 	ResumeKind     string     `json:"resume_kind" required:"false" enum:"usage_limit,sign_in," doc:"Why the session is waiting to resume: usage_limit or sign_in; empty when no resume is pending"`
 	Attention      string     `json:"attention" doc:"Why milepost stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise"`
+	// RunnerID is empty while a start waits for a runner to take it.
+	RunnerID string `json:"runner_id" required:"false" doc:"The runner the session is on: local for the server's own machine, empty while the start waits for a runner"`
+	// RunnerRepoPath is where the repository is on a Remote Runner.
+	RunnerRepoPath string `json:"-"`
 	// PreviewURL is filled by the server from the worktree's preview and is
 	// never stored.
 	PreviewURL *string `json:"preview_url"`
@@ -180,6 +184,9 @@ type NewAgentSession struct {
 	PromptImages []string
 	// Trigger is AgentTriggerManual or AgentTriggerSchedule; empty means manual.
 	Trigger string
+	// WaitsForRunner is set for a session on a Remote Runner: which one is not
+	// known until a runner has made the worktree.
+	WaitsForRunner bool
 }
 
 // NewAgentChat holds the values chosen when a chat is created.
@@ -313,6 +320,8 @@ type AgentSessionUpdate struct {
 	Branch       *string
 	BaseCommit   *string
 	FinishedAt   *time.Time
+	// RunnerID also stores the path of the repository on that runner.
+	RunnerID *string
 	// ClearFinishedAt sets finished_at back to null (a continued session).
 	ClearFinishedAt bool
 	// RetrySignIn schedules a restart of a task session that failed to start

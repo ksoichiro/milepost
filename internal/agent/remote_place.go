@@ -81,7 +81,11 @@ func (r RemoteWorktrees) Fetch(ctx context.Context, repo string) {
 }
 
 func (r RemoteWorktrees) create(ctx context.Context, in worktreeInput) (worktreeOutput, error) {
-	return ask[worktreeOutput](ctx, r.q, model.RunnerJobWorktreeCreate, in)
+	c := remoteCall[worktreeOutput]{kind: model.RunnerJobWorktreeCreate, in: in}
+	if r.q.runner() == "" {
+		c.tool = r.q.tool
+	}
+	return callRemote(ctx, r.q, c)
 }
 
 // EnsureInitialCommit implements WorktreeRunner.

@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Agent job kinds and states.
 const (
@@ -29,6 +32,9 @@ type AgentJob struct {
 	Error         string     `json:"error" doc:"Empty unless the job failed"`
 	CreatedAt     time.Time  `json:"created_at"`
 	FinishedAt    *time.Time `json:"finished_at"`
+	// Plan is what the worker of the job goes on from after a restart of the
+	// server. It is empty for a job that fails with the server.
+	Plan json.RawMessage `json:"-"`
 }
 
 // AgentJobFilter selects jobs, newest first. A zero Limit means 50.
