@@ -10,6 +10,8 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/client"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/runner"
+	"github.com/ksoichiro/milepost/internal/server"
 )
 
 func apiStatus(t *testing.T, err error) int {
@@ -324,6 +326,34 @@ func TestListProjectsReturnsRepoURL(t *testing.T) {
 	}
 	if urls["GHP"] != "https://github.com/o/r" || urls["NOR"] != "" || urls["NOP"] != "" {
 		t.Fatalf("repo urls = %v", urls)
+	}
+}
+
+// otherOrigin is a runner that reads origins from somewhere else.
+type otherOrigin struct{ runner.Local }
+
+func (otherOrigin) OriginURL(_ context.Context, repo string) string {
+	return "https://github.com/other" + repo
+}
+
+func TestListProjectsAsksTheRepoReader(t *testing.T) {
+	t.Parallel()
+	ts, c := newTestServer(t, func(o *server.Options) { o.RepoReader = otherOrigin{} })
+	dir := t.TempDir()
+	if _, err := c.CreateProject(t.Context(), model.CreateProjectInput{Prefix: "GHP", Name: "Gh", RepoPath: &dir}); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Get(ts.URL + "/api/v1/projects")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var ps []model.ProjectSummary
+	if err := json.NewDecoder(resp.Body).Decode(&ps); err != nil {
+		t.Fatal(err)
+	}
+	if len(ps) != 1 || ps[0].RepoURL != "https://github.com/other"+dir {
+		t.Fatalf("projects = %+v", ps)
 	}
 }
 

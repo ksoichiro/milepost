@@ -67,6 +67,9 @@ type Config struct {
 	// agent_auto_resume setting. The server persists the same value in the
 	// store at startup, where task reads apply it.
 	AgentAutoResume bool
+	// Workspace prepares the directories runs read; nil means the server's own
+	// machine.
+	Workspace Workspace
 }
 
 // Limits on the images one run carries. Each image is already bounded by the
@@ -152,6 +155,9 @@ type runHandle struct {
 func NewManager(st *store.Store, r Runner, cfg Config, unavailableReason string) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
 	def := cmp.Or(cfg.Backend, model.RefineBackendClaude)
+	if cfg.Workspace == nil {
+		cfg.Workspace = &localWorkspace{}
+	}
 	return &Manager{
 		st: st, cfg: cfg, defaultBackend: def,
 		backends: map[string]*backend{def: {runner: r, path: cfg.ClaudePath, reason: unavailableReason}},
@@ -160,7 +166,7 @@ func NewManager(st *store.Store, r Runner, cfg Config, unavailableReason string)
 		limited:     map[string]time.Time{},
 		runs:        map[string]*runHandle{},
 		now:         time.Now,
-		snapshot:    (&snapshotter{}).Take,
+		snapshot:    cfg.Workspace.Snapshot,
 		markStarted: st.MarkRefinementProcessStarted,
 		succeed:     st.SucceedRefinementLabeled,
 	}
@@ -266,18 +272,11 @@ func (m *Manager) pick(name string) (*backend, string, error) {
 }
 
 // checkRepo reports a repo_path that is set but is not a directory.
-func checkRepo(path string) error {
+func (m *Manager) checkRepo(ctx context.Context, path string) error {
 	if path == "" {
 		return nil
 	}
-	fi, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-	if !fi.IsDir() {
-		return errors.New("not a directory")
-	}
-	return nil
+	return m.cfg.Workspace.CheckRepo(ctx, path)
 }
 
 // Start records a running refinement on the default backend and runs it in the
@@ -321,7 +320,7 @@ func (m *Manager) start(ctx context.Context, actor string, id model.DisplayID, n
 		}
 	}
 	if p.RepoPath != nil {
-		if err := checkRepo(*p.RepoPath); err != nil {
+		if err := m.checkRepo(ctx, *p.RepoPath); err != nil {
 			return nil, fmt.Errorf("%w: repo_path %s: %v", store.ErrInvalid, *p.RepoPath, err)
 		}
 	}
@@ -357,7 +356,7 @@ func (m *Manager) RetryAuto(ctx context.Context, retry store.SignInRetry) (*mode
 		return nil, err
 	}
 	if p.RepoPath != nil {
-		if err := checkRepo(*p.RepoPath); err != nil {
+		if err := m.checkRepo(ctx, *p.RepoPath); err != nil {
 			return nil, fmt.Errorf("%w: repo_path %s: %v", store.ErrInvalid, *p.RepoPath, err)
 		}
 	}
@@ -444,7 +443,7 @@ func (m *Manager) run(ctx context.Context, rc model.RefineContext, b *backend, n
 		return
 	}
 
-	if err := checkRepo(rc.RepoPath); err != nil {
+	if err := m.checkRepo(ctx, rc.RepoPath); err != nil {
 		m.fail(rc.RefinementID, &Error{
 			Kind: model.RefineErrorRepoMissing, Reason: "Repository path " + rc.RepoPath + " does not exist.",
 			Detail: err.Error(),
@@ -456,21 +455,18 @@ func (m *Manager) run(ctx context.Context, rc model.RefineContext, b *backend, n
 		return
 	}
 
-	workDir := rc.RepoPath
 	var snap Snapshot
-	if workDir != "" {
+	if rc.RepoPath != "" {
 		snap = m.snapshot(ctx, rc.RepoPath)
-		defer snap.Close()
-		workDir = snap.Dir
 	} else {
-		d, err := os.MkdirTemp("", "milepost-refine-")
-		if err != nil {
+		var err error
+		if snap, err = m.cfg.Workspace.Empty(ctx); err != nil {
 			m.fail(rc.RefinementID, &Error{Kind: model.RefineErrorOther, Reason: "Refine failed.", Detail: err.Error()})
 			return
 		}
-		defer func() { _ = os.RemoveAll(d) }()
-		workDir = d
 	}
+	defer snap.Close()
+	workDir := snap.Dir
 	if rc.Language == "" {
 		rc.Language = m.cfg.Language
 	}
@@ -778,6 +774,23 @@ func (m *Manager) configModel(name string) string {
 type difficultyClassifier interface {
 	ClassifyDifficulty(context.Context, Input, string) (string, error)
 }
+
+// The manager finds the optional interfaces by type assertion, so a method that
+// went missing would turn the feature off without an error.
+var (
+	_ Runner               = (*ClaudeRunner)(nil)
+	_ Runner               = (*CodexRunner)(nil)
+	_ difficultyClassifier = (*ClaudeRunner)(nil)
+	_ difficultyClassifier = (*CodexRunner)(nil)
+	_ Searcher             = (*ClaudeRunner)(nil)
+	_ Searcher             = (*CodexRunner)(nil)
+	_ Analyzer             = (*ClaudeRunner)(nil)
+	_ Analyzer             = (*CodexRunner)(nil)
+	_ Relater              = (*ClaudeRunner)(nil)
+	_ Relater              = (*CodexRunner)(nil)
+	_ Sorter               = (*ClaudeRunner)(nil)
+	_ Sorter               = (*CodexRunner)(nil)
+)
 
 func (m *Manager) lightModel(ctx context.Context, name string) (string, error) {
 	stored, err := m.st.RefineLightModel(ctx, name)

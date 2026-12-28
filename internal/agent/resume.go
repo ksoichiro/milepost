@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/ksoichiro/milepost/internal/agent/stream"
@@ -81,6 +79,15 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession, restar
 	upd := model.AgentSessionUpdate{}
 	var recreated *Worktree
 	var warnings []string
+	var tree WorktreeState
+	if !a.Help && a.Kind != model.AgentKindChat {
+		var err error
+		// Not knowing is not the same as gone: making the worktree again could
+		// leave the work of this one behind.
+		if tree, err = m.cfg.Worktrees.Check(bg, a.WorktreePath); err != nil {
+			return err
+		}
+	}
 	switch {
 	case a.Help:
 		// A help chat has no repository, only its empty directory.
@@ -95,10 +102,10 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession, restar
 		if err != nil {
 			return err
 		}
-		if err := m.checkChatDir(a.ProjectID, repo); err != nil {
+		if err := m.checkChatDir(bg, a.ProjectID, repo); err != nil {
 			return err
 		}
-	case a.State == model.AgentFinished || !isDir(a.WorktreePath):
+	case a.State == model.AgentFinished || !tree.Dir:
 		repo, err := m.st.AgentSessionRepo(bg, a.ID)
 		if err != nil {
 			return err
@@ -113,7 +120,7 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession, restar
 		// without .git, which hooks of the agent wrote after the removal: an
 		// agent started there finds no repository and makes a worktree of its
 		// own that Merge never sees.
-		if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() || !exists(filepath.Join(a.WorktreePath, ".git")) {
+		if !tree.Dir || !tree.Git {
 			if err := m.checkRepoPath(repo); err != nil {
 				return err
 			}
@@ -141,10 +148,6 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession, restar
 			}
 			warnings = append(moved, warnings...)
 			upd.WorktreePath, upd.Branch, upd.BaseCommit = &wt.Path, &wt.Branch, &wt.BaseCommit
-		}
-	default:
-		if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() {
-			return fmt.Errorf("%w: the worktree %s is gone", store.ErrInvalid, a.WorktreePath)
 		}
 	}
 	starting, empty, now := model.AgentStarting, "", time.Now()

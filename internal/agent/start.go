@@ -90,7 +90,7 @@ func (m *Manager) prepareStart(ctx context.Context, id model.DisplayID, in Start
 	}
 	// The path was checked when it was saved, but the directory may have
 	// moved since. This is a filesystem fact, not a store rule.
-	if fi, err := os.Stat(repo); err != nil || !fi.IsDir() {
+	if m.cfg.RepoReader.CheckDir(ctx, repo) != nil {
 		return nil, nil, "", nil, nil, fmt.Errorf("%w: repository path %s is not a directory on the server", store.ErrInvalid, repo)
 	}
 	unlock, ok := m.lockStart(d.ID)

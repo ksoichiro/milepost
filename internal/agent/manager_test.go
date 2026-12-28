@@ -159,6 +159,13 @@ func newSerialStartEnv(t *testing.T, startWait time.Duration, tune func(*agent.M
 	return e
 }
 
+// setGit replaces the git the test's worktrees run.
+func setGit(c *agent.ManagerConfig, git func(ctx context.Context, dir string, args ...string) (string, error)) {
+	w := c.Worktrees.(agent.Worktrees)
+	w.Git = git
+	c.Worktrees = w
+}
+
 // hostSpawner runs host.Run in a goroutine, as the real spawner runs the host
 // process. The hosts are stopped and waited for when the test ends.
 func hostSpawner(t *testing.T) func(serverURL func() string) agent.Spawner {

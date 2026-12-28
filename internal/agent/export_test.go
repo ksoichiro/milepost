@@ -42,6 +42,9 @@ func (m *Manager) AnsweringCount(sessionID string) int {
 // RemovePendingImages runs the sweep of unsent first-prompt images.
 func (m *Manager) RemovePendingImages(maxAge time.Duration) { m.removePendingImages(maxAge) }
 
+// MergeCheck returns the checker the manager runs auto-merge checks with.
+func (m *Manager) MergeCheck() BranchChecker { return m.cfg.MergeCheck }
+
 func (m *Manager) SetMergeCheck(c MergeCheck) { m.cfg.MergeCheck = c }
 
 // SetAutoMergeClock replaces the clock the auto-merge reads its wait times from.

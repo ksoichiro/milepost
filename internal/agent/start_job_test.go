@@ -136,7 +136,7 @@ func TestStartAsyncChecksBeforeAnyRow(t *testing.T) {
 
 func TestStartAsyncWorktreeFailure(t *testing.T) {
 	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
-		c.Worktrees.Git = func(context.Context, string, ...string) (string, error) { return "", fmt.Errorf("no git today") }
+		setGit(c, func(context.Context, string, ...string) (string, error) { return "", fmt.Errorf("no git today") })
 	}, hostSpawner(t))
 	acc, err := startAsync(t, e, agent.StartInput{Prompt: "hello"})
 	if err != nil {
@@ -205,12 +205,12 @@ func gatedWorktreeEnv(t *testing.T, gate, entered chan struct{}) *startEnv {
 	return newStartEnv(t, 10*time.Second, func(c *agent.ManagerConfig) {
 		// The restart grace is over, so the sweep judges the host by its silence.
 		c.StartedAt = time.Now().Add(-time.Hour)
-		c.Worktrees.Git = func(ctx context.Context, dir string, args ...string) (string, error) {
+		setGit(c, func(ctx context.Context, dir string, args ...string) (string, error) {
 			once.Do(func() { close(entered) })
 			<-gate
 			out, err := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output()
 			return string(out), err
-		}
+		})
 	}, hostSpawner(t))
 }
 
@@ -344,10 +344,10 @@ func TestStartEndpointFailureArrivesInJob(t *testing.T) {
 func TestStartAsyncFailureWakesSessionSubscribers(t *testing.T) {
 	release := make(chan struct{})
 	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
-		c.Worktrees.Git = func(context.Context, string, ...string) (string, error) {
+		setGit(c, func(context.Context, string, ...string) (string, error) {
 			<-release
 			return "", fmt.Errorf("no git today")
-		}
+		})
 	}, hostSpawner(t))
 	acc, err := startAsync(t, e, agent.StartInput{Prompt: "hello"})
 	if err != nil {

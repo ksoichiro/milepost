@@ -1,11 +1,16 @@
 package refine
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 func git(t *testing.T, dir string, args ...string) string {
@@ -137,5 +142,69 @@ func TestSnapshotNotAGitRepositoryReadsTheDirectory(t *testing.T) {
 	snap.Close()
 	if _, err := os.Stat(dir); err != nil {
 		t.Errorf("Close removed the repository: %v", err)
+	}
+}
+
+// fakeWorkspace is a workspace on another machine: its directories are not
+// made by this package.
+type fakeWorkspace struct {
+	dir      string
+	checkErr error
+	calls    chan string
+}
+
+func (w *fakeWorkspace) CheckRepo(context.Context, string) error { return w.checkErr }
+
+func (w *fakeWorkspace) take(what string) Snapshot {
+	w.calls <- what
+	return Snapshot{Dir: w.dir, Release: func() { w.calls <- "release" }}
+}
+
+func (w *fakeWorkspace) Snapshot(_ context.Context, repo string) Snapshot {
+	return w.take("snapshot " + repo)
+}
+
+func (w *fakeWorkspace) Empty(context.Context) (Snapshot, error) { return w.take("empty"), nil }
+
+func TestRunReadsTheConfiguredWorkspace(t *testing.T) {
+	for _, withRepo := range []bool{true, false} {
+		s := newStore(t)
+		repo, want := t.TempDir(), "empty"
+		in := model.CreateProjectInput{Prefix: "WSP", Name: "Workspace"}
+		if withRepo {
+			in.RepoPath, want = &repo, "snapshot "+repo
+		}
+		if _, err := s.CreateProject(t.Context(), "owner", in); err != nil {
+			t.Fatal(err)
+		}
+		task, err := s.CreateTask(t.Context(), "owner", "WSP", model.CreateTaskInput{Title: "x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := model.ParseDisplayID(task.DisplayID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := newFakeRunner()
+		w := &fakeWorkspace{dir: t.TempDir(), calls: make(chan string, 4)}
+		m := NewManager(s, f, Config{ClaudePath: "/usr/bin/claude", MaxConcurrent: 1, Workspace: w}, "")
+		t.Cleanup(m.Close)
+		if _, err := m.Start(t.Context(), "owner", id); err != nil {
+			t.Fatal(err)
+		}
+		c := f.next(t)
+		if got := <-w.calls; got != want || c.workDir != w.dir {
+			t.Errorf("workspace call = %q in %s, want %q in %s", got, c.workDir, want, w.dir)
+		}
+		c.reply <- result{out: Output{Title: "t", Body: "b"}}
+		waitState(t, s, id, model.RefinementSucceeded)
+		waitFor(t, "release", func() bool { return len(w.calls) == 1 })
+
+		if withRepo {
+			w.checkErr = errors.New("not here")
+			if _, err := m.Start(t.Context(), "owner", id); !errors.Is(err, store.ErrInvalid) {
+				t.Errorf("Start with a missing repository = %v, want ErrInvalid", err)
+			}
+		}
 	}
 }

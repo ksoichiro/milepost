@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"os"
 	"time"
 
 	"github.com/ksoichiro/milepost/internal/model"
@@ -114,7 +113,7 @@ func (m *Manager) cleanWorktree(ctx context.Context, listed *model.AgentSession,
 		!m.hostGone(a, time.Now()) || m.hostAlive(a.ID) || m.isProvisioning(a.ID) {
 		return
 	}
-	if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() {
+	if st, err := m.cfg.Worktrees.Check(ctx, a.WorktreePath); err != nil || !st.Dir {
 		return
 	}
 	// A large tree can take a while, and the claims above are held meanwhile.

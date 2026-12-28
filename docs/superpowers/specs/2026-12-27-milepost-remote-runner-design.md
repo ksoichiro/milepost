@@ -1,8 +1,11 @@
 # milepost: agent runners on other machines
 
-Status: design. The owner settled the points in section 2 on the task. Nothing
-here is built yet. Section 13 lists the delivery slices, and each slice updates
-this line and the user documents for what it ships.
+Status: in progress. The owner settled the points in section 2 on the task.
+Slice 2 of section 13 is built: the interfaces for AI runs, repository and
+GitHub operations and session hosts, with the Local Runner behind them
+(`internal/runner` lists where each one lives). No Remote Runner exists yet.
+Section 13 lists the delivery slices, and each slice updates this line and the
+user documents for what it ships.
 
 ## 1. Intent
 
