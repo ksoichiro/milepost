@@ -350,10 +350,10 @@ export function taskRefetchIntervalFor(task: Schemas["TaskDetail"] | undefined):
   return false;
 }
 
-export function useTask(id: string) {
+export function useTask(id: string, pollInterval?: number) {
   return useQuery({
     ...taskQueryOptions(id),
-    refetchInterval: (query) => taskRefetchIntervalFor(query.state.data),
+    refetchInterval: (query) => taskRefetchIntervalFor(query.state.data) || pollInterval || false,
   });
 }
 

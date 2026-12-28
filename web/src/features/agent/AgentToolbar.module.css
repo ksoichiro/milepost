@@ -1,4 +1,9 @@
 .toolbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-raised);
+  flex-shrink: 0;
+  background: var(--bg);
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
