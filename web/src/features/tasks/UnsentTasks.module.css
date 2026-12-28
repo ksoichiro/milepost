@@ -1,0 +1,63 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The height and padding of a task row, with a dashed line because the task is
+   not on the server yet. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--space-5);
+  border: 0;
+  border-bottom: 1px dashed var(--border);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--bg-raised);
+}
+
+.row:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.icon {
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+
+.row[data-failed] .icon,
+.row[data-failed] .state {
+  color: var(--danger);
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .row {
+    min-height: var(--control-touch);
+  }
+}

@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { CloudUpload, RotateCw, Send } from "lucide-react";
-import { useState } from "react";
+import type { ReactNode } from "react";
 import { api, expectData } from "../api/client";
 import { errorMessage } from "../api/mutations.tasks";
 import { queryKeys } from "../api/queries";
@@ -11,6 +11,7 @@ import { diffRows } from "./diff";
 import { useQueueEntries } from "./queue";
 import { flushQueue } from "./replay";
 import type { Entry, UpdateEntry } from "./types";
+import { useQueuePanel } from "./useQueuePanel";
 import styles from "./QueueBadge.module.css";
 import { ButtonIcon } from "../components/ButtonIcon";
 
@@ -140,34 +141,27 @@ function Item({ entry, qc }: { entry: Entry; qc: QueryClient }) {
   );
 }
 
-// The top bar's view of the offline queue: how many writes wait, whether any
-// needs the owner, and the panel that lists them.
-export function QueueBadge() {
+// The panel that lists the queue. The children may hold a Dialog.Trigger; an
+// opener outside takes the focus back in onCloseAutoFocus.
+export function QueuePanel({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+  children,
+}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  onCloseAutoFocus?(event: Event): void;
+  children?: ReactNode;
+}) {
   const entries = useQueueEntries();
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
-  if (entries.length === 0) return null;
-  const attention = entries.filter((entry) => entry.state !== "pending").length;
-  const label =
-    attention > 0
-      ? `${attention} need${attention === 1 ? "s" : ""} attention`
-      : `${entries.length} queued`;
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger asChild>
-        <button
-          type="button"
-          className={styles.badge}
-          data-attention={attention > 0 ? "" : undefined}
-          aria-label={`Queued changes: ${label}`}
-        >
-          <CloudUpload size={14} aria-hidden />
-          {label}
-        </button>
-      </Dialog.Trigger>
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      {children}
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content className={styles.dialog}>
+        <Dialog.Content className={styles.dialog} onCloseAutoFocus={onCloseAutoFocus}>
           <Dialog.Title className={styles.title}>Queued changes</Dialog.Title>
           <Dialog.Description className={styles.description}>
             Changes made without a connection are kept on this device and sent in order when the
@@ -192,5 +186,33 @@ export function QueueBadge() {
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+// The top bar's view of the offline queue: how many writes wait, whether any
+// needs the owner, and the way to the panel.
+export function QueueBadge() {
+  const entries = useQueueEntries();
+  const [open, setOpen] = useQueuePanel();
+  if (entries.length === 0) return null;
+  const attention = entries.filter((entry) => entry.state !== "pending").length;
+  const label =
+    attention > 0
+      ? `${attention} need${attention === 1 ? "s" : ""} attention`
+      : `${entries.length} queued`;
+  return (
+    <QueuePanel open={open} onOpenChange={setOpen}>
+      <Dialog.Trigger asChild>
+        <button
+          type="button"
+          className={styles.badge}
+          data-attention={attention > 0 ? "" : undefined}
+          aria-label={`Queued changes: ${label}`}
+        >
+          <CloudUpload size={14} aria-hidden />
+          {label}
+        </button>
+      </Dialog.Trigger>
+    </QueuePanel>
   );
 }

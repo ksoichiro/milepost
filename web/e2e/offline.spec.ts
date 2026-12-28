@@ -1,7 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, test } from "./fixtures";
+import { expect, openProject, rows, test } from "./fixtures";
 
 function serverUrl(): string {
   return (
@@ -54,4 +54,36 @@ test("offline: an edit and a comment are queued, then sent when the connection r
   expect(task.comments.map((comment: { body: string }) => comment.body)).toContain(
     "Written without a connection",
   );
+});
+
+test("offline: a created task shows as unsent, survives a reload, then becomes one real task", async ({
+  page,
+  context,
+}, testInfo) => {
+  const title = `offline idea ${Date.now()}-${testInfo.retry}`;
+  await openProject(page);
+  // The reload below is answered by the service worker, so it has to control
+  // the page and have the list in its cache first.
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await page.reload();
+  await expect(rows(page).first()).toBeVisible();
+
+  await context.setOffline(true);
+  await expect(page.getByRole("status").filter({ hasText: "Offline" })).toBeVisible();
+  await page.keyboard.press("c");
+  await page.getByRole("textbox", { name: /^New task in / }).fill(title);
+  await page.keyboard.press("Enter");
+  const unsent = page.getByRole("button", { name: `Not sent: ${title}` });
+  await expect(unsent).toBeVisible();
+
+  await page.reload();
+  await expect(unsent).toBeVisible();
+  await unsent.click();
+  await expect(page.getByRole("dialog", { name: "Queued changes" })).toContainText(title);
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(unsent).toBeFocused();
+
+  await context.setOffline(false);
+  await expect(rows(page).filter({ hasText: title })).toHaveCount(1, { timeout: 30_000 });
+  await expect(unsent).toHaveCount(0);
 });

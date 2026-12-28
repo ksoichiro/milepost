@@ -61,6 +61,8 @@ import styles from "./TaskListPage.module.css";
 import { AISearchRow } from "./AISearchRow";
 import { SavedFilters } from "./SavedFilters";
 import { TaskListToolbar } from "./TaskListToolbar";
+import { UnsentTasks } from "./UnsentTasks";
+import { useUnsentTasks } from "./unsent";
 import { focusEndEvent } from "../markdown-editor/focusEnd";
 
 type Props = {
@@ -234,6 +236,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const creatingGroup = groups.find((candidate) => candidate.key === creating?.groupKey);
 
   const createTask = useCreateTask(prefix);
+  const unsent = useUnsentTasks(prefix);
   const detailOpen = openId !== undefined;
 
   const updateTask = useUpdateTask(prefix);
@@ -669,16 +672,21 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         prefix={prefix}
         tasks={tasks}
         empty={
-          <EmptyTasks
-            filtered={q.trim() !== ""}
-            hiddenFinished={hiddenFinished}
-            aiPicks={picks !== undefined}
-            phone={viewport === "phone"}
-            onClearFilter={() => onSearchChange({ q: "" })}
-            onShowFinished={() => onSearchChange({ done: true })}
-            onCloseAI={closeAISearch}
-            onNewTask={() => startCreate()}
-          />
+          // "No tasks yet." would contradict the unsent rows above it.
+          unsent.length > 0 && q.trim() === "" && hiddenFinished === 0 && picks === undefined ? (
+            <></>
+          ) : (
+            <EmptyTasks
+              filtered={q.trim() !== ""}
+              hiddenFinished={hiddenFinished}
+              aiPicks={picks !== undefined}
+              phone={viewport === "phone"}
+              onClearFilter={() => onSearchChange({ q: "" })}
+              onShowFinished={() => onSearchChange({ done: true })}
+              onCloseAI={closeAISearch}
+              onNewTask={() => startCreate()}
+            />
+          )
         }
         groups={groups}
         selectedId={selectedId}
@@ -767,6 +775,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
               onClear={checked.clear}
             />
           )}
+          <UnsentTasks entries={unsent} />
           {body}
           {isInbox && tasks !== undefined && <SortedRecently prefix={prefix} />}
           {tasks !== undefined && <AskFab prefix={prefix} stacked />}
