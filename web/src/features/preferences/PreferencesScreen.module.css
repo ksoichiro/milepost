@@ -206,6 +206,18 @@ textarea.input {
   gap: var(--space-4);
 }
 
+.buttonRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+@media (pointer: coarse) {
+  .buttonRow > .button {
+    min-height: var(--control-touch);
+  }
+}
+
 .saveStatus {
   color: var(--fg-muted);
   font-size: var(--text-sm);

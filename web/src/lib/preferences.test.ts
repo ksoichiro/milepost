@@ -124,6 +124,16 @@ describe("preferences", () => {
     expect(getPreferences()).toMatchObject({ pushQuietStart: "", pushQuietEnd: "07:00" });
   });
 
+  it("drops quiet hours that are not a time of day", () => {
+    for (const value of ["25:00", "7:00", "22:60", "22:00:00", "soon"]) {
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({ pushQuietStart: value, pushQuietEnd: "23:59" }),
+      );
+      expect(getPreferences()).toMatchObject({ pushQuietStart: "", pushQuietEnd: "23:59" });
+    }
+  });
+
   it("keeps a known palette and drops an unknown one", () => {
     localStorage.setItem(storageKey, JSON.stringify({ palette: "nord" }));
     expect(getPreferences().palette).toBe("nord");

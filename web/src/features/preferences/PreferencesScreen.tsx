@@ -15,11 +15,19 @@ import {
   type Preferences,
   type Theme,
 } from "../../lib/preferences";
-import { disablePush, enablePush, getPushState, syncPush, type PushState } from "../../lib/push";
+import {
+  disablePush,
+  enablePush,
+  getPushState,
+  syncPush,
+  type PushState,
+  type Quiet,
+} from "../../lib/push";
 import { BinariesSection } from "./BinariesSection";
 import { LeaveGuard } from "./LeaveGuard";
 import { PaletteImport } from "./PaletteImport";
 import styles from "./PreferencesScreen.module.css";
+import { PreferencesTransfer } from "./PreferencesTransfer";
 import { preferenceSections } from "./sections";
 import { ServerSection } from "./ServerSection";
 import { UpdaterSection } from "./UpdaterSection";
@@ -119,6 +127,10 @@ export function PreferencesScreen() {
     }
   }
 
+  function queueSync(next: Quiet) {
+    syncChain.current = syncChain.current.then(() => syncPush(next));
+  }
+
   // An empty time means "no window", so clearing either one clears both
   // instead of leaving a half-set window the server would have to reject.
   function changeQuiet(field: "start" | "end", value: string) {
@@ -126,7 +138,7 @@ export function PreferencesScreen() {
     setPreferences({ pushQuietStart: next.start, pushQuietEnd: next.end });
     // A half-set window is stored for the form but never sent to the server.
     if (pushState === "on" && (next.start === "") === (next.end === "")) {
-      syncChain.current = syncChain.current.then(() => syncPush(next));
+      queueSync(next);
     }
   }
 
@@ -184,6 +196,7 @@ export function PreferencesScreen() {
         <span className={styles.hint}>
           Kept in this browser only. Other devices keep their own.
         </span>
+        <PreferencesTransfer pushOn={pushState === "on"} onImported={queueSync} />
         <div className={styles.field}>
           <label htmlFor="pref-actor">Actor name</label>
           <input
