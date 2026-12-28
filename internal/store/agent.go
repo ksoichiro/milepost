@@ -1674,7 +1674,7 @@ func (s *Store) WorktreeSessions(ctx context.Context) (map[string]model.Worktree
 	out := map[string]model.WorktreeSession{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		// Oldest first, so a path reused by a later session ends up with it.
-		rows, err := tx.Query(`SELECT a.worktree_path, a.id, t.id, p.prefix, t.number, t.title, st.name, a.state
+		rows, err := tx.Query(`SELECT a.worktree_path, a.id, t.id, p.prefix, t.number, t.title, st.name, st.category, a.state
 			FROM agent_sessions a
 			JOIN tasks t ON t.id = a.task_id
 			JOIN projects p ON p.id = t.project_id
@@ -1690,7 +1690,7 @@ func (s *Store) WorktreeSessions(ctx context.Context) (map[string]model.Worktree
 			var prefix string
 			var number int64
 			var state string
-			if err := rows.Scan(&w.WorktreePath, &w.SessionID, &w.TaskID, &prefix, &number, &w.TaskTitle, &w.TaskStatus, &state); err != nil {
+			if err := rows.Scan(&w.WorktreePath, &w.SessionID, &w.TaskID, &prefix, &number, &w.TaskTitle, &w.TaskStatus, &w.TaskStatusCategory, &state); err != nil {
 				return err
 			}
 			w.TaskDisplayID = model.DisplayID{Prefix: prefix, Number: number}.String()

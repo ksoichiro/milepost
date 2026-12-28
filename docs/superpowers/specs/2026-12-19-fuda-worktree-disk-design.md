@@ -20,8 +20,17 @@ shows which worktree of which project holds the space and lets them free it.
 - Two operations per row: **Clean cache** (delete the ignored files, keep the
   worktree) and **Remove worktree**. Nothing runs automatically. Notifying on
   low space or pausing auto start is out of scope.
-- Rows are matched to sessions by `worktree_path`. A row with a session shows
-  the task ID, the task status and the session state.
+- Rows are matched to sessions by `worktree_path`, registered or not. A row with
+  a session links to its task (ID and title) and shows the task status and the
+  session state. A row without one says that there is no task.
+- Every row with a branch says whether the branch's work is in main, because that
+  decides if removing is safe. The state comes from git, judged against the local
+  main and `origin/main`. A branch git calls not merged counts as merged by pull
+  request when its tip is the recorded head of a merged one, because a squash
+  leaves no trace in git. When git cannot tell, the row says unknown and never
+  merged.
+- Task and branch state are always in the row. What removing does is shown in the
+  confirmation, so the list stays short and the owner reads it when it matters.
 - Dirty worktrees (uncommitted or untracked files, the `git status --porcelain
   --ignore-submodules=none` test of `Remove`) are never removed from this
   screen. The remove is refused and the owner is told to commit or discard
@@ -40,7 +49,7 @@ shows which worktree of which project holds the space and lets them free it.
 | Session `idle` | stops the host first (`stop`), then cleans | stops the host and finishes the task's sessions without merging (the Finish path) |
 | Session `stopped`, `failed`, finished | cleans | Finish without merging |
 | No session | cleans | `git worktree remove` (clean tree only), branch kept |
-| Not registered | not offered | removes the directory only when it holds no file |
+| Not registered | not offered | removes the directory only when it holds no file and its session, if any, is finished |
 
 - Clean cache uses `CleanIgnored`. For a session it takes the same claims as
   `cleanWorktree` (`lockStart`, the auto merge claim, `lockResume`), copies the
@@ -64,9 +73,12 @@ shows which worktree of which project holds the space and lets them free it.
 
 - `GET /api/v1/worktrees`: `{free_bytes, total_bytes, worktrees: [...]}`. Each
   worktree has `path`, `project_prefix`, `branch`, `registered`, `size_bytes`,
-  `ignored_bytes`, `dirty`, `can_clean`, `can_remove`, `blocked_reason` and
-  `session` (`id`, `task_display_id`, `task_title`, `task_status`, `state`) or
-  left out. Sorted by `size_bytes` descending.
+  `ignored_bytes`, `dirty`, `can_clean`, `can_remove`, `blocked_reason`,
+  `branch_state` (`merged`, `pr_merged`, `contained` for no commits outside main
+  and no merge commit, `not_merged`, `unknown`, or empty without a branch) and
+  `session` (`id`, `task_display_id`, `task_title`, `task_status`,
+  `task_status_category`, `state`) or left out. Sorted by `size_bytes`
+  descending.
 - `POST /api/v1/worktrees/clean` with `{path}`: `{freed_bytes}`.
 - `POST /api/v1/worktrees/remove` with `{path}`: for rows without a session.
   409 for a row with a session (use finish) or a dirty tree.
@@ -82,8 +94,9 @@ Disk (above Preferences), or use the same palette.
 1. The top shows the free space of the data volume. Below, each worktree is a
    row, largest first: the path (shortened to the project and directory name),
    the project, the total size and how much of it is ignored files, whether it
-   has uncommitted changes, and, when a session owns it, the task ID, the task
-   status and the session state. The list reads the disk, so a screen with many
+   has uncommitted changes and whether the branch is merged. When a session owns
+   it, press the task ID or title to open the task. The task status and the
+   session state are next to it. Otherwise the row says "No task". The list reads the disk, so a screen with many
    worktrees can take a few seconds to fill.
 2. **Clean cache** deletes only the ignored files (caches and build output). The
    branch, commits, tracked files, uncommitted changes and the local files
@@ -92,10 +105,12 @@ Disk (above Preferences), or use the same palette.
    session shows `stopped` until you send a message. The button is disabled
    while the agent works (`running`, `requires_action`, `starting`), with the
    reason in its title. It shows how much was freed.
-3. **Remove worktree** deletes the whole directory after a confirmation that
-   names the path. For a task's worktree it finishes the task's agent sessions
-   without merging, like Finish in the Agent tab: the worktree goes, the
-   branch stays, the task keeps its status (the Agent tab's Finish would move it
+3. **Remove worktree** opens a confirmation that names the path and says what is
+   deleted, what happens to the branch and which sessions end. Nothing happens
+   until you press Confirm remove. For a task's worktree it finishes all
+   unfinished agent sessions of the task without merging, like Finish in the
+   Agent tab: their worktrees go, the branch stays unless Finish finds it merged
+   (then it is deleted, as from the Agent tab), the task keeps its status (the Agent tab's Finish would move it
    to Done). A worktree with uncommitted
    changes is not removed: the row says so, and you commit or discard the
    changes in the worktree first. Unregistered empty directories are removed

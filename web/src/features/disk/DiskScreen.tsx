@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+import { GitMerge } from "lucide-react";
 import { useState } from "react";
 import {
   errorMessage,
@@ -6,9 +8,11 @@ import {
   useRemoveWorktree,
 } from "../../api/mutations";
 import { useWorktrees } from "../../api/queries";
-import type { DiskWorktree } from "../../api/types";
+import type { DiskWorktree, StatusCategory } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
+import { TaskId } from "../../components/TaskId";
 import { toast } from "../../components/Toast";
+import { StatusDot } from "../tasks/TaskRow";
 import { formatBytes } from "./bytes";
 import styles from "./DiskScreen.module.css";
 
@@ -53,9 +57,101 @@ export function DiskScreen() {
 }
 
 // A session that is not finished is removed by finishing its task's sessions
-// without merging, which keeps the task's status by naming it.
+// without merging, which keeps the task's status by naming it. Finish cannot
+// remove a directory git does not list.
 function finishes(row: DiskWorktree): boolean {
-  return row.session !== undefined && row.session.state !== "finished";
+  return row.registered && row.session !== undefined && row.session.state !== "finished";
+}
+
+const BRANCH_STATES: Record<Exclude<DiskWorktree["branch_state"], "">, string> = {
+  merged: "Merged",
+  pr_merged: "Pull request merged",
+  contained: "All commits in main",
+  not_merged: "Not merged",
+  unknown: "Merge state unknown",
+};
+
+function BranchState({ state }: { state: DiskWorktree["branch_state"] }) {
+  if (state === "") return null;
+  return (
+    <span className={styles.branchState} data-state={state}>
+      {(state === "merged" || state === "pr_merged") && <GitMerge size={13} aria-hidden="true" />}
+      {BRANCH_STATES[state]}
+    </span>
+  );
+}
+
+function RowTask({ session }: { session: DiskWorktree["session"] }) {
+  if (session === undefined) {
+    return <div className={styles.meta}>No task: no agent session used this directory</div>;
+  }
+  const id = session.task_display_id;
+  return (
+    <div className={styles.task}>
+      <Link
+        to="/p/$prefix/tasks/$id"
+        params={{ prefix: id.slice(0, id.lastIndexOf("-")), id }}
+        className={styles.taskLink}
+      >
+        <TaskId id={id} /> <span className={styles.title}>{session.task_title}</span>
+      </Link>
+      <span className={styles.status}>
+        <span className={styles.dot} aria-hidden="true">
+          <StatusDot
+            name={session.task_status}
+            category={session.task_status_category as StatusCategory}
+          />
+        </span>
+        {session.task_status}
+      </span>
+      <span className={styles.session}>Session {session.state}</span>
+    </div>
+  );
+}
+
+function branchImpact(row: DiskWorktree): string {
+  if (row.branch === "") {
+    return "This worktree is on no branch: commits made here that no branch holds can be lost.";
+  }
+  switch (row.branch_state) {
+    case "merged":
+    case "pr_merged":
+      // Finish deletes a branch it finds merged. The plain remove never does.
+      return finishes(row)
+        ? `The branch ${row.branch} is merged, so it can be deleted too.`
+        : `The branch ${row.branch} stays. It is merged.`;
+    case "contained":
+      return `The branch ${row.branch} stays. All its commits are in main.`;
+    case "not_merged":
+      return `The branch ${row.branch} stays with its commits, which are not merged yet.`;
+    default:
+      return `The branch ${row.branch} stays with its commits. Whether they are merged is unknown.`;
+  }
+}
+
+function sessionImpact(row: DiskWorktree): string {
+  const session = row.session;
+  if (session === undefined) return "None: no agent session uses this worktree.";
+  const id = session.task_display_id;
+  if (!finishes(row)) return `None: the session of ${id} is already finished.`;
+  return `Every unfinished session of ${id} ends and its worktree is removed too. Nothing is merged, and the task stays ${session.task_status}.`;
+}
+
+// What pressing Confirm does, from the same facts that pick the removal route.
+function RemovalImpact({ row }: { row: DiskWorktree }) {
+  return (
+    <dl className={styles.impact}>
+      <dt>Deleted</dt>
+      <dd>
+        The directory, with {formatBytes(row.ignored_bytes)} of files git ignores (caches, build
+        output, local settings).
+      </dd>
+      <dt>Branch</dt>
+      <dd>{branchImpact(row)}</dd>
+      <dt>Sessions</dt>
+      <dd>{sessionImpact(row)}</dd>
+    </dl>
+  );
 }
 
 function WorktreeRow({ row }: { row: DiskWorktree }) {
@@ -93,6 +189,7 @@ function WorktreeRow({ row }: { row: DiskWorktree }) {
         <span className={styles.path}>{row.path}</span>
         <span className={styles.size}>{formatBytes(row.size_bytes)}</span>
       </div>
+      <RowTask session={session} />
       <div className={styles.meta}>
         {row.registered ? (
           <span>Ignored files: {formatBytes(row.ignored_bytes)}</span>
@@ -101,12 +198,9 @@ function WorktreeRow({ row }: { row: DiskWorktree }) {
         )}
         {row.project_prefix !== "" && <span>{row.project_prefix}</span>}
         {row.branch !== "" && <span>{row.branch}</span>}
+        <BranchState state={row.branch_state} />
         {row.dirty && <span className={styles.warn}>Uncommitted changes</span>}
-        {session !== undefined && (
-          <span>
-            {session.task_display_id} · {session.task_status} · session {session.state}
-          </span>
-        )}
+        {!row.registered && row.can_remove && <span>Only this empty directory is deleted</span>}
       </div>
       {row.blocked_reason !== "" && <div className={styles.meta}>{row.blocked_reason}</div>}
       <div className={styles.actions}>
@@ -122,8 +216,9 @@ function WorktreeRow({ row }: { row: DiskWorktree }) {
           </button>
         )}
         {confirming ? (
-          <span className={styles.confirm}>
-            Remove {row.path}?{" "}
+          <div className={styles.confirm} role="group" aria-label={`Remove ${row.path}`}>
+            <div>Remove {row.path}?</div>
+            <RemovalImpact row={row} />
             <button
               type="button"
               className={`${styles.button} ${styles.danger}`}
@@ -134,7 +229,7 @@ function WorktreeRow({ row }: { row: DiskWorktree }) {
             <button type="button" className={styles.button} onClick={() => setConfirming(false)}>
               Cancel
             </button>
-          </span>
+          </div>
         ) : (
           <button
             type="button"

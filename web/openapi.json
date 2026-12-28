@@ -2849,6 +2849,18 @@
           "branch": {
             "type": "string"
           },
+          "branch_state": {
+            "description": "Whether the branch's commits are in main; empty without a branch",
+            "enum": [
+              "merged",
+              "pr_merged",
+              "contained",
+              "not_merged",
+              "unknown",
+              ""
+            ],
+            "type": "string"
+          },
           "can_clean": {
             "type": "boolean"
           },
@@ -2888,6 +2900,7 @@
           "path",
           "project_prefix",
           "branch",
+          "branch_state",
           "registered",
           "size_bytes",
           "ignored_bytes",
@@ -9636,6 +9649,9 @@
           "task_status": {
             "type": "string"
           },
+          "task_status_category": {
+            "type": "string"
+          },
           "task_title": {
             "type": "string"
           }
@@ -9645,6 +9661,7 @@
           "task_display_id",
           "task_title",
           "task_status",
+          "task_status_category",
           "state"
         ],
         "type": "object"

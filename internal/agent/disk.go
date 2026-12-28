@@ -123,6 +123,10 @@ func (m *Manager) WorktreeDisk(ctx context.Context) (*model.DiskReport, error) {
 	if err != nil {
 		return nil, err
 	}
+	branches, err := m.branchStates(ctx, entries)
+	if err != nil {
+		return nil, err
+	}
 	rows := make([]model.DiskWorktree, len(entries))
 	errs := make([]error, len(entries))
 	var wg sync.WaitGroup
@@ -134,6 +138,7 @@ func (m *Manager) WorktreeDisk(ctx context.Context) (*model.DiskReport, error) {
 			defer wg.Done()
 			defer func() { <-sem }()
 			rows[i], errs[i] = m.measure(ctx, entries[i], sessions)
+			rows[i].BranchState = branches[i]
 		}()
 	}
 	wg.Wait()
@@ -145,6 +150,32 @@ func (m *Manager) WorktreeDisk(ctx context.Context) (*model.DiskReport, error) {
 	return &model.DiskReport{FreeBytes: free, TotalBytes: total, Worktrees: rows}, nil
 }
 
+// branchStates returns the branch state of each entry, empty for one without a
+// branch. The branches of a repository are judged together.
+func (m *Manager) branchStates(ctx context.Context, entries []diskEntry) ([]string, error) {
+	byRepo := map[string][]int{}
+	for i, e := range entries {
+		if e.branch != "" {
+			byRepo[e.repo] = append(byRepo[e.repo], i)
+		}
+	}
+	out := make([]string, len(entries))
+	for repo, idx := range byRepo {
+		names := make([]string, len(idx))
+		for j, i := range idx {
+			names[j] = entries[i].branch
+		}
+		states, err := m.st.BranchStates(ctx, repo, names)
+		if err != nil {
+			return nil, err
+		}
+		for j, i := range idx {
+			out[i] = states[j]
+		}
+	}
+	return out, nil
+}
+
 func (m *Manager) measure(ctx context.Context, e diskEntry, sessions map[string]model.WorktreeSession) (model.DiskWorktree, error) {
 	u, err := m.cfg.Worktrees.Measure(ctx, e.path, e.registered)
 	if err != nil {
@@ -152,23 +183,32 @@ func (m *Manager) measure(ctx context.Context, e diskEntry, sessions map[string]
 	}
 	row := model.DiskWorktree{Path: e.path, ProjectPrefix: e.prefix, Branch: e.branch, Registered: e.registered,
 		SizeBytes: u.SizeBytes, IgnoredBytes: u.IgnoredBytes, Dirty: u.Dirty}
+	working := false
+	if s, ok := sessions[e.path]; ok {
+		row.Session = &s
+		switch s.State {
+		case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction:
+			working = true
+		}
+	}
 	if !e.registered {
-		if u.HoldsFiles {
+		switch {
+		case working:
+			row.BlockedReason = "The agent is working"
+		case u.HoldsFiles:
 			row.BlockedReason = "Not a git worktree and not empty: remove it by hand"
-		} else {
+		case row.Session != nil && row.Session.State != model.AgentFinished:
+			// RemoveWorktreeNow refuses it, and finishing would keep the
+			// directory because git does not know it.
+			row.BlockedReason = "The session of " + row.Session.TaskDisplayID + " is not finished: finish it on the task first"
+		default:
 			row.CanRemove = true
 		}
 		return row, nil
 	}
-	row.CanClean, row.CanRemove = true, true
-	if s, ok := sessions[e.path]; ok {
-		s := s
-		row.Session = &s
-		switch s.State {
-		case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction:
-			row.CanClean, row.CanRemove = false, false
-			row.BlockedReason = "The agent is working"
-		}
+	row.CanClean, row.CanRemove = !working, !working
+	if working {
+		row.BlockedReason = "The agent is working"
 	}
 	if row.CanRemove && row.Dirty {
 		row.CanRemove = false

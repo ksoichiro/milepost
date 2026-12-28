@@ -3278,6 +3278,11 @@ export interface components {
             /** @description Why an operation is not offered; empty when both are */
             blocked_reason: string;
             branch: string;
+            /**
+             * @description Whether the branch's commits are in main; empty without a branch
+             * @enum {string}
+             */
+            branch_state: "merged" | "pr_merged" | "contained" | "not_merged" | "unknown" | "";
             can_clean: boolean;
             can_remove: boolean;
             /** @description Uncommitted or untracked changes */
@@ -5382,6 +5387,7 @@ export interface components {
             /** @description Empty for a chat */
             task_display_id: string;
             task_status: string;
+            task_status_category: string;
             task_title: string;
         };
     };
