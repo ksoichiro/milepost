@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ksoichiro/milepost/internal/agent"
 	"github.com/ksoichiro/milepost/internal/binaries"
 	"github.com/ksoichiro/milepost/internal/config"
 	"github.com/ksoichiro/milepost/internal/model"
@@ -24,6 +25,9 @@ const localRunnerStopGrace = 5 * time.Second
 // must be called before the store closes.
 func startRunners(parent context.Context, st *store.Store, cfg config.Config, det *binaries.Detector, login []string, logDir string, taskImages refine.ImageLoader) (func(), error) {
 	if err := st.RecoverRunnerJobs(parent); err != nil {
+		return nil, err
+	}
+	if err := agent.ReleaseRemoteCalls(parent, st); err != nil {
 		return nil, err
 	}
 	exec := newRunnerOps(cfg, det, login)

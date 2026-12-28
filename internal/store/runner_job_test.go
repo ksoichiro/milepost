@@ -221,7 +221,9 @@ func TestLeaseExpiryOneShot(t *testing.T) {
 			c := e.mustClaim(id)
 			e.t = e.t.Add(time.Minute)
 			e.sweep()
-			e.wantState(job.ID, model.RunnerJobFailed, lost)
+			if !e.wantState(job.ID, model.RunnerJobFailed, lost).Lost {
+				t.Fatal("the job is not marked as lost")
+			}
 			if e.claim(id) != nil {
 				t.Fatal("a one-shot job was started again")
 			}
@@ -229,7 +231,9 @@ func TestLeaseExpiryOneShot(t *testing.T) {
 				t.Fatalf("a wrong token was accepted: %v", err)
 			}
 			e.must(e.report(id, c, tc.outcome))
-			e.wantState(job.ID, tc.state, tc.err)
+			if e.wantState(job.ID, tc.state, tc.err).Lost {
+				t.Fatal("the job is still marked as lost")
+			}
 			if err := e.report(id, c, model.RunnerOutcomeSuccess); !errors.Is(err, ErrConflict) {
 				t.Fatalf("a second late result was accepted: %v", err)
 			}
@@ -488,5 +492,21 @@ func TestRunnerJobLogName(t *testing.T) {
 	}
 	if _, err := e.s.RunnerJobLogName(e.ctx, id, job.ID, "old"); !errors.Is(err, ErrConflict) {
 		t.Fatalf("stale token: %v", err)
+	}
+}
+
+// TestOldRunnerGetsNoSessionWork: a runner that has not been updated yet goes
+// on with what it knows.
+func TestOldRunnerGetsNoSessionWork(t *testing.T) {
+	e := newRunnerEnv(t)
+	id := e.add("studio")
+	e.beatWith(id, model.RunnerHeartbeat{Protocol: 2})
+	e.enqueue(model.RunnerJobSpec{Key: "new", Kind: model.RunnerJobGitFetch, PinnedRunnerID: id})
+	old := e.enqueue(model.RunnerJobSpec{Key: "old", PinnedRunnerID: id})
+	if c := e.mustClaim(id); c.ID != old.ID {
+		t.Fatalf("it got %s", c.Kind)
+	}
+	if c := e.claim(id); c != nil {
+		t.Fatalf("it got %s", c.Kind)
 	}
 }

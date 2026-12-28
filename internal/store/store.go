@@ -21,12 +21,15 @@ import (
 )
 
 // Sentinel errors. Callers wrap them with fmt.Errorf("%w: ...") and the
-// server maps them to 403, 404, 409 and 422.
+// server maps them to 403, 404, 409, 422 and 503.
 var (
 	ErrNotFound  = errors.New("not found")
 	ErrConflict  = errors.New("conflict")
 	ErrInvalid   = errors.New("invalid")
 	ErrForbidden = errors.New("forbidden")
+	// ErrUnavailable means that the machine that would have to answer cannot
+	// be reached now.
+	ErrUnavailable = errors.New("unavailable")
 )
 
 //go:embed migrations/*.sql

@@ -118,21 +118,11 @@ func (m *Manager) Create(ctx context.Context, st *store.Store, actor, prefix, cl
 	if p.RepoPath != nil {
 		return nil, fmt.Errorf("%w: project %s already has a repository at %s", store.ErrConflict, p.Prefix, *p.RepoPath)
 	}
-	dir := filepath.Join(m.root, strings.ToLower(p.Prefix))
-	if _, err := os.Lstat(dir); err == nil {
-		return nil, fmt.Errorf("%w: %s already exists; move or delete it first, it is not adopted", store.ErrInvalid, dir)
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("check %s: %w", dir, err)
+	dir := m.dir(p.Prefix)
+	if err := m.checkFree(dir); err != nil {
+		return nil, err
 	}
-	if err := os.MkdirAll(m.root, 0o755); err != nil {
-		return nil, fmt.Errorf("create repos directory: %w", err)
-	}
-	if cloneURL == "" {
-		err = m.initRepo(ctx, dir, p)
-	} else {
-		err = m.clone(ctx, cloneURL, dir)
-	}
-	if err == nil {
+	if err = m.fill(ctx, dir, NewRepo{Name: p.Name, Description: p.Description, CloneURL: cloneURL}); err == nil {
 		var out *model.Project
 		if out, err = st.SetProjectRepository(ctx, actor, p.Prefix, dir, cloneURL); err == nil {
 			return out, nil
@@ -141,6 +131,84 @@ func (m *Manager) Create(ctx context.Context, st *store.Store, actor, prefix, cl
 	// dir did not exist before, so all of it is this attempt's.
 	_ = os.RemoveAll(dir)
 	return nil, err
+}
+
+// NewRepo is what a repository is made from.
+type NewRepo struct {
+	Prefix, Name, Description, CloneURL string
+	// Owner names the piece of work that asks for the repository.
+	Owner string
+}
+
+// ownerKey marks a repository with the work that made it.
+const ownerKey = "milepost.job"
+
+// Make makes a repository under the root like Create, without a project to
+// record it on, and returns its directory. Doing it again for the same Owner
+// returns what the first try made, also when that try was cut off.
+func (m *Manager) Make(ctx context.Context, in NewRepo) (string, error) {
+	// It becomes the name of a directory, and it comes from another machine.
+	if in.Prefix == "" || strings.HasPrefix(in.Prefix, ".") || filepath.Base(in.Prefix) != in.Prefix {
+		return "", fmt.Errorf("%w: %q is not a project prefix", store.ErrInvalid, in.Prefix)
+	}
+	if in.Owner == "" {
+		return "", fmt.Errorf("%w: the work that asks for the repository has no name", store.ErrInvalid)
+	}
+	if in.CloneURL != "" {
+		if err := m.checkURL(in.CloneURL); err != nil {
+			return "", err
+		}
+	}
+	dir := m.dir(in.Prefix)
+	defer m.lock(dir)()
+	if out, err := m.run(ctx, m.root, "-C", dir, "config", "--local", "--get", ownerKey); err == nil && strings.TrimSpace(string(out)) == in.Owner {
+		return dir, nil
+	}
+	if err := m.checkFree(dir); err != nil {
+		return "", err
+	}
+	// The repository gets its name only once it is complete and marked, so a
+	// directory of that name is never a half-made one.
+	tmp := filepath.Join(m.root, ".new-"+filepath.Base(dir))
+	if err := os.RemoveAll(tmp); err != nil {
+		return "", fmt.Errorf("clear %s: %w", tmp, err)
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	if err := m.fill(ctx, tmp, in); err != nil {
+		return "", err
+	}
+	if out, err := m.run(ctx, tmp, "config", "--local", ownerKey, in.Owner); err != nil {
+		return "", fmt.Errorf("mark the repository: %s", gitMessage(out, err))
+	}
+	if err := os.Rename(tmp, dir); err != nil {
+		return "", fmt.Errorf("name the repository: %w", err)
+	}
+	return dir, nil
+}
+
+func (m *Manager) dir(prefix string) string {
+	return filepath.Join(m.root, strings.ToLower(prefix))
+}
+
+// checkFree refuses a directory that exists.
+func (m *Manager) checkFree(dir string) error {
+	if _, err := os.Lstat(dir); err == nil {
+		return fmt.Errorf("%w: %s already exists; move or delete it first, it is not adopted", store.ErrInvalid, dir)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("check %s: %w", dir, err)
+	}
+	return nil
+}
+
+// fill makes the repository in dir, which does not exist yet.
+func (m *Manager) fill(ctx context.Context, dir string, in NewRepo) error {
+	if err := os.MkdirAll(m.root, 0o755); err != nil {
+		return fmt.Errorf("create repos directory: %w", err)
+	}
+	if in.CloneURL == "" {
+		return m.initRepo(ctx, dir, in.Name, in.Description)
+	}
+	return m.clone(ctx, in.CloneURL, dir)
 }
 
 // EnsureCheckout clones a project's repository again when it has a clone URL
@@ -183,7 +251,7 @@ func (m *Manager) clone(ctx context.Context, cloneURL, dir string) error {
 	return nil
 }
 
-func (m *Manager) initRepo(ctx context.Context, dir string, p *model.Project) error {
+func (m *Manager) initRepo(ctx context.Context, dir, name, description string) error {
 	ctx, cancel := context.WithTimeout(ctx, initTimeout)
 	defer cancel()
 	fail := func(step string, out []byte, err error) error {
@@ -192,8 +260,8 @@ func (m *Manager) initRepo(ctx context.Context, dir string, p *model.Project) er
 	if out, err := m.run(ctx, m.root, "init", "--quiet", "-b", "main", "--", dir); err != nil {
 		return fail("init", out, err)
 	}
-	readme := "# " + p.Name + "\n"
-	if d := strings.TrimSpace(p.Description); d != "" {
+	readme := "# " + name + "\n"
+	if d := strings.TrimSpace(description); d != "" {
 		readme += "\n" + d + "\n"
 	}
 	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte(readme), 0o644); err != nil {

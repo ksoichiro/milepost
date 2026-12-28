@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ksoichiro/milepost/internal/agent"
 	"github.com/ksoichiro/milepost/internal/binaries"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/runner"
@@ -209,5 +210,21 @@ func TestCanceledJobStopsItsProgram(t *testing.T) {
 	}
 	if d := time.Since(start); d > 5*time.Second {
 		t.Errorf("took %s", d)
+	}
+}
+
+// TestSessionWork: what an agent session needs is done by its own executor.
+func TestSessionWork(t *testing.T) {
+	t.Parallel()
+	r := machine(t, nil)
+	r.Agent = &agent.RemoteExecutor{Repos: runner.Local{}}
+	type reply struct{ Error *struct{ Message string } }
+	got, err := run[reply](t, r, model.RunnerJobGitReadDir, map[string]string{"path": "/none"})
+	if err != nil || got.Error == nil || !strings.Contains(got.Error.Message, "/none") {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	// Only `milepost runner run` sets up the hosts.
+	if got, err = run[reply](t, r, model.RunnerJobSessionHosts, struct{}{}); err != nil || got.Error == nil {
+		t.Fatalf("got %+v, %v", got, err)
 	}
 }

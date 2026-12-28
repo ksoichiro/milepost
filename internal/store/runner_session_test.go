@@ -1,7 +1,9 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/ksoichiro/milepost/internal/model"
@@ -109,5 +111,48 @@ func TestCheckRunnerWrite(t *testing.T) {
 		if err := e.s.CheckRunnerWrite(e.ctx, r, target, "NONE-99"); !errors.Is(err, ErrNotFound) {
 			t.Errorf("missing %s: %v", target, err)
 		}
+	}
+}
+
+func TestLaunchClaimBringsAToken(t *testing.T) {
+	e := newRunnerEnv(t)
+	r := e.online("studio")
+	sid := e.session()
+	earlier, err := e.s.IssueSessionToken(e.ctx, sid, r)
+	e.must(err)
+	e.enqueue(model.RunnerJobSpec{Key: "k", Kind: model.RunnerJobSessionLaunch, PinnedRunnerID: r,
+		Payload: map[string]string{"session_id": sid, "dir": "/work"}})
+	c := e.mustClaim(r)
+	var got map[string]string
+	e.must(json.Unmarshal(c.Payload, &got))
+	if got["session_id"] != sid || got["dir"] != "/work" {
+		t.Fatalf("payload = %v", got)
+	}
+	want := RunnerSession{SessionID: sid, RunnerID: r}
+	e.wantToken(got["token"], want, nil)
+	e.wantToken(earlier, want, ErrSessionTokenEnded)
+	var stored, on string
+	e.must(e.s.db.QueryRow(`SELECT payload FROM runner_jobs WHERE id = ?`, c.ID).Scan(&stored))
+	if strings.Contains(stored, "token") {
+		t.Fatalf("the queue keeps the token: %s", stored)
+	}
+	e.must(e.s.db.QueryRow(`SELECT runner_id FROM agent_sessions WHERE id = ?`, sid).Scan(&on))
+	if on != r {
+		t.Fatalf("the session is on %q", on)
+	}
+}
+
+func TestLaunchOfASessionThatIsOver(t *testing.T) {
+	e := newRunnerEnv(t)
+	r := e.online("studio")
+	over := e.session()
+	finished := model.AgentFinished
+	e.must(e.s.UpdateAgentSession(e.ctx, over, model.AgentSessionUpdate{State: &finished}))
+	for _, sid := range []string{over, "missing"} {
+		j := e.enqueue(model.RunnerJobSpec{Key: "k-" + sid, Kind: model.RunnerJobSessionLaunch, PinnedRunnerID: r, Payload: map[string]string{"session_id": sid}})
+		if c := e.claim(r); c != nil {
+			t.Fatalf("%s: the runner got %+v", sid, c)
+		}
+		e.wantState(j.ID, model.RunnerJobFailed, "The agent session is over")
 	}
 }

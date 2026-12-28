@@ -298,3 +298,72 @@ func TestEnsureCheckout(t *testing.T) {
 		t.Errorf("created %s without a URL", gone)
 	}
 }
+
+func TestMake(t *testing.T) {
+	isolateGit(t)
+	m := testManager(t)
+	ctx := t.Context()
+	remote := localRemote(t)
+
+	// An earlier try was cut off.
+	left := filepath.Join(m.root, ".new-run")
+	if err := os.MkdirAll(filepath.Join(left, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	in := NewRepo{Prefix: "RUN", Name: "Runners", Description: "About it", Owner: "job-1"}
+	dir, err := m.Make(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dir != filepath.Join(m.root, "run") {
+		t.Fatalf("dir = %s", dir)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "README.md")); string(b) != "# Runners\n\nAbout it\n" {
+		t.Fatalf("README = %q", b)
+	}
+	if _, err := os.Stat(left); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the half-made repository is still there: %v", err)
+	}
+	git(t, dir, "commit", "-q", "--allow-empty", "-m", "work since then")
+	head := git(t, dir, "rev-parse", "HEAD")
+	if again, err := m.Make(ctx, in); err != nil || again != dir || git(t, dir, "rev-parse", "HEAD") != head {
+		t.Fatalf("the same work again: %s, %v", again, err)
+	}
+	in.Owner = "job-2"
+	if _, err := m.Make(ctx, in); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("other work: %v", err)
+	}
+
+	clone, err := m.Make(ctx, NewRepo{Prefix: "CLN", CloneURL: "file://" + remote, Owner: "job-3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if git(t, clone, "rev-parse", "HEAD") != git(t, remote, "rev-parse", "HEAD") {
+		t.Fatal("the clone is not the remote")
+	}
+	if _, err := m.Make(ctx, NewRepo{Prefix: "BAD", CloneURL: "file:///none", Owner: "job-4"}); err == nil {
+		t.Fatal("cloned nothing")
+	}
+	entries, err := os.ReadDir(m.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("left behind: %v", entries)
+	}
+}
+
+func TestMakeRefuses(t *testing.T) {
+	m := New(filepath.Join(t.TempDir(), "repos"))
+	for _, in := range []NewRepo{
+		{Prefix: "", Owner: "j"}, {Prefix: "..", Owner: "j"}, {Prefix: ".git", Owner: "j"}, {Prefix: "a/b", Owner: "j"}, {Prefix: "../a", Owner: "j"},
+		{Prefix: "RUN"}, {Prefix: "RUN", Owner: "j", CloneURL: "file:///etc"},
+	} {
+		if dir, err := m.Make(t.Context(), in); !errors.Is(err, store.ErrInvalid) {
+			t.Errorf("%+v: %q, %v", in, dir, err)
+		}
+	}
+	if _, err := os.Stat(m.root); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("something was made: %v", err)
+	}
+}

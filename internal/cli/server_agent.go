@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,25 +34,7 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *b
 	if err != nil {
 		return nil, nil, fmt.Errorf("find own executable: %w", err)
 	}
-	claudeArgv := func() []string {
-		if cfg.Agent.Stub {
-			// Real claude emits system/init only after the first stdin message;
-			// the flag makes the stub do the same, so previews behave alike.
-			return []string{exe, "agent", "stub-claude", "--init-after-first-message"}
-		}
-		if p := det.Path(binaries.Claude); p != "" {
-			return []string{p}
-		}
-		return []string{"claude"}
-	}
-	// Codex is optional: a missing binary only matters to a session of backend
-	// codex, whose host then fails to start with the reason.
-	codexArgv := func() []string {
-		if p := det.Path(binaries.Codex); p != "" && !cfg.Agent.Stub {
-			return []string{p}
-		}
-		return []string{"codex"}
-	}
+	claudeArgv, codexArgv := agentArgv(exe, cfg, det)
 	_, gitErr := lookGit()
 	reason := func() string {
 		var reasons []string
@@ -89,6 +72,31 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *b
 		PendingImages:      images.NewPendingStore(cfg.DataDir),
 		Repos:              rp,
 	}), reason, nil
+}
+
+// agentArgv returns how a host starts claude and codex. The path is read for
+// every host, since a detection can find another one later.
+func agentArgv(exe string, cfg config.Config, det *binaries.Detector) (claude, codex func() []string) {
+	claude = func() []string {
+		if cfg.Agent.Stub {
+			// Real claude emits system/init only after the first stdin message;
+			// the flag makes the stub do the same, so previews behave alike.
+			return []string{exe, "agent", "stub-claude", "--init-after-first-message"}
+		}
+		if p := det.Path(binaries.Claude); p != "" {
+			return []string{p}
+		}
+		return []string{"claude"}
+	}
+	// Codex is optional: a missing binary only matters to a session of backend
+	// codex, whose host then fails to start with the reason.
+	codex = func() []string {
+		if p := det.Path(binaries.Codex); p != "" && !cfg.Agent.Stub {
+			return []string{p}
+		}
+		return []string{"codex"}
+	}
+	return claude, codex
 }
 
 // lookGit finds git on PATH, then at /usr/bin/git, where launchd's minimal
@@ -158,6 +166,58 @@ func hostServerURL(cfg config.Config) string {
 		host = "127.0.0.1"
 	}
 	return "http://" + net.JoinHostPort(host, port) + base
+}
+
+// newHostSet returns what starts and stops the agent hosts of a Remote Runner.
+// A host talks to the server at url with the token of its session, never with
+// one that is in this machine's configuration.
+func newHostSet(cfg config.Config, det *binaries.Detector, url string) (*agent.HostSet, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("find own executable: %w", err)
+	}
+	spoolDir := filepath.Join(cfg.DataDir, "agents")
+	claude, codex := agentArgv(exe, cfg, det)
+	return &agent.HostSet{
+		Dir: filepath.Join(cfg.DataDir, "runner", "hosts"),
+		Spawn: func(in agent.SessionLaunch) (agent.HostProcess, error) {
+			if in.Token == "" {
+				return agent.HostProcess{}, errors.New("the server sent no session token")
+			}
+			if err := os.MkdirAll(spoolDir, 0o755); err != nil {
+				return agent.HostProcess{}, fmt.Errorf("create agents dir: %w", err)
+			}
+			hc := cfg
+			hc.Token, hc.Agent.HostURL = in.Token, url
+			return agentSpawner(exe, spoolDir, claude, codex, hc)(in.SessionID)
+		},
+	}, nil
+}
+
+// newRemoteExecutor builds what does the operations of agent sessions on this
+// machine for the runner queue.
+func newRemoteExecutor(cfg config.Config, login []string, look func(string) (string, error)) *agent.RemoteExecutor {
+	made := repos.New(cfg.Repos.Dir)
+	return &agent.RemoteExecutor{
+		Worktrees: agent.Worktrees{Root: cfg.Agent.WorktreeDir},
+		Git:       agent.GitMerger{},
+		// Looked for each time: gh can be installed while the runner runs.
+		GitHub: func() agent.GitHubClient {
+			if cfg.Agent.Stub {
+				return agent.StubGitHub{}
+			}
+			path, err := agent.ResolveGH(cfg.GitHub.GhPath, look)
+			if err != nil {
+				return agent.UnavailableGitHub{Err: err}
+			}
+			return agent.NewGH(path, login)
+		},
+		Check: agent.MergeCheck{Dir: filepath.Join(cfg.Agent.WorktreeDir, agent.CheckDirName)},
+		Repos: runner.Local{},
+		CreateRepo: func(ctx context.Context, in agent.RepoCreate) (string, error) {
+			return made.Make(ctx, repos.NewRepo(in))
+		},
+	}
 }
 
 // newGitHub returns the gh client for finishing tasks and watching pull

@@ -302,10 +302,15 @@ func newRunnerRunCmd() *cobra.Command {
 			defer stop()
 			login := serverLoginEnv(cfg)
 			gitenv.Set(login)
+			det := newDetector(cfg.Refine)
+			exec := newRunnerOps(cfg, det, login)
+			if exec.Agent.Hosts, err = newHostSet(cfg, det, r.URL); err != nil {
+				return err
+			}
 			slog.Info("milepost runner started", "version", Version, "name", r.Name, "server", r.URL)
 			err = worker.New(worker.Options{
 				API:      worker.Remote{Client: client.NewRunner(r.URL, r.Token)},
-				Exec:     newRunnerOps(cfg, newDetector(cfg.Refine), login),
+				Exec:     exec,
 				StateDir: filepath.Join(cfg.DataDir, "runner"),
 				Version:  Version, MaxAI: r.MaxAI, MaxOps: r.MaxOps,
 			}).Run(c)
@@ -332,6 +337,7 @@ func newRunnerOps(cfg config.Config, det *binaries.Detector, login []string) *op
 	readTools, _ := refine.CleanReadTools(cfg.Sort.ReadTools)
 	return &ops.Runner{
 		AI:         refine.NewExecutor(newAIBackend(cfg.Refine, det), readTools, cfg.Sort.CodexRead),
+		Agent:      newRemoteExecutor(cfg, login, look),
 		Detector:   det,
 		Find:       find,
 		Usage:      usageprobe.Prober{Path: det.Path, Reason: det.Reason}.Probe,

@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ksoichiro/milepost/internal/agent"
 	"github.com/ksoichiro/milepost/internal/binaries"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/refine"
@@ -51,6 +52,8 @@ type Runner struct {
 	SkipSignIn bool
 	// AI runs the ai.* jobs.
 	AI *refine.Executor
+	// Agent does the operations of agent sessions.
+	Agent *agent.RemoteExecutor
 
 	mu   sync.Mutex
 	caps model.RunnerCapabilities
@@ -169,6 +172,9 @@ func (r *Runner) claudeSignedIn(ctx context.Context, path string) *bool {
 func (r *Runner) Run(ctx context.Context, job model.RunnerClaimedJob, log io.Writer, image func(context.Context, string) (model.RefineImage, error)) (json.RawMessage, error) {
 	if r.AI != nil && strings.HasPrefix(job.Kind, "ai.") {
 		return r.AI.Do(ctx, job, log, image)
+	}
+	if r.Agent != nil && r.Agent.Handles(job.Kind) {
+		return r.Agent.Do(ctx, job)
 	}
 	switch job.Kind {
 	case model.RunnerJobRepoCheck:
