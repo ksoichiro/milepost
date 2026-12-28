@@ -1,12 +1,12 @@
 # milepost: agent runners on other machines
 
 Status: in progress. The owner settled the points in section 2 on the task.
-Slices 2 to 5 of section 13 are built: the interfaces with the Local Runner
+Slices 2 to 6 of section 13 are built: the interfaces with the Local Runner
 behind them (`internal/runner` lists where each one lives), the queue, runner
-registration, `milepost runner`, Refine and the other AI jobs, and agent
-sessions with Ask, merge, cleanup and disk. The web UI has no settings for
-runners yet and does not show what waits (slice 6). Sections 5.7, 6.1, 6.2, 7.7
-and 8.5 have what building them settled.
+registration, `milepost runner`, Refine and the other AI jobs, agent sessions
+with Ask, merge, cleanup and disk, and the web UI. The measurement on a cloud
+host is open (slice 7). Sections 5.7, 6.1, 6.2, 7.7, 8.5 and 11.1 have what
+building them settled.
 Section 13 lists the delivery slices, and each slice updates this line and the
 user documents for what it ships.
 
@@ -579,8 +579,10 @@ server uses these for the preview link of remote sessions and accepts only
 - Disk has groups only when the server's machine is not the only one. A runner
   that does not answer has the reason in place of its list, and the others are
   still shown.
-- The heartbeat has a field for previews. The runner fills it in slice 6, which
-  shows them.
+- The runner reports its previews with the heartbeat. The server stores the
+  `https` ones, and a remote session links to the one of its worktree.
+- Stop on a session whose start still waits withdraws the start: the session is
+  removed and the task gets its earlier status back.
 
 ## 8. Authentication
 
@@ -747,7 +749,7 @@ replaced. Someone who runs everything on one machine never opens any of this.
 
 **Choose runners for a project.** Open the project's Settings, section
 "Runners". Add a runner, enter the path of the repository's main checkout on that
-machine, and save. Add more and drag them into order: the first one that is
+machine, and press "Add". The machine may be offline. Add more and drag them into order: the first one that is
 online is used. The path shows a check mark once the runner has confirmed it, or
 the reason it cannot be used. With no runner listed the project runs on the
 server's own machine as before. The setting does not clone the repository and
@@ -757,7 +759,7 @@ the same list for work that belongs to no repository, such as AI search.
 **Daily use.** Refine, Ask and Start agent are pressed as before. When the
 project lists several runners, the Start agent dialog has a "Runner" field set
 to the first online one, and choosing another pins the session to it. The Agent
-tab shows the runner's name next to the worktree path. While something waits, it
+tab shows the runner's name above the message box, left of the usage. While something waits, it
 says so in place: "Waiting for a runner. studio is offline since 14:02." with a
 "Cancel" button. Nothing has to be pressed when the runner comes back.
 
@@ -800,8 +802,30 @@ runs and on which runner (`--all` adds what has ended). `milepost runner cancel
 <job ID>` cancels one. For a Refine run, Stop on the task does the same. Nothing
 has to be done when a runner comes back: it takes what waits for it.
 
-The layout of the "Runners" section and of the waiting state is a proposal. The
-owner looks at screenshots of a first version before it is final.
+### 11.1 Settled while building the web UI
+
+The owner chose these from screenshots of a first version:
+
+- A runner's row in Preferences always shows its four tools. A missing tool or
+  sign-in is visible without opening anything.
+- What waits is one list below all runners, because a job can wait for any of
+  several.
+- The Agent tab names the runner above the message box, left of the usage. In
+  the toolbar the name pushed Finish to a second line on a phone. Only a session
+  on another machine shows a name.
+
+Building it settled these:
+
+- A runner on another machine is saved together with its path, so the project
+  setting asks for the path before it adds the runner. "This server" uses the
+  project's repository path and is added at once.
+- The "Runner" field sends nothing until the owner chooses. The server then
+  picks the first online runner when the start runs, not when the dialog opened.
+- A waiting Refine keeps "Waiting..." on its button, and the reason with
+  "Cancel" is a line under the task's header.
+- Messages for an offline runner are listed above the message box, each with
+  "Withdraw".
+- "Default runners" shows only when a runner on another machine is registered.
 
 ## 12. Testing
 
