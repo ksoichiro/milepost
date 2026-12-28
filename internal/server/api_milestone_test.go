@@ -59,7 +59,7 @@ func TestListMilestonesIncludesCounts(t *testing.T) {
 	}
 	mkTask(t, c, "open", func(in *model.CreateTaskInput) { in.Milestone = &m.Name })
 	mkTask(t, c, "done", func(in *model.CreateTaskInput) { in.Milestone = &m.Name; in.Status = sp("Done") })
-	resp, err := http.Get(ts.URL + "/api/v1/projects/MOD/milestones")
+	resp, err := testHTTPClient(t).Get(ts.URL + "/api/v1/projects/MOD/milestones")
 	if err != nil {
 		t.Fatal(err)
 	}

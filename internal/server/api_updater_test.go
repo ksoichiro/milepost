@@ -45,7 +45,7 @@ func postUpdate(t *testing.T, url, sha string, headers map[string]string) int {
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient(t).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestUpdaterBusyStatusIs409(t *testing.T) {
 func TestUpdaterNotConfigured(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t)
-	resp, err := http.Get(ts.URL + "/api/v1/updater")
+	resp, err := testHTTPClient(t).Get(ts.URL + "/api/v1/updater")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestUpdaterInfoAndLogs(t *testing.T) {
 		t.Fatal(err)
 	}
 	ts, _ := newTestServer(t, func(o *server.Options) { o.UpdaterDir, o.UpdaterRepo = dir, repo })
-	resp, err := http.Get(ts.URL + "/api/v1/updater")
+	resp, err := testHTTPClient(t).Get(ts.URL + "/api/v1/updater")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestUpdaterInfoAndLogs(t *testing.T) {
 		t.Errorf("info = %+v", info)
 	}
 	for _, name := range []string{"..%2F..%2Fetc%2Fpasswd", "%2Fetc%2Fpasswd", "missing"} {
-		r, err := http.Get(ts.URL + "/api/v1/updater/logs/" + name)
+		r, err := testHTTPClient(t).Get(ts.URL + "/api/v1/updater/logs/" + name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -160,7 +160,7 @@ func TestUpdaterInfoAndLogs(t *testing.T) {
 			t.Errorf("log %q: status = %d, want 404", name, r.StatusCode)
 		}
 	}
-	r, err := http.Get(ts.URL + "/api/v1/updater/logs/20261109-120000")
+	r, err := testHTTPClient(t).Get(ts.URL + "/api/v1/updater/logs/20261109-120000")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func postCheck(t *testing.T, url string, headers map[string]string) (int, server
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient(t).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestUpdaterInfoShowsQueuedRequest(t *testing.T) {
 	dir := t.TempDir()
 	ts, _ := newTestServer(t, func(o *server.Options) { o.UpdaterDir, o.UpdaterRepo = dir, repo })
 	get := func() server.UpdaterInfo {
-		resp, err := http.Get(ts.URL + "/api/v1/updater")
+		resp, err := testHTTPClient(t).Get(ts.URL + "/api/v1/updater")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -32,7 +32,7 @@ func staticServerWith(t *testing.T, index string, opts ...func(*server.Options))
 
 func get(t *testing.T, url string) (*http.Response, string) {
 	t.Helper()
-	resp, err := http.Get(url)
+	resp, err := testHTTPClient(t).Get(url)
 	if err != nil {
 		t.Fatal(err)
 	}

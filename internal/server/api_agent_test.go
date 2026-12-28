@@ -102,7 +102,7 @@ func (e *agentAPIEnv) do(t *testing.T, method, path, token string, body any) (in
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient(t).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestStreamSendsNewEvents(t *testing.T) {
 	a := e.liveSession(t)
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, e.url+"/api/v1/agent-sessions/"+a.ID+"/stream?after=0", nil)
 	req.Header.Set("Authorization", "Bearer "+agentToken)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient(t).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,7 +390,7 @@ func TestStreamEndsWithBaseContext(t *testing.T) {
 	defer ts.Close()
 	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/v1/agent-sessions/"+a.ID+"/stream", nil)
 	req.Header.Set("Authorization", "Bearer "+agentToken)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient(t).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1113,7 +1113,7 @@ func TestDeleteChatEndsStream(t *testing.T) {
 	e.playHost(t, q, chat.ID, nil, nil)
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, e.url+"/api/v1/agent-sessions/"+chat.ID+"/stream", nil)
 	req.Header.Set("Authorization", "Bearer "+agentToken)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient(t).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1178,7 +1178,7 @@ func TestChatSessionEndpoints(t *testing.T) {
 	t.Run("stream", func(t *testing.T) {
 		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, e.url+base+"/stream", nil)
 		req.Header.Set("Authorization", "Bearer "+agentToken)
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := testHTTPClient(t).Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -31,14 +31,14 @@ func connectRunner(t *testing.T, url string, c *client.Client, name string) *cli
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := client.NewRunner(url, "").Register(t.Context(), e.Code)
+	reg, err := client.NewRunner(url, "").WithHTTPClient(testHTTPClient(t)).Register(t.Context(), e.Code)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if reg.Name != name || reg.Token == "" {
 		t.Fatalf("registration = %+v", reg)
 	}
-	r := client.NewRunner(url, reg.Token)
+	r := client.NewRunner(url, reg.Token).WithHTTPClient(testHTTPClient(t))
 	if _, err := r.Heartbeat(t.Context(), beat(true)); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestRunnerRequestErrors(t *testing.T) {
 	wantStatus(t, "unknown job", r.Report(t.Context(), "nope", model.RunnerJobReport{ClaimToken: "x", Outcome: "success"}), http.StatusNotFound)
 	_, err = r.AppendLog(t.Context(), "nope", model.RunnerJobLog{ClaimToken: "x", Data: []byte("x")})
 	wantStatus(t, "log without a directory", err, http.StatusServiceUnavailable)
-	_, err = client.NewRunner(ts.URL, "").Register(t.Context(), "mprc_wrong")
+	_, err = client.NewRunner(ts.URL, "").WithHTTPClient(testHTTPClient(t)).Register(t.Context(), "mprc_wrong")
 	wantStatus(t, "unknown code", err, http.StatusUnprocessableEntity)
 
 	if _, err := c.RevokeRunner(t.Context(), "studio"); err != nil {
@@ -147,7 +147,7 @@ func TestRunnersNeedAServerToken(t *testing.T) {
 	wantStatus(t, "add", err, http.StatusForbidden)
 	_, err = c.NewRunnerCode(t.Context(), "local")
 	wantStatus(t, "code", err, http.StatusForbidden)
-	_, err = client.NewRunner(ts.URL, "").Register(t.Context(), "x")
+	_, err = client.NewRunner(ts.URL, "").WithHTTPClient(testHTTPClient(t)).Register(t.Context(), "x")
 	wantStatus(t, "register", err, http.StatusForbidden)
 	if l, err := c.ListRunners(t.Context()); err != nil || len(l) != 1 || l[0].ID != model.LocalRunnerID {
 		t.Errorf("runners = %+v, %v", l, err)

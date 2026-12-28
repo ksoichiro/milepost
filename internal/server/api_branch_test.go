@@ -22,7 +22,7 @@ func doAsAgent(t *testing.T, method, url, body string) (int, []byte) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Milepost-Actor", "claude-code")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient(t).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -217,7 +217,7 @@ func TestListProjectsIncludesOpenTaskCount(t *testing.T) {
 	setupProject(t, c)
 	mkTask(t, c, "open")
 	mkTask(t, c, "done", func(in *model.CreateTaskInput) { in.Status = sp("Done") })
-	resp, err := http.Get(ts.URL + "/api/v1/projects")
+	resp, err := testHTTPClient(t).Get(ts.URL + "/api/v1/projects")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +311,7 @@ func TestListProjectsReturnsRepoURL(t *testing.T) {
 	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "NOP", Name: "NoPath"}); err != nil {
 		t.Fatal(err)
 	}
-	resp, err := http.Get(ts.URL + "/api/v1/projects")
+	resp, err := testHTTPClient(t).Get(ts.URL + "/api/v1/projects")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,7 @@ func TestListProjectsAsksTheRepoReader(t *testing.T) {
 	if _, err := c.CreateProject(t.Context(), model.CreateProjectInput{Prefix: "GHP", Name: "Gh", RepoPath: &dir}); err != nil {
 		t.Fatal(err)
 	}
-	resp, err := http.Get(ts.URL + "/api/v1/projects")
+	resp, err := testHTTPClient(t).Get(ts.URL + "/api/v1/projects")
 	if err != nil {
 		t.Fatal(err)
 	}

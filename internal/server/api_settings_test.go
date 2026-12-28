@@ -215,7 +215,7 @@ func newAutoStartServer(t *testing.T, g *gateRunner, as server.AutoStartSchedule
 	ts := httptest.NewServer(server.New(st, opts))
 	t.Cleanup(ts.Close)
 	t.Cleanup(m.Close)
-	return client.New(ts.URL, "tester", "")
+	return client.New(ts.URL, "tester", "").WithHTTPClient(testHTTPClient(t))
 }
 
 func TestSettingsAutoStartDefaultAndStatus(t *testing.T) {
@@ -319,7 +319,7 @@ func newAutoResumeServer(t *testing.T, def bool) (*client.Client, *store.Store) 
 	ts := httptest.NewServer(server.New(st, server.Options{Version: "test", Refine: m}))
 	t.Cleanup(ts.Close)
 	t.Cleanup(m.Close)
-	return client.New(ts.URL, "tester", ""), st
+	return client.New(ts.URL, "tester", "").WithHTTPClient(testHTTPClient(t)), st
 }
 
 func TestSettingsAgentAutoResumeRoundTrip(t *testing.T) {

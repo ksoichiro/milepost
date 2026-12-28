@@ -59,7 +59,7 @@ func agentHostServer(t *testing.T, opts ...func(*server.Options)) hostEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return hostEnv{st: st, c: client.New(ts.URL, "agent-host", o.Token), url: ts.URL, a: a, q: q}
+	return hostEnv{st: st, c: client.New(ts.URL, "agent-host", o.Token).WithHTTPClient(testHTTPClient(t)), url: ts.URL, a: a, q: q}
 }
 
 func TestHostEndpointsRequireToken(t *testing.T) {
@@ -88,7 +88,7 @@ func TestHostEndpointsRequireToken(t *testing.T) {
 	if _, err := e.c.AgentHostInfo(ctx, e.a.ID, 0); err != nil {
 		t.Fatalf("with token: %v", err)
 	}
-	_, err = client.New(e.url, "agent-host", "").AgentHostInfo(ctx, e.a.ID, 0)
+	_, err = client.New(e.url, "agent-host", "").WithHTTPClient(testHTTPClient(t)).AgentHostInfo(ctx, e.a.ID, 0)
 	if s := apiStatus(t, err); s != http.StatusUnauthorized {
 		t.Errorf("without token = %d", s)
 	}

@@ -24,7 +24,7 @@ func TestRunnerJobImage(t *testing.T) {
 	}
 	ts := httptest.NewServer(server.New(st, server.Options{Version: "test", Token: "secret", TaskImages: images.NewTaskStore(t.TempDir())}))
 	t.Cleanup(func() { ts.Close(); _ = st.Close() })
-	c := client.New(ts.URL, "tester", "secret")
+	c := client.New(ts.URL, "tester", "secret").WithHTTPClient(testHTTPClient(t))
 	ctx := t.Context()
 	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Module"}); err != nil {
 		t.Fatal(err)

@@ -32,7 +32,7 @@ func newTestServer(t *testing.T, opts ...func(*server.Options)) (*httptest.Serve
 	}
 	ts := httptest.NewServer(server.New(st, o))
 	t.Cleanup(ts.Close)
-	return ts, client.New(ts.URL, "tester", o.Token)
+	return ts, client.New(ts.URL, "tester", o.Token).WithHTTPClient(testHTTPClient(t))
 }
 
 func TestHealth(t *testing.T) {
@@ -51,7 +51,7 @@ func TestTokenRequiredWhenConfigured(t *testing.T) {
 	t.Parallel()
 	ts, c := newTestServer(t, func(o *server.Options) { o.Token = "secret" })
 
-	if _, err := client.New(ts.URL, "", "").ListProjects(context.Background(), false); err == nil {
+	if _, err := client.New(ts.URL, "", "").WithHTTPClient(testHTTPClient(t)).ListProjects(context.Background(), false); err == nil {
 		t.Fatal("expected 401")
 	} else {
 		var ae *client.APIError
@@ -62,7 +62,7 @@ func TestTokenRequiredWhenConfigured(t *testing.T) {
 	if _, err := c.ListProjects(context.Background(), false); err != nil {
 		t.Errorf("with token: %v", err)
 	}
-	if _, err := client.New(ts.URL, "", "").Health(context.Background()); err != nil {
+	if _, err := client.New(ts.URL, "", "").WithHTTPClient(testHTTPClient(t)).Health(context.Background()); err != nil {
 		t.Errorf("health must be exempt: %v", err)
 	}
 }
@@ -70,7 +70,7 @@ func TestTokenRequiredWhenConfigured(t *testing.T) {
 func TestOpenAPIServed(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t)
-	resp, err := http.Get(ts.URL + "/api/openapi.json")
+	resp, err := testHTTPClient(t).Get(ts.URL + "/api/openapi.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestOpenAPIServed(t *testing.T) {
 func TestRootWithoutStatic(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t)
-	resp, err := http.Get(ts.URL + "/")
+	resp, err := testHTTPClient(t).Get(ts.URL + "/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestHTTPMCPEndpointServesInitialize(t *testing.T) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient(t).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func postInitializeAt(t *testing.T, ts *httptest.Server, host, path string) int 
 	req.Host = host
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := testHTTPClient(t).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestHTTPMCPAllowsNonLoopbackHostWhenRemoteEnabled(t *testing.T) {
 func TestHTTPMCPEndpointRequiresToken(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t, func(o *server.Options) { o.Token = "secret" })
-	resp, err := http.Post(ts.URL+"/mcp", "application/json", strings.NewReader("{}"))
+	resp, err := testHTTPClient(t).Post(ts.URL+"/mcp", "application/json", strings.NewReader("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,14 +173,17 @@ func TestHTTPMCPEndpointRequiresToken(t *testing.T) {
 	}
 }
 
-type headerTransport map[string]string
+type headerTransport struct {
+	headers map[string]string
+	base    http.RoundTripper
+}
 
 func (h headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
-	for k, v := range h {
+	for k, v := range h.headers {
 		r.Header.Set(k, v)
 	}
-	return http.DefaultTransport.RoundTrip(r)
+	return h.base.RoundTrip(r)
 }
 
 func TestHTTPMCPSessionUsesActorHeaderAndToken(t *testing.T) {
@@ -193,7 +196,7 @@ func TestHTTPMCPSessionUsesActorHeaderAndToken(t *testing.T) {
 	if _, err := c.CreateTask(ctx, "MOD", model.CreateTaskInput{Title: "T"}); err != nil {
 		t.Fatal(err)
 	}
-	hc := &http.Client{Transport: headerTransport{"Authorization": "Bearer secret", "X-Milepost-Actor": "http-agent"}}
+	hc := &http.Client{Transport: headerTransport{headers: map[string]string{"Authorization": "Bearer secret", "X-Milepost-Actor": "http-agent"}, base: testHTTPClient(t).Transport}}
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "0"}, nil).
 		Connect(ctx, &mcp.StreamableClientTransport{Endpoint: ts.URL + "/mcp", HTTPClient: hc}, nil)
 	if err != nil {

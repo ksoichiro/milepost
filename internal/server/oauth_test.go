@@ -160,7 +160,7 @@ func TestRemoteOAuthMCP(t *testing.T) {
 	// Attach the real SDK client through the authenticated Streamable HTTP path.
 	connect := func(token string) *mcp.ClientSession {
 		t.Helper()
-		hc := &http.Client{Transport: bearerTransport{token}}
+		hc := &http.Client{Transport: bearerTransport{token: token, base: testHTTPClient(t).Transport}}
 		cl := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 		sess, err := cl.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: ts.URL + "/mcp", HTTPClient: hc}, nil)
 		if err != nil {
@@ -290,10 +290,13 @@ func TestRemoteOAuthMCP(t *testing.T) {
 	}
 }
 
-type bearerTransport struct{ token string }
+type bearerTransport struct {
+	token string
+	base  http.RoundTripper
+}
 
 func (b bearerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	r := req.Clone(req.Context())
 	r.Header.Set("Authorization", "Bearer "+b.token)
-	return http.DefaultTransport.RoundTrip(r)
+	return b.base.RoundTrip(r)
 }

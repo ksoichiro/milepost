@@ -303,7 +303,7 @@ func TestSessionTokenGetsThePathOnItsRunner(t *testing.T) {
 	ts := httptest.NewServer(e.h)
 	t.Cleanup(ts.Close)
 	paths := func(token string) map[string]string {
-		ps, err := client.New(ts.URL, "tester", token).ListProjects(t.Context(), false)
+		ps, err := client.New(ts.URL, "tester", token).WithHTTPClient(ts.Client()).ListProjects(t.Context(), false)
 		e.must(err)
 		out := map[string]string{}
 		for _, p := range ps {
@@ -322,7 +322,7 @@ func TestSessionTokenGetsThePathOnItsRunner(t *testing.T) {
 	if got := paths("secret"); got["RUN"] == "/work/run" || got["OTH"] == "" || got["RUN on studio"] != "/work/run" {
 		t.Errorf("with the server token: %v", got)
 	}
-	p, err := client.New(ts.URL, "tester", e.token).GetProject(t.Context(), "RUN")
+	p, err := client.New(ts.URL, "tester", e.token).WithHTTPClient(ts.Client()).GetProject(t.Context(), "RUN")
 	e.must(err)
 	if p.RepoPath == nil || *p.RepoPath != "/work/run" {
 		t.Errorf("get project: repo_path = %v", p.RepoPath)
@@ -336,7 +336,7 @@ func TestSessionTokenRunsEveryMCPTool(t *testing.T) {
 	e := newSessionEnv(t)
 	ts := httptest.NewServer(e.h)
 	t.Cleanup(ts.Close)
-	c := client.New(ts.URL, "tester", e.token).WithAgent(e.sid)
+	c := client.New(ts.URL, "tester", e.token).WithHTTPClient(ts.Client()).WithAgent(e.sid)
 	t1, t2 := mcp.NewInMemoryTransports()
 	ss, err := milepostmcp.NewServer(c, "test", milepostmcp.WithLocalPRContext(client.LocalPRContext{
 		Getenv:    func(string) string { return "" },
@@ -430,7 +430,7 @@ func TestHostInfoHasTheProjectFactsOnARunner(t *testing.T) {
 	ts := httptest.NewServer(e.h)
 	t.Cleanup(ts.Close)
 	for token, want := range map[string]string{e.token: "RUN [RULES.md]", "secret": " []"} {
-		info, err := client.New(ts.URL, "agent-host", token).AgentHostInfo(t.Context(), e.sid, 0)
+		info, err := client.New(ts.URL, "agent-host", token).WithHTTPClient(ts.Client()).AgentHostInfo(t.Context(), e.sid, 0)
 		e.must(err)
 		if got := fmt.Sprint(info.ProjectPrefix, " ", info.InstructionPaths); got != want {
 			t.Errorf("facts = %q, want %q", got, want)

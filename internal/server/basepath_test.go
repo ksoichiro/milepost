@@ -16,7 +16,7 @@ func withBase(o *server.Options) { o.BasePath = "/pv/" }
 func TestBasePathServesAPI(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t, withBase)
-	resp, err := http.Get(ts.URL + "/pv/api/v1/health")
+	resp, err := testHTTPClient(t).Get(ts.URL + "/pv/api/v1/health")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestBasePathServesAPI(t *testing.T) {
 		t.Errorf("status = %d, want 200", resp.StatusCode)
 	}
 	// The client must keep the prefix when it joins API paths.
-	c := client.New(ts.URL+"/pv", "tester", "")
+	c := client.New(ts.URL+"/pv", "tester", "").WithHTTPClient(testHTTPClient(t))
 	if _, err := c.Health(context.Background()); err != nil {
 		t.Errorf("client Health under prefix: %v", err)
 	}
@@ -35,7 +35,7 @@ func TestBasePathRejectsOutsidePaths(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t, withBase)
 	for _, p := range []string{"/api/v1/health", "/"} {
-		resp, err := http.Get(ts.URL + p)
+		resp, err := testHTTPClient(t).Get(ts.URL + p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -52,7 +52,7 @@ func TestBasePathRejectsOutsidePaths(t *testing.T) {
 func TestBasePathRedirectsBareBase(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t, withBase)
-	hc := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	hc := &http.Client{Transport: testHTTPClient(t).Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := hc.Get(ts.URL + "/pv?x=1")
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +77,7 @@ func TestBasePathServesMCP(t *testing.T) {
 func TestBasePathDocsUsePrefix(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t, withBase)
-	resp, err := http.Get(ts.URL + "/pv/api/docs")
+	resp, err := testHTTPClient(t).Get(ts.URL + "/pv/api/docs")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestBasePathDocsUsePrefix(t *testing.T) {
 func TestRootBaseUnchanged(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t)
-	resp, err := http.Get(ts.URL + "/api/v1/health")
+	resp, err := testHTTPClient(t).Get(ts.URL + "/api/v1/health")
 	if err != nil {
 		t.Fatal(err)
 	}
