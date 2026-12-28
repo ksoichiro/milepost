@@ -1,0 +1,599 @@
+// Package worker is the process that runs jobs for the server. It claims them,
+// runs them through an Executor, and reports how they ended. `milepost runner
+// run` uses it on another machine, and the server uses it for its own.
+//
+// The server decides who holds a job. A worker keeps to that with two rules: it
+// stops a job once it could not extend the job's lease for the length of the
+// lease, and it sends a result with the token of the claim until the server has
+// answered.
+package worker
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"runtime"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/ksoichiro/milepost/internal/model"
+)
+
+// Executor does the work of a job.
+type Executor interface {
+	// Run runs a job. When ctx ends it stops the programs it started and
+	// returns soon. log receives the run log.
+	Run(ctx context.Context, job model.RunnerClaimedJob, log io.Writer) (json.RawMessage, error)
+	// Refresh looks again at what the machine has.
+	Refresh(ctx context.Context)
+	// Capabilities returns what the latest look found.
+	Capabilities() model.RunnerCapabilities
+}
+
+// Options configure a Worker. The zero times take their defaults.
+type Options struct {
+	API  API
+	Exec Executor
+	// StateDir holds undelivered results and the lock of the process.
+	StateDir string
+	Version  string
+	MaxAI    int
+	MaxOps   int
+	// StopGrace is how long a stop waits for jobs that must not be cut off.
+	StopGrace time.Duration
+	// PollWait is how long a claim waits, at most half of the lease.
+	PollWait time.Duration
+	// RefreshEvery is how often the capabilities are read again.
+	RefreshEvery time.Duration
+	// RetryMax bounds the pause between two tries to reach the server.
+	RetryMax time.Duration
+}
+
+const (
+	defaultStopGrace    = 30 * time.Second
+	defaultPollWait     = 25 * time.Second
+	defaultRefreshEvery = 10 * time.Minute
+	defaultRetryMax     = 15 * time.Second
+	firstRetry          = 200 * time.Millisecond
+	// killGrace is how long a stopped job may take to end its programs, and
+	// flushGrace how long the last results may take to reach the server.
+	killGrace  = 10 * time.Second
+	flushGrace = 5 * time.Second
+	// canceledFor is how long a canceled job this process does not run is
+	// remembered: its claim was lost on the way, and its lease soon ends.
+	canceledFor = 5 * time.Minute
+	maxErrorLen = 4000
+)
+
+// Why a job was stopped.
+var (
+	errCanceled  = errors.New("canceled")
+	errStopping  = errors.New("the runner is stopping")
+	errLeaseLost = errors.New("the lease could not be extended")
+	errLost      = errors.New("the server gave the job up")
+	errAbandoned = errors.New("the runner lost its access")
+)
+
+// job is a job this process holds, from the claim until its result has been
+// answered.
+type job struct {
+	model.RunnerClaimedJob
+	stop context.CancelCauseFunc
+	// leaseUntil is a wall clock time: a monotonic clock stands still while the
+	// machine sleeps and the server's does not.
+	leaseUntil time.Time
+	// running is false once the job has ended and only its report is left.
+	running  bool
+	canceled bool
+	lost     bool
+}
+
+// Worker is one process of a runner.
+type Worker struct {
+	o        Options
+	instance string
+	spool    *spool
+
+	mu       sync.Mutex
+	jobs     map[string]*job
+	canceled map[string]time.Time
+	lease    time.Duration
+	// freed is closed and replaced when a slot becomes free.
+	freed chan struct{}
+	// stopping keeps a claim that is answered during a stop from starting.
+	stopping bool
+
+	// wg counts the goroutines that run and report jobs.
+	wg    sync.WaitGroup
+	fatal context.CancelCauseFunc
+}
+
+// New returns a worker. Call Run once.
+func New(o Options) *Worker {
+	def := func(d *time.Duration, v time.Duration) {
+		if *d <= 0 {
+			*d = v
+		}
+	}
+	def(&o.StopGrace, defaultStopGrace)
+	def(&o.PollWait, defaultPollWait)
+	def(&o.RefreshEvery, defaultRefreshEvery)
+	def(&o.RetryMax, defaultRetryMax)
+	id := make([]byte, 16)
+	_, _ = rand.Read(id) // never fails, see crypto/rand
+	return &Worker{o: o, instance: hex.EncodeToString(id), jobs: map[string]*job{}, canceled: map[string]time.Time{}, freed: make(chan struct{})}
+}
+
+func wallNow() time.Time { return time.Now().Round(0) }
+
+// isFatal reports whether the server will not talk to this process again.
+func isFatal(err error) bool { return errors.Is(err, ErrRevoked) || errors.Is(err, ErrReplaced) }
+
+// Run works until ctx ends, and then stops in order. It returns an error only
+// when it cannot go on: the runner was revoked, another process took over, or
+// the state directory cannot be used.
+func (w *Worker) Run(ctx context.Context) error {
+	sp, err := openSpool(w.o.StateDir)
+	if err != nil {
+		return err
+	}
+	defer sp.close()
+	w.spool = sp
+
+	// A result goes out before the first heartbeat, which ends the claims of the
+	// earlier process.
+	old, err := sp.list()
+	if err != nil {
+		return fmt.Errorf("read undelivered results: %w", err)
+	}
+	for _, r := range old {
+		if err := w.deliver(ctx, r); err != nil {
+			return ended(ctx, err)
+		}
+	}
+	w.o.Exec.Refresh(ctx)
+	first, err := w.firstHeartbeat(ctx)
+	if err != nil {
+		return ended(ctx, err)
+	}
+
+	// base outlives ctx: a stop still extends leases and reports results.
+	base, fatal := context.WithCancelCause(context.WithoutCancel(ctx))
+	defer fatal(nil)
+	w.fatal = fatal
+	loops, stopLoops := context.WithCancel(base)
+	var bg sync.WaitGroup
+	bg.Go(func() { w.heartbeats(loops, time.Duration(first.HeartbeatMS)*time.Millisecond) })
+	bg.Go(func() { w.watchLeases(loops) })
+	bg.Go(func() { w.refreshes(loops) })
+	claims, stopClaims := context.WithCancel(base)
+	defer context.AfterFunc(ctx, stopClaims)()
+	var claiming sync.WaitGroup
+	for class, limit := range map[string]int{model.RunnerClassAI: w.o.MaxAI, model.RunnerClassOps: w.o.MaxOps} {
+		claiming.Go(func() { w.claims(claims, base, class, limit) })
+	}
+
+	select {
+	case <-ctx.Done():
+		w.beginStop()
+		claiming.Wait() // no job starts after this
+		w.stopJobs(base)
+	case <-base.Done():
+		stopClaims()
+		claiming.Wait()
+	}
+	stopLoops()
+	cause := context.Cause(base)
+	// What is left now is cut off. Its report stays in the spool.
+	w.stopAll(errAbandoned)
+	fatal(nil)
+	bg.Wait()
+	w.wait(killGrace)
+	return cause
+}
+
+// ended turns the end of ctx into a normal end.
+func ended(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
+}
+
+// retry calls fn until it succeeds, the server gives a final answer, or ctx
+// ends.
+func (w *Worker) retry(ctx context.Context, what string, fn func() error) error {
+	pause := min(firstRetry, w.o.RetryMax)
+	for n := 0; ; n++ {
+		err := fn()
+		if err == nil || isFatal(err) || errors.Is(err, ErrGone) || errors.Is(err, ErrRefused) {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if n == 0 {
+			slog.Warn("runner: cannot reach the server, trying again", "what", what, "err", err)
+		}
+		if !sleep(ctx, pause) {
+			return ctx.Err()
+		}
+		pause = min(pause*2, w.o.RetryMax)
+	}
+}
+
+func sleep(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+// deliver sends a result until the server has answered, and forgets it then.
+func (w *Worker) deliver(ctx context.Context, r spooled) error {
+	send := func() error {
+		return w.retry(ctx, "report", func() error { return w.o.API.Report(ctx, r.JobID, r.Report) })
+	}
+	err := send()
+	if errors.Is(err, ErrRefused) && r.Report.Outcome != model.RunnerOutcomeFailure {
+		// The job must not wait for its lease and then run again to the same end.
+		r.Report = model.RunnerJobReport{ClaimToken: r.Report.ClaimToken, Outcome: model.RunnerOutcomeFailure, Error: clip("The server did not accept the result: " + err.Error())}
+		err = send()
+	}
+	switch {
+	case errors.Is(err, ErrGone), errors.Is(err, ErrRefused):
+		slog.Warn("runner: a result came too late", "job", r.JobID, "err", err)
+	case err != nil:
+		return err
+	}
+	if err := w.spool.remove(r.JobID); err != nil {
+		slog.Error("runner: remove a delivered result", "job", r.JobID, "err", err)
+	}
+	return nil
+}
+
+func clip(s string) string { return s[:min(len(s), maxErrorLen)] }
+
+// beat sends one heartbeat with the jobs held now.
+func (w *Worker) beat(ctx context.Context, starting bool) (*model.RunnerHeartbeatReply, error) {
+	in := model.RunnerHeartbeat{InstanceID: w.instance, Starting: starting, Protocol: model.RunnerProtocol, Version: w.o.Version,
+		OS: runtime.GOOS, Arch: runtime.GOARCH, Capabilities: w.o.Exec.Capabilities()}
+	w.mu.Lock()
+	for _, j := range w.jobs {
+		if !j.lost {
+			in.Jobs = append(in.Jobs, model.RunnerHeldJob{ID: j.ID, ClaimToken: j.ClaimToken})
+		}
+	}
+	w.mu.Unlock()
+	sent := wallNow()
+	out, err := w.o.API.Heartbeat(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.lease = time.Duration(out.LeaseMS) * time.Millisecond
+	for _, h := range in.Jobs {
+		j := w.jobs[h.ID]
+		switch {
+		case j == nil:
+		case slices.Contains(out.Lost, h.ID):
+			j.lost = true
+			if j.Repeatable {
+				j.stop(errLost)
+			}
+			// A one-shot job may have done part of its work, so it goes on until
+			// its lease ends, and the server takes the late result.
+		case slices.Contains(out.Canceled, h.ID):
+			w.cancelLocked(h.ID)
+		default:
+			if until := sent.Add(w.lease); until.After(j.leaseUntil) {
+				j.leaseUntil = until
+			}
+		}
+	}
+	return out, nil
+}
+
+func (w *Worker) firstHeartbeat(ctx context.Context) (*model.RunnerHeartbeatReply, error) {
+	var out *model.RunnerHeartbeatReply
+	err := w.retry(ctx, "heartbeat", func() (err error) {
+		out, err = w.beat(ctx, true)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !out.Supported {
+		slog.Warn("runner: the server gives this runner no jobs until one of them is updated", "protocol", model.RunnerProtocol, "server_protocol", out.ServerProtocol)
+	}
+	slog.Info("runner: connected")
+	return out, nil
+}
+
+func (w *Worker) heartbeats(ctx context.Context, every time.Duration) {
+	down := false
+	next := every
+	for sleep(ctx, next) {
+		out, err := w.beat(ctx, false)
+		switch {
+		case isFatal(err):
+			w.fatal(err)
+			return
+		case err != nil:
+			if !down && ctx.Err() == nil {
+				slog.Warn("runner: heartbeat failed", "err", err)
+			}
+			// Sooner than usual, since the leases run out meanwhile.
+			down, next = true, every/3
+		default:
+			if down {
+				slog.Info("runner: the server answers again")
+			}
+			down, next = false, time.Duration(out.HeartbeatMS)*time.Millisecond
+		}
+	}
+}
+
+// watchLeases stops every job whose lease this process could not extend.
+func (w *Worker) watchLeases(ctx context.Context) {
+	w.mu.Lock()
+	tick := min(time.Second, max(w.lease/20, time.Millisecond))
+	w.mu.Unlock()
+	for sleep(ctx, tick) {
+		now := wallNow()
+		w.mu.Lock()
+		for _, j := range w.jobs {
+			if j.running && !now.Before(j.leaseUntil) {
+				j.stop(errLeaseLost)
+			}
+		}
+		w.mu.Unlock()
+	}
+}
+
+func (w *Worker) refreshes(ctx context.Context) {
+	for sleep(ctx, w.o.RefreshEvery) {
+		w.o.Exec.Refresh(ctx)
+	}
+}
+
+// cancelLocked stops a job on the owner's request.
+func (w *Worker) cancelLocked(id string) {
+	w.canceled[id] = wallNow()
+	if j := w.jobs[id]; j != nil && !j.canceled {
+		j.canceled = true
+		j.stop(errCanceled)
+	}
+}
+
+// slots returns the free slots of a class, the cancellations already known and
+// a channel that is closed when a slot becomes free.
+func (w *Worker) slots(class string, limit int) (int, []string, <-chan struct{}) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	free := limit
+	for _, j := range w.jobs {
+		if j.running && j.Class == class {
+			free--
+		}
+	}
+	var known []string
+	for id, at := range w.canceled {
+		if w.jobs[id] == nil && wallNow().Sub(at) > canceledFor {
+			delete(w.canceled, id)
+			continue
+		}
+		known = append(known, id)
+	}
+	return max(free, 0), known, w.freed
+}
+
+// claims asks for jobs of one class. Even without a free slot it keeps a
+// request open, since that is how a cancellation arrives at once.
+func (w *Worker) claims(ctx, base context.Context, class string, limit int) {
+	pause := min(firstRetry, w.o.RetryMax)
+	for ctx.Err() == nil {
+		free, known, freed := w.slots(class, limit)
+		poll, cancel := context.WithCancel(ctx)
+		if free == 0 {
+			// This request can only bring cancellations, so nothing is lost when
+			// it is dropped for one that can bring a job.
+			go func() {
+				select {
+				case <-freed:
+					cancel()
+				case <-poll.Done():
+				}
+			}()
+		}
+		w.mu.Lock()
+		wait, lease := min(w.o.PollWait, w.lease/2), w.lease
+		w.mu.Unlock()
+		sent := wallNow()
+		out, err := w.o.API.Claim(poll, model.RunnerClaimRequest{InstanceID: w.instance, Class: class, Slots: free, KnownCanceled: known}, wait)
+		dropped := poll.Err() != nil
+		cancel()
+		switch {
+		case isFatal(err):
+			w.fatal(err)
+			return
+		case err != nil && dropped:
+			continue
+		case err != nil:
+			sleep(ctx, pause)
+			pause = min(pause*2, w.o.RetryMax)
+			continue
+		}
+		pause = min(firstRetry, w.o.RetryMax)
+		w.mu.Lock()
+		for _, id := range out.Canceled {
+			w.cancelLocked(id)
+		}
+		w.mu.Unlock()
+		for _, c := range out.Jobs {
+			// The lease began when the server answered, which is not known here.
+			// The time of the request is safe, and the next heartbeat extends it.
+			w.start(base, c, sent.Add(lease))
+		}
+	}
+}
+
+// start runs a claimed job in the background.
+func (w *Worker) start(base context.Context, c model.RunnerClaimedJob, until time.Time) {
+	ctx, stop := context.WithCancelCause(base)
+	j := &job{RunnerClaimedJob: c, stop: stop, leaseUntil: until, running: true}
+	w.mu.Lock()
+	w.jobs[c.ID] = j
+	_, canceled := w.canceled[c.ID]
+	if canceled {
+		w.cancelLocked(c.ID)
+	}
+	stopping := w.stopping
+	w.wg.Add(1)
+	w.mu.Unlock()
+	go func() {
+		defer w.wg.Done()
+		defer stop(nil)
+		var report *model.RunnerJobReport
+		if stopping {
+			// Claimed while the runner stops: nothing has run, whatever the kind.
+			report = &model.RunnerJobReport{ClaimToken: c.ClaimToken, Outcome: model.RunnerOutcomeHandedBack}
+		} else {
+			report = w.runJob(ctx, base, j)
+		}
+		w.finish(base, j, report)
+	}()
+}
+
+// runJob runs a job and returns its report, nil when there is nobody to tell.
+func (w *Worker) runJob(ctx, base context.Context, j *job) *model.RunnerJobReport {
+	log := &jobLog{api: w.o.API, jobID: j.ID, token: j.ClaimToken}
+	logCtx, stopLog := context.WithCancel(base)
+	go log.run(logCtx)
+	result, err := w.exec(ctx, j, log)
+	stopLog()
+	flush, cancel := context.WithTimeout(base, flushGrace)
+	log.flush(flush)
+	cancel()
+
+	r := &model.RunnerJobReport{ClaimToken: j.ClaimToken}
+	cause := context.Cause(ctx)
+	switch {
+	case err == nil:
+		// It got to its end, also when it was being stopped.
+		r.Outcome, r.Result = model.RunnerOutcomeSuccess, result
+	case cause == nil:
+		r.Outcome, r.Error = model.RunnerOutcomeFailure, clip(err.Error())
+	case errors.Is(cause, errCanceled):
+		r.Outcome = model.RunnerOutcomeCanceled
+	case errors.Is(cause, errLost):
+		return nil
+	case j.Repeatable:
+		r.Outcome = model.RunnerOutcomeHandedBack
+	case errors.Is(cause, errLeaseLost):
+		r.Outcome, r.Error = model.RunnerOutcomeFailure, "The runner lost the server while this ran. It may have finished"
+	default:
+		r.Outcome, r.Error = model.RunnerOutcomeFailure, "The runner stopped while this ran. It may have finished"
+	}
+	return r
+}
+
+// exec keeps a panic in one job from ending the others, and the server.
+func (w *Worker) exec(ctx context.Context, j *job, log io.Writer) (out json.RawMessage, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			slog.Error("runner: a job panicked", "job", j.ID, "kind", j.Kind, "panic", p)
+			out, err = nil, fmt.Errorf("the runner failed: %v", p)
+		}
+	}()
+	return w.o.Exec.Run(ctx, j.RunnerClaimedJob, log)
+}
+
+// finish stores the report, frees the slot and sends the report. The job is
+// held until the server has answered, so its lease does not end before that.
+func (w *Worker) finish(base context.Context, j *job, report *model.RunnerJobReport) {
+	r := spooled{JobID: j.ID}
+	if report != nil {
+		r.Report = *report
+		if err := w.spool.put(r); err != nil {
+			slog.Error("runner: store a result", "job", j.ID, "err", err)
+		}
+	}
+	w.mu.Lock()
+	j.running = false
+	close(w.freed)
+	w.freed = make(chan struct{})
+	w.mu.Unlock()
+	if report != nil {
+		if err := w.deliver(base, r); isFatal(err) {
+			w.fatal(err)
+		}
+	}
+	w.mu.Lock()
+	delete(w.jobs, j.ID)
+	delete(w.canceled, j.ID)
+	w.mu.Unlock()
+}
+
+// beginStop starts the orderly stop: jobs that only read are cut off and handed
+// back.
+func (w *Worker) beginStop() {
+	slog.Info("runner: stopping")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.stopping = true
+	for _, j := range w.jobs {
+		if j.Repeatable {
+			j.stop(errStopping)
+		}
+	}
+}
+
+// stopJobs gives the other jobs, which change something, time to end.
+func (w *Worker) stopJobs(base context.Context) {
+	done := make(chan struct{})
+	go func() { w.wg.Wait(); close(done) }()
+	t := time.NewTimer(w.o.StopGrace)
+	defer t.Stop()
+	select {
+	case <-done:
+	case <-base.Done():
+	case <-t.C:
+		w.stopAll(errStopping)
+		select {
+		case <-done:
+		case <-base.Done():
+		case <-time.After(flushGrace):
+		}
+	}
+}
+
+func (w *Worker) stopAll(cause error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.stopping = true
+	for _, j := range w.jobs {
+		j.stop(cause)
+	}
+}
+
+func (w *Worker) wait(d time.Duration) {
+	done := make(chan struct{})
+	go func() { w.wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(d):
+		slog.Error("runner: a job did not stop in time")
+	}
+}

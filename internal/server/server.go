@@ -111,6 +111,8 @@ type Options struct {
 	Repos RepoCreator
 	// RepoReader reads the projects' checkouts; nil means runner.Local{}.
 	RepoReader runner.RepoReader
+	// RunnerLogDir holds the run logs runners send. When empty, they get 503.
+	RunnerLogDir string
 	// TaskImageGrace is how long an image that nothing owns is kept before a
 	// sweep removes it. Zero means one hour; tests shorten it.
 	TaskImageGrace time.Duration
@@ -227,7 +229,7 @@ func New(st *store.Store, opts Options) http.Handler {
 	}
 	root.Handle(mcpPrefix, mounted)
 	root.Handle(mcpPrefix+"/*", legacy)
-	root.Handle("/*", tokenAuth(opts.Token)(r))
+	root.Handle("/*", apiAuth(st, opts.Token, r))
 
 	r.NotFound(notFoundHandler(opts.Static, opts))
 	if opts.Static == nil {
@@ -306,6 +308,8 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerAgent(api)
 	s.registerAgentStream(r)
 	s.registerUpdater(api)
+	s.registerRunner(api, opts.RunnerLogDir)
+	s.registerRunners(api)
 	return api
 }
 

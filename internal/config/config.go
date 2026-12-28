@@ -244,8 +244,15 @@ func (c Config) DBPath() string { return filepath.Join(c.DataDir, dbFileName) }
 // is shared by every binary, so a newer one may have added keys that an older
 // one (after a rollback, or before a deploy) must still start with. Typos are
 // caught by Check instead.
-func Load() (Config, error) {
-	c, n, err := load()
+func Load() (Config, error) { return loadWarn(true) }
+
+// LoadWithoutToken is Load for a machine that only runs work for a server
+// elsewhere. The server token is not needed there, so a token_command is not
+// run and Token stays empty.
+func LoadWithoutToken() (Config, error) { return loadWarn(false) }
+
+func loadWarn(token bool) (Config, error) {
+	c, n, err := loadWith(token)
 	if len(n.unknown) > 0 {
 		fmt.Fprintf(os.Stderr, "warning: %s: ignoring unknown keys %v\n", configFilePath(), n.unknown)
 	}
@@ -273,15 +280,17 @@ type loadNotes struct {
 	warnings []string
 }
 
-func load() (Config, loadNotes, error) {
+func load() (Config, loadNotes, error) { return loadWith(true) }
+
+func loadWith(token bool) (Config, loadNotes, error) {
 	var n loadNotes
-	c, err := loadInto(&n)
+	c, err := loadInto(&n, token)
 	return c, n, err
 }
 
 // loadInto records its notes in n, so that the many error returns below stay
 // two-valued.
-func loadInto(n *loadNotes) (Config, error) {
+func loadInto(n *loadNotes, token bool) (Config, error) {
 	c := Default()
 	path := configFilePath()
 	md, err := toml.DecodeFile(path, &c)
@@ -294,12 +303,16 @@ func loadInto(n *loadNotes) (Config, error) {
 			n.unknown = append(n.unknown, k.String())
 		}
 	}
-	tok, warnings, err := resolveToken(c, path)
-	if err != nil {
-		return Config{}, err
+	if token {
+		tok, warnings, err := resolveToken(c, path)
+		if err != nil {
+			return Config{}, err
+		}
+		c.Token = tok
+		n.warnings = append(n.warnings, warnings...)
+	} else {
+		c.Token = ""
 	}
-	c.Token = tok
-	n.warnings = append(n.warnings, warnings...)
 	for env, dst := range map[string]*string{
 		"MILEPOST_BASE_PATH":      &c.BasePath,
 		"MILEPOST_INSTANCE_LABEL": &c.InstanceLabel,

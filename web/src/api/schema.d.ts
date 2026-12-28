@@ -1016,6 +1016,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{prefix}/runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the runners of a project in order
+         * @description Empty means that the project runs on the server's own machine.
+         */
+        get: operations["get-project-runners"];
+        /**
+         * Replace the runners of a project
+         * @description Each runner checks its path when it is online. A project that merges locally can list only one runner.
+         */
+        put: operations["set-project-runners"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{prefix}/schedules": {
         parameters: {
             query?: never;
@@ -1171,6 +1195,273 @@ export interface paths {
         head?: never;
         /** Link, dismiss or reopen a relation candidate */
         patch: operations["update-relation-candidate"];
+        trace?: never;
+    };
+    "/api/v1/runner-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the runners for work that belongs to no project */
+        get: operations["get-default-runners"];
+        /** Replace the runners for work that belongs to no project */
+        put: operations["set-default-runners"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runner-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List runner jobs, newest first */
+        get: operations["list-runner-jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runner-jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a runner job with its result */
+        get: operations["get-runner-job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runner-jobs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a runner job
+         * @description A waiting job is canceled at once and a running one when its runner has stopped it. 409 for a job that has ended, or one that has begun and changes something.
+         */
+        post: operations["cancel-runner-job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runner/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Wait for jobs and cancellations */
+        post: operations["claim-runner-jobs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runner/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report that a runner is alive and extend its jobs
+         * @description 409 means that another process of the runner has taken over.
+         */
+        post: operations["runner-heartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runner/jobs/{id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Append to the run log of a job at an offset
+         * @description 409 means that the claim is no longer current, or that the offset is past the end of the log.
+         */
+        post: operations["append-runner-job-log"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runner/jobs/{id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report how a job ended
+         * @description At most one report of a job is accepted. 409 means that the claim is no longer current.
+         */
+        post: operations["report-runner-job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runner/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange a one-time code for a runner token
+         * @description Needs no other authentication. The token is shown once.
+         */
+        post: operations["register-runner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List runners, the server's own machine first */
+        get: operations["list-runners"];
+        put?: never;
+        /**
+         * Add a runner and get its one-time code
+         * @description The code is shown once and is valid for 10 minutes.
+         */
+        post: operations["add-runner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runners/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename, enable or disable a runner */
+        patch: operations["update-runner"];
+        trace?: never;
+    };
+    "/api/v1/runners/{name}/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a new one-time code for a runner
+         * @description The earlier code stops working.
+         */
+        post: operations["new-runner-code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runners/{name}/probes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a runner for its CLI versions, Codex models or usage
+         * @description Returns the job. Read it again until it has ended to get the result.
+         */
+        post: operations["probe-runner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runners/{name}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a runner's access
+         * @description Takes effect on its next request. Its jobs go back to the queue or fail. Files on that machine stay.
+         */
+        post: operations["revoke-runner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/saved-filters": {
@@ -2830,6 +3121,16 @@ export interface components {
             readonly $schema?: string;
             url?: string;
         };
+        CreateRunnerInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateRunnerInput.json
+             */
+            readonly $schema?: string;
+            /** @description Letters, digits, dot, dash and underscore, at most 40 */
+            name: string;
+        };
         CreateSavedFilterInput: {
             /**
              * Format: uri
@@ -3555,6 +3856,21 @@ export interface components {
             next_cursor: string;
             repo_path: string;
         };
+        ProjectRunner: {
+            check?: components["schemas"]["RunnerPathCheck"];
+            name: string;
+            /** @description The project's main checkout on that machine */
+            repo_path: string;
+            runner_id: string;
+            /** @enum {string} */
+            status: "not_connected" | "online" | "offline" | "disabled" | "revoked" | "needs_update" | "server_older";
+        };
+        ProjectRunnerInput: {
+            /** @description Absolute path on that machine; leave it out for local, which uses the project's repo_path */
+            repo_path?: string;
+            /** @description Runner name */
+            runner: string;
+        };
         ProjectSnapshot: {
             agent_auto_start?: boolean;
             agent_auto_start_unblocked?: boolean;
@@ -3945,6 +4261,259 @@ export interface components {
             readonly $schema?: string;
             prompt: string;
         };
+        Runner: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Runner.json
+             */
+            readonly $schema?: string;
+            arch: string;
+            capabilities: components["schemas"]["RunnerCapabilities"];
+            /** Format: date-time */
+            created_at: string;
+            enabled: boolean;
+            id: string;
+            /** Format: date-time */
+            last_seen_at?: string;
+            name: string;
+            /** @description Whether the last heartbeat is recent, whatever the status */
+            online: boolean;
+            os: string;
+            previews: components["schemas"]["RunnerPreview"][] | null;
+            /** Format: int64 */
+            protocol: number;
+            /** Format: date-time */
+            revoked_at?: string;
+            /** @enum {string} */
+            status: "not_connected" | "online" | "offline" | "disabled" | "revoked" | "needs_update" | "server_older";
+            version: string;
+        };
+        RunnerCapabilities: {
+            tools?: {
+                [key: string]: components["schemas"]["RunnerTool"];
+            };
+        };
+        RunnerClaimReply: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RunnerClaimReply.json
+             */
+            readonly $schema?: string;
+            /** @description Jobs this runner holds that have to stop */
+            canceled: string[] | null;
+            jobs: components["schemas"]["RunnerClaimedJob"][] | null;
+        };
+        RunnerClaimRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RunnerClaimRequest.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            class: "ai" | "ops";
+            instance_id: string;
+            known_canceled?: string[] | null;
+            /**
+             * Format: int64
+             * @description Free slots; 0 only waits for cancellations
+             */
+            slots: number;
+        };
+        RunnerClaimedJob: {
+            claim_token: string;
+            class: string;
+            id: string;
+            kind: string;
+            payload?: unknown;
+            repeatable: boolean;
+            repo_path?: string;
+        };
+        RunnerEnrollment: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RunnerEnrollment.json
+             */
+            readonly $schema?: string;
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+            runner: components["schemas"]["Runner"];
+        };
+        RunnerHeartbeat: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RunnerHeartbeat.json
+             */
+            readonly $schema?: string;
+            arch: string;
+            capabilities: components["schemas"]["RunnerCapabilities"];
+            instance_id: string;
+            jobs?: components["schemas"]["RunnerHeldJob"][] | null;
+            os: string;
+            previews?: components["schemas"]["RunnerPreview"][] | null;
+            /** Format: int64 */
+            protocol: number;
+            starting?: boolean;
+            version: string;
+        };
+        RunnerHeartbeatReply: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RunnerHeartbeatReply.json
+             */
+            readonly $schema?: string;
+            /** @description Jobs of the request to stop */
+            canceled: string[] | null;
+            /**
+             * Format: int64
+             * @description How often to send a heartbeat
+             */
+            heartbeat_ms: number;
+            /**
+             * Format: int64
+             * @description How long a job is held after a claim or heartbeat
+             */
+            lease_ms: number;
+            /** @description Jobs of the request the runner does not hold any more */
+            lost: string[] | null;
+            /** Format: int64 */
+            server_protocol: number;
+            supported: boolean;
+        };
+        RunnerHeldJob: {
+            claim_token: string;
+            id: string;
+        };
+        RunnerJob: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RunnerJob.json
+             */
+            readonly $schema?: string;
+            cancel_requested: boolean;
+            /** Format: date-time */
+            claimed_at?: string;
+            /** Format: int64 */
+            claims: number;
+            /** @enum {string} */
+            class: "ai" | "ops";
+            /** Format: date-time */
+            created_at: string;
+            error?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            id: string;
+            key: string;
+            kind: string;
+            /** @description Name of the only runner that may run it */
+            pinned_runner?: string;
+            project_prefix?: string;
+            repeatable: boolean;
+            result?: unknown;
+            /** @description Name of the runner that claimed it last */
+            runner?: string;
+            /** @enum {string} */
+            state: "waiting" | "running" | "succeeded" | "failed" | "canceled";
+        };
+        RunnerJobLog: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RunnerJobLog.json
+             */
+            readonly $schema?: string;
+            claim_token: string;
+            /** @description Base64 */
+            data: string;
+            /**
+             * Format: int64
+             * @description Where the data starts in the log, in bytes
+             */
+            offset: number;
+        };
+        RunnerJobLogSize: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RunnerJobLogSize.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            size: number;
+        };
+        RunnerJobReport: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RunnerJobReport.json
+             */
+            readonly $schema?: string;
+            claim_token: string;
+            error?: string;
+            /** @enum {string} */
+            outcome: "success" | "failure" | "canceled" | "handed_back";
+            result?: unknown;
+        };
+        RunnerPathCheck: {
+            /** Format: date-time */
+            checked_at: string;
+            error?: string;
+            main_branch?: string;
+            ok: boolean;
+            origin_url?: string;
+            path: string;
+        };
+        RunnerPreview: {
+            url: string;
+            worktree: string;
+        };
+        RunnerProbeInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RunnerProbeInput.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description Whose usage probe.usage reads; claude when empty
+             * @enum {string}
+             */
+            backend?: "claude" | "codex";
+            /** @enum {string} */
+            kind: "probe.versions" | "probe.codex_models" | "probe.usage";
+        };
+        RunnerRegisterInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RunnerRegisterInput.json
+             */
+            readonly $schema?: string;
+            code: string;
+        };
+        RunnerRegistration: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RunnerRegistration.json
+             */
+            readonly $schema?: string;
+            name: string;
+            runner_id: string;
+            token: string;
+        };
+        RunnerTool: {
+            found: boolean;
+            signed_in?: boolean;
+            version?: string;
+        };
         RunningRefinement: {
             display_id: string;
             project_prefix: string;
@@ -4060,6 +4629,26 @@ export interface components {
             hours: number;
             /** @enum {string} */
             mode: "on" | "off";
+        };
+        SetDefaultRunnersInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SetDefaultRunnersInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Runner names in order; empty means local */
+            runners: string[] | null;
+        };
+        SetProjectRunnersInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SetProjectRunnersInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description In order: the first one that is online is used */
+            runners: components["schemas"]["ProjectRunnerInput"][] | null;
         };
         Settings: {
             /**
@@ -4482,6 +5071,17 @@ export interface components {
             readonly $schema?: string;
             /** @enum {string} */
             status: "pending" | "linked" | "dismissed";
+        };
+        UpdateRunnerInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateRunnerInput.json
+             */
+            readonly $schema?: string;
+            /** @description False stops new work and keeps the registration */
+            enabled?: boolean;
+            name?: string;
         };
         UpdateSavedFilterInput: {
             /**
@@ -7505,6 +8105,75 @@ export interface operations {
             };
         };
     };
+    "get-project-runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRunner"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "set-project-runners": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Milepost-Actor"?: string;
+            };
+            path: {
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetProjectRunnersInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRunner"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "list-schedules": {
         parameters: {
             query?: never;
@@ -7958,6 +8627,539 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RelationCandidate"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-default-runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRunner"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "set-default-runners": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Milepost-Actor"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDefaultRunnersInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRunner"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-runner-jobs": {
+        parameters: {
+            query?: {
+                /** @description waiting, running, succeeded, failed or canceled */
+                state?: string;
+                /** @description Name of the runner that has the job or is the only one that may run it */
+                runner?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerJob"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-runner-job": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Runner job ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "cancel-runner-job": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Runner job ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "claim-runner-jobs": {
+        parameters: {
+            query?: {
+                /** @description How long to wait for a job, as a duration; 25s when empty, 60s at most */
+                wait?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunnerClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerClaimReply"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "runner-heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunnerHeartbeat"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerHeartbeatReply"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "append-runner-job-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Runner job ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunnerJobLog"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerJobLogSize"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "report-runner-job": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Runner job ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunnerJobReport"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "register-runner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunnerRegisterInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerRegistration"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Runner"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "add-runner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRunnerInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerEnrollment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-runner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Runner name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRunnerInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Runner"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "new-runner-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Runner name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerEnrollment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "probe-runner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Runner name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunnerProbeInput"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "revoke-runner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Runner name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Runner"];
                 };
             };
             /** @description Error */

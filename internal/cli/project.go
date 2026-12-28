@@ -97,12 +97,17 @@ func newProjectShowCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			runners, err := c.ProjectRunners(ctx(cmd), args[0])
+			if err != nil {
+				return err
+			}
 			if a.json {
 				return printJSON(w, struct {
 					model.Project
-					TaskTypes []model.TaskType `json:"task_types"`
-					Statuses  []model.Status   `json:"statuses"`
-				}{*p, types, statuses})
+					TaskTypes []model.TaskType      `json:"task_types"`
+					Statuses  []model.Status        `json:"statuses"`
+					Runners   []model.ProjectRunner `json:"runners"`
+				}{*p, types, statuses, runners})
 			}
 			_, _ = fmt.Fprintf(w, "%s  %s\n", p.Prefix, p.Name)
 			if p.Description != "" {
@@ -132,6 +137,14 @@ func newProjectShowCmd(a *app) *cobra.Command {
 			_, _ = fmt.Fprintf(w, "refine review to todo: %s\n", yesNo(p.RefineReviewToTodo))
 			_, _ = fmt.Fprintf(w, "merged review: %s\n", yesNo(p.MergedReviewEnabled))
 			_, _ = fmt.Fprintf(w, "Archived: %s\n", yesNo(p.ArchivedAt != nil))
+			if len(runners) > 0 {
+				_, _ = fmt.Fprintln(w, "\nRunners, in the order they are tried:")
+				rows := make([][]string, 0, len(runners))
+				for _, r := range runners {
+					rows = append(rows, []string{r.Name, r.Status, r.RepoPath, pathCheckText(r.Check)})
+				}
+				printTable(w, []string{"NAME", "STATUS", "PATH", "CHECK"}, rows)
+			}
 			_, _ = fmt.Fprintln(w, "\nTask types:")
 			typeRows := make([][]string, 0, len(types))
 			for _, t := range types {
@@ -159,7 +172,7 @@ func defaultMark(b bool) string {
 func newProjectUpdateCmd(a *app) *cobra.Command {
 	var name, description, prefix, repoPath, refineInstructions, launchTemplate, workKinds string
 	var archive, unarchive, clearLocalFiles, refineAnalysis, refineReviewToTodo, mergedReview, inbox bool
-	var localFiles []string
+	var localFiles, runnerArgs []string
 	cmd := &cobra.Command{
 		Use:   "update <PREFIX>",
 		Short: "Update a project",
@@ -170,6 +183,11 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 			}
 			if clearLocalFiles && cmd.Flags().Changed("agent-local-file") {
 				return fmt.Errorf("--agent-local-file and --clear-agent-local-files are mutually exclusive")
+			}
+			// Read before anything is written, so that a typo changes nothing.
+			runners, err := parseProjectRunners(runnerArgs)
+			if err != nil {
+				return err
 			}
 			var in model.UpdateProjectInput
 			f := cmd.Flags()
@@ -225,6 +243,11 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if f.Changed("runner") {
+				if _, err := a.client.SetProjectRunners(ctx(cmd), p.Prefix, runners); err != nil {
+					return fmt.Errorf("set the runners of %s: %w", p.Prefix, err)
+				}
+			}
 			if a.json {
 				return printJSON(cmd.OutOrStdout(), p)
 			}
@@ -245,6 +268,7 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 	f.BoolVar(&mergedReview, "merged-review", true, "show the Merged view and count unreviewed merges (--merged-review=false turns both off)")
 	f.StringArrayVar(&localFiles, "agent-local-file", nil, "git-ignored file pattern to copy into agent worktrees (repeatable, replaces the list)")
 	f.BoolVar(&clearLocalFiles, "clear-agent-local-files", false, "clear the agent local files list")
+	f.StringArrayVar(&runnerArgs, "runner", nil, "runner that may do the project's work, as name=path or local (repeatable in the order to try them, replaces the list, empty clears it)")
 	f.BoolVar(&inbox, "inbox", true, "make the project the inbox, clearing the flag on the previous one (--inbox=false clears it)")
 	f.BoolVar(&archive, "archive", false, "archive the project")
 	f.BoolVar(&unarchive, "unarchive", false, "unarchive the project")

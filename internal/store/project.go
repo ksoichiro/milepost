@@ -761,7 +761,7 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		}
 	}
 	var out *model.Project
-	err := s.withTx(ctx, func(tx *sql.Tx) error {
+	err := s.withRunnerTx(ctx, func(tx *sql.Tx) error {
 		p, err := projectByPrefix(tx, prefix)
 		if err != nil {
 			return err
@@ -896,6 +896,9 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		patch(&inboxAutoMove, in.InboxAutoMove)
 		inboxAutoSort := p.InboxAutoSort
 		patch(&inboxAutoSort, in.InboxAutoSort)
+		if err := checkLocalMergeRunnersTx(tx, p.ID, integration); err != nil {
+			return err
+		}
 		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, refine_review_to_todo = ?, merged_review_enabled = ?, agent_local_files = ?, instruction_paths = ?, integration = ?, merge_method = ?, launch_template = ?, repo_managed = ?, repo_clone_url = ?, inbox = ?, inbox_auto_move = ?, inbox_auto_sort = ?, agent_auto_start = ?, auto_merge = ?, auto_merge_check_command = ?, auto_merge_check_source = ?, agent_auto_start_unblocked = ?, updated_at = ? WHERE id = ?`,
 			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, mergedReview, string(localFilesJSON), string(instructionPathsJSON), integration, mergeMethod, launchTemplate, managed, cloneURL, inbox, inboxAutoMove, inboxAutoSort, agentAutoStart, autoMerge, autoMergeCheck, autoMergeSource, autoStartUnblocked, nowString(), p.ID)
 		if err != nil {
@@ -903,6 +906,11 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, newPrefix)
 			}
 			return fmt.Errorf("update project: %w", err)
+		}
+		if in.RepoPath != nil {
+			if err := s.localPathChangedTx(tx, p.ID); err != nil {
+				return err
+			}
 		}
 		if !agentAutoStart || !autoStartUnblocked {
 			if _, err := tx.Exec(`DELETE FROM auto_start_releases WHERE task_id IN (SELECT id FROM tasks WHERE project_id = ?)`, p.ID); err != nil {
@@ -940,7 +948,7 @@ func (s *Store) SetProjectRepository(ctx context.Context, actor, prefix, path, c
 		return nil, err
 	}
 	var out *model.Project
-	err := s.withTx(ctx, func(tx *sql.Tx) error {
+	err := s.withRunnerTx(ctx, func(tx *sql.Tx) error {
 		p, err := projectByPrefix(tx, prefix)
 		if err != nil {
 			return err
@@ -958,6 +966,12 @@ func (s *Store) SetProjectRepository(ctx context.Context, actor, prefix, path, c
 		if _, err := tx.Exec(`UPDATE projects SET repo_path = ?, repo_managed = 1, repo_clone_url = ?, integration = ?, updated_at = ? WHERE id = ?`,
 			path, cloneURL, integration, nowString(), p.ID); err != nil {
 			return fmt.Errorf("set project repository: %w", err)
+		}
+		if err := checkLocalMergeRunnersTx(tx, p.ID, integration); err != nil {
+			return err
+		}
+		if err := s.localPathChangedTx(tx, p.ID); err != nil {
+			return err
 		}
 		if err := appendEvent(tx, actor, "project.updated", p.ID, nil, map[string]any{"prefix": p.Prefix}); err != nil {
 			return err

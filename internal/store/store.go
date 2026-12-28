@@ -45,6 +45,8 @@ type Store struct {
 	refineNotifier func(model.RefineFinished)
 	// git computes the merge state of recorded branches when a task is read.
 	git gitstate.Evaluator
+	// runners is the in-memory part of the runner job queue.
+	runners runnerState
 }
 
 // SetGitState replaces the evaluator that reads the merge state of recorded
