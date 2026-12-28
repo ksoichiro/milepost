@@ -632,7 +632,9 @@ Stored in `localStorage`, edited at `/preferences`:
 - Detail full screen: on / off (default off, 4.1). Toggled from the detail
   header and `f`, not from `/preferences`.
 
-These are per browser on purpose; there is no server-side user record.
+These are per browser on purpose; there is no server-side user record. They
+can be saved to a file and read back, without the token
+(`2026-12-28-milepost-preferences-export-design.md`).
 
 `/preferences` has two sections, the browser one first because its items
 are the ones touched day to day:

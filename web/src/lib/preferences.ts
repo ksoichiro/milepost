@@ -100,6 +100,11 @@ function choiceDefaults(value: unknown): Preferences["agentChoiceDefaults"] {
   return { model, effort, mode };
 }
 
+// An imported file can hold any string, and the server rejects a bad time.
+function quietTime(value: unknown): string {
+  return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : "";
+}
+
 const themes: readonly string[] = ["system", "light", "dark"] satisfies Theme[];
 
 function parse(raw: string | null): Preferences {
@@ -111,7 +116,10 @@ function parse(raw: string | null): Preferences {
     return defaults;
   }
   if (typeof stored !== "object" || stored === null) return defaults;
-  const fields = stored as Record<string, unknown>;
+  return fromFields(stored as Record<string, unknown>);
+}
+
+function fromFields(fields: Record<string, unknown>): Preferences {
   const importedPalettes = Array.isArray(fields.importedPalettes)
     ? fields.importedPalettes.filter(isImportedPalette)
     : defaults.importedPalettes;
@@ -156,10 +164,8 @@ function parse(raw: string | null): Preferences {
       typeof fields.detailFullscreen === "boolean"
         ? fields.detailFullscreen
         : defaults.detailFullscreen,
-    pushQuietStart:
-      typeof fields.pushQuietStart === "string" ? fields.pushQuietStart : defaults.pushQuietStart,
-    pushQuietEnd:
-      typeof fields.pushQuietEnd === "string" ? fields.pushQuietEnd : defaults.pushQuietEnd,
+    pushQuietStart: quietTime(fields.pushQuietStart),
+    pushQuietEnd: quietTime(fields.pushQuietEnd),
     fontSans: typeof fields.fontSans === "string" ? fields.fontSans : defaults.fontSans,
     fontMono: typeof fields.fontMono === "string" ? fields.fontMono : defaults.fontMono,
     fontSansUrl: typeof fields.fontSansUrl === "string" ? fields.fontSansUrl : defaults.fontSansUrl,
@@ -197,16 +203,27 @@ export function getPreferences(): Preferences {
 
 const listeners = new Set<() => void>();
 
-export function setPreferences(patch: Partial<Preferences>): void {
-  const next = { ...getPreferences(), ...patch };
+function save(next: Preferences): boolean {
   try {
     localStorage.setItem(storageKey, JSON.stringify(next));
   } catch {
     // Storage can be disabled or full. There is nowhere else to keep the
     // value across reloads, so the change is dropped rather than half-applied.
-    return;
+    return false;
   }
   for (const listener of listeners) listener();
+  return true;
+}
+
+export function setPreferences(patch: Partial<Preferences>): void {
+  save({ ...getPreferences(), ...patch });
+}
+
+// Replaces everything but the token with outside data, checked like the stored
+// JSON. The token stays because an imported file never carries one. Returns
+// false when the browser could not store it.
+export function replacePreferences(fields: Record<string, unknown>): boolean {
+  return save({ ...fromFields(fields), token: getPreferences().token });
 }
 
 function subscribe(listener: () => void): () => void {

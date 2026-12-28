@@ -392,6 +392,24 @@ the phone bar position, notification quiet hours, the auto start window and the
 server, updater and work kinds sections. Its Help section has the "Ask about
 milepost" button.
 
+"Export and import" at the top of This browser keeps the settings of this
+browser when you reinstall the app or move to another browser:
+
+1. Before you remove the app, press **Export settings**. The browser saves
+   `milepost-preferences-<date>.json`.
+2. After you added the app again, press **Import settings** and pick that file.
+   Its settings replace the current ones at once, without a confirmation, so
+   export first if you want to keep those.
+3. Turn notifications on again if you want them. The file has the quiet hours,
+   but the browser has to ask you for the permission.
+
+The file has every setting of This browser, and also the collapsed Rail, the
+full screen detail, the auto start hours and the last choices of the Start
+agent dialog. It does not have the access token (the one stored in this
+browser stays), server settings, drafts or recent tasks. A setting that is
+missing or invalid in the file goes back to its default. A file that is not a
+milepost settings file shows an error and changes nothing.
+
 "Agent output retention" (Server section, Agent history) is the number of days
 after an agent session ended (stopped, failed or finished) before its long
 agent messages, tool results and tool inputs are replaced with a short note.

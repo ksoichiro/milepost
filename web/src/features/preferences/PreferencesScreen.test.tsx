@@ -720,3 +720,88 @@ test("unsavedServerChangesAreReportedUntilTheScreenIsLeft", async () => {
   await user.click(await screen.findByRole("button", { name: "Leave" }));
   await waitFor(() => expect(hasUnsavedServerChanges()).toBe(false));
 });
+
+function settingsFile(preferences: Record<string, unknown>, name = "settings.json") {
+  const content = { format: "milepost.preferences", version: 1, preferences };
+  return new File([JSON.stringify(content)], name, { type: "application/json" });
+}
+
+test("exportSavesTheSettingsWithoutTheToken", async () => {
+  const user = userEvent.setup();
+  setPreferences({ actor: "soichiro", token: "secret" });
+  let blob: Blob | undefined;
+  // jsdom has neither of these.
+  URL.createObjectURL = vi.fn((saved: Blob) => {
+    blob = saved;
+    return "blob:settings";
+  });
+  URL.revokeObjectURL = vi.fn();
+  let name = "";
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    name = this.download;
+  });
+  renderApp("/preferences");
+
+  await user.click(await screen.findByRole("button", { name: "Export settings" }));
+
+  expect(name).toMatch(/^milepost-preferences-\d{4}-\d{2}-\d{2}\.json$/);
+  const text = (await blob?.text()) ?? "";
+  expect(JSON.parse(text).preferences).toMatchObject({ actor: "soichiro" });
+  expect(text).not.toContain("secret");
+});
+
+test("importReplacesTheSettingsAtOnceAndSyncsTheQuietHours", async () => {
+  const user = userEvent.setup();
+  const calls = stubPush("on");
+  setPreferences({ actor: "before", topbarBottom: true, token: "mine" });
+  renderApp("/preferences");
+  await waitFor(async () =>
+    expect(await screen.findByRole("checkbox", { name: pushLabel })).toBeChecked(),
+  );
+
+  await user.upload(
+    screen.getByLabelText("Settings file"),
+    settingsFile({
+      actor: "after",
+      theme: "dark",
+      pushQuietStart: "22:00",
+      pushQuietEnd: "07:00",
+    }),
+  );
+
+  const status = await screen.findByText(/Settings imported from settings\.json\./);
+  expect(status).not.toHaveTextContent("Notifications are off");
+  expect(screen.getByLabelText("Actor name")).toHaveValue("after");
+  expect(screen.getByRole("radio", { name: "Top" })).toBeChecked();
+  await waitFor(() => expect(document.documentElement).toHaveAttribute("data-theme", "dark"));
+  expect(getPreferences().token).toBe("mine");
+  await waitFor(() => expect(calls.sync).toHaveBeenCalledWith({ start: "22:00", end: "07:00" }));
+});
+
+test("importSaysToTurnNotificationsOnWhenTheyAreOff", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+
+  await user.upload(await screen.findByLabelText("Settings file"), settingsFile({}));
+
+  expect(await screen.findByText(/Notifications are off in this browser/)).toBeInTheDocument();
+});
+
+test("aBadImportFileShowsAnErrorAndChangesNothing", async () => {
+  const user = userEvent.setup();
+  setPreferences({ actor: "before" });
+  renderApp("/preferences");
+  const input = await screen.findByLabelText("Settings file");
+
+  await user.upload(input, new File(["{oops"], "bad.json"));
+  expect(await screen.findByText(/could not be read as JSON/)).toHaveTextContent(
+    "Nothing was changed.",
+  );
+  expect(getPreferences().actor).toBe("before");
+
+  await user.upload(input, settingsFile({ actor: "after" }));
+  expect(await screen.findByText(/Settings imported/)).toBeInTheDocument();
+  expect(screen.queryByText(/could not be read as JSON/)).not.toBeInTheDocument();
+});
