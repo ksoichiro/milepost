@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -291,5 +292,95 @@ func TestRemoveWorktreeNowOfFinishedSession(t *testing.T) {
 	}
 	if _, err := os.Stat(a.WorktreePath); !os.IsNotExist(err) {
 		t.Errorf("worktree remains: %v", err)
+	}
+}
+
+func TestWorktreeDiskReportsTheTaskStatusAndTheBranchState(t *testing.T) {
+	e := newStartEnv(t, 10*time.Second, nil, hostSpawner(t))
+	a := startStopped(t, e)
+	merged := manualWorktree(t, e, "merged")
+	gitIn(t, merged, "commit", "-q", "--allow-empty", "-m", "merged work")
+	gitIn(t, e.repo, "merge", "-q", "--no-ff", "--no-edit", "merged")
+	open := manualWorktree(t, e, "open")
+	gitIn(t, open, "commit", "-q", "--allow-empty", "-m", "open work")
+	// A squash merge leaves no trace in git, only on the pull request.
+	squashed := manualWorktree(t, e, "squashed")
+	gitIn(t, squashed, "commit", "-q", "--allow-empty", "-m", "squashed work")
+	detached := manualWorktree(t, e, "detached")
+	gitIn(t, detached, "checkout", "-q", "--detach")
+	id := model.DisplayID{Prefix: "MOD", Number: 1}
+	if _, err := e.st.LinkPullRequest(t.Context(), "tester", id,
+		model.LinkPullRequestInput{URL: "https://github.com/o/r/pull/1", Branch: "squashed"}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := e.st.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.RecordPullRequestCheck(t.Context(), d.PullRequests[0].ID,
+		model.PRCheck{State: "MERGED", HeadSHA: strings.TrimSpace(gitIn(t, squashed, "rev-parse", "HEAD"))}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := e.m.WorktreeDisk(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := findRow(t, r, a.WorktreePath)
+	if s.Session == nil || s.Session.TaskTitle != "x" || s.Session.TaskStatusCategory != d.StatusCategory {
+		t.Errorf("session = %+v, want category %s", s.Session, d.StatusCategory)
+	}
+	for path, want := range map[string]string{
+		a.WorktreePath: model.BranchContained, merged: model.BranchMerged, open: model.BranchNotMerged,
+		squashed: model.BranchPRMerged, detached: "",
+	} {
+		if got := findRow(t, r, path).BranchState; got != want {
+			t.Errorf("%s: branch state = %q, want %q", filepath.Base(path), got, want)
+		}
+	}
+
+	// Commits after the merged pull request are not in it.
+	gitIn(t, squashed, "commit", "-q", "--allow-empty", "-m", "more")
+	if r, err = e.m.WorktreeDisk(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := findRow(t, r, squashed).BranchState; got != model.BranchNotMerged {
+		t.Errorf("after another commit: branch state = %q, want not_merged", got)
+	}
+}
+
+func TestWorktreeDiskShowsTheTaskOfAnUnregisteredDirectory(t *testing.T) {
+	e := newStartEnv(t, 10*time.Second, nil, hostSpawner(t))
+	a := startStopped(t, e)
+	gitIn(t, e.repo, "worktree", "remove", "--force", a.WorktreePath)
+	if err := os.MkdirAll(filepath.Join(a.WorktreePath, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := e.m.WorktreeDisk(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The remove endpoint refuses it while the session is not finished, so the
+	// row must not offer it.
+	l := findRow(t, r, a.WorktreePath)
+	if l.Registered || l.Session == nil || l.Session.TaskDisplayID != "MOD-1" || l.CanRemove || l.BlockedReason == "" {
+		t.Errorf("leftover of an unfinished session = %+v", l)
+	}
+
+	if _, err := e.st.RecordAgentFinish(t.Context(), "tester", model.DisplayID{Prefix: "MOD", Number: 1}, "done", ""); err != nil {
+		t.Fatal(err)
+	}
+	if r, err = e.m.WorktreeDisk(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if l = findRow(t, r, a.WorktreePath); l.Session == nil || !l.CanRemove {
+		t.Errorf("leftover of a finished session = %+v", l)
+	}
+	if err := e.m.RemoveWorktreeNow(t.Context(), a.WorktreePath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(a.WorktreePath); !os.IsNotExist(err) {
+		t.Errorf("directory remains: %v", err)
 	}
 }

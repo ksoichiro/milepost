@@ -66,6 +66,58 @@
   overflow-wrap: anywhere;
 }
 
+.task {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.taskLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--accent);
+  font-size: var(--text-md);
+  text-decoration: none;
+}
+
+.taskLink:hover .title {
+  text-decoration: underline;
+}
+
+.taskLink:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.status,
+.dot,
+.branchState {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.session {
+  color: var(--fg-muted);
+}
+
+.branchState[data-state="merged"],
+.branchState[data-state="pr_merged"] {
+  color: var(--merged);
+}
+
+.branchState[data-state="not_merged"] {
+  color: var(--warn);
+}
+
 .warn {
   color: var(--fg);
 }
@@ -86,12 +138,35 @@
 }
 
 .confirm {
+  flex: 1 1 100%;
   min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 
+.impact {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-3) 0;
+}
+
+.impact dt {
+  color: var(--fg-muted);
+}
+
+.impact dd {
+  margin: 0;
+}
+
 @media (pointer: coarse) {
+  .taskLink {
+    min-height: var(--control-touch);
+  }
+
   .actions button {
     min-height: var(--control-touch);
   }

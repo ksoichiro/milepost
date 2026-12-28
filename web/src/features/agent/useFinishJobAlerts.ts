@@ -49,6 +49,8 @@ export function useFinishJobAlerts(): void {
       void qc.invalidateQueries({ queryKey: queryKeys.task(tracked.taskId) });
       void qc.invalidateQueries({ queryKey: queryKeys.tasksAll });
       void qc.invalidateQueries({ queryKey: queryKeys.agentJobs(tracked.taskId) });
+      // The job removes worktrees, so an open Disk screen is out of date now.
+      void qc.invalidateQueries({ queryKey: queryKeys.worktrees });
     });
   }, [results, pending, qc, openTask]);
 }

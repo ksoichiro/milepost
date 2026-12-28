@@ -462,24 +462,41 @@ when the disk is low. On a phone it is in the project menu, above Preferences,
 and in the same palette. It belongs to no project, like Preferences.
 
 Each row shows the path, the size, how much of it is ignored files (caches and
-build output), the project and branch, "Uncommitted changes" when there are
-any, and, when an agent session owns the worktree, the task ID, the task status
-and the session state. It lists the worktrees git knows for each project's
-repository (also the ones made by hand), not the main checkout. A directory
-under the worktree root that git does not list shows as "Not registered with
-git". The list reads the disk and can take a few seconds.
+build output), the project and branch, and "Uncommitted changes" when there are
+any. When an agent session used the worktree, the row also shows its task: the ID
+and title (press them to open the task), the task status and the session state.
+A row without one says "No task". Next to the branch the row says whether its
+work is merged:
+
+- **Merged**: a merge commit in main (yours or `origin/main`) holds it.
+- **Pull request merged**: its last commit is the head of a merged pull request,
+  as after a squash merge.
+- **All commits in main**: it has no commits outside main. This is a branch
+  without work of its own, or one that was fast-forwarded.
+- **Not merged**: it has commits that are not in main.
+- **Merge state unknown**: git could not tell. Check before you remove it.
+
+git judges this from what was last fetched, and milepost from the last check of the
+pull request, so a merge made a moment ago can still show as not merged.
+
+The list has the worktrees git knows for each project's repository (also the
+ones made by hand), not the main checkout. A directory under the worktree root
+that git does not list shows as "Not registered with git". The list reads the disk and can take a few seconds.
 
 - **Clean cache** deletes only the files git ignores. The branch, commits,
   tracked files and uncommitted changes stay, and local files are copied in
   again. On an idle session it first ends the agent's host: the session shows
   stopped until you send a message (Continue), and the next build starts cold.
   A toast tells how much was freed.
-- **Remove worktree** asks for a confirmation that names the path, then deletes
-  the directory. For a task's worktree it finishes the task's agent sessions
-  without merging (like Finish in the Agent tab, but the task keeps its status).
-  The branch stays. A worktree with uncommitted changes is not removed: commit
-  or discard them in the worktree first. An empty directory that git does not
-  list is removed without asking.
+- **Remove worktree** first says what it will do: what is deleted, what happens
+  to the branch, and which sessions end. Confirm remove does it, Cancel does
+  nothing. For a task's worktree it finishes all unfinished agent sessions of the
+  task without merging (like Finish in the Agent tab, but the task keeps its
+  status), which removes their worktrees too. The branch stays, except that
+  finishing deletes a branch it finds merged. A worktree with uncommitted changes
+  is not removed: commit or discard them in the worktree first. An empty
+  directory that git does not list is removed without asking. While the session
+  that used it is not finished, finish that on the task first.
 
 Both buttons are disabled with the reason while the agent works (running,
 waiting for you, or starting). The screen never changes a running agent's files.
