@@ -75,6 +75,12 @@
   font-size: var(--text-sm);
 }
 
+/* An unusual version is shown whole and can be a long word. */
+.tools > li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .tools > li[data-missing] {
   color: var(--warn);
 }

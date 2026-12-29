@@ -345,3 +345,40 @@ test("phone: a Preferences section opened by its URL is not hidden under the bar
   await expect.poll(async () => (await heading.boundingBox())?.y).toBeGreaterThanOrEqual(barEnd);
   expect((await heading.boundingBox())?.y).toBeLessThan(barEnd + 60);
 });
+
+test("phone: long paths and versions wrap inside Preferences", async ({ page }) => {
+  // Neither value has a space to wrap at.
+  const path = `/Users/someone/${"a-long-directory-name/".repeat(6)}claude`;
+  const version = `2.0.0-${"build".repeat(20)}`;
+  await page.route("**/api/v1/binaries", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.binaries = [{ name: "claude", available: true, path, version }];
+    await route.fulfill({ response, json: body });
+  });
+  await page.route("**/api/v1/runners", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body[0].capabilities.tools = { claude: { found: true, version, signed_in: true } };
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto("/preferences#runners");
+
+  const binary = page.getByRole("group", { name: "Claude Code", exact: true });
+  const tools = page.getByRole("list", { name: "Tools of This server" });
+  for (const text of [
+    binary.getByText(path),
+    binary.getByText(version),
+    tools.getByText(`claude ${version}`),
+  ]) {
+    await expect(text).toBeVisible();
+    // The painted text, which can be wider than the box of its element.
+    const right = await text.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const parent = element.parentElement!.getBoundingClientRect();
+      return range.getBoundingClientRect().right - parent.right;
+    });
+    expect(right).toBeLessThanOrEqual(1);
+  }
+});
