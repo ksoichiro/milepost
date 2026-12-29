@@ -111,6 +111,13 @@ test("anOfflineSessionSaysSoAndKeepsItsMessagesWithdrawable", async () => {
   );
   show(session("running", "id-studio"));
   expect(await screen.findByText("Runner offline")).toBeInTheDocument();
+  // The agent can be there without its runner, so not every message waits.
+  expect(
+    screen.getByText(
+      /Messages are delivered at once while the agent can be reached\. Otherwise they wait until studio is back\./,
+    ),
+  ).toBeInTheDocument();
+  expect(await screen.findByText("Waiting for the agent on studio")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Interrupt" })).toBeNull();
   expect(await screen.findByText("2 images")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Withdraw first" }));

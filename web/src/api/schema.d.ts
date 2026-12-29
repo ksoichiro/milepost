@@ -393,7 +393,7 @@ export interface paths {
         put?: never;
         /**
          * Send a message to the agent
-         * @description Starts a host that resumes the conversation when the session has none. Answers 503 when the agent does not take the message in time. A message to a session on a Remote Runner that cannot be reached is kept and delivered when the runner is back.
+         * @description Starts a host that resumes the conversation when the session has none. Answers 503 when the agent does not take the message in time. A message to a session on a Remote Runner is delivered at once while its host can be reached, even when the runner is offline. Otherwise it is kept and delivered when the host or the runner is back.
          */
         post: operations["send-agent-message"];
         delete?: never;

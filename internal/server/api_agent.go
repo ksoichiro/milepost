@@ -610,7 +610,8 @@ func (s *server) registerAgent(api huma.API) {
 		Path: agentSessionsBasePath + "/messages", Summary: "Send a message to the agent", Tags: tags,
 		Description: "Starts a host that resumes the conversation when the session has none. " +
 			"Answers 503 when the agent does not take the message in time. A message to a session on a Remote Runner " +
-			"that cannot be reached is kept and delivered when the runner is back.",
+			"is delivered at once while its host can be reached, even when the runner is offline. " +
+			"Otherwise it is kept and delivered when the host or the runner is back.",
 		DefaultStatus: http.StatusNoContent, Errors: []int{http.StatusServiceUnavailable}},
 		func(ctx context.Context, in *agentMessageInput) (*noContent, error) {
 			m, err := s.agentGate()
