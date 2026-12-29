@@ -191,19 +191,57 @@ func (m *Manager) stopRemoteAndWait(ctx context.Context, a model.AgentSession) b
 	}
 	wake, unsub := m.Subscribe(a.ID)
 	defer unsub()
-	m.Stop(a.ID)
+	stop := m.pushStop(a.ID)
 	pl, err := m.sessionPlace(ctx, &a)
 	if err != nil {
 		slog.Warn("find the runner of an agent session", "session", a.ID, "err", err)
 		return false
 	}
-	if a.RunnerID == "" || m.runnerAway(ctx, pl) || m.waitHostGone(ctx, a.ID, wake) {
+	if a.RunnerID == "" || m.runnerAway(ctx, pl) {
+		return true
+	}
+	hosts := RemoteHosts{pl.q}
+	// A host that was killed says nothing, and it takes a minute of silence to
+	// tell from here. Its runner knows at once. One that is starting may not be
+	// listed yet.
+	if a.State != model.AgentStarting {
+		if live, err := hosts.Live(ctx); err == nil && !slices.Contains(live, a.ID) {
+			return m.remoteHostEnded(ctx, a.ID, stop)
+		}
+	}
+	if m.waitHostGone(ctx, a.ID, wake) {
 		return true
 	}
 	// The host does not react, so the runner that started it ends it.
-	err = RemoteHosts{pl.q}.Stop(ctx, a.ID)
-	if err != nil {
+	if err := hosts.Stop(ctx, a.ID); err != nil {
 		slog.Warn("stop the host of an agent session on its runner", "session", a.ID, "err", err)
+		return offline(err)
 	}
-	return err == nil || offline(err)
+	return m.remoteHostEnded(ctx, a.ID, stop)
+}
+
+// remoteHostEnded records that the runner found no host of the session, or
+// ended it: no host/exit event will come. stop is the ID of the stop command
+// sent to that host, which must not reach the next one. A session in another
+// state than idle is left to the caller, who ends it as a whole.
+func (m *Manager) remoteHostEnded(ctx context.Context, sessionID, stop string) bool {
+	if stop != "" {
+		m.queue.Withdraw(sessionID, stop, "the agent host ended")
+	}
+	cur, err := m.st.GetAgentSession(ctx, sessionID)
+	if errors.Is(err, store.ErrNotFound) {
+		return true
+	}
+	if err == nil && cur.State == model.AgentIdle {
+		stopped := model.AgentStopped
+		if err = m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{State: &stopped}); err == nil {
+			m.callOffRewind(ctx, sessionID, false)
+			m.Notify(sessionID)
+		}
+	}
+	if err != nil {
+		slog.Error("record the end of an agent host", "session", sessionID, "err", err)
+		return false
+	}
+	return true
 }

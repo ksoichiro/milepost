@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/store"
@@ -86,5 +87,60 @@ func TestCleanAWorktreeOnARunner(t *testing.T) {
 	r.must(err)
 	if freed < 1<<16 || isDir(cache) || !isDir(a.WorktreePath) {
 		t.Fatalf("freed %d, cache there %v", freed, isDir(cache))
+	}
+}
+
+// idleWithHost is a session that waits for the owner. The server heard from its
+// host just now, so nothing but the runner can tell that the host is gone.
+func (r *remoteRig) idleWithHost(id string) {
+	r.Helper()
+	idle, now := model.AgentIdle, time.Now()
+	r.must(r.st.UpdateAgentSession(r.Context(), id, model.AgentSessionUpdate{State: &idle, HostSeenAt: &now}))
+}
+
+func (h *fakeHosts) killAll() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	clear(h.alive)
+}
+
+// TestCleanWhenTheHostSaysNothing: a host that was killed, or that hangs,
+// stores no host/exit event. The runner knows that it is gone.
+func TestCleanWhenTheHostSaysNothing(t *testing.T) {
+	t.Parallel()
+	for name, killed := range map[string]bool{"killed": true, "hangs": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, m, h, a, _ := runningSession(t, false)
+			r.idleWithHost(a.ID)
+			if killed {
+				h.killAll()
+			}
+			_, err := m.CleanWorktreeNow(t.Context(), r.runnerID, a.WorktreePath)
+			r.must(err)
+			if got := r.task().AgentSessions[0].State; got != model.AgentStopped || h.running() != 0 {
+				t.Fatalf("session is %s, %d hosts", got, h.running())
+			}
+			if asked := r.count(model.RunnerJobSessionStop) > 0; asked == killed {
+				t.Fatalf("the runner was asked to stop the host: %v", asked)
+			}
+		})
+	}
+}
+
+// TestRestartAfterTheHostWasKilled: the stop meant for the old host must not
+// reach the new one, which starts before that command would have expired.
+func TestRestartAfterTheHostWasKilled(t *testing.T) {
+	t.Parallel()
+	r, m, h, a, _ := runningSession(t, false)
+	m.queue.ackTimeout = time.Minute
+	r.idleWithHost(a.ID)
+	h.killAll()
+	r.must(m.Restart(t.Context(), a.ID))
+	if h.running() != 1 {
+		t.Fatalf("%d hosts", h.running())
+	}
+	if cmds := m.queue.Poll(t.Context(), a.ID, 10*time.Millisecond); len(cmds) != 0 {
+		t.Fatalf("the new host was told %+v", cmds)
 	}
 }

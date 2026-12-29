@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/oklog/ulid/v2"
+
 	"github.com/ksoichiro/milepost/internal/agent/stream"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/store"
@@ -280,11 +282,17 @@ func (m *Manager) Interrupt(ctx context.Context, sessionID string) error {
 // Stop tells the session's host to end. It does not wait: the host may be
 // gone already, and the command then expires in the queue. A start that still
 // waits for its runner is undone instead.
-func (m *Manager) Stop(sessionID string) {
+func (m *Manager) Stop(sessionID string) { m.pushStop(sessionID) }
+
+// pushStop is Stop that returns the ID of the command, empty when a start was
+// undone instead.
+func (m *Manager) pushStop(sessionID string) string {
 	if m.cancelStart(sessionID) {
-		return
+		return ""
 	}
-	m.queue.Push(sessionID, Command{Kind: "stop"})
+	c := Command{ID: ulid.Make().String(), Kind: "stop"}
+	m.queue.Push(sessionID, c)
+	return c.ID
 }
 
 // errHostWillNotStop is returned by Restart when the old host did not exit, so
