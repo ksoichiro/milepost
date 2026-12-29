@@ -128,6 +128,23 @@ answer to a question or feedback from a user.
   finished and that they can close it with Merge and finish in the Agent tab
   (or by changing the status). Do not retry after a 409. Outside such a
   session the rules above apply unchanged.
+- In such a session, also write a completion record: one line, alone on its
+  line, in a comment on your task, as the last thing you do.
+
+  ```
+  Completion: done
+  Completion: needs-owner <what the owner has to do or decide>
+  ```
+
+  Write `done` only when the work the task asks for is complete and nothing is
+  asked of the owner: no permission, no answer, no look, no manual step.
+  Otherwise write `needs-owner` and name what is left. A deploy or a push of
+  the main branch that the owner does as a routine is not a request, unless
+  your task depends on it. Do not write `done` before the merge while a merge
+  still needs the owner's confirmation. A project can let milepost close
+  merged tasks on this record, so a wrong `done` closes the task and removes
+  its worktree. The newest record wins. A later message from the owner or a
+  new session makes it void: write it again when you finish that work.
 
 ## Changes to agent instructions
 
