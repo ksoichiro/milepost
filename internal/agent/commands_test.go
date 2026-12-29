@@ -279,3 +279,47 @@ func TestPollingIsTracked(t *testing.T) {
 		t.Error("polling after the poll ended")
 	}
 }
+
+// The connection of a host that exited can look open for a while, so its last
+// poll must not take a command that is meant for the next host.
+func TestEndPollsLeavesCommandsForTheNextHost(t *testing.T) {
+	t.Parallel()
+	q := NewQueue()
+	old := make(chan []Command, 1)
+	go func() { old <- q.Poll(t.Context(), "s1", 10*time.Second) }()
+	for !q.Polling("s1") {
+		time.Sleep(time.Millisecond)
+	}
+	// A poll of the old host that was accepted but does not wait yet.
+	late := q.pollEpoch("s1")
+	q.EndPolls("s1")
+	q.Push("s1", Command{Kind: "message"})
+	select {
+	case got := <-old:
+		if len(got) != 0 {
+			t.Errorf("the ended poll took %+v", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the ended poll still waits")
+	}
+	if got := q.pollFrom(t.Context(), "s1", time.Second, late); len(got) != 0 {
+		t.Errorf("the late poll took %+v", got)
+	}
+	if got := q.Poll(t.Context(), "s1", time.Second); len(got) != 1 {
+		t.Errorf("the next host's poll = %+v, want the message", got)
+	}
+}
+
+func TestPollThatWasCutOffTakesNothing(t *testing.T) {
+	t.Parallel()
+	q := NewQueue()
+	q.Push("s1", Command{Kind: "message"})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if got := q.Poll(ctx, "s1", time.Second); len(got) != 0 {
+		t.Errorf("poll that was cut off took %+v", got)
+	}
+	if got := q.Poll(t.Context(), "s1", time.Second); len(got) != 1 {
+		t.Errorf("next poll = %+v, want the message", got)
+	}
+}

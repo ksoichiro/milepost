@@ -310,6 +310,11 @@ at both ends of a poll (not at the end of one that was cut off), so a host that 
 into `failed` and not replaced. Sending a message to a session without a
 host starts a new host that resumes the conversation (4.7).
 
+Before the server starts a host it ends the session's open polls without a
+command. The connection of a host that just exited can look open for a while
+on a loaded machine, and its last poll would otherwise take the first message
+for the new host and lose it.
+
 A session has one host at a time, even when the old host was only asleep
 and comes back. `GET .../host` returns a new random `host_token` on every
 call and stores it as the session's current token (`host_token` column).
