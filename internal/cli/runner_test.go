@@ -21,6 +21,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/refine"
 	"github.com/ksoichiro/milepost/internal/server"
 	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 // runnerEnv is a server with a token, and the config of one machine that stays
@@ -34,7 +35,7 @@ type runnerEnv struct {
 
 func newRunnerEnv(t *testing.T) *runnerEnv {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "test.db"))
+	st, err := storetest.Open(context.Background(), filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,7 +10,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/binaries"
 	"github.com/ksoichiro/milepost/internal/config"
 	"github.com/ksoichiro/milepost/internal/model"
-	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 func TestHostServerURL(t *testing.T) {
@@ -37,7 +37,7 @@ func TestHostServerURLOverride(t *testing.T) {
 
 func TestFailInterruptedAgentJobs(t *testing.T) {
 	ctx := t.Context()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

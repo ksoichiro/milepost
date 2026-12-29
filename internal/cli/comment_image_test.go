@@ -11,12 +11,12 @@ import (
 	"github.com/ksoichiro/milepost/internal/agent/images"
 	"github.com/ksoichiro/milepost/internal/client"
 	"github.com/ksoichiro/milepost/internal/server"
-	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 func newImageTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
