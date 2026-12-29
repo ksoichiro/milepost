@@ -508,14 +508,16 @@ func (m *Manager) AppendEvents(ctx context.Context, sessionID string, evs []mode
 	if err != nil {
 		return 0, err
 	}
-	for _, ev := range evs {
-		if ev.Source == "host" && ev.Type == "host/exit" {
-			m.callOffRewind(ctx, sessionID, false)
-			m.autoMergeAfterExit(sessionID)
-			break
-		}
+	exited := slices.ContainsFunc(evs, func(ev model.AgentEvent) bool { return ev.Source == "host" && ev.Type == "host/exit" })
+	if exited {
+		m.callOffRewind(ctx, sessionID, false)
+		m.autoMergeAfterExit(sessionID)
 	}
 	m.Notify(sessionID)
+	// Before the pending restart is taken, so the close sees it.
+	if exited || slices.ContainsFunc(evs, endsTurn) {
+		m.autoCloseAfterTurn(sessionID)
+	}
 	m.runPendingRestart(sessionID)
 	return n, nil
 }

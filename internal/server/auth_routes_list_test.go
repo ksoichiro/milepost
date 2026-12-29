@@ -80,6 +80,7 @@ var ownerRoutes = map[string]bool{
 	"GET /api/v1/tasks/{}/agent-sessions/{}/review-prompt": true,
 	"GET /api/v1/tasks/{}/comments":                        true,
 	"GET /api/v1/tasks/{}/descendants":                     true,
+	"GET /api/v1/tasks/{}/auto-close":                      true,
 	"GET /api/v1/tasks/{}/finish-candidates":               true,
 	"GET /api/v1/tasks/{}/images/{}":                       true,
 	"GET /api/v1/tasks/{}/inbox-sorts":                     true,

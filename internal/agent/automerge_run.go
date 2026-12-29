@@ -61,10 +61,11 @@ type AutoMergeResult struct {
 // starts over (its notice may then be written once more).
 type autoMergeState struct {
 	mu sync.Mutex
-	// ctx is the server's; set by RunAutoMerger. Without it the session-end
-	// trigger does nothing.
+	// ctx is the server's; set by RunAutoMerger. Without it the triggers
+	// besides the sweep do nothing.
 	ctx context.Context
-	// busy holds the tasks being evaluated, by task ID.
+	// busy holds the tasks being evaluated, by task ID, and by closeKey for
+	// the automatic close.
 	busy map[string]struct{}
 	// waits holds the tasks waiting on the main checkout, by task ID.
 	waits map[string]autoMergeWait
@@ -84,6 +85,24 @@ func (s *autoMergeState) clock() time.Time {
 		return time.Now()
 	}
 	return now()
+}
+
+// background is the context of evaluations no caller waits for, nil when the
+// server does not run any.
+func (s *autoMergeState) background() context.Context {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ctx == nil || s.ctx.Err() != nil {
+		return nil
+	}
+	return s.ctx
+}
+
+func (s *autoMergeState) isBusy(taskID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.busy[taskID]
+	return ok
 }
 
 func (s *autoMergeState) take(taskID string) bool {
@@ -163,15 +182,14 @@ func (m *Manager) SweepAutoMerge(ctx context.Context) {
 	for _, id := range ids {
 		m.goAutoMerge(ctx, id)
 	}
+	m.sweepAutoClose(ctx, ids)
 }
 
 // autoMergeAfterExit evaluates the task of a session whose host just exited
 // (design section 6: evaluation runs when a session ends).
 func (m *Manager) autoMergeAfterExit(sessionID string) {
-	m.am.mu.Lock()
-	ctx := m.am.ctx
-	m.am.mu.Unlock()
-	if ctx == nil || ctx.Err() != nil {
+	ctx := m.am.background()
+	if ctx == nil {
 		return
 	}
 	ids, err := m.st.AutoMergeTasks(ctx, sessionID)
@@ -202,7 +220,10 @@ func (m *Manager) goAutoMerge(ctx context.Context, id model.DisplayID) {
 		}
 		if res.Outcome != AutoMergeSkipped {
 			slog.Info("auto-merge", "task", id.String(), "outcome", res.Outcome, "reason", res.Reason)
+			return
 		}
+		// Nothing for the auto-merge to do, so the work may be merged already.
+		m.autoCloseLogged(ctx, id)
 	}()
 }
 

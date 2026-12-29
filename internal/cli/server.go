@@ -224,6 +224,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	}
 	if agentMgr != nil {
 		watcher.SetClient(agentMgr.TaskPRClient)
+		watcher.OnMerged(agentMgr.AutoCloseSoon)
 		st.SetGitSource(agentMgr.GitSource)
 	}
 	go watcher.Run(prwatch.Interval)

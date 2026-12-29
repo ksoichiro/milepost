@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import { queryKeys, useTask } from "../../api/queries";
 import styles from "./AgentTab.module.css";
 import { AgentToolbar } from "./AgentToolbar";
+import { AutoCloseLine } from "./AutoCloseLine";
 import { Conversation } from "./Conversation";
 import { FinishFailedBanner } from "./FinishFailedBanner";
 import { OpenFileProvider } from "./openFile";
@@ -49,6 +50,7 @@ export function AgentTab({
     <OpenFileProvider value={opener}>
       <section className={styles.tab} aria-label="Agent" data-task-id={taskId}>
         <FinishFailedBanner taskId={taskId} sessions={sessions} />
+        <AutoCloseLine taskId={taskId} sessions={sessions} />
         {shown?.state === "failed" && shown.state_detail !== "" && (
           // The start toast is gone by the time the owner opens this tab, so the
           // reason is kept on screen.

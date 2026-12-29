@@ -1743,6 +1743,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/auto-close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Say whether a task would be closed automatically and why not
+         * @description Evaluates the conditions of the project setting auto_close_merged now, asking git and GitHub, and changes nothing. With the setting off or for a closed task it answers enabled: false without asking them.
+         */
+        get: operations["get-task-auto-close"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/branches": {
         parameters: {
             query?: never;
@@ -2767,7 +2787,7 @@ export interface components {
              */
             readonly $schema?: string;
             actor: string;
-            /** @description Why milepost stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise */
+            /** @description Why milepost stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed, Auto-merge failed or Automatic close failed; empty otherwise */
             attention: string;
             /**
              * @description The CLI that runs the session
@@ -2878,6 +2898,22 @@ export interface components {
             finish_available: boolean;
             /** @description Why agent sessions cannot be started; empty when available */
             reason: string;
+        };
+        AutoClose: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AutoClose.json
+             */
+            readonly $schema?: string;
+            /** @description What the close rests on, as written in its record comment */
+            basis: string[] | null;
+            /** @description True when nothing keeps the task open */
+            close: boolean;
+            /** @description False when the project does not close finished tasks or the task is closed; nothing was evaluated then */
+            enabled: boolean;
+            /** @description What keeps the task open */
+            reasons: string[] | null;
         };
         AutoMergeEval: {
             /**
@@ -10197,6 +10233,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewPromptOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-task-auto-close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoClose"];
                 };
             };
             /** @description Error */

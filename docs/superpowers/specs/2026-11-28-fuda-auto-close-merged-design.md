@@ -28,7 +28,7 @@ GitHub, so it needs no checks of its own.
 
 When: once per project, and then only to see why a task stayed open.
 
-1. Open Preferences, choose the project, and turn on **Close finished tasks
+1. Open the project's Settings and turn on **Close finished tasks
    automatically** (below the automatic merge settings). It is off by default.
    Nothing else has to be set, and it does not depend on Automatic merge.
 2. Agents work as before. When one is finished and asks nothing, its task moves
@@ -170,9 +170,9 @@ the deploy matters writes `Completion: needs-owner`, and the task stays open.
 - **The pull request watcher reads MERGED for the first time.** A `pr` merge
   does not wait for the next sweep.
 
-All of them start the same evaluation of one task. It shares the per-task lock
-with the automatic merge, so the two never run at once. The automatic merge goes
-first, where it applies. The conditions are read again right before the close.
+All of them start the same evaluation of one task. It is skipped while the
+automatic merge evaluates the task, and the lock of a finish keeps the two from
+closing it at once. The automatic merge goes first, where it applies. The conditions are read again right before the close.
 
 ## 9. API and screen
 
@@ -182,7 +182,7 @@ first, where it applies. The conditions are read again right before the close.
 - `GET /api/v1/tasks/{id}/auto-close` returns `enabled`, `close`, `reasons` and
   `basis`. With the setting off, or for a task that is not open, it answers
   `enabled: false` without reading GitHub or git.
-- Preferences: the checkbox of section 2.
+- Project Settings: the checkbox of section 2.
 - Agent tab: the line of section 2. It is shown only when the evaluation says
   keep and at least one session exists. While a session is working it is hidden,
   since "a session is running" tells the owner nothing.

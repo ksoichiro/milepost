@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -112,5 +113,75 @@ func TestSetAgentAttentionByWritesActorOrNoComment(t *testing.T) {
 	}
 	if cs, err := s.ListComments(t.Context(), mustDisplayID(t, "MOD-2")); err != nil || len(cs) != 0 {
 		t.Errorf("comments = %+v, %v; want none", cs, err)
+	}
+}
+
+func TestAutoCloseTasksListsSessionsAtRestOfEnabledProjects(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	on := true
+	for _, p := range []string{"MOD", "OFF"} {
+		mustProject(t, s, p)
+		for range 4 {
+			mustTask(t, s, p, model.CreateTaskInput{Title: "x"})
+		}
+	}
+	if _, err := s.UpdateProject(t.Context(), "tester", "MOD", model.UpdateProjectInput{AutoCloseMerged: &on}); err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]model.AgentState{"MOD-1": model.AgentIdle, "MOD-2": model.AgentStopped,
+		"MOD-3": model.AgentRunning, "OFF-1": model.AgentIdle}
+	ids := map[string]string{}
+	for task, state := range states {
+		a := newSession(t, s, task)
+		setState(t, s, a.ID, state)
+		ids[task] = a.ID
+	}
+
+	got, err := s.AutoCloseTasks(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []model.DisplayID{mustDisplayID(t, "MOD-1"), mustDisplayID(t, "MOD-2")}; !slices.Equal(got, want) {
+		t.Errorf("tasks = %v, want %v", got, want)
+	}
+	if got, err := s.AutoCloseTasks(t.Context(), ids["MOD-2"]); err != nil || len(got) != 1 || got[0].String() != "MOD-2" {
+		t.Errorf("tasks of a session = %v, %v", got, err)
+	}
+	if got, err := s.AutoCloseTasks(t.Context(), ids["OFF-1"]); err != nil || len(got) != 0 {
+		t.Errorf("tasks of a project without the setting = %v, %v", got, err)
+	}
+
+	done := "Done"
+	if _, err := s.UpdateTask(t.Context(), "tester", mustDisplayID(t, "MOD-2"), model.UpdateTaskInput{Status: &done}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.AutoCloseTasks(t.Context(), ""); err != nil || len(got) != 1 {
+		t.Errorf("tasks after one was closed = %v, %v", got, err)
+	}
+}
+
+func TestLastOwnerMessageAtAndTaskDisplayID(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	if at, err := s.LastOwnerMessageAt(t.Context(), task.ID); err != nil || !at.IsZero() {
+		t.Errorf("without a message = %v, %v", at, err)
+	}
+	mustAppend(t, s, a.ID, model.AgentEvent{Seq: 1, Source: "owner", Type: "user", Payload: []byte(`{}`)}, stateEvent(2, "idle"))
+	evs, err := s.AgentEvents(t.Context(), a.ID, 0, 10)
+	if err != nil || len(evs) != 2 {
+		t.Fatalf("events = %v, %v", evs, err)
+	}
+	if at, err := s.LastOwnerMessageAt(t.Context(), task.ID); err != nil || !at.Equal(evs[0].CreatedAt) {
+		t.Errorf("message at %v, %v, want %v", at, err, evs[0].CreatedAt)
+	}
+	if id, err := s.TaskDisplayID(t.Context(), task.ID); err != nil || id.String() != "MOD-1" {
+		t.Errorf("display ID = %v, %v", id, err)
+	}
+	if _, err := s.TaskDisplayID(t.Context(), "none"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown task: %v", err)
 	}
 }

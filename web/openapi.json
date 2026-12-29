@@ -1332,7 +1332,7 @@
             "type": "string"
           },
           "attention": {
-            "description": "Why milepost stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise",
+            "description": "Why milepost stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed, Auto-merge failed or Automatic close failed; empty otherwise",
             "type": "string"
           },
           "backend": {
@@ -1622,6 +1622,55 @@
           "available",
           "reason",
           "finish_available"
+        ],
+        "type": "object"
+      },
+      "AutoClose": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AutoClose.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "basis": {
+            "description": "What the close rests on, as written in its record comment",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "close": {
+            "description": "True when nothing keeps the task open",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "False when the project does not close finished tasks or the task is closed; nothing was evaluated then",
+            "type": "boolean"
+          },
+          "reasons": {
+            "description": "What keeps the task open",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "close",
+          "reasons",
+          "basis"
         ],
         "type": "object"
       },
@@ -16813,6 +16862,50 @@
           }
         },
         "summary": "Prepare a review prompt for a task session",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/auto-close": {
+      "get": {
+        "description": "Evaluates the conditions of the project setting auto_close_merged now, asking git and GitHub, and changes nothing. With the setting off or for a closed task it answers enabled: false without asking them.",
+        "operationId": "get-task-auto-close",
+        "parameters": [
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoClose"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say whether a task would be closed automatically and why not",
         "tags": [
           "agent-sessions"
         ]
