@@ -37,7 +37,7 @@ func (f *fakeStore) RestoreAgentResume(_ context.Context, id string, at time.Tim
 
 func (f *fakeStore) AgentRestartInput(context.Context, string) (model.AgentRestartInput, error) {
 	return model.AgentRestartInput{Actor: "milepost-auto-start", Backend: "claude", Model: "opus", Effort: "high",
-		PermissionMode: "auto", Prompt: "do it", Trigger: model.AgentTriggerSchedule}, nil
+		PermissionMode: "auto", Prompt: "do it", Trigger: model.AgentTriggerSchedule, Runner: "attic"}, nil
 }
 
 func (f *fakeStore) AnnounceAgentResumed(_ context.Context, id string) error {
@@ -362,7 +362,7 @@ func TestTickRestartsFailedStartInsteadOfSending(t *testing.T) {
 	st, snd, starter, r := restartFixture(nil)
 	r.Tick(t.Context())
 	want(t, snd.ids())
-	exp := "milepost-auto-start FUD-1 {Prompt:do it Model:opus Effort:high PermissionMode:auto Backend:claude ImageIDs:[] Trigger:schedule BaseBranch: ReleasedBy: Runner:}"
+	exp := "milepost-auto-start FUD-1 {Prompt:do it Model:opus Effort:high PermissionMode:auto Backend:claude ImageIDs:[] Trigger:schedule BaseBranch: ReleasedBy: Runner:attic}"
 	if fmt.Sprint(starter.calls) != fmt.Sprint([]string{exp}) {
 		t.Fatalf("starts = %v, want %q", starter.calls, exp)
 	}

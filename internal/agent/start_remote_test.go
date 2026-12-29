@@ -297,6 +297,27 @@ func TestRemoteStartThatFailsWhileTheRunnerGoes(t *testing.T) {
 	}
 }
 
+// The host log of a remote session stays on its runner, so what claude printed
+// has to come from the exit event. The sign-in line need not be the last one.
+func TestRemoteStartSignInFailureIsRetried(t *testing.T) {
+	t.Parallel()
+	r, m, h := sessionRig(t)
+	h.silent = true
+	r.start()
+	acc, err := m.StartAsync(t.Context(), "test", run1(), StartInput{Prompt: "go"})
+	r.must(err)
+	eventually(t, "host runs", func() bool { return h.running() == 1 })
+	_, err = r.st.AppendAgentEvents(t.Context(), acc.Session.ID, []model.AgentEvent{{Seq: 1, Source: "host", Type: "host/exit", CreatedAt: time.Now(),
+		Payload: []byte(`{"code":1,"message":"claude exited with code 1: bye","stderr":["Not logged in · Please run /login","bye"]}`)}})
+	r.must(err)
+	m.Notify(acc.Session.ID)
+	eventually(t, "start failed", func() bool { s, _ := r.startJob(); return s == model.AgentJobFailed })
+	a := r.task().AgentSessions[0]
+	if a.State != model.AgentFailed || a.ResumeKind != model.ResumeKindSignIn || a.ResumeAt == nil {
+		t.Fatalf("session %s, resume %q at %v, detail %q", a.State, a.ResumeKind, a.ResumeAt, a.StateDetail)
+	}
+}
+
 func TestRemoteCleanupWaitsForItsRunner(t *testing.T) {
 	t.Parallel()
 	r, m, h := sessionRig(t)
@@ -492,5 +513,71 @@ func TestRemoteStartOnTheSecondRunner(t *testing.T) {
 	r.must(err)
 	if a.PreviewURL == nil || *a.PreviewURL != preview {
 		t.Fatalf("preview = %v", a.PreviewURL)
+	}
+}
+
+func TestRestartKeepsTheChosenRunner(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ named, want string }{
+		"chosen":     {"attic", "attic"},
+		"other case": {"ATTIC", "attic"},
+		"not chosen": {"", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, m, _ := sessionRig(t)
+			r.addRunner("attic", "/attic", false)
+			r.restart(t.Context())
+			acc, err := m.StartAsync(t.Context(), "test", run1(), StartInput{Prompt: "go", Runner: c.named})
+			r.must(err)
+			in, err := r.st.AgentRestartInput(t.Context(), acc.Session.ID)
+			r.must(err)
+			if in.Runner != c.want {
+				t.Fatalf("restart on %q, want %q", in.Runner, c.want)
+			}
+			// studio is there and attic is not.
+			restart := model.AgentResumeCandidate{SessionID: acc.Session.ID, Task: run1(), Restart: true}
+			if got := m.ResumeWaits(t.Context(), restart); got != (c.want != "") {
+				t.Fatalf("the restart waits: %v", got)
+			}
+			m.Stop(acc.Session.ID)
+		})
+	}
+}
+
+// A chosen runner that can no longer be used is not replaced by another one.
+// The restart does not wait for it either: it fails and says why.
+func TestRestartWithoutTheChosenRunner(t *testing.T) {
+	t.Parallel()
+	for name, drop := range map[string]func(r *remoteRig){
+		"revoked": func(r *remoteRig) {
+			_, err := r.st.RevokeRunner(r.Context(), "attic")
+			r.must(err)
+		},
+		"off the list": func(r *remoteRig) {
+			_, err := r.st.SetProjectRunners(r.Context(), "test", "RUN", []model.ProjectRunnerInput{{Runner: "studio", RepoPath: r.repo}})
+			r.must(err)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, m, _ := sessionRig(t)
+			r.addRunner("attic", "/attic", false)
+			r.restart(t.Context())
+			acc, err := m.StartAsync(t.Context(), "test", run1(), StartInput{Prompt: "go", Runner: "attic"})
+			r.must(err)
+			drop(r)
+			restart := model.AgentResumeCandidate{SessionID: acc.Session.ID, Task: run1(), Restart: true}
+			if m.ResumeWaits(t.Context(), restart) {
+				t.Fatal("the restart waits for a runner that cannot be used")
+			}
+			in, err := r.st.AgentRestartInput(t.Context(), acc.Session.ID)
+			r.must(err)
+			_, err = m.StartAsync(t.Context(), "test", run1(), StartInput{Prompt: in.Prompt, Runner: in.Runner})
+			if !errors.Is(err, store.ErrInvalid) || !strings.Contains(err.Error(), "runner attic is not in the runner list") {
+				t.Fatalf("restart: %v", err)
+			}
+			m.Stop(acc.Session.ID)
+		})
 	}
 }

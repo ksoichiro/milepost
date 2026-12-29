@@ -723,7 +723,12 @@ the server token.
 - **Auto start**: skips a project with no online runner in the same way it skips
   one whose repository is missing. Otherwise it would fill the queue overnight
   and start everything at once in the morning.
-- **Auto resume**: a due resume waits for the session's runner.
+- **Auto resume**: a due resume waits for the session's runner. The restart of a
+  start that failed on the sign-in goes to the runner the owner chose for it, and
+  waits for that one. When it is no longer in the project's list, the restart
+  fails and a comment says why, it does not move to another runner. Revoking the
+  runner ends the retry with the session. A start without a choice picks from the
+  list again.
 - **Usage limits** belong to the account signed in on a runner, so the stored
   limits get a runner column. The backend switch and auto start look at the
   limit of the runner that would run the work.

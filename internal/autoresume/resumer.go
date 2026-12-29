@@ -247,7 +247,7 @@ func (r *Resumer) restart(ctx context.Context, c model.AgentResumeCandidate) boo
 	}
 	a, err := r.starter.Start(ctx, in.Actor, c.Task, agent.StartInput{
 		Prompt: in.Prompt, Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode,
-		Backend: in.Backend, Trigger: in.Trigger})
+		Backend: in.Backend, Trigger: in.Trigger, Runner: in.Runner})
 	switch {
 	case err == nil:
 	case ctx.Err() != nil:
