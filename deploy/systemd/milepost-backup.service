@@ -1,0 +1,14 @@
+# Started by milepost-backup.timer.
+[Unit]
+Description=milepost database backup
+After=milepost.service
+StartLimitIntervalSec=10min
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/milepost data backup
+# The server writes the backup. After a boot it may not answer yet when the timer
+# catches up on a missed run.
+Restart=on-failure
+RestartSec=30

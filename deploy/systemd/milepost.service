@@ -1,0 +1,18 @@
+# User unit of the milepost server. `make install-vps` puts it in
+# ~/.config/systemd/user. Change it with `systemctl --user edit milepost`, since
+# `make install-vps-units` replaces this file.
+[Unit]
+Description=milepost server
+# Never give up: a server that failed for a while must come back by itself.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/bin/milepost server run
+Restart=on-failure
+RestartSec=5
+# Agent sessions are separate processes that outlive a restart of the server.
+# The default kills everything in the unit's control group, them included.
+KillMode=process
+
+[Install]
+WantedBy=default.target

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -238,6 +240,19 @@ func Default() Config {
 
 // DBPath is the SQLite database file inside DataDir.
 func (c Config) DBPath() string { return filepath.Join(c.DataDir, dbFileName) }
+
+// LocalURL reports whether URL names this machine by a loopback address. The
+// machine's own tailnet name counts as remote: nothing here can tell it from the
+// name of another machine.
+func (c Config) LocalURL() bool {
+	u, err := url.Parse(c.URL)
+	if err != nil {
+		return false
+	}
+	host := u.Hostname()
+	ip := net.ParseIP(host)
+	return strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback())
+}
 
 // Load applies defaults, then the config file if present, then MILEPOST_* env vars.
 // Keys this build does not know are ignored with a warning on stderr: the file

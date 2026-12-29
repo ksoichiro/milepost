@@ -1,0 +1,96 @@
+# The server on a Linux VPS
+
+Status: the build place and the `make deploy` guard were decided by the owner on
+2026-12-29. Extends section 3 of the main design (`2026-10-24-fuda-design.md`)
+and the remote runner design (`2026-12-27-milepost-remote-runner-design.md`).
+
+## 1. Intent
+
+The server can run on a Mac under launchd. With remote runners it can also run on
+a small Linux machine that is always on, while the Macs run the agents. That
+needs a way to keep the server running on Linux, and to update it and go back
+from the Mac with one command each.
+
+Not covered here: creating the VPS, moving the production data to it, and backups
+that leave the VPS.
+
+## 2. How the owner uses it
+
+Everything runs in a terminal on the Mac, in the main checkout of milepost. `VPS`
+is the host name that `ssh` knows.
+
+**First install**, once:
+
+1. On the VPS, set the time zone, let the user's services run without a login,
+   and write the token and the config file. `deploy/README.md`, "Server on a
+   Linux VPS", has the commands.
+2. On the Mac: `make install-vps VPS=my-vps`. It builds `main`, copies the binary
+   and the systemd units, starts the server and the backup timer, and ends when
+   the server answers.
+3. Publish the server in the tailnet with `tailscale serve` on the VPS.
+
+**Update**, whenever `main` has something new:
+
+1. `make deploy-vps VPS=my-vps`. It checks and builds first, while the old server
+   keeps running. Then it takes a backup, swaps the binary and restarts. Tasks
+   cannot be used for a few seconds.
+2. It ends with "updated from A to B". If the new version does not answer within
+   60 seconds, the command puts the old version and the backup back, says so and
+   fails. Nothing has to be cleaned up.
+3. Update the runners to the same commit: `make install` and a restart of the
+   runner agent on each of them. The command prints a reminder and does not do
+   it.
+
+**Going back**, when the new version runs but is not good:
+
+- `make rollback-vps VPS=my-vps` puts the previous binary back and keeps the
+  database. Everything written since the update stays.
+- `make rollback-vps-db VPS=my-vps` also puts back the database from before the
+  update. Every write since then is lost. This is for an update whose migrations
+  the previous version cannot work with.
+
+Only the last update can be undone.
+
+**`make deploy` by habit** after the server has moved: it stops at once, says that
+the configured server is on another machine and names `make deploy-vps`. Nothing
+on the Mac is changed.
+
+## 3. Decisions
+
+- **Build on the Mac.** A VPS with 1 GB of memory should not build the web UI, and
+  needs no Go, Node or checkout this way. The SQLite driver is pure Go, so
+  `GOOS=linux` is enough. The architecture comes from `uname -sm` on the VPS.
+- **`make deploy` refuses a server that is elsewhere, and there is a command of its
+  own for the VPS.** The backup in `make deploy` goes to the configured URL and the
+  restart goes to launchd on the Mac, so without the check it would back up the
+  VPS and restart an old server on the Mac. `make deploy-nobackup` has the same
+  check. It reads only the URL, so an unknown key does not stop a recovery. Local
+  means `localhost` or a loopback address. `MILEPOST_URL=http://127.0.0.1:3832`
+  in front of the command deploys on the Mac in spite of the config file.
+- **systemd user units.** The server needs no root. Lingering starts them at boot.
+- **`KillMode=process`.** Agent sessions on the server's machine are separate
+  processes that outlive a server restart. systemd's default stops every process
+  of the unit.
+- **`Restart=on-failure` without a start limit**, like `KeepAlive` under launchd.
+- **The backup timer uses the host's time zone** and catches up after a boot. The
+  host is set to the owner's zone, since the server also uses it for dates.
+- **The order of the remote update of the Mac**: check the new binary against the
+  real config, back up through the running server, stop, rename, start, compare
+  the version in the health answer, and go back by itself on failure.
+- **The backup from before the update is kept as its own file**
+  (`~/.local/state/milepost/pre-update.db`). The retention keeps one backup per
+  day, so the one in `backups/` can be gone the next morning.
+- **Skipping the backup and restoring the database are targets of their own**
+  (`deploy-vps-nobackup`, `rollback-vps-db`), for the reason `deploy-nobackup` is
+  one: neither should be a flag that is left on by mistake.
+- **No `[updater]` on the VPS.** "Server update" in the web UI builds from a checkout
+  and restarts with `launchctl`. Without `repo_path` the section is hidden.
+
+## 4. Tests
+
+- `internal/cli`: `config require-local` with local, remote and broken input.
+- `scripts/tests/test_vps.py`: `vps.sh` against a fake host (a temporary home and
+  stand-ins for `ssh`, `scp`, `systemctl` and the binary). Install, update, failed
+  update, both rollbacks, and the refusals that must change nothing. Also that
+  `make deploy` and `make deploy-nobackup` stop before any other step.
+- By hand on a Linux VM: install, reboot, timer, update, rollback.

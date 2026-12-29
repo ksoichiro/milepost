@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# The part of vps.sh that runs on the VPS. It arrives on stdin, so all of it is in
+# functions, and the last lines keep the commands from reading the script.
+set -euo pipefail
+# A dropped connection must not end an update between stop and start.
+trap '' HUP PIPE
+
+BIN=$HOME/.local/bin/milepost
+STAGED=$BIN.new
+PREV=$BIN.prev
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/milepost
+# A copy of its own, because the retention may delete the one in backups/ the
+# same night.
+PRE_UPDATE_DB=$STATE/pre-update.db
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+
+log() { echo "$*" || true; }
+
+die() {
+	echo "$*" >&2 || true
+	exit 1
+}
+
+version_of() {
+	local out
+	out=$("$1" version)
+	echo "${out#milepost }"
+}
+
+ctl() { systemctl --user "$@"; }
+
+wait_health() {
+	local got
+	for _ in $(seq 60); do
+		got=$("$BIN" server status 2>/dev/null || true)
+		[[ $got == "ok $1 "* ]] && return 0
+		sleep 1
+	done
+	return 1
+}
+
+check_install() {
+	[[ ! -e $BIN ]] || die "$BIN exists already: update it with make deploy-vps"
+	# Without it the user's units stop at logout and do not start at boot.
+	[[ $(loginctl show-user "$(id -un)" --property=Linger --value 2>/dev/null) == yes ]] ||
+		die "lingering is off for $(id -un): turn it on with loginctl enable-linger (deploy/README.md)"
+}
+
+check_update() {
+	[[ -x $BIN ]] || die "$BIN is missing: install it first with make install-vps"
+	# Going on would replace the previous version with the running one.
+	[[ $(version_of "$BIN") != "$1" ]] || die "$1 is installed already. To restart it: systemctl --user restart milepost"
+}
+
+check_staged() {
+	local got
+	got=$(version_of "$STAGED")
+	[[ $got == "$1" ]] || die "the uploaded binary is $got, expected $1"
+	"$STAGED" config check || die "config check failed, nothing was changed"
+}
+
+install_server() {
+	check_install
+	check_staged "$1"
+	mv "$STAGED" "$BIN"
+	ctl daemon-reload
+	ctl enable --now milepost.service milepost-backup.timer
+	wait_health "$1" || die "the server did not become healthy, see: journalctl --user -u milepost"
+	log "milepost $1 is running"
+}
+
+update_server() {
+	local version=$1 backup=$2 old path
+	check_update "$version"
+	check_staged "$version"
+	old=$(version_of "$BIN")
+	mkdir -p "$STATE"
+	chmod 700 "$STATE"
+	if [[ $backup == yes ]]; then
+		path=$("$BIN" data backup | tail -n 1) ||
+			die "the backup failed, nothing was changed. If the server is down: make deploy-vps-nobackup"
+		cp "$path" "$PRE_UPDATE_DB"
+		log "backup: $path"
+	else
+		# One from an earlier update must not look like it belongs to this one.
+		rm -f "$PRE_UPDATE_DB"
+	fi
+
+	ctl stop milepost.service
+	mv "$BIN" "$PREV"
+	mv "$STAGED" "$BIN"
+	if ctl start milepost.service && wait_health "$version"; then
+		log "updated from $old to $version"
+		return
+	fi
+
+	log "$version did not become healthy, going back to $old. Its last log lines:"
+	journalctl --user -u milepost.service -n 20 --no-pager || true
+	ctl stop milepost.service || true
+	if [[ $backup == yes ]]; then
+		"$PREV" data restore "$PRE_UPDATE_DB" >/dev/null ||
+			log "could not restore $PRE_UPDATE_DB, the database stays as the new version left it"
+	fi
+	mv "$BIN" "$BIN.failed"
+	mv "$PREV" "$BIN"
+	ctl start milepost.service || true
+	wait_health "$old" || die "the update failed and $old does not answer either, see: journalctl --user -u milepost"
+	die "the update failed, $old is running again"
+}
+
+roll_back() {
+	local with_db=$1 old
+	[[ -x $PREV ]] || die "there is no previous version ($PREV)"
+	[[ $with_db == no || -f $PRE_UPDATE_DB ]] || die "$PRE_UPDATE_DB is missing: the last update took no backup"
+	old=$(version_of "$PREV")
+	ctl stop milepost.service
+	# First, while the current binary is still in place: when it fails, starting
+	# the server again undoes the stop.
+	if [[ $with_db == yes ]] && ! "$PREV" data restore "$PRE_UPDATE_DB" >/dev/null; then
+		ctl start milepost.service || true
+		die "could not restore $PRE_UPDATE_DB, the version was not changed"
+	fi
+	mv "$BIN" "$BIN.failed"
+	mv "$PREV" "$BIN"
+	ctl start milepost.service
+	wait_health "$old" || die "$old does not answer, see: journalctl --user -u milepost"
+	log "rolled back to $old"
+}
+
+main() {
+	case $1 in
+	check-install) check_install ;;
+	check-update) check_update "$2" ;;
+	install) install_server "$2" ;;
+	units)
+		ctl daemon-reload
+		ctl restart milepost-backup.timer
+		log "units replaced. The server uses them from its next restart: systemctl --user restart milepost"
+		;;
+	update) update_server "$2" yes ;;
+	update-nobackup) update_server "$2" no ;;
+	rollback) roll_back no ;;
+	rollback-db) roll_back yes ;;
+	*) die "unknown action $1" ;;
+	esac
+}
+
+main "$@" </dev/null
+exit

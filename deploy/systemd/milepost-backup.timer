@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly milepost database backup
+
+[Timer]
+# In the time zone of the host.
+OnCalendar=*-*-* 03:30:00
+# Run at the next boot when the host was off at that time.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
