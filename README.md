@@ -85,6 +85,8 @@ the tasks, and other machines of yours, called runners, run Refine, Ask and agen
 sessions with their own repositories and sign-ins. The server machine then needs
 neither the agent CLIs nor the repositories, and tasks stay usable while the
 runners are asleep. Work for a runner that is offline waits until it is back.
+The server can then be a small Linux machine, see
+[Server on a Linux VPS](deploy/README.md#server-on-a-linux-vps).
 
 A runner connects to the server over your tailnet and opens no port. Set one up
 with [Runner on another machine](deploy/README.md#runner-on-another-machine), and

@@ -9,7 +9,7 @@ LAUNCHD_LABEL ?= com.ksoichiro.milepost
 export LAUNCHD_LABEL
 LDFLAGS := -X github.com/ksoichiro/milepost/internal/cli.Version=$(VERSION)
 
-.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists install-runner-plist
+.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists install-runner-plist install-vps install-vps-units deploy-vps deploy-vps-nobackup rollback-vps rollback-vps-db build-linux
 
 MILEPOST_URL ?= http://127.0.0.1:3832
 MILEPOST_TEST_MAX_RUNS ?= 2
@@ -31,8 +31,12 @@ install: web
 # running server never gets a change that is not merged. `milepost config check`
 # also aborts the deploy when the config file has a typo (the server only warns
 # about unknown keys, so a typo would otherwise go unnoticed).
+# `config require-local` comes first in both targets: the backup follows the
+# configured URL while the restart is always this machine's, so with the server on
+# a VPS they would back up one server and restart another.
 deploy:
 	@test "$$(git branch --show-current)" = main || { echo "deploy runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
+	go run ./cmd/milepost config require-local
 	go test -count=1 -run TestMigrationsApplyToFreshDatabase ./internal/store/
 	go run ./cmd/milepost config check
 	"$(INSTALL_DIR)/milepost" data backup
@@ -47,6 +51,7 @@ deploy:
 # check that fails would block the very recovery this target is for.
 deploy-nobackup:
 	@test "$$(git branch --show-current)" = main || { echo "deploy-nobackup runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
+	go run ./cmd/milepost config require-local
 	go test -count=1 -run TestMigrationsApplyToFreshDatabase ./internal/store/
 	$(MAKE) install
 	$(MAKE) restart
@@ -54,6 +59,32 @@ deploy-nobackup:
 # Restart the launchd-managed production server (kills it first with -k).
 restart:
 	launchctl kickstart -k gui/$$(id -u)/$(LAUNCHD_LABEL)
+
+# The server on a Linux VPS, managed from this machine (deploy/README.md, "Server
+# on a Linux VPS"). VPS is a host name ssh knows. Skipping the backup and restoring
+# the database are targets of their own, for the reason deploy-nobackup is one.
+install-vps:
+	VERSION="$(VERSION)" scripts/vps.sh install "$(VPS)"
+
+install-vps-units:
+	scripts/vps.sh units "$(VPS)"
+
+deploy-vps:
+	VERSION="$(VERSION)" scripts/vps.sh update "$(VPS)"
+
+deploy-vps-nobackup:
+	VERSION="$(VERSION)" scripts/vps.sh update-nobackup "$(VPS)"
+
+rollback-vps:
+	scripts/vps.sh rollback "$(VPS)"
+
+rollback-vps-db:
+	scripts/vps.sh rollback-db "$(VPS)"
+
+# The SQLite driver is pure Go, so no C cross compiler is needed.
+LINUX_ARCH ?= amd64
+build-linux: web
+	CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) go build -ldflags "$(LDFLAGS)" -o bin/milepost-linux-$(LINUX_ARCH) ./cmd/milepost
 
 test-load-check:
 	@python3 scripts/check-test-load.py

@@ -10,7 +10,7 @@ import (
 
 func newConfigCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "config", Short: "Inspect the configuration"}
-	cmd.AddCommand(newConfigCheckCmd())
+	cmd.AddCommand(newConfigCheckCmd(), newConfigRequireLocalCmd())
 	return cmd
 }
 
@@ -36,6 +36,31 @@ func newConfigCheckCmd() *cobra.Command {
 				return fmt.Errorf("%s: unknown keys: %v", path, unknown)
 			}
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "config ok")
+			return nil
+		},
+	}
+}
+
+// newConfigRequireLocalCmd guards the make targets that back up through the
+// configured URL and then restart the launchd agent of this machine. With the
+// server elsewhere those are two different servers. It needs only the URL, so it
+// neither runs token_command nor fails on an unknown key: it must not stop
+// make deploy-nobackup from recovering a server.
+func newConfigRequireLocalCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:         "require-local",
+		Short:       "Fail if the configured server URL is not on this machine",
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{noClientAnnotation: "true"},
+		RunE: func(*cobra.Command, []string) error {
+			cfg, err := config.LoadWithoutToken()
+			if err != nil {
+				return err
+			}
+			if !cfg.LocalURL() {
+				return fmt.Errorf("the configured server %s is not on this machine: update a VPS with `make deploy-vps VPS=<ssh host>`, "+
+					"or set MILEPOST_URL=http://127.0.0.1:3832 to deploy the server of this machine", cfg.URL)
+			}
 			return nil
 		},
 	}

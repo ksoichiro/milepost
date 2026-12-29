@@ -1,8 +1,9 @@
-# Deploying milepost on a Mac
+# Deploying milepost
 
 milepost runs as one process that owns the SQLite database. This guide runs it as a
 launchd user agent, exposes it to your other devices with Tailscale Serve, and
-connects Claude Code to it.
+connects Claude Code to it. The server can also run on Linux, see
+[Server on a Linux VPS](#server-on-a-linux-vps).
 
 ## Install
 
@@ -32,7 +33,8 @@ on any other branch. It first checks that the migrations apply to a fresh
 database (two migrations with one version only clash after both branches are
 merged, and the server then fails to start), takes a database backup,
 runs `make install` and restarts the launchd agent. Pending migrations are
-applied when the new server starts.
+applied when the new server starts. It also refuses when the configured server is
+on another machine, see [Server on a Linux VPS](#server-on-a-linux-vps).
 
 If the server is already down, the backup step fails because it goes through
 the server. Recover with `make deploy-nobackup` on `main`: the same steps
@@ -385,6 +387,146 @@ launchctl bootout gui/$(id -u)/com.ksoichiro.milepost-runner
 rm ~/Library/LaunchAgents/com.ksoichiro.milepost-runner.plist
 ```
 
+## Server on a Linux VPS
+
+The server also runs on a small Linux machine that is always on, with
+[runners](#runner-on-another-machine) for Refine, Ask and agent sessions. It runs as
+a systemd user service. The binary is built on your Mac and copied over ssh, so
+the VPS needs no Go, Node or checkout, and 1 GB of memory is enough.
+
+You need a VPS on x86_64 or aarch64 with systemd that you reach with `ssh`, and
+Tailscale on it. Below, `my-vps` is the name `ssh` knows it by. Run the `make`
+commands in the main checkout on the Mac, on `main`.
+
+### Prepare the VPS
+
+Log in as the user that will run the server. It does not have to be root. Your
+time zone may differ:
+
+```sh
+sudo apt-get install -y tzdata
+sudo timedatectl set-timezone Asia/Tokyo
+sudo loginctl enable-linger "$USER"
+```
+
+The nightly backup and the dates the server works with (due dates, schedules) use
+the time zone of the host. `tzdata` has the zones that schedules name. Lingering
+starts your services at boot and keeps them running after you log out.
+
+Give the server a token, readable only by this user. Runners and access from
+other machines need one:
+
+```sh
+mkdir -p ~/.config/milepost
+chmod 700 ~/.config/milepost
+(umask 077 && openssl rand -hex 32 > ~/.config/milepost/token)
+```
+
+When you move an existing server, use its token here, so that browsers and other
+clients stay signed in.
+
+`~/.config/milepost/config.toml` is optional, see the
+[configuration reference](../docs/configuration.md). Two things are different from a
+Mac:
+
+- Do not set `repo_path` under `[updater]`. "Server update" in the web UI builds from
+  a checkout and restarts with `launchctl`, which Linux does not have. Without
+  `repo_path` the section stays hidden. Use `make deploy-vps` instead.
+- Leave `url` out, or keep it at `http://127.0.0.1:3832`. The backup, the update and
+  the restore ask the server through it.
+
+### Install
+
+```sh
+make install-vps VPS=my-vps
+```
+
+This builds the binary, copies it to `~/.local/bin/milepost` and the units in
+`deploy/systemd` to `~/.config/systemd/user`, enables the server and the backup
+timer, and ends when the server answers. Then publish it in your tailnet, on the
+VPS:
+
+```sh
+sudo tailscale serve --bg 127.0.0.1:3832
+```
+
+The server is now at `https://<machine>.<tailnet>.ts.net`, see
+[HTTPS and remote access](#https-and-remote-access-with-tailscale-serve). It
+listens on localhost only, so no port has to be open to the internet. Set this
+address as `url` in the `config.toml` of the machines that use the server.
+
+### Look after it
+
+On the VPS:
+
+```sh
+systemctl --user status milepost             # is it running
+journalctl --user -u milepost -f             # log of the server
+journalctl --user -u milepost-backup         # log of the nightly backup
+systemctl --user list-timers                 # when the next backup runs
+systemctl --user start milepost-backup       # back up now
+```
+
+The server starts at boot and again after a crash. The backup runs every day at
+03:30, or at the next boot when the machine was off then. Backups go to
+`~/.local/share/milepost/backups` and are pruned as described in
+[Backup retention](#backup-retention). They are on the same disk as the database, so
+copy them to another place as well.
+
+Change a unit with `systemctl --user edit milepost`, not in the file itself. After
+the files in `deploy/systemd` changed, `make install-vps-units VPS=my-vps` replaces
+the ones on the VPS. An update does not do that.
+
+### Update
+
+```sh
+make deploy-vps VPS=my-vps
+```
+
+While the old server keeps running, it checks that you are on `main`, that the
+migrations apply to a fresh database and that the new binary accepts the
+`config.toml` on the VPS. Then it takes a backup, stops the server, swaps the binary
+and starts it. It ends with `updated from A to B` once the server answers with the
+new version.
+
+If that does not happen within 60 seconds, it puts the previous binary and the
+backup back, starts the old version and fails. What was written in the few seconds
+between the backup and the stop is lost in that case.
+
+If the server is down, the backup cannot be taken. `make deploy-vps-nobackup` does the
+same without it. A failed update then puts back only the binary.
+
+Afterwards update each runner to the same commit
+([Runner on another machine](#runner-on-another-machine)): `make install` and a
+restart of its agent.
+
+`make deploy` is for a server on the same Mac. When `url` (or `MILEPOST_URL`) points to
+another machine, it stops before it changes anything, and so does
+`make deploy-nobackup`. To deploy on the Mac all the same, put
+`MILEPOST_URL=http://127.0.0.1:3832` in front.
+
+### Go back to the previous version
+
+An update keeps the previous binary as `~/.local/bin/milepost.prev` and the database
+from before it as `~/.local/state/milepost/pre-update.db`. Only the last update can be
+undone.
+
+| Command | Binary | Database |
+| --- | --- | --- |
+| `make rollback-vps VPS=my-vps` | previous | stays, nothing is lost |
+| `make rollback-vps-db VPS=my-vps` | previous | from before the update, **everything written since then is lost** |
+
+Use the second one only when the update brought migrations that the previous
+version cannot work with. This lists them, with the two versions that `deploy-vps`
+printed:
+
+```sh
+git diff --name-only A B -- internal/store/migrations
+```
+
+If it prints nothing, `make rollback-vps` is enough. The replaced database stays on the
+VPS as `~/.local/share/milepost/milepost.db.replaced-<time>` for 30 days.
+
 ## Data, backup and restore
 
 Data lives in `$XDG_DATA_HOME/milepost`, or `~/.local/share/milepost` when that
@@ -408,7 +550,7 @@ Worktrees and clones the server creates live in `~/.milepost`.
 
 ### Backup retention
 
-Every backup (the nightly one, `make deploy` and the remote update) goes to
+Every backup (the nightly one, `make deploy`, `make deploy-vps` and the remote update) goes to
 `backups/`. After each one the server keeps the newest backup of each of the
 last 14 days, 8 ISO weeks and 12 months that have a backup, which is about 34
 files, and deletes the rest. Days without a backup do not use up a slot. The
