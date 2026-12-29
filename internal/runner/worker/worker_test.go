@@ -28,7 +28,11 @@ const (
 	readKind   = "test.read"
 	changeKind = "test.change"
 
-	testLease     = 1500 * time.Millisecond
+	// testLease does not end during a test, however slow the machine is. Only a
+	// test that is about the end of a lease uses shortLease, which leaves room
+	// for many late heartbeats.
+	testLease     = time.Minute
+	shortLease    = 3 * time.Second
 	testHeartbeat = 150 * time.Millisecond
 	waitLimit     = 20 * time.Second
 
@@ -78,12 +82,18 @@ type env struct {
 	id     string
 	state  string
 	n      int
+	lease  time.Duration
 	client *client.Client
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t, dir: t.TempDir(), addr: "127.0.0.1:0", state: filepath.Join(t.TempDir(), "state")}
+	return newEnvWithLease(t, testLease)
+}
+
+func newEnvWithLease(t *testing.T, lease time.Duration) *env {
+	t.Helper()
+	e := &env{t: t, lease: lease, dir: t.TempDir(), addr: "127.0.0.1:0", state: filepath.Join(t.TempDir(), "state")}
 	e.startServer()
 	t.Cleanup(func() { e.stopServer() })
 	e.client = client.New(e.url(), "test", "secret")
@@ -108,7 +118,7 @@ func (e *env) startServer() {
 	e.t.Helper()
 	st, err := store.Open(context.Background(), filepath.Join(e.dir, "test.db"))
 	e.must(err)
-	st.SetRunnerTiming(testLease, testHeartbeat)
+	st.SetRunnerTiming(e.lease, testHeartbeat)
 	e.must(st.RecoverRunnerJobs(context.Background()))
 	l, err := net.Listen("tcp", e.addr)
 	e.must(err)
@@ -322,7 +332,7 @@ func (f *faulty) Report(ctx context.Context, id string, in model.RunnerJobReport
 
 func TestNetworkIsAwayLongerThanTheLease(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := newEnvWithLease(t, shortLease)
 	api := &faulty{API: e.api()}
 	started, stopped := make(chan string, 4), make(chan string, 4)
 	var runs sync.Map
@@ -343,7 +353,7 @@ func TestNetworkIsAwayLongerThanTheLease(t *testing.T) {
 	receive(t, stopped, "stop")
 	receive(t, stopped, "stop")
 	// The runner has to stop before the server gives the job to another one.
-	if d := time.Since(cut); d > testLease+500*time.Millisecond {
+	if d := time.Since(cut); d > e.lease+500*time.Millisecond {
 		t.Errorf("stopped after %s", d)
 	}
 	if j := e.final(change); j.State != model.RunnerJobFailed || j.Claims != 1 {
@@ -416,7 +426,6 @@ func TestResultOfAnEarlierProcess(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	c := client.NewRunner(e.url(), e.token)
-	e.st.SetRunnerTiming(time.Minute, testHeartbeat)
 	_, err := c.Heartbeat(t.Context(), model.RunnerHeartbeat{InstanceID: "old", Starting: true, Protocol: model.RunnerProtocol})
 	e.must(err)
 	id := e.enqueue(changeKind)
@@ -455,7 +464,11 @@ func TestStop(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			e := newEnv(t)
+			lease := testLease
+			if tc.ends {
+				lease = shortLease
+			}
+			e := newEnvWithLease(t, lease)
 			started, finish := make(chan bool, 1), make(chan bool, 1)
 			p := e.run(worker.Options{StopGrace: tc.grace, Exec: stub(func(ctx context.Context, _ model.RunnerClaimedJob, _ io.Writer) (json.RawMessage, error) {
 				started <- true
@@ -471,7 +484,7 @@ func TestStop(t *testing.T) {
 			p.stop()
 			if tc.ends {
 				// Longer than the lease: a stop keeps extending it.
-				time.Sleep(testLease + testHeartbeat)
+				time.Sleep(e.lease + testHeartbeat)
 				finish <- true
 			}
 			if err := p.wait(); err != nil {
