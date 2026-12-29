@@ -21,13 +21,10 @@ such as a Tailscale tailnet. It is not designed to be exposed to the internet
 directly. Reports that assume a deployment outside this model are still
 welcome, but the defaults below are deliberate.
 
-Running agents on other machines than the server is being built. A machine can
-be registered as a runner today, and the server can ask it to check a repository
-path and to report its tools, models and usage. It gets a token of its own that
-opens only the runner endpoints, and the server stores only the hash. Agents do
-not run there yet. The trust model is in sections 8.1 to 8.4 of
-[the remote runner design](docs/superpowers/specs/2026-12-27-milepost-remote-runner-design.md).
-Everything below describes the single-machine setup.
+Other machines of the same person can be registered as runners, which run AI
+jobs and agent sessions for the server. This is optional. The sections below
+describe the server, and "Runners on other machines" describes what a runner
+adds to them.
 
 ### Network
 
@@ -40,7 +37,8 @@ Everything below describes the single-machine setup.
 
 - Authentication is an optional bearer token. With no token configured, the
   API accepts every request that reaches it. That is safe only while the
-  server is reachable from localhost and a trusted tailnet.
+  server is reachable from localhost and a trusted tailnet. Runners cannot be
+  added without a token.
 - The token is looked up in this order: the `MILEPOST_TOKEN` environment
   variable, `token_command` in `~/.config/milepost/config.toml`, a token file
   (`~/.config/milepost/token` or `token_file`), and `token` in `config.toml`
@@ -48,15 +46,59 @@ Everything below describes the single-machine setup.
   server stops instead of starting without authentication. See "Optional
   bearer token" in [`deploy/README.md`](deploy/README.md).
 - The token protects against other users and devices. It does not protect
-  against an agent or process running as the same OS user, which can read the
-  token wherever it is stored.
+  against an agent or process running as the same OS user on the server
+  machine, which can read the token wherever it is stored.
+- Runners, and the agent sessions on them, use tokens of their own instead of
+  the server token. See "Runners on other machines" below.
 
 ### Starting agents
 
 - The web UI can start agent sessions, which run commands on the server
-  machine. The server enables this only when a token is configured. Without
-  one the button is hidden and the API answers 403. See "Starting agents from
-  milepost" in [`deploy/README.md`](deploy/README.md).
+  machine, or on a runner when the project lists one. The server enables this
+  only when a token is configured. Without one the button is hidden and the API
+  answers 403. See "Starting agents from milepost" in
+  [`deploy/README.md`](deploy/README.md).
+
+### Runners on other machines
+
+A runner runs Refine and the other AI jobs, Ask and agent sessions, and does the
+Git and `gh` work that belongs to them. The reasoning is in section 8 of
+[the remote runner design](docs/superpowers/specs/2026-12-27-milepost-remote-runner-design.md).
+
+- **A runner trusts the server completely.** Whoever controls the server, or has
+  the server token, can run commands on every registered runner with the rights
+  of the user that runs `milepost runner run`. That includes an agent on the
+  server machine, which can read the server token. Treat the host of the server
+  like your own machine, also when it is a cloud host, and register a machine
+  only if you accept this.
+- The runner connects to the server and opens no port for it. It refuses a server
+  URL that is neither `https` nor loopback. milepost does not check that the
+  connection stays inside the tailnet. That depends on how you expose the server.
+- A runner is registered with a one-time code that is valid for 10 minutes, and
+  gets a runner token in exchange. The token opens only the runner endpoints. It
+  is stored in `runner.toml`, which the runner refuses to read when other users
+  can. The server stores only hashes of the code and the token.
+- Each launch of an agent session on a runner gets a session token, which the
+  server also stores only as a hash. It opens a fixed list of API routes: those
+  of its own session, reading the projects and tasks of the whole server, and
+  writing tasks, comments, milestones, links and similar records in projects that
+  list the runner. It can also create tasks in the Inbox. Project settings,
+  deleting tasks, starting other sessions, merging through milepost, runner
+  management and `/mcp` are closed to it.
+- The session token limits the milepost API, not the agent. An agent runs as the
+  runner's OS user, so it can use what that user can, such as a signed-in `gh`,
+  and can read the runner token. Do not keep the server token on a runner, because
+  an agent there could read it and would no longer be limited.
+- An agent on a runner can cause a session on the server machine when a project
+  lists both that runner and `local` and starts Todo tasks automatically. Keep
+  `local` out of the list if you do not want that.
+- The server receives the conversations of agent sessions, the logs of AI jobs,
+  tool error output, and the repository content that its screens show. For each
+  tool a runner reports whether it is found, its version and whether it is signed
+  in, not its credentials.
+- Revoking a runner ends its token and its session tokens on the next request. It
+  deletes nothing on that machine, and an agent that is already running there
+  goes on until its host reaches the server and is refused.
 
 ### MCP endpoint
 
