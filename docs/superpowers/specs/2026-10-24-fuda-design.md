@@ -72,12 +72,12 @@ repositories it tracks.
 ## 3. Constraints and environment
 
 - Runs on the owner's always-on MacBook, reached from other devices over
-  Tailscale. No cloud hosting. (To be superseded: the server may move to a
-  small cloud host inside the tailnet once agents can run elsewhere, see
-  [remote runner](2026-12-27-milepost-remote-runner-design.md). Until that is built, this
-  still describes the setup.)
+  Tailscale. No cloud hosting. (Agents can run on other machines
+  since the [remote runner](2026-12-27-milepost-remote-runner-design.md) design,
+  so the server could move to a small cloud host. That has no design yet, and
+  this still describes the setup.)
 - Agents (Claude Code via Paseo) run on the same machine and reach the
-  server over localhost. (To be superseded for projects that name a runner on
+  server over localhost. (Superseded for projects that name a runner on
   another machine, see [remote runner](2026-12-27-milepost-remote-runner-design.md).
   Projects that name none keep this.)
 - Mobile access is through a browser; connectivity is mostly available

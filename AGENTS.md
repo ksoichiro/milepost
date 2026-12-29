@@ -9,8 +9,10 @@ milepost is a personal, agent-first issue tracker: one Go binary that owns a
 SQLite database and serves a JSON API, an embedded web UI, a CLI client,
 and an MCP server. One human triages tasks in the morning; AI agents are
 the main writers during the day. It runs on the owner's always-on
-MacBook behind Tailscale. It is published as open source under the MIT
-license, so identifiers, comments, and docs are in English.
+MacBook behind Tailscale, and other machines can be registered as runners that
+run the AI jobs and agent sessions for it (`milepost runner run`). It is
+published as open source under the MIT license, so identifiers, comments, and
+docs are in English.
 
 ## Read first
 

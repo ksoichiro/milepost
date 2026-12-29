@@ -26,7 +26,8 @@ You need:
 - Tailscale, to reach the web UI from your other devices over HTTPS. The
   server itself listens on localhost only.
 - The Claude Code or Codex CLI, signed in on that Mac, for Refine, agent
-  sessions and Ask. Tasks, the CLI and the MCP tools work without it.
+  sessions and Ask. Tasks, the CLI and the MCP tools work without it. It can also
+  be on another machine, see [Runners](#runners).
 
 ## Requirements
 
@@ -76,6 +77,19 @@ sessions need.
 - **Ask**: a chat with an agent about a project's tasks, plus "Ask about milepost" for questions about milepost itself.
 
 The config keys and the details of each feature are in the [configuration reference](docs/configuration.md) (`milepost docs configuration`).
+
+## Runners
+
+By default everything runs on one Mac. You can also split it: the server keeps
+the tasks, and other machines of yours, called runners, run Refine, Ask and agent
+sessions with their own repositories and sign-ins. The server machine then needs
+neither the agent CLIs nor the repositories, and tasks stay usable while the
+runners are asleep. Work for a runner that is offline waits until it is back.
+
+A runner connects to the server over your tailnet and opens no port. Set one up
+with [Runner on another machine](deploy/README.md#runner-on-another-machine), and
+read [SECURITY.md](SECURITY.md) first, because a runner trusts the server
+completely.
 
 ## Export
 

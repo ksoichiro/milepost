@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>@LABEL@-runner</string>
+	<!-- Same /bin/sh -c form as milepost.plist, see the comment there.
+	     Only `make install-runner-plist` installs this one: launchd loads every
+	     file in ~/Library/LaunchAgents at login, and a machine is usually
+	     either a server or a runner. -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>-c</string>
+		<string>exec @INSTALL_DIR@/milepost runner run &gt;&gt; "$HOME/Library/Logs/milepost-runner.log" 2&gt;&amp;1</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+</dict>
+</plist>

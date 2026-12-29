@@ -59,8 +59,8 @@ launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-bac
 Both plists run the command through `/bin/sh -c`. launchd expands neither `~`
 nor `$HOME` in `ProgramArguments` or `StandardOutPath`, so the shell expands
 `$HOME` and also handles the redirection into `~/Library/Logs/milepost.log`.
-`make install-plists` embeds the selected installation directory in all four
-plists, replacing any existing files at those paths. Save any local plist
+`make install-plists` embeds the selected installation directory in the four
+plists of a server machine, replacing any existing files at those paths. Save any local plist
 customizations before running it, then reapply them. Regenerate and reload the
 agents when the directory changes.
 
@@ -72,7 +72,8 @@ tail -f ~/Library/Logs/milepost.log
 ```
 
 The label of the server agent is `com.ksoichiro.milepost`, and the other agents
-add `-backup`, `-preview` and `-updater`. To use another label, set
+add `-backup`, `-preview`, `-updater` and `-runner` (see
+[Runner on another machine](#runner-on-another-machine)). To use another label, set
 `LAUNCHD_LABEL` on every make call that needs it (for example
 `make install-plists LAUNCHD_LABEL=org.example.mp`) and set `label` under
 `[updater]` in the config file (or `MILEPOST_UPDATER_LABEL`) so the updater finds
@@ -315,6 +316,73 @@ the push services:
 ```toml
 [push]
 subject = "mailto:you@example.com"   # or MILEPOST_PUSH_SUBJECT, default mailto:milepost@localhost
+```
+
+## Runner on another machine
+
+A runner is another machine of yours that runs Refine, Ask and agent sessions for
+this server. What it does and how a project uses it is in the
+[configuration reference](../docs/configuration.md#runners-on-other-machines).
+This section sets one up on a Mac and keeps it running. Read "Runners on other
+machines" in [SECURITY.md](../SECURITY.md) first: whoever controls the server can
+run commands on the runner.
+
+On the server:
+
+- It has a token ([Optional bearer token](#optional-bearer-token)).
+- The runner reaches it over `https`
+  ([Tailscale Serve](#https-and-remote-access-with-tailscale-serve)).
+- It needs neither `claude`, `codex`, `gh`, `git` nor the repositories for the
+  projects that list a runner.
+
+On the runner machine:
+
+1. Install `git`, `gh` and `claude` or `codex`, sign in to them, and clone the
+   repositories.
+2. Build and install milepost with `make install`, from the same commit as the
+   server. The runner does not need the server token, so do not copy it there.
+3. In the web UI open Preferences, "Runners", press "Add runner" and run the
+   register command it shows. It asks for the code:
+
+   ```sh
+   milepost runner register --url https://<machine>.<tailnet>.ts.net
+   ```
+
+4. Load the launchd agent:
+
+   ```sh
+   mkdir -p ~/Library/LaunchAgents ~/Library/Logs
+   make install-runner-plist
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-runner.plist
+   ```
+
+5. The runner shows "Online" in Preferences. Choose it in the Settings of a
+   project, with the path of the clone on that machine.
+
+Use `make install-runner-plist` and not `make install-plists` on a machine that is
+only a runner. launchd loads every file in `~/Library/LaunchAgents` at login, so
+the server's plists would start a second server there.
+
+The agent starts at login and again when it exits. It writes to
+`~/Library/Logs/milepost-runner.log`. The tools are found through your login shell,
+as described in [Agent sessions](#agent-sessions). While the Mac sleeps the runner
+is offline and its work waits. milepost does not keep the Mac awake.
+
+To update a runner, pull, run `make install` and restart the agent:
+
+```sh
+launchctl kickstart -k gui/$(id -u)/com.ksoichiro.milepost-runner
+```
+
+Agent sessions go on during the restart, because each has a process of its own.
+"Server update" in the web UI updates the server only.
+
+To stop using the machine, press "Revoke" in Preferences and unload the agent.
+Without the second step launchd keeps starting a runner that the server refuses:
+
+```sh
+launchctl bootout gui/$(id -u)/com.ksoichiro.milepost-runner
+rm ~/Library/LaunchAgents/com.ksoichiro.milepost-runner.plist
 ```
 
 ## Data, backup and restore

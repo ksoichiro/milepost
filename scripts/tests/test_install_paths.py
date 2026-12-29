@@ -17,6 +17,7 @@ class InstallPathsTest(unittest.TestCase):
             install_dir = pathlib.Path(tmp) / "bin & tools'"
             env = {**os.environ, "HOME": str(home)}
             subprocess.run(["make", "install-plists", f"INSTALL_DIR={install_dir}"], cwd=ROOT, env=env, check=True)
+            subprocess.run(["make", "install-runner-plist", f"INSTALL_DIR={install_dir}"], cwd=ROOT, env=env, check=True)
             for source in (ROOT / "deploy/launchd").glob("*.plist"):
                 suffix = source.stem.removeprefix("milepost")
                 target = home / "Library/LaunchAgents" / f"com.ksoichiro.milepost{suffix}.plist"
@@ -47,6 +48,17 @@ class InstallPathsTest(unittest.TestCase):
             )
             with (home / "Library/LaunchAgents/org.example.mp-updater.plist").open("rb") as f:
                 self.assertEqual(plistlib.load(f)["Label"], "org.example.mp-updater")
+
+    def test_a_runner_gets_only_its_own_agent(self):
+        # launchd loads every file there at login, so a server's agent on a
+        # runner would start a second server.
+        with tempfile.TemporaryDirectory() as tmp:
+            home = pathlib.Path(tmp) / "home"
+            home.mkdir()
+            env = {**os.environ, "HOME": str(home)}
+            subprocess.run(["make", "install-runner-plist", f"INSTALL_DIR={tmp}/bin"], cwd=ROOT, env=env, check=True)
+            agents = [p.name for p in (home / "Library/LaunchAgents").iterdir()]
+            self.assertEqual(agents, ["com.ksoichiro.milepost-runner.plist"])
 
     def test_plugin_finds_local_bin_without_path(self):
         self.assert_plugin_finds(".local/bin/milepost")
