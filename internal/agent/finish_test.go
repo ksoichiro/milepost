@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -452,6 +453,38 @@ func TestPreviewURLFromRegistry(t *testing.T) {
 	}
 	if got := e.m.PreviewURL("/w/none"); got != nil {
 		t.Errorf("unknown worktree = %s", *got)
+	}
+}
+
+// git names a worktree by its resolved path, and the session keeps the path
+// under the configured root.
+func TestPreviewURLThroughASymlink(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(srv.Close)
+	u, _ := url.Parse(srv.URL)
+	port, _ := strconv.Atoi(u.Port())
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, link := filepath.Join(dir, "real"), filepath.Join(dir, "link")
+	if err := os.MkdirAll(filepath.Join(real, "mod", "mod-1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	reg := preview.Registry{Root: t.TempDir()}
+	if err := reg.Save(preview.Entry{Name: "mod-1", Worktree: filepath.Join(real, "mod", "mod-1"), Port: port, PID: os.Getpid()}); err != nil {
+		t.Fatal(err)
+	}
+	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) { c.Previews = reg }, nil)
+
+	if got := e.m.PreviewURL(filepath.Join(link, "mod", "mod-1")); got == nil {
+		t.Error("no preview for the worktree under a symlinked root")
+	}
+	if got := e.m.PreviewURL(filepath.Join(link, "mod", "mod-2")); got != nil {
+		t.Errorf("preview of another worktree = %s", *got)
 	}
 }
 

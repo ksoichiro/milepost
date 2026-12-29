@@ -82,7 +82,9 @@ func (r *Runner) Sessions() ([]string, bool) {
 }
 
 // Previews implements worker.PreviewLister. A preview without a public origin
-// has a loopback address, which is of no use on another machine.
+// has a loopback address, which is of no use on another machine. The server
+// compares the worktree with the path of a session and cannot resolve links on
+// this machine, so the path is given as sessions record it.
 func (r *Runner) Previews() []model.RunnerPreview {
 	reg := r.PreviewRegistry
 	if reg.Root == "" {
@@ -108,7 +110,11 @@ func (r *Runner) Previews() []model.RunnerPreview {
 	var out []model.RunnerPreview
 	for i, u := range found {
 		if u != "" && len(out) < maxPreviews {
-			out = append(out, model.RunnerPreview{Worktree: entries[i].Worktree, URL: u})
+			wt := entries[i].Worktree
+			if r.Agent != nil {
+				wt = r.Agent.Worktrees.SessionPath(wt)
+			}
+			out = append(out, model.RunnerPreview{Worktree: wt, URL: u})
 		}
 	}
 	return out

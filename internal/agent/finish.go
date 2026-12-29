@@ -47,8 +47,9 @@ func (m *Manager) PreviewURL(worktree string) *string {
 	if err != nil {
 		return nil
 	}
+	worktree = canonical(worktree)
 	for _, e := range entries {
-		if e.Worktree == worktree && e.Running() {
+		if canonical(e.Worktree) == worktree && e.Running() {
 			u := preview.PublicURL(reg, e)
 			return &u
 		}
