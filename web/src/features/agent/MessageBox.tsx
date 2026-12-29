@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useRunAgentShell, useSendAgentMessage, useUploadAgentImage } from "../../api/mutations";
+import { useAgentMessages } from "../../api/queries";
+import type { AgentMessage } from "../../api/types";
 import { useDraft } from "../../lib/drafts";
 import { isOnline, useOnline } from "../../lib/online";
 import styles from "./MessageBox.module.css";
@@ -23,7 +25,31 @@ type Props = {
   // A chat (project chat or Ask) limits the agent's own tools, but a command
   // typed here runs with the owner's access, so the label says so.
   chat?: boolean;
+  // Whether the messages that wait for delivery are listed above the box.
+  listsWaiting?: boolean;
 };
+
+// A message whose send the server has not answered yet.
+type Sending = {
+  text: string;
+  imageIds: string[];
+  // The attachments it was sent with.
+  attachments: Set<number>;
+  // The messages that were listed before it.
+  before: Set<string>;
+  // Whether it left the box because it is listed now, and whether its text was
+  // still there to take.
+  listed: boolean;
+  tookText: boolean;
+};
+
+function isSame(message: AgentMessage, sending: Sending): boolean {
+  return (
+    !sending.before.has(message.id) &&
+    message.text === sending.text.trim() &&
+    (message.image_ids ?? []).join() === sending.imageIds.join()
+  );
+}
 
 // The longest command the server takes (4000 bytes; characters are never more).
 const maxShellLength = 4000;
@@ -34,6 +60,7 @@ export function MessageBox({
   unavailable,
   commands = [],
   chat = false,
+  listsWaiting = false,
 }: Props) {
   const [text, setText] = useDraft("message", sessionId);
   const send = useSendAgentMessage(sessionId);
@@ -49,6 +76,30 @@ export function MessageBox({
   useEffect(() => {
     textRef.current = text;
   }, [text]);
+
+  // Only what was sent goes. Text typed while the send was pending stays.
+  function takeText(sentText: string): boolean {
+    const latest = textRef.current;
+    if (!latest.startsWith(sentText)) return false;
+    setText(latest.slice(sentText.length).trimStart());
+    return true;
+  }
+
+  // The server answers a send only when it knows what became of the message,
+  // which takes up to 45 seconds when the agent's machine just went to sleep.
+  // The message is stored and listed long before. It leaves the box then, or it
+  // would show twice and a reload would offer it for a second send.
+  const waiting = useAgentMessages(sessionId, listsWaiting).data;
+  const sendingRef = useRef<Sending | null>(null);
+  useEffect(() => {
+    const sending = sendingRef.current;
+    if (!listsWaiting || sending === null || sending.listed) return;
+    if (!waiting?.some((message) => isSame(message, sending))) return;
+    sending.listed = true;
+    sending.tookText = takeText(sending.text);
+    attached.hold(sending.attachments, true);
+    notifySent();
+  });
 
   // Grows with the text up to the CSS max-height.
   useLayoutEffect(() => {
@@ -88,18 +139,35 @@ export function MessageBox({
   async function submit() {
     if (!canSend || !isOnline()) return;
     // Files added while the send is pending are not part of the message.
-    const sent = new Set(attached.attachments.map((item) => item.id));
-    const sentText = text;
+    const sending: Sending = {
+      text,
+      imageIds: attached.imageIds,
+      attachments: new Set(attached.attachments.map((item) => item.id)),
+      before: new Set(waiting?.map((message) => message.id)),
+      listed: false,
+      tookText: false,
+    };
     try {
       if (shellMode) await runShell.mutateAsync(shellText);
-      else await send.mutateAsync({ text: sentText.trim(), imageIds: attached.imageIds });
-      // Only what was sent goes. Text typed while the send was pending stays.
-      const latest = textRef.current;
-      setText(latest.startsWith(sentText) ? latest.slice(sentText.length).trimStart() : latest);
-      attached.discard(sent);
-      notifySent();
+      else {
+        sendingRef.current = sending;
+        await send.mutateAsync({ text: text.trim(), imageIds: sending.imageIds });
+      }
+      attached.discard(sending.attachments);
+      if (!sending.listed) {
+        takeText(sending.text);
+        notifySent();
+      }
     } catch {
-      // Shown below; the text and images stay so they can be sent again.
+      // Shown below; the text and images stay, or come back, so they can be
+      // sent again.
+      if (sending.listed) attached.hold(sending.attachments, false);
+      if (sending.tookText) {
+        const latest = textRef.current;
+        setText(latest === "" ? sending.text : `${sending.text}\n\n${latest}`);
+      }
+    } finally {
+      sendingRef.current = null;
     }
   }
 

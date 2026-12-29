@@ -91,6 +91,7 @@ export function Conversation({
   const unavailable = status?.available === false ? status.reason : undefined;
   const question = questionPending(items);
   const { wait } = useSessionRunner(live);
+  const listsWaiting = wait !== undefined && state !== "starting";
   const cancelStart = useCancelAgentStart();
   // A pending card or the meter's inputs can lie beyond the first page (a busy
   // subagent fills it), and neither is scrolled to, so the Timeline's own
@@ -128,9 +129,7 @@ export function Conversation({
           ) : (
             <RunnerOfflineNotice wait={wait} />
           ))}
-        {wait !== undefined && state !== "starting" && (
-          <PendingMessages sessionId={initial.id} runner={wait.runner} />
-        )}
+        {listsWaiting && <PendingMessages sessionId={initial.id} runner={wait.runner} />}
         <ActivityBar session={live} question={question} events={events} held={wait !== undefined} />
         {unavailable === undefined && (
           <ReplySuggestions sessionId={initial.id} items={items} sessionState={state} />
@@ -141,6 +140,7 @@ export function Conversation({
           unavailable={unavailable}
           commands={commands}
           chat={live.kind === "chat"}
+          listsWaiting={listsWaiting}
         />
       </div>
     </SentProvider>

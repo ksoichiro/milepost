@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { queryKeys } from "../../api/queries";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { installSpeech } from "../../test/speech";
@@ -376,6 +377,102 @@ test("a file added while a send is pending survives the send", async () => {
     expect(screen.queryByRole("img", { name: "first.png" })).not.toBeInTheDocument(),
   );
   expect(screen.getByRole("img", { name: "second.png" })).toBeInTheDocument();
+});
+
+// Holds the send as the server does while it waits for a host that stopped
+// answering, and serves the list of messages that wait for delivery.
+function heldSend(failure?: string) {
+  const list: { id: string; text: string; image_ids: string[]; created_at: string }[] = [];
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  server.use(
+    http.get("*/api/v1/agent-sessions/s1/messages", () => HttpResponse.json({ messages: list })),
+    http.post("*/api/v1/agent-sessions/s1/messages", async ({ request }) => {
+      const body = (await request.json()) as { text: string; image_ids?: string[] };
+      const image_ids = body.image_ids ?? [];
+      list.push({ id: "new", text: body.text, image_ids, created_at: "2026-12-01T06:00:00Z" });
+      await held;
+      return failure === undefined
+        ? new HttpResponse(null, { status: 204 })
+        : HttpResponse.json(
+            { title: "Service Unavailable", status: 503, detail: failure },
+            { status: 503, headers: { "Content-Type": "application/problem+json" } },
+          );
+    }),
+  );
+  return { list, release: () => release() };
+}
+
+// The list is polled. A test asks at once instead.
+function renderWithList() {
+  const { queryClient } = renderWithProviders(
+    <MessageBox sessionId="s1" finished={false} listsWaiting />,
+  );
+  return () => act(() => queryClient.refetchQueries({ queryKey: queryKeys.agentMessages("s1") }));
+}
+
+test("aMessageListedAsWaitingLeavesTheBoxBeforeTheAnswer", async () => {
+  localStorage.clear();
+  captureUploads();
+  const { release } = heldSend();
+  const refetch = renderWithList();
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  await userEvent.type(box, "first");
+  await userEvent.upload(fileInput(), png("look.png"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  await userEvent.type(box, " second");
+  expect(box).toHaveValue("first second");
+  await refetch();
+  await waitFor(() => expect(box).toHaveValue("second"));
+  expect(screen.queryByRole("img", { name: "look.png" })).not.toBeInTheDocument();
+  // A reload now must not offer the sent text again.
+  expect(Object.values(localStorage)).toEqual(["second"]);
+  // The answer takes nothing more, even from text that starts the same.
+  await userEvent.clear(box);
+  await userEvent.type(box, "first again");
+  release();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+  expect(box).toHaveValue("first again");
+});
+
+test("aListedMessageThatFailsComesBackToTheBox", async () => {
+  captureUploads();
+  const { release } = heldSend("The agent is not reachable");
+  const refetch = renderWithList();
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  await userEvent.type(box, "first");
+  await userEvent.upload(fileInput(), png("look.png"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  await screen.findByRole("status");
+  await refetch();
+  await waitFor(() => expect(box).toHaveValue(""));
+  await userEvent.type(box, "second");
+  release();
+  expect(await screen.findByText("The agent is not reachable")).toBeInTheDocument();
+  expect(box).toHaveValue("first\n\nsecond");
+  expect(screen.getByRole("img", { name: "look.png" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+});
+
+test("anEarlierWaitingMessageWithTheSameTextDoesNotEmptyTheBox", async () => {
+  const { list, release } = heldSend();
+  list.push({ id: "old", text: "yes", image_ids: [], created_at: "2026-12-01T05:00:00Z" });
+  const refetch = renderWithList();
+  await refetch();
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  await userEvent.type(box, "yes");
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  await screen.findByRole("status");
+  // The new one is not listed yet.
+  list.splice(1);
+  await refetch();
+  expect(box).toHaveValue("yes");
+  list.push({ id: "new", text: "yes", image_ids: [], created_at: "2026-12-01T06:00:00Z" });
+  await refetch();
+  await waitFor(() => expect(box).toHaveValue(""));
+  release();
 });
 
 test("restoresAndClearsTheDraft", async () => {
