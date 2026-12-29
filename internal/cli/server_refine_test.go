@@ -6,7 +6,7 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/agent/images"
 	"github.com/ksoichiro/milepost/internal/config"
-	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 // The Refine status (and so the Launch template preview) must report the
@@ -25,7 +25,7 @@ func TestNewRefineManagerUsesTopLevelLanguage(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "fuda.db"))
+			st, err := storetest.Open(t.Context(), filepath.Join(t.TempDir(), "fuda.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
