@@ -103,6 +103,12 @@ type StartPlace struct {
 // StartPlace returns where a session of the task with this backend would start
 // now.
 func (m *Manager) StartPlace(ctx context.Context, id model.DisplayID, backend string) (StartPlace, error) {
+	return m.startPlaceOn(ctx, id, backend, "")
+}
+
+// startPlaceOn is StartPlace for a start on a runner the owner may have named.
+// It is store.ErrInvalid when that one cannot be used any more.
+func (m *Manager) startPlaceOn(ctx context.Context, id model.DisplayID, backend, runner string) (StartPlace, error) {
 	if !m.cfg.RemoteSessions {
 		return StartPlace{}, nil
 	}
@@ -110,7 +116,12 @@ func (m *Manager) StartPlace(ctx context.Context, id model.DisplayID, backend st
 	if err != nil {
 		return StartPlace{}, err
 	}
-	c, err := m.st.ChooseRunner(ctx, p.ID, backend, model.RunnerJobWorktreeCreate)
+	var c model.RunnerChoice
+	if runner == "" {
+		c, err = m.st.ChooseRunner(ctx, p.ID, backend, model.RunnerJobWorktreeCreate)
+	} else {
+		c, err = m.st.ChooseNamedRunner(ctx, p.ID, runner, backend, model.RunnerJobWorktreeCreate)
+	}
 	if err != nil {
 		return StartPlace{}, err
 	}
@@ -136,7 +147,14 @@ func (m *Manager) ResumeWaits(ctx context.Context, c model.AgentResumeCandidate)
 		return false
 	}
 	if c.Restart {
-		pl, err := m.StartPlace(ctx, c.Task, a.Backend)
+		in, err := m.st.AgentRestartInput(ctx, c.SessionID)
+		if err != nil {
+			slog.Error("read the start of a due resume", "session", c.SessionID, "err", err)
+			return false
+		}
+		// A chosen runner that cannot be used any more is not waited for: the
+		// restart fails and tells the owner why.
+		pl, err := m.startPlaceOn(ctx, c.Task, a.Backend, in.Runner)
 		return err == nil && pl.Away != ""
 	}
 	if a.RunnerID == model.LocalRunnerID {

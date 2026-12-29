@@ -25,6 +25,8 @@ type place struct {
 	check     BranchChecker
 	// q is nil for the server's own machine.
 	q *remoteCalls
+	// chosen is the ID of the runner the owner named for a start.
+	chosen string
 }
 
 func (p *place) remote() bool { return p.q != nil }
@@ -91,10 +93,14 @@ func (m *Manager) startPlace(ctx context.Context, p *model.Project, tool, runner
 		return nil, err
 	}
 	if !c.Queued {
-		return m.projectPlace(ctx, p, tool)
+		pl, err := m.projectPlace(ctx, p, tool)
+		if err == nil {
+			pl.chosen = c.RunnerID
+		}
+		return pl, err
 	}
 	pl := m.there(p.ID, c.RunnerID, "")
-	pl.q.tool = tool
+	pl.q.tool, pl.chosen = tool, c.RunnerID
 	return pl, nil
 }
 

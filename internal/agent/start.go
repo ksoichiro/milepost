@@ -193,7 +193,7 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	a, err := m.st.CreateAgentSession(ctx, actor, id, model.NewAgentSession{
 		Backend: in.Backend, ConversationID: newConversationID(in.Backend), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit,
 		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
-		PromptImages: uniqueIDs(in.ImageIDs), Trigger: in.Trigger})
+		PromptImages: uniqueIDs(in.ImageIDs), Trigger: in.Trigger, ChosenRunnerID: pl.chosen})
 	if err != nil {
 		m.removeWorktree(bg, pl, nil, wt)
 		return nil, err
@@ -301,7 +301,7 @@ func (m *Manager) startInBackground(ctx context.Context, actor string, id model.
 	a, err := m.st.CreateAgentSession(bg, actor, id, model.NewAgentSession{
 		Backend: in.Backend, ConversationID: newConversationID(in.Backend),
 		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
-		PromptImages: uniqueIDs(in.ImageIDs), Trigger: in.Trigger, WaitsForRunner: pl.remote()})
+		PromptImages: uniqueIDs(in.ImageIDs), Trigger: in.Trigger, WaitsForRunner: pl.remote(), ChosenRunnerID: pl.chosen})
 	if err != nil {
 		unlock()
 		return nil, err

@@ -143,6 +143,8 @@ type AgentResumeCandidate struct {
 // the scheduler picks it).
 type AgentRestartInput struct {
 	Actor, Backend, Model, Effort, PermissionMode, Prompt, Trigger string
+	// Runner is the name of the runner the owner chose, empty when nobody did.
+	Runner string
 }
 
 // Why a resume is pending. Sign-in retries have no reset time to wait for, so
@@ -195,6 +197,9 @@ type NewAgentSession struct {
 	// WaitsForRunner is set for a session on a Remote Runner: which one is not
 	// known until a runner has made the worktree.
 	WaitsForRunner bool
+	// ChosenRunnerID is the runner the owner chose, empty when the project's
+	// list decides.
+	ChosenRunnerID string
 }
 
 // NewAgentChat holds the values chosen when a chat is created.

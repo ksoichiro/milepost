@@ -297,8 +297,26 @@ func TestStartSignInFailureSchedulesRestart(t *testing.T) {
 		t.Errorf("due = %+v, %v, want only the newest as a restart", due, err)
 	}
 	in, err := e.st.AgentRestartInput(t.Context(), newest.ID)
-	if err != nil || in.Prompt != "STUB-SIGNIN please" {
+	if err != nil || in.Prompt != "STUB-SIGNIN please" || in.Runner != "" {
 		t.Errorf("restart input = %+v, %v", in, err)
+	}
+}
+
+// The server's own machine starts without a plan, so the choice of it has to be
+// kept with the session.
+func TestStartSignInFailureKeepsTheChosenLocalRunner(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	in := agent.StartInput{Prompt: "STUB-SIGNIN please", Runner: model.LocalRunnerID}
+	if _, err := startTask(t, e, in); !errors.Is(err, agent.ErrStartFailed) {
+		t.Fatalf("Start = %v, want ErrStartFailed", err)
+	}
+	sessions, err := e.st.ListAgentSessions(t.Context(), taskID(t, e))
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("sessions = %+v, %v", sessions, err)
+	}
+	got, err := e.st.AgentRestartInput(t.Context(), sessions[0].ID)
+	if err != nil || got.Runner != model.LocalRunnerID {
+		t.Errorf("restart input = %+v, %v, want the local runner", got, err)
 	}
 }
 

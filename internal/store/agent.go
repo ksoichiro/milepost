@@ -155,11 +155,11 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		now := nowString()
 		if _, err := tx.Exec(
 			`INSERT INTO agent_sessions (id, task_id, project_id, conversation_id, worktree_path, branch, base_commit, model, effort,
-			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, backend, prompt_images, runner_id)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, backend, prompt_images, runner_id, chosen_runner_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			sid, t.ID, t.ProjectID, in.ConversationID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
 			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, trigger, now, now, backendOrClaude(in.Backend),
-			strings.Join(in.PromptImages, ","), runnerID); err != nil {
+			strings.Join(in.PromptImages, ","), runnerID, in.ChosenRunnerID); err != nil {
 			return fmt.Errorf("insert agent session: %w", err)
 		}
 		// The scheduler's start gets its own field so the activity can say so.
@@ -660,8 +660,9 @@ func (s *Store) scheduleSignInRestart(tx *sql.Tx, a *model.AgentSession) error {
 func (s *Store) AgentRestartInput(ctx context.Context, sessionID string) (model.AgentRestartInput, error) {
 	var in model.AgentRestartInput
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRow(`SELECT actor, backend, model, effort, permission_mode, prompt, start_trigger FROM agent_sessions WHERE id = ?`, sessionID).
-			Scan(&in.Actor, &in.Backend, &in.Model, &in.Effort, &in.PermissionMode, &in.Prompt, &in.Trigger)
+		err := tx.QueryRow(`SELECT a.actor, a.backend, a.model, a.effort, a.permission_mode, a.prompt, a.start_trigger, COALESCE(r.name, '')
+			FROM agent_sessions a LEFT JOIN runners r ON r.id = a.chosen_runner_id WHERE a.id = ?`, sessionID).
+			Scan(&in.Actor, &in.Backend, &in.Model, &in.Effort, &in.PermissionMode, &in.Prompt, &in.Trigger, &in.Runner)
 		return notFoundIfNoRows(err, "agent session "+sessionID)
 	})
 	return in, err
