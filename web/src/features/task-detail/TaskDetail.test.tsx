@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, expect, test, vi } from "vitest";
@@ -765,6 +765,44 @@ test("opensOnAgentWhileAnAgentWorks", async () => {
     "true",
   );
   expect(router.state.location.search).not.toHaveProperty("tab");
+});
+
+test("aSessionStartedElsewhereShowsUpInTheOpenDetail", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { detail } = await openDetail();
+    expect(within(detail).queryByRole("tab", { name: "Agent" })).not.toBeInTheDocument();
+    // Requests made while opening must not be what brings the session in.
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+
+    withSessions(1);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+    expect(await within(detail).findByRole("region", { name: "Agent" })).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("aSessionStartedElsewhereDoesNotReplaceTheDetailInUse", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { detail } = await openDetail();
+    const comment = within(detail).getByRole("textbox", { name: "Comment" });
+    act(() => comment.focus());
+
+    withSessions(1);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+    expect(await within(detail).findByRole("tab", { name: "Agent" })).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+    expect(comment).toBeInTheDocument();
+    expect(comment).toHaveFocus();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("explicitDetailTabWinsWhileAnAgentWorks", async () => {

@@ -489,7 +489,10 @@ This section exists because of the anti-goals.
   so edits made by agents through the API show up when the owner comes
   back to the tab. Polling every 30 seconds while the tab is visible as
   a cheap substitute for push; this can be replaced by SSE in a later
-  slice.
+  slice. An open task detail polls every 10 seconds, so a session started
+  from another client shows up in it. A detail without `?tab` then moves to
+  the Agent tab, unless the owner has already put the focus in its Detail
+  tab: the Agent tab then only appears next to it.
 - **Conflicts.** `PATCH /tasks/{id}` already supports optional
   compare-and-set through `expected_updated_at`; this slice does not use
   it and lets the last write win. That is acceptable: one human, agents
