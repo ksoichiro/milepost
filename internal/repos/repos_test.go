@@ -13,6 +13,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/gitenv/gitenvtest"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 // isolateGit keeps the owner's git config (signing, hooks) out of the test
@@ -38,7 +39,7 @@ func git(t *testing.T, dir string, args ...string) string {
 
 func newStore(t *testing.T) *store.Store {
 	t.Helper()
-	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(t.Context(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

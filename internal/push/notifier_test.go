@@ -11,11 +11,12 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 func newStore(t *testing.T) *store.Store {
 	t.Helper()
-	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(t.Context(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}

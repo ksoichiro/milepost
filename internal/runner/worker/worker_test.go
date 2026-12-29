@@ -22,6 +22,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/runner/worker"
 	"github.com/ksoichiro/milepost/internal/server"
 	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 const (
@@ -52,7 +53,7 @@ func TestMain(m *testing.M) {
 		fmt.Println(w.Run(context.Background()))
 		os.Exit(1)
 	}
-	os.Exit(m.Run())
+	os.Exit(storetest.Main(m.Run))
 }
 
 // stub is an executor that runs a function.
@@ -116,7 +117,12 @@ func (e *env) url() string { return "http://" + e.addr }
 
 func (e *env) startServer() {
 	e.t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(e.dir, "test.db"))
+	open := storetest.Open
+	if e.st != nil {
+		// A restart keeps the data, and storetest.Open would overwrite the file.
+		open = store.Open
+	}
+	st, err := open(context.Background(), filepath.Join(e.dir, "test.db"))
 	e.must(err)
 	st.SetRunnerTiming(e.lease, testHeartbeat)
 	e.must(st.RecoverRunnerJobs(context.Background()))
