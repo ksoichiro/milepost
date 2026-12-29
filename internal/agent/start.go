@@ -526,11 +526,18 @@ func (m *Manager) waitForInit(ctx context.Context, pl *place, sessionID string, 
 				return ""
 			case ev.Source == "host" && ev.Type == "host/exit":
 				var x struct {
-					Message string `json:"message"`
+					Message string   `json:"message"`
+					Stderr  []string `json:"stderr"`
 				}
 				_ = json.Unmarshal(ev.Payload, &x)
 				if x.Message == "" {
 					x.Message = "the host exited before claude started"
+				}
+				// The message has only the last line. failStart adds the host log
+				// of a local session, but a remote one's log is on its runner.
+				if pl.remote() && len(x.Stderr) > 1 {
+					out := strings.Join(x.Stderr, "\n")
+					x.Message += "\n" + strings.ToValidUTF8(out[max(len(out)-logTailBytes, 0):], "")
 				}
 				return x.Message
 			}

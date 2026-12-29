@@ -297,6 +297,27 @@ func TestRemoteStartThatFailsWhileTheRunnerGoes(t *testing.T) {
 	}
 }
 
+// The host log of a remote session stays on its runner, so what claude printed
+// has to come from the exit event. The sign-in line need not be the last one.
+func TestRemoteStartSignInFailureIsRetried(t *testing.T) {
+	t.Parallel()
+	r, m, h := sessionRig(t)
+	h.silent = true
+	r.start()
+	acc, err := m.StartAsync(t.Context(), "test", run1(), StartInput{Prompt: "go"})
+	r.must(err)
+	eventually(t, "host runs", func() bool { return h.running() == 1 })
+	_, err = r.st.AppendAgentEvents(t.Context(), acc.Session.ID, []model.AgentEvent{{Seq: 1, Source: "host", Type: "host/exit", CreatedAt: time.Now(),
+		Payload: []byte(`{"code":1,"message":"claude exited with code 1: bye","stderr":["Not logged in · Please run /login","bye"]}`)}})
+	r.must(err)
+	m.Notify(acc.Session.ID)
+	eventually(t, "start failed", func() bool { s, _ := r.startJob(); return s == model.AgentJobFailed })
+	a := r.task().AgentSessions[0]
+	if a.State != model.AgentFailed || a.ResumeKind != model.ResumeKindSignIn || a.ResumeAt == nil {
+		t.Fatalf("session %s, resume %q at %v, detail %q", a.State, a.ResumeKind, a.ResumeAt, a.StateDetail)
+	}
+}
+
 func TestRemoteCleanupWaitsForItsRunner(t *testing.T) {
 	t.Parallel()
 	r, m, h := sessionRig(t)
