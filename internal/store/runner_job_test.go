@@ -512,13 +512,13 @@ func TestRunnerJobLogName(t *testing.T) {
 	}
 }
 
-// TestOldRunnerGetsNoSessionWork: a runner that has not been updated yet goes
+// TestOldRunnerGetsNoNewWork: a runner that has not been updated yet goes
 // on with what it knows.
-func TestOldRunnerGetsNoSessionWork(t *testing.T) {
+func TestOldRunnerGetsNoNewWork(t *testing.T) {
 	e := newRunnerEnv(t)
 	id := e.add("studio")
-	e.beatWith(id, model.RunnerHeartbeat{Protocol: 2})
-	e.enqueue(model.RunnerJobSpec{Key: "new", Kind: model.RunnerJobGitFetch, PinnedRunnerID: id})
+	e.beatWith(id, model.RunnerHeartbeat{Protocol: model.RunnerProtocol - 1})
+	e.enqueue(model.RunnerJobSpec{Key: "new", Kind: model.RunnerJobGitReadMergeFiles, PinnedRunnerID: id})
 	old := e.enqueue(model.RunnerJobSpec{Key: "old", PinnedRunnerID: id})
 	if c := e.mustClaim(id); c.ID != old.ID {
 		t.Fatalf("it got %s", c.Kind)

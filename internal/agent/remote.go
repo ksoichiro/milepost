@@ -268,6 +268,13 @@ var remoteOps = map[string]remoteOp{
 		}
 		return g.ChangedFiles(ctx, in.Repo, in.Branch)
 	}),
+	model.RunnerJobGitReadMergeFiles: op(func(e *RemoteExecutor, ctx context.Context, in stateInput) ([]string, error) {
+		g, err := implements[MergeFiles](e.Git)
+		if err != nil {
+			return nil, err
+		}
+		return g.MergedFiles(ctx, in.Repo, in.Rev)
+	}),
 	model.RunnerJobGitReadDiffSize: op(func(e *RemoteExecutor, ctx context.Context, in gitInput) (model.DiffSize, error) {
 		g, err := implements[BranchSize](e.Git)
 		if err != nil {

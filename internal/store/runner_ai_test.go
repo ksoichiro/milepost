@@ -319,7 +319,7 @@ func TestAutoRefineFollowsTheRunnerList(t *testing.T) {
 
 func TestRunnerUnavailable(t *testing.T) {
 	e := newRunnerEnv(t)
-	const kind = model.RunnerJobGitFetch
+	const kind = model.RunnerJobGitReadMergeFiles
 	want := func(pinned, want string) {
 		t.Helper()
 		got, err := e.s.RunnerUnavailable(e.ctx, e.projectID(), pinned, kind)
@@ -334,7 +334,7 @@ func TestRunnerUnavailable(t *testing.T) {
 	studio := e.add("studio")
 	e.list("studio=/work")
 	want("", "Runner studio has not connected yet")
-	e.beatWith(studio, model.RunnerHeartbeat{Protocol: 2})
+	e.beatWith(studio, model.RunnerHeartbeat{Protocol: model.RunnerProtocol - 1})
 	want("", "Runner studio needs a newer milepost for this")
 	want(studio, "Runner studio needs a newer milepost for this")
 	e.beatWith(studio, model.RunnerHeartbeat{})
