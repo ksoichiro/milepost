@@ -312,6 +312,20 @@ func canonical(path string) string {
 	return filepath.Clean(path)
 }
 
+// SessionPath returns path as sessions record it. Create joins it to Root as
+// configured, while git reports it with the symlinks resolved. A path outside
+// Root is returned unchanged.
+func (w Worktrees) SessionPath(path string) string {
+	if w.Root == "" {
+		return path
+	}
+	rel, err := filepath.Rel(canonical(w.Root), canonical(path))
+	if err != nil || !filepath.IsLocal(rel) {
+		return path
+	}
+	return filepath.Join(w.Root, rel)
+}
+
 var suffixRE = regexp.MustCompile(`-\d+$`)
 
 // Recreate makes the worktree at path again on a new branch, <branch>-2,

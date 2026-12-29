@@ -550,7 +550,9 @@ registered on this machine wins.
 `make preview` on a runner machine works as it does on the owner's machine: its
 own proxy and its own `tailscale serve` address. The runner reads the preview
 registry of its machine and reports worktree and URL with the heartbeat. The
-server uses these for the preview link of remote sessions and accepts only
+registry holds the path with symlinks resolved, so the runner reports a worktree
+under its `worktree_dir` the way sessions record it: the server compares the two
+and cannot resolve links on another machine. The server uses these for the preview link of remote sessions and accepts only
 `https` URLs. Nothing is proxied through the server.
 
 ### 7.7 Settled while building the sessions
