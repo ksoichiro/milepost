@@ -1,6 +1,9 @@
 package store
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -70,5 +73,69 @@ func TestTimestampStringsSortChronologically(t *testing.T) {
 	a, b := formatTime(base), formatTime(later)
 	if a >= b {
 		t.Errorf("formatTime(%v) = %q should sort before formatTime(%v) = %q", base, a, later, b)
+	}
+}
+
+// A canceled context makes database/sql roll back on its own goroutine, and
+// Tx.Rollback then returns before that is done. The next writer must not start
+// until the transaction has let go of SQLite's write lock.
+func TestWithTxWaitsForTheRollbackOfACanceledContext(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	// A scan into RawBytes keeps the rows, and with them the rollback, waiting
+	// until the rows are closed.
+	var rows *sql.Rows
+	held := make(chan struct{})
+	canceled := make(chan error, 1)
+	go func() {
+		canceled <- s.withTx(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`DELETE FROM runner_jobs`); err != nil {
+				return err
+			}
+			var err error
+			if rows, err = tx.Query(`SELECT name FROM sqlite_master`); err != nil {
+				return err
+			}
+			rows.Next()
+			var raw sql.RawBytes
+			if err := rows.Scan(&raw); err != nil {
+				return err
+			}
+			cancel()
+			// ErrTxDone says that the other goroutine has the rollback.
+			for !errors.Is(tx.Commit(), sql.ErrTxDone) {
+				time.Sleep(time.Millisecond)
+			}
+			close(held)
+			return ctx.Err()
+		})
+	}()
+	select {
+	case <-held:
+	case err := <-canceled:
+		t.Fatalf("withTx = %v before the rollback was held", err)
+	}
+
+	select {
+	case err := <-canceled:
+		t.Errorf("withTx returned (%v) before the rollback was done", err)
+		if err := s.SweepRunnerJobs(t.Context()); err != nil {
+			t.Errorf("next writer: %v", err)
+		}
+		_ = rows.Close()
+		return
+	case <-time.After(200 * time.Millisecond):
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-canceled; !errors.Is(err, context.Canceled) {
+		t.Fatalf("withTx = %v, want context.Canceled", err)
+	}
+	if err := s.SweepRunnerJobs(t.Context()); err != nil {
+		t.Fatalf("next writer: %v", err)
 	}
 }
