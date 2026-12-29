@@ -192,7 +192,17 @@ func (s *Store) DB() *sql.DB { return s.db }
 func (s *Store) withTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	return s.runTx(ctx, nil, fn)
+	// When ctx is canceled, database/sql rolls back on its own goroutine and
+	// tx.Rollback returns without waiting for it. SQLite would still be locked
+	// for the next writer, which fails at once with SQLITE_BUSY when it has read
+	// before it writes (busy_timeout does not apply then). Closing the
+	// connection waits until the transaction has ended.
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+	return runTx(ctx, conn, fn)
 }
 
 // readTx runs fn in a transaction without taking the write mutex. It does not
@@ -200,11 +210,16 @@ func (s *Store) withTx(ctx context.Context, fn func(*sql.Tx) error) error {
 // PRAGMA query_only is per connection so it would leak onto the pool. Callers
 // must perform writes only through withTx.
 func (s *Store) readTx(ctx context.Context, fn func(*sql.Tx) error) error {
-	return s.runTx(ctx, nil, fn)
+	return runTx(ctx, s.db, fn)
 }
 
-func (s *Store) runTx(ctx context.Context, opts *sql.TxOptions, fn func(*sql.Tx) error) (err error) {
-	tx, err := s.db.BeginTx(ctx, opts)
+// txBeginner is a *sql.DB or a *sql.Conn.
+type txBeginner interface {
+	BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
+}
+
+func runTx(ctx context.Context, db txBeginner, fn func(*sql.Tx) error) (err error) {
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
