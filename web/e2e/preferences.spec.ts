@@ -26,3 +26,22 @@ test("preferences: exported settings come back after the browser storage is clea
   await expect(page.getByLabel("Actor name")).toHaveValue("exporter");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
+
+test("preferences: a section opened by its URL stays at the top while the settings load", async ({
+  page,
+}) => {
+  // Late settings make the sections above grow after the first scroll.
+  await page.route("**/api/v1/settings", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+  const top = () =>
+    page.locator("#work-kinds").evaluate((section) => section.getBoundingClientRect().top);
+  const loaded = page.waitForResponse("**/api/v1/settings");
+
+  await page.goto("/preferences#work-kinds");
+  await loaded;
+  await expect(page.getByLabel("Claude Code refine model")).toBeEnabled();
+
+  await expect.poll(async () => Math.abs(await top())).toBeLessThan(80);
+});

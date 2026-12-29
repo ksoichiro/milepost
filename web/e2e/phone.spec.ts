@@ -331,3 +331,17 @@ test("phone: a long project list scrolls inside the project menu", async ({ page
   const settingsBox = await settings.boundingBox();
   expect(settingsBox!.y + settingsBox!.height).toBeLessThanOrEqual(viewport.height);
 });
+
+test("phone: a Preferences section opened by its URL is not hidden under the bar", async ({
+  page,
+}) => {
+  await page.goto("/preferences#work-kinds");
+  await expect(page.getByLabel("Claude Code refine model")).toBeEnabled();
+  const heading = page.getByRole("heading", { level: 2, name: "Work kinds" });
+  await expect(heading).toBeInViewport();
+
+  const bar = await page.getByRole("banner").boundingBox();
+  const barEnd = (bar?.y ?? 0) + (bar?.height ?? 0);
+  await expect.poll(async () => (await heading.boundingBox())?.y).toBeGreaterThanOrEqual(barEnd);
+  expect((await heading.boundingBox())?.y).toBeLessThan(barEnd + 60);
+});

@@ -1,12 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createRouter, type RouterHistory } from "@tanstack/react-router";
 import { basePath, routerBasepath } from "./lib/base";
+import { trackHistoryMoves } from "./lib/historyMove";
 import { routeTree } from "./routeTree.gen";
 
 export type RouterContext = { queryClient: QueryClient };
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
-  return createRouter({
+  const router = createRouter({
     routeTree,
     basepath: routerBasepath(basePath),
     context: { queryClient },
@@ -17,6 +18,8 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     defaultPreloadStaleTime: 0,
     scrollRestoration: true,
   });
+  trackHistoryMoves(router.history);
+  return router;
 }
 
 declare module "@tanstack/react-router" {

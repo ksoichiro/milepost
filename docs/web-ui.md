@@ -538,7 +538,8 @@ not pushed stay on it.
 A row of links under the title lists the sections (Help, This browser, Server,
 Work kinds, Runners, Claude Code and Codex, Server update). Pressing one scrolls to that
 section and puts its name in the URL (`/preferences#server`), so a link to a
-section can be bookmarked. Moving between sections does not trigger the
+section can be bookmarked. Opened that way, the section stays at the top while the
+settings above it load, until you scroll, tap or press a key. Moving between sections does not trigger the
 unsaved-changes warning. The palette has a "Preferences: <section>" entry for
 each one, which opens Preferences at that section.
 

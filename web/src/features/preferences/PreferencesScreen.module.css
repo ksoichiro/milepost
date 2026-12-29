@@ -41,7 +41,8 @@
 }
 
 .group {
-  scroll-margin-top: var(--space-4);
+  /* On a phone the bar stays over the top of the page. */
+  scroll-margin-top: calc(var(--bar-top, 0px) + var(--space-4));
 }
 
 .field,
