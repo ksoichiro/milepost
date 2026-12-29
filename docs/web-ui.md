@@ -508,7 +508,9 @@ do here.
 3. Run the two commands of the dialog on that machine. Each has a copy button.
    The first one asks for the code in the dialog, which works once and for 10
    minutes. Closed the dialog too early, or the code expired? "New code" in the
-   row makes another one.
+   row makes another one. To keep the runner going after a restart of the
+   machine, load its launchd agent
+   ([deploy guide](../deploy/README.md#runner-on-another-machine)).
 4. The dialog and the row change from "Not connected yet" to "Online". Then
    choose the machine in the Settings of a project ("Runners").
 

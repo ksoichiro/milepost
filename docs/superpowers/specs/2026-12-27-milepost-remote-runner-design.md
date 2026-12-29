@@ -1,14 +1,14 @@
 # milepost: agent runners on other machines
 
-Status: in progress. The owner settled the points in section 2 on the task.
+Status: built. The owner settled the points in section 2 on the task.
 Slices 2 to 6 of section 13 are built: the interfaces with the Local Runner
 behind them (`internal/runner` lists where each one lives), the queue, runner
 registration, `milepost runner`, Refine and the other AI jobs, agent sessions
-with Ask, merge, cleanup and disk, and the web UI. The measurement on a cloud
-host is open (slice 7). Sections 5.7, 6.1, 6.2, 7.7, 8.5 and 11.1 have what
-building them settled.
-Section 13 lists the delivery slices, and each slice updates this line and the
-user documents for what it ships.
+with Ask, merge, cleanup and disk, and the web UI. Slice 7 brought the user
+documents and the launchd agent of a runner. Running the server on a cloud host
+is not part of this design any more and gets one of its own.
+Sections 5.7, 6.1, 6.2, 7.7, 8.5 and 11.1 have what building them settled.
+Section 13 lists the delivery slices.
 
 ## 1. Intent
 
@@ -52,7 +52,7 @@ usable while those machines are asleep.
 | Refine and AI jobs on a lost runner | Run again automatically. |
 | Agent sessions on a lost runner | Not run again. The owner continues one by sending a message, as today. |
 | Preview | The browser opens the runner machine's own Tailscale URL. |
-| Cloud service for the free tier check | Not decided. It blocks only slice 7. |
+| Cloud service for the free tier check | Moved out of this design. Slice 7 covers a runner on another host than the server and the documents. |
 
 ## 3. Overview
 
@@ -872,10 +872,11 @@ Each slice is one pull request or a short series, and leaves `main` usable.
    request watch, auto-merge, cleanup and disk.
 6. Web UI: Runners in Preferences, the project setting, the waiting and offline
    states, the preview link.
-7. Measurement on the chosen cloud host (memory, disk, network, cost), and the
-   final state of `deploy/README.md`, `docs/web-ui.md`, `SECURITY.md`,
+7. A check with the server and the runner on different hosts, the launchd agent
+   of a runner (`make install-runner-plist`), and the final state of
+   `deploy/README.md`, `docs/web-ui.md`, `SECURITY.md`,
    `README.md` and `AGENTS.md`. The last one describes where milepost runs and is
    read by agents, so its pull request needs the owner's confirmation to merge.
 
 Slices 4 and 5 both need slice 3 and do not depend on each other. Slice 6 needs
-both. Slice 7 needs the owner to choose the cloud service.
+both.

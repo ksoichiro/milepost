@@ -139,8 +139,8 @@ set. Keep it out of `config.toml` itself, which agents may be asked to read.
 
 ### Runners on other machines
 
-A runner is a machine that does work for a server elsewhere. This is being built
-in steps ([design](superpowers/specs/2026-12-27-milepost-remote-runner-design.md)).
+A runner is a machine that does work for a server elsewhere
+([design](superpowers/specs/2026-12-27-milepost-remote-runner-design.md)).
 A runner reports which of `claude`, `codex`, `git` and `gh` it has, checks
 the repository paths you give it, and runs Refine, analysis, relation scans, AI
 search, Inbox sort, Ask and agent sessions. All of this can be set in the web UI
@@ -158,6 +158,8 @@ machine must reach the server over `https`, for example through
    writes the runner's own token to `runner.toml` next to `config.toml`. The
    runner does not need the server token.
 3. On the runner, run `milepost runner run` and keep it running. Ctrl-C stops it.
+   To start it at login instead, see
+   [Runner on another machine](../deploy/README.md#runner-on-another-machine).
 4. Give a project its runners, in the order to try them:
    `milepost project update ABC --runner laptop=/Users/me/src/abc --runner local`.
    `local` is the server's own machine with the project's `repo_path`. The option

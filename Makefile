@@ -3,13 +3,13 @@ VERSION ?= $(shell git describe --tags --always --dirty)
 # Where `install` puts milepost. The remote updater stages a build elsewhere first.
 INSTALL_DIR ?= $(HOME)/.local/bin
 export INSTALL_DIR
-# The launchd label of the server agent; -backup, -preview and -updater are
+# The launchd label of the server agent; -backup, -preview, -updater and -runner are
 # added for the others.
 LAUNCHD_LABEL ?= com.ksoichiro.milepost
 export LAUNCHD_LABEL
 LDFLAGS := -X github.com/ksoichiro/milepost/internal/cli.Version=$(VERSION)
 
-.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists
+.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists install-runner-plist
 
 MILEPOST_URL ?= http://127.0.0.1:3832
 MILEPOST_TEST_MAX_RUNS ?= 2
@@ -126,6 +126,11 @@ preview-stop:
 
 install-plists:
 	python3 scripts/install-plists.py
+
+# For a machine that runs `milepost runner run`. Not part of install-plists,
+# because launchd starts everything it finds at login.
+install-runner-plist:
+	python3 scripts/install-plists.py --runner
 
 install-preview:
 	go build -o "$(INSTALL_DIR)/milepost-preview" ./cmd/milepost-preview
