@@ -82,6 +82,98 @@ test("openingWithAHashScrollsToThatSection", async () => {
   );
 });
 
+// jsdom has no layout, so the page height and the observer that reports it are driven by hand.
+async function openWithHashAndGrowingPage(route: string) {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  let height = 1000;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  const reports = new Set<() => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      private readonly report: () => void;
+      constructor(callback: () => void) {
+        this.report = callback;
+      }
+      observe() {
+        reports.add(this.report);
+      }
+      unobserve() {}
+      disconnect() {
+        reports.delete(this.report);
+      }
+    },
+  );
+  const { router } = renderApp(route);
+  await waitFor(() => expect(scroll).toHaveBeenCalled());
+  scroll.mockClear();
+  return {
+    router,
+    scroll,
+    resizeTo(next: number) {
+      height = next;
+      act(() => {
+        for (const report of [...reports]) report();
+      });
+    },
+  };
+}
+
+test("aSectionOpenedByHashIsAlignedAgainWhenThePageGrows", async () => {
+  const { scroll, resizeTo } = await openWithHashAndGrowingPage("/preferences#runners");
+
+  // The first report of an observer comes without a change of size.
+  resizeTo(1000);
+  expect(scroll).not.toHaveBeenCalled();
+
+  resizeTo(1800);
+  expect(scroll.mock.contexts).toEqual([document.getElementById("runners")]);
+  resizeTo(2400);
+  expect(scroll).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  new Event("wheel"),
+  new Event("pointerdown"),
+  new KeyboardEvent("keydown", { key: "PageDown" }),
+])("aSectionOpenedByHashStaysPutAfterTheUserActs($type)", async (event) => {
+  const { scroll, resizeTo } = await openWithHashAndGrowingPage("/preferences#runners");
+
+  window.dispatchEvent(event);
+  resizeTo(1800);
+
+  expect(scroll).not.toHaveBeenCalled();
+});
+
+test("aSectionOpenedByHashStaysPutOnceThePageHadTimeToLoad", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  try {
+    const { scroll, resizeTo } = await openWithHashAndGrowingPage("/preferences#runners");
+
+    vi.advanceTimersByTime(10_000);
+    resizeTo(1800);
+
+    expect(scroll).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("goingBackToASectionLeavesTheRestoredPositionAlone", async () => {
+  const { router, scroll, resizeTo } = await openWithHashAndGrowingPage("/preferences#runners");
+  await act(() => router.navigate({ to: "/disk" }));
+  await waitFor(() => expect(document.getElementById("runners")).toBeNull());
+  act(() => router.history.back());
+  await waitFor(() => expect(document.getElementById("runners")).not.toBeNull());
+  await waitFor(() => expect(scroll).toHaveBeenCalled());
+  scroll.mockClear();
+
+  resizeTo(1800);
+
+  expect(scroll).not.toHaveBeenCalled();
+});
+
 test("jumpingBetweenSectionsDoesNotAskAboutUnsavedChanges", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/preferences");

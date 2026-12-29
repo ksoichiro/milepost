@@ -6,6 +6,7 @@ import { useFontStatus, type FontSlot } from "../../lib/fontStatus";
 import { Select } from "../../components/Select";
 import { TimePicker } from "../../components/TimePicker";
 import { importedPaletteLabel } from "../../lib/base16";
+import { arrivedByHistory } from "../../lib/historyMove";
 import { paletteIds, paletteLabel } from "../../lib/palettes";
 import {
   defaultFontSize,
@@ -69,6 +70,40 @@ function FontUrlError({ slot, value }: { slot: FontSlot; value: string }) {
   return null;
 }
 
+// Long enough for the settings to load, short enough that a later change of
+// height cannot move a page the user has been reading.
+const holdMs = 10_000;
+const userActs = ["wheel", "pointerdown", "keydown"] as const;
+
+// Sections above the target grow (or appear) when their data arrives and push it
+// away, so it is aligned again on every change of height until the user acts.
+function holdSectionInView(id: string, content: HTMLElement): () => void {
+  const align = () => document.getElementById(id)?.scrollIntoView({ block: "start" });
+  align();
+  // The router restores the position the user left, which is not always the section's top.
+  if (arrivedByHistory()) return () => {};
+
+  let height = content.offsetHeight;
+  const observer = new ResizeObserver(() => {
+    // The first report comes without a change.
+    if (content.offsetHeight === height) return;
+    height = content.offsetHeight;
+    align();
+  });
+  observer.observe(content);
+
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timer);
+    for (const type of userActs) window.removeEventListener(type, stop, true);
+  };
+  const timer = setTimeout(stop, holdMs);
+  for (const type of userActs) {
+    window.addEventListener(type, stop, { capture: true, passive: true });
+  }
+  return stop;
+}
+
 export function PreferencesScreen() {
   const preferences = usePreferences();
   const navigate = useNavigate();
@@ -86,6 +121,7 @@ export function PreferencesScreen() {
   const [sizeDraft, setSizeDraft] = useState<string | null>(null);
   // Syncs run one after another so an older window cannot land after a newer one.
   const syncChain = useRef<Promise<void>>(Promise.resolve());
+  const screenRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -102,7 +138,9 @@ export function PreferencesScreen() {
   // Done here rather than left to the router so it also works when the hash is
   // already set and the link for the same section is pressed again.
   useEffect(() => {
-    if (hash !== "") document.getElementById(hash)?.scrollIntoView({ block: "start" });
+    const content = screenRef.current;
+    if (hash === "" || content === null) return;
+    return holdSectionInView(hash, content);
   }, [hash]);
 
   const quiet = { start: preferences.pushQuietStart, end: preferences.pushQuietEnd };
@@ -157,7 +195,7 @@ export function PreferencesScreen() {
   }
 
   return (
-    <div className={styles.screen}>
+    <div ref={screenRef} className={styles.screen}>
       <h1 className={styles.heading}>Preferences</h1>
       <nav aria-label="Sections" className={styles.jumpList}>
         {sections.map((section) => (
