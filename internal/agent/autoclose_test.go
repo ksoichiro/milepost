@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -390,6 +391,58 @@ func TestAutoCloseWhenTheSessionBecomesIdle(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "close", func() bool { return len(e.commentsBy(t, agent.AutoCloseActor)) > 1 })
+	e.wantClosed(t)
+}
+
+// slowView holds the first View after it read the pull request.
+type slowView struct {
+	*fakeGitHub
+	once          sync.Once
+	read, release chan struct{}
+}
+
+func (g *slowView) View(ctx context.Context, u string) (agent.PRStatus, error) {
+	s, err := g.fakeGitHub.View(ctx, u)
+	g.once.Do(func() {
+		close(g.read)
+		<-g.release
+	})
+	return s, err
+}
+
+// What changes while an evaluation runs may be missed by it, and nothing else
+// would look again before the next sweep.
+func TestAutoCloseTriggerDuringAnEvaluation(t *testing.T) {
+	gh := &slowView{read: make(chan struct{}), release: make(chan struct{})}
+	e := newAutoCloseEnvWith(t, model.IntegrationPR, func(c *agent.ManagerConfig) {
+		gh.fakeGitHub = c.GitHub.(*fakeGitHub)
+		c.GitHub = gh
+	})
+	head := e.write(t, "docs/a.md")
+	e.mergedPR(t, head, "docs/a.md")
+	e.gh.set(1, agent.PRStatus{State: "OPEN", HeadSHA: head})
+	e.comment(t, agentActor, "Completion: done")
+
+	type result struct {
+		closed bool
+		err    error
+	}
+	first := make(chan result, 1)
+	go func() {
+		closed, err := e.m.AutoCloseTask(t.Context(), e.id)
+		first <- result{closed, err}
+	}()
+	<-gh.read
+	e.gh.mu.Lock()
+	e.gh.set(1, agent.PRStatus{State: "MERGED", HeadSHA: head})
+	e.gh.mu.Unlock()
+	if e.autoClose(t) {
+		t.Error("the second evaluation ran next to the first")
+	}
+	close(gh.release)
+	if r := <-first; r.err != nil || !r.closed {
+		t.Fatalf("closed = %v, %v, want the first evaluation to look again", r.closed, r.err)
+	}
 	e.wantClosed(t)
 }
 

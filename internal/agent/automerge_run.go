@@ -67,6 +67,8 @@ type autoMergeState struct {
 	// busy holds the tasks being evaluated, by task ID, and by closeKey for
 	// the automatic close.
 	busy map[string]struct{}
+	// again holds the busy keys asked for once more meanwhile.
+	again map[string]struct{}
 	// waits holds the tasks waiting on the main checkout, by task ID.
 	waits map[string]autoMergeWait
 	now   func() time.Time
@@ -122,6 +124,39 @@ func (s *autoMergeState) release(taskID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.busy, taskID)
+	delete(s.again, taskID)
+}
+
+// takeOrAsk is take, and asks the holder to look again when it fails. Both are
+// one step, so the holder cannot let go in between and miss it.
+func (s *autoMergeState) takeOrAsk(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.busy[key]; ok {
+		if s.again == nil {
+			s.again = map[string]struct{}{}
+		}
+		s.again[key] = struct{}{}
+		return false
+	}
+	if s.busy == nil {
+		s.busy = map[string]struct{}{}
+	}
+	s.busy[key] = struct{}{}
+	return true
+}
+
+// releaseUnlessAsked lets go of key and returns true, or keeps it and returns
+// false when the holder was asked to look again.
+func (s *autoMergeState) releaseUnlessAsked(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.again[key]; ok {
+		delete(s.again, key)
+		return false
+	}
+	delete(s.busy, key)
+	return true
 }
 
 // wait records that the task waits on the main checkout and reports whether

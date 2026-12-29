@@ -439,16 +439,36 @@ func closeKey(taskID string) string { return "close:" + taskID }
 
 // AutoCloseTask closes the task when every condition holds (design section 8).
 // It finishes the task like the owner's finish without merging, and reports
-// whether it did.
-func (m *Manager) AutoCloseTask(ctx context.Context, id model.DisplayID) (bool, error) {
+// whether it did. A call during another evaluation of the task returns at once
+// and makes that one look again: it may have read the task before the change
+// that led to the call.
+func (m *Manager) AutoCloseTask(ctx context.Context, id model.DisplayID) (closed bool, err error) {
 	d, err := m.st.GetTask(ctx, id)
 	if err != nil {
 		return false, err
 	}
-	if m.am.isBusy(d.ID) || !m.am.take(closeKey(d.ID)) {
+	key := closeKey(d.ID)
+	if m.am.isBusy(d.ID) || !m.am.takeOrAsk(key) {
 		return false, nil
 	}
-	defer m.am.release(closeKey(d.ID))
+	released := false
+	defer func() {
+		if !released {
+			m.am.release(key)
+		}
+	}()
+	for {
+		if closed, err = m.autoCloseOnce(ctx, id); closed || err != nil {
+			return closed, err
+		}
+		if released = m.am.releaseUnlessAsked(key); released {
+			return false, nil
+		}
+	}
+}
+
+// autoCloseOnce is one evaluation of AutoCloseTask and the close after it.
+func (m *Manager) autoCloseOnce(ctx context.Context, id model.DisplayID) (bool, error) {
 	res, err := m.evaluateAutoClose(ctx, id, true)
 	if err != nil || !res.Close {
 		return false, err

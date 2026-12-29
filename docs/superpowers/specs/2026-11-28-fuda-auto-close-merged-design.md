@@ -173,6 +173,8 @@ the deploy matters writes `Completion: needs-owner`, and the task stays open.
 All of them start the same evaluation of one task. It is skipped while the
 automatic merge evaluates the task, and the lock of a finish keeps the two from
 closing it at once. The automatic merge goes first, where it applies. The conditions are read again right before the close.
+A start during another evaluation of the same task makes that one look again
+when it is done, because it may have read the task before the change.
 
 ## 9. API and screen
 
