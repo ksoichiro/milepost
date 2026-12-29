@@ -2461,6 +2461,9 @@
             },
             "type": "array"
           },
+          "auto_close_merged": {
+            "type": "boolean"
+          },
           "auto_merge": {
             "type": "string"
           },
@@ -4564,6 +4567,9 @@
               "null"
             ]
           },
+          "auto_close_merged": {
+            "type": "boolean"
+          },
           "auto_merge": {
             "enum": [
               "off",
@@ -4903,6 +4909,9 @@
               "null"
             ]
           },
+          "auto_close_merged": {
+            "type": "boolean"
+          },
           "auto_merge": {
             "enum": [
               "off",
@@ -5178,6 +5187,9 @@
               "string",
               "null"
             ]
+          },
+          "auto_close_merged": {
+            "type": "boolean"
           },
           "auto_merge": {
             "enum": [
@@ -9056,6 +9068,9 @@
             "type": "array"
           },
           "archived": {
+            "type": "boolean"
+          },
+          "auto_close_merged": {
             "type": "boolean"
           },
           "auto_merge": {

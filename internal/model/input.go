@@ -45,6 +45,8 @@ type CreateProjectInput struct {
 	// AutoMergeCheckSource is "command" (default) or "github_ci", which needs
 	// integration "pr".
 	AutoMergeCheckSource *string `json:"auto_merge_check_source,omitempty" required:"false"`
+	// AutoCloseMerged defaults to false when omitted.
+	AutoCloseMerged *bool `json:"auto_close_merged,omitempty" required:"false"`
 	// WorkKinds are names of existing work kinds; omitted means none.
 	WorkKinds *[]string `json:"work_kinds,omitempty" required:"false"`
 }
@@ -95,6 +97,7 @@ type UpdateProjectInput struct {
 	// AutoMergeCheckSource is "command" or "github_ci"; empty means command.
 	// "github_ci" needs integration "pr".
 	AutoMergeCheckSource *string `json:"auto_merge_check_source,omitempty" required:"false"`
+	AutoCloseMerged      *bool   `json:"auto_close_merged,omitempty" required:"false"`
 	// Inbox true makes this project the inbox and clears the flag on the
 	// previous one. Refused for a project with repo_path or archived.
 	Inbox *bool `json:"inbox,omitempty" required:"false"`

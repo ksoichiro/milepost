@@ -1017,6 +1017,24 @@ func TestProjectUpdateMergedReview(t *testing.T) {
 	}
 }
 
+func TestProjectUpdateAutoClose(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	show := func() string { return mustRun(t, srv, "project", "show", "MOD") }
+	if !strings.Contains(show(), "auto close: no") {
+		t.Fatalf("auto close should start off: %s", show())
+	}
+	mustRun(t, srv, "project", "update", "MOD", "--auto-close-merged")
+	mustRun(t, srv, "project", "update", "MOD", "--name", "Renamed")
+	if !strings.Contains(show(), "auto close: yes") {
+		t.Errorf("--auto-close-merged did not turn it on: %s", show())
+	}
+	mustRun(t, srv, "project", "update", "MOD", "--auto-close-merged=false")
+	if !strings.Contains(show(), "auto close: no") {
+		t.Errorf("--auto-close-merged=false did not turn it off: %s", show())
+	}
+}
+
 func TestLabelCommands(t *testing.T) {
 	srv := newTestServer(t)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")

@@ -393,6 +393,23 @@ test("mergedReviewBoxSavesTheProject", async () => {
   );
 });
 
+test("autoCloseBoxIsOffByDefaultAndSavesTheProject", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const box = await screen.findByLabelText("Close finished tasks automatically");
+  expect(box).not.toBeChecked();
+  await user.click(box);
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { auto_close_merged: true },
+    }),
+  );
+});
+
 test("weeklyRefineAnalysisSwitchSavesTheProject", async () => {
   const user = userEvent.setup();
   renderApp("/p/MOD/settings");

@@ -1077,6 +1077,35 @@ func TestProjectAutoMergeDefaultsAndUpdate(t *testing.T) {
 	}
 }
 
+func TestProjectAutoCloseMergedRoundTrips(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	if p := mustProject(t, s, "AAA"); p.AutoCloseMerged {
+		t.Fatal("auto close should start off")
+	}
+	on, name := true, "Renamed"
+	if p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoCloseMerged: &on}); err != nil || !p.AutoCloseMerged {
+		t.Fatalf("update: %v, %+v", err, p)
+	}
+	if p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{Name: &name}); err != nil || !p.AutoCloseMerged {
+		t.Fatalf("an unrelated update: %v, %+v", err, p)
+	}
+	if p, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "BBB", Name: "B", AutoCloseMerged: &on}); err != nil || !p.AutoCloseMerged {
+		t.Fatalf("create: %v, %+v", err, p)
+	}
+	snap, err := s.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), snap); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := dst.GetProject(t.Context(), "AAA"); err != nil || !p.AutoCloseMerged {
+		t.Fatalf("imported: %v, %+v", err, p)
+	}
+}
+
 func TestCreateProjectAutoMerge(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

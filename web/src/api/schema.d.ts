@@ -3151,6 +3151,7 @@ export interface components {
             agent_auto_start?: boolean;
             agent_auto_start_unblocked?: boolean;
             agent_local_files?: string[];
+            auto_close_merged?: boolean;
             auto_merge?: string;
             auto_merge_check_command?: string;
             auto_merge_check_source?: string;
@@ -3885,6 +3886,7 @@ export interface components {
             agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
+            auto_close_merged?: boolean;
             /** @enum {string} */
             auto_merge?: "off" | "docs_tests" | "code";
             auto_merge_check_command?: string;
@@ -3974,6 +3976,7 @@ export interface components {
             agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
+            auto_close_merged?: boolean;
             /** @enum {string} */
             auto_merge?: "off" | "docs_tests" | "code";
             auto_merge_check_command?: string;
@@ -4028,6 +4031,7 @@ export interface components {
             agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
+            auto_close_merged?: boolean;
             /** @enum {string} */
             auto_merge?: "off" | "docs_tests" | "code";
             auto_merge_check_command?: string;
@@ -5170,6 +5174,7 @@ export interface components {
             agent_auto_start_unblocked?: boolean;
             agent_local_files?: string[];
             archived?: boolean;
+            auto_close_merged?: boolean;
             auto_merge?: string;
             auto_merge_check_command?: string;
             auto_merge_check_source?: string;

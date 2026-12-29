@@ -154,6 +154,9 @@ type Project struct {
 	// evidence: "command" (default, milepost runs the command) or "github_ci"
 	// (the pull request's CI result; only for integration "pr").
 	AutoMergeCheckSource string `json:"auto_merge_check_source" required:"false" enum:"command,github_ci"`
+	// AutoCloseMerged closes a task on its own once its work is finished and
+	// nothing is left for the owner. Independent of AutoMerge.
+	AutoCloseMerged bool `json:"auto_close_merged" required:"false"`
 	// RepoManaged means milepost created or cloned RepoPath under its repos
 	// directory (Create repository).
 	RepoManaged bool `json:"repo_managed" required:"false"`
