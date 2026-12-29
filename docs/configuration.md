@@ -182,8 +182,15 @@ The server itself then needs none of these tools. A help chat, which belongs to
 no project, follows the default list. A project that merges locally can list only
 one runner.
 
-While the runner of a session is offline, the agent goes on working and sends its
-events later. A message you write is kept until the runner is back, and you can
+Stopping `milepost runner run` does not stop the agents that are working on that
+machine. They run on their own and talk to the server directly. To end one, use
+Finish in the Agent tab.
+
+While the runner of a session is offline, an agent that still reaches the server
+goes on as usual and takes your messages at once. When the machine is
+disconnected, the agent goes on working and sends its events later. A message
+that cannot reach the agent, because the machine is asleep or disconnected or
+the agent's process has ended, is kept until it can be delivered, and you can
 withdraw it before that. A merge waits for the runner too. Finish works without
 it: the worktree is removed when the runner returns. Auto start skips a project
 none of whose runners is online. Host logs on a runner are removed after

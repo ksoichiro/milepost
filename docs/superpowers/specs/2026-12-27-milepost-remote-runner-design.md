@@ -485,8 +485,14 @@ The heartbeat lists the sessions with a live host. From this the server derives:
 | Runner offline | Keeps its state and shows "Runner offline since ...". The host may still be working, so this is not a failure. |
 | Host lost the server | Keeps working, spools events, and sends them in order when it reconnects. |
 | Runner online, host missing from two heartbeats in a row | Stopped or failed, as when a local host dies. A message continues it. |
-| Message to a session on an offline runner | Stored in `agent_messages`. It is delivered when the runner is back, and can be withdrawn until then. |
+| Message to a session on an offline runner | Stored in `agent_messages`. While the host still polls the server it is delivered at once. Otherwise it waits until the host or the runner is back, and can be withdrawn until it is delivered. |
 | Runner never comes back | The owner chooses Finish, then starts a new session. Unpushed work stays on that machine. |
+
+An offline runner does not mean that its agents are out of reach. Stopping
+`milepost runner run` leaves the hosts running, and they talk to the server
+themselves. A message waits only when the host cannot be reached either: the
+machine sleeps or is disconnected, or the host has ended and only the runner can
+start a new one.
 
 Commands to a host live only in memory today and are dropped when no host
 acknowledges them in time. A stored message is handed to the host as such a
@@ -779,13 +785,14 @@ what is running there and, below the list, what is waiting and for which
 runner. Each line links to its task and has "Cancel". Canceling a Refine run
 leaves the task as it was. Canceling a start that waits removes the session and
 gives the task its earlier status back. Canceling a running agent session is not offered
-here, the line links to the Agent tab where Stop is.
+here, the line links to the Agent tab where Finish is.
 
 **A runner is offline.** Its row says since when. Tasks stay fully usable.
-Sessions on it keep their log and show "Runner offline". Wake the machine to go
-on. If it will not come back, finish the session in the Agent tab and start a
-new one, which uses the next runner. Commits that were not pushed stay on the
-old machine, and the confirmation says so.
+Sessions on it keep their log and show "Runner offline". An agent that still
+reaches the server goes on and takes messages at once. Otherwise messages wait:
+wake the machine to go on. If it will not come back, finish the session in the
+Agent tab and start a new one, which uses the next runner. Commits that were not
+pushed stay on the old machine, and the confirmation says so.
 
 **Remove a runner.** "Disable" stops new work and keeps the registration.
 "Revoke" asks for a confirmation that names the runner and its live sessions,
@@ -834,8 +841,8 @@ Building it settled these:
   picks the first online runner when the start runs, not when the dialog opened.
 - A waiting Refine keeps "Waiting..." on its button, and the reason with
   "Cancel" is a line under the task's header.
-- Messages for an offline runner are listed above the message box, each with
-  "Withdraw".
+- Messages that an agent on an offline runner has not taken are listed above
+  the message box, each with "Withdraw".
 - "Default runners" shows only when a runner on another machine is registered.
 
 ## 12. Testing

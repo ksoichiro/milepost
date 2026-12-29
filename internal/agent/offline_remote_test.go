@@ -12,11 +12,14 @@ import (
 	"github.com/ksoichiro/milepost/internal/store"
 )
 
-// silent makes the host of the session unheard of for long.
+// silent makes the host of the session unheard of for long. It writes through
+// the store: a direct write skips the store's write lock, and the transaction of
+// a runner that works meanwhile then fails with SQLITE_BUSY_SNAPSHOT. Its job
+// would never end, and neither would the test.
 func (r *remoteRig) silent(id string) {
 	r.Helper()
-	_, err := r.st.DB().ExecContext(r.Context(), `UPDATE agent_sessions SET created_at = '2026-01-01T00:00:00.000Z', host_seen_at = NULL WHERE id = ?`, id)
-	r.must(err)
+	long := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	r.must(r.st.UpdateAgentSession(r.Context(), id, model.AgentSessionUpdate{HostSeenAt: &long}))
 }
 
 // beats sends n heartbeats of the runner that name the sessions.

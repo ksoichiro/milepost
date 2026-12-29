@@ -33,15 +33,17 @@ export function RunnerWaitNotice({
   );
 }
 
-// A session whose runner cannot be reached. Its conversation can be read.
+// A session whose runner cannot be reached. Its conversation can be read. The
+// agent talks to the server itself, so it may still take messages.
 export function RunnerOfflineNotice({ wait }: { wait: RunnerWait }) {
   return (
     <div className={styles.notice} role="status">
       <Unplug size={14} aria-hidden className={styles.icon} />
       <span className={styles.text}>
         <strong>Runner offline</strong>
-        {wait.since !== undefined && ` since ${sinceText(wait.since)}`}. Messages are delivered when{" "}
-        {runnerLabel(wait.runner)} is back.
+        {wait.since !== undefined && ` since ${sinceText(wait.since)}`}. Messages are delivered at
+        once while the agent can be reached. Otherwise they wait until {runnerLabel(wait.runner)} is
+        back.
       </span>
     </div>
   );

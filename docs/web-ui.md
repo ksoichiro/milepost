@@ -370,9 +370,10 @@ used as before. These things differ:
   usage. A session on this server shows no name. The Preview link opens the
   `https` address of that machine.
 - **Runner offline.** The conversation stays readable and the agent there may
-  still work. You can go on writing: the messages wait above the message box in
-  the order they are delivered, and "Withdraw" removes one that was not
-  delivered. Restart and Rewind need the machine.
+  still work. You can go on writing. An agent that still reaches the server
+  takes your messages at once. Otherwise (the machine sleeps, say) they wait
+  above the message box in the order they are delivered, and "Withdraw" removes
+  one that was not delivered. Restart and Rewind need the machine.
 - **Finish while it is offline** works. The dialog warns that commits that were
   not pushed stay on that machine. Its worktree is removed when it is back. A
   merge waits for a runner.
@@ -538,7 +539,7 @@ do here.
 **Read a row.** It shows whether the machine is online or since when it is
 offline, and the version of `claude`, `codex`, `git` and `gh` it found. A tool
 that is missing or not signed in is highlighted. Fix it on that machine. Below
-is what runs there: a session links to its Agent tab, where Stop is, and other
+is what runs there: a session links to its Agent tab, where Finish is, and other
 work has "Cancel" unless it already changes something.
 
 **What waits.** "Waiting for a runner" lists the work no machine has taken, with
