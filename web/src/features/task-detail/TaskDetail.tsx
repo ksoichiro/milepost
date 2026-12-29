@@ -35,10 +35,14 @@ import styles from "./TaskDetail.module.css";
 // The tab lives in the list layout's search so the page can widen its pane.
 const tasksRoute = getRouteApi("/p/$prefix/_tasks");
 
+// Nothing tells an open detail that another client or an agent changed its task,
+// such as by starting a session on it.
+const detailPollMs = 10_000;
+
 export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   const navigate = useNavigate();
   const tabId = useId();
-  const taskQuery = useTask(id);
+  const taskQuery = useTask(id, detailPollMs);
   const lookups = useLookups(prefix);
   const inbox = useInbox();
   const updateUndoable = useUndoableUpdate(prefix);
@@ -66,6 +70,10 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   );
   const { tab: requestedTab, session, file } = tasksRoute.useSearch();
   const hasSessions = (task?.agent_sessions ?? []).length > 0;
+  // A session started elsewhere arrives with a poll. Once the owner is using
+  // the Detail tab, it must not take a half-written comment off the screen.
+  const [detailInUse, setDetailInUse] = useState<string | undefined>(undefined);
+  const keepDetail = task !== undefined && detailInUse === task.display_id;
   // Without ?tab, a task with an unfinished session opens on Agent: that is
   // where approvals and the next instruction go. The URL is left alone, and
   // an explicit tab=detail (a hand-picked tab, a shared link) wins.
@@ -74,7 +82,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   const fileOpen = file !== undefined && session !== undefined && hasSessions;
   const tab: DetailTab =
     (requestedTab === "file" && !fileOpen ? undefined : requestedTab) ??
-    (task?.agent_state != null ? "agent" : "detail");
+    (task?.agent_state != null && !keepDetail ? "agent" : "detail");
 
   // The Ask form's starting text when it was opened from a button. It lives
   // here, not in the URL, so a shared or reloaded ?tab=ask shows the plain
@@ -210,6 +218,9 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
           : styles.detail
       }
       aria-label={`Task ${id}`}
+      onFocus={() => {
+        if (activeTab === "detail") setDetailInUse(task.display_id);
+      }}
     >
       <div className={styles.stickyHeader}>
         <TaskHeader
