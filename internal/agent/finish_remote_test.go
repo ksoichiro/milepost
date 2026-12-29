@@ -345,10 +345,10 @@ func TestRemoteMergeFailsAfterItsRequest(t *testing.T) {
 func TestRemoteSessionNeverSignalsHere(t *testing.T) {
 	t.Parallel()
 	r, m, h, a, stop := runningSession(t, false)
+	// Both writes go through the store because the runner may be working, see silent.
+	idle, finished, pid := model.AgentIdle, model.AgentFinished, os.Getpid()
 	plant := func(seen time.Time) {
-		_, err := r.st.DB().ExecContext(t.Context(), `UPDATE agent_sessions SET state = 'idle', host_pid = ?, host_seen_at = ?`,
-			os.Getpid(), seen.UTC().Format("2006-01-02T15:04:05.000Z"))
-		r.must(err)
+		r.must(r.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &idle, HostPID: &pid, HostSeenAt: &seen}))
 	}
 	short, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
@@ -373,8 +373,7 @@ func TestRemoteSessionNeverSignalsHere(t *testing.T) {
 	plant(time.Now())
 	r.start()
 	m.CleanRunners(t.Context())
-	_, err := r.st.DB().ExecContext(t.Context(), `UPDATE agent_sessions SET state = 'finished'`)
-	r.must(err)
+	r.must(r.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &finished}))
 	r.wantCleaned(h, a)
 	if r.count(model.RunnerJobSessionStop) == 0 {
 		t.Fatal("the runner was not asked to stop the host")
