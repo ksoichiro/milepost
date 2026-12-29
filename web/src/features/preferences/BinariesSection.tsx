@@ -28,7 +28,7 @@ export function BinariesSection() {
           key={b.name}
           role="group"
           aria-label={labels[b.name] ?? b.name}
-          className={styles.field}
+          className={`${styles.field} ${styles.binary}`}
         >
           <strong>{labels[b.name] ?? b.name}</strong>
           <span>{b.available ? "Found" : "Not found"}</span>
