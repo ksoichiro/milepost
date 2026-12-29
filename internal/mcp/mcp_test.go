@@ -21,14 +21,14 @@ import (
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/repos"
 	"github.com/ksoichiro/milepost/internal/server"
-	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 // newSession wires a real in-process milepost server to an MCP client session.
 func newSession(t *testing.T, actor string, opts ...milepostmcp.Option) (*mcp.ClientSession, *client.Client) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -579,7 +579,7 @@ func TestRecordBranchWithoutBranchIsAnError(t *testing.T) {
 
 func TestUpdateTaskRefusalIsReadable(t *testing.T) {
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -832,7 +832,7 @@ func TestLabelTools(t *testing.T) {
 func newSessionWithServer(t *testing.T, opts server.Options) (*mcp.ClientSession, *client.Client) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

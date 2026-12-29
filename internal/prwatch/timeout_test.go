@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/ksoichiro/milepost/internal/model"
-	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 // blockingChecker waits until the context given to Check ends.
@@ -19,7 +19,7 @@ func (blockingChecker) Check(ctx context.Context, _ string) (model.PRCheck, erro
 }
 
 func TestTickTimeout(t *testing.T) {
-	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(t.Context(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

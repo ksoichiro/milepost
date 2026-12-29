@@ -14,13 +14,13 @@ import (
 	milepostmcp "github.com/ksoichiro/milepost/internal/mcp"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/server"
-	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
 func newImageSession(t *testing.T) (*mcp.ClientSession, *client.Client) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
