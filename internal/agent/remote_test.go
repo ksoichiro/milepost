@@ -154,6 +154,15 @@ func (r *remoteRig) restart(ctx context.Context) {
 	}
 }
 
+// beatAs is a heartbeat of the running process that speaks this protocol.
+func (r *remoteRig) beatAs(protocol int) {
+	r.Helper()
+	tools := map[string]model.RunnerTool{"git": {Found: true}, "gh": {Found: true}, "claude": {Found: true}}
+	_, err := r.st.HeartbeatRunner(r.Context(), r.runnerID, model.RunnerHeartbeat{InstanceID: r.instance,
+		Protocol: protocol, Capabilities: model.RunnerCapabilities{Tools: tools}})
+	r.must(err)
+}
+
 // start runs the runner until the test ends or the returned function is called.
 func (r *remoteRig) start() (stop func()) {
 	ctx, cancel := context.WithCancel(r.Context())
@@ -251,6 +260,7 @@ func TestRemoteAnswersAreTheLocalOnes(t *testing.T) {
 		LocalGit
 		BranchFiles
 		BranchSize
+		MergeFiles
 	}, s interface {
 		gitstate.BatchEvaluator
 		gitstate.Lister
@@ -309,6 +319,10 @@ func TestRemoteAnswersAreTheLocalOnes(t *testing.T) {
 		add(files, err)
 		size, err := g.DiffSize(ctx, r.repo, wt.Branch)
 		add(size, err)
+		files, err = g.MergedFiles(ctx, r.repo, tip)
+		add(files, err)
+		files, err = g.MergedFiles(ctx, r.repo, "none")
+		add(files, err)
 
 		add(s.EvaluateMany(ctx, r.repo, items))
 		add(s.List(ctx, r.repo, gitstate.ListPage{Limit: 5}))
@@ -602,7 +616,7 @@ func TestRemoteErrorsKeepTheirKind(t *testing.T) {
 func TestRemoteOpsAreTheKindsOfSessions(t *testing.T) {
 	t.Parallel()
 	for kind, k := range model.RunnerJobKinds {
-		if (remoteOps[kind] != nil) != (k.MinProtocol == 3) {
+		if (remoteOps[kind] != nil) != (k.MinProtocol >= 3) {
 			t.Errorf("%s: protocol %d, a runner can do it: %t", kind, k.MinProtocol, remoteOps[kind] != nil)
 		}
 	}

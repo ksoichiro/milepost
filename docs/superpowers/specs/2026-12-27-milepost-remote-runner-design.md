@@ -395,7 +395,8 @@ those and no others, while it holds the job.
 ### 6.2 Settled while building the operations of sessions
 
 - The kinds need runner protocol 3. A runner that speaks 2 keeps its probes and
-  AI jobs and is passed over for them.
+  AI jobs and is passed over for them. `git.read.merged_files`, the files a
+  merge commit brought into the main branch, came later and needs protocol 4.
 - They name their paths themselves, because a session stays at the path it began
   with when the runner list changes. Only `worktree.create` can take the path of
   the runner that claims it.

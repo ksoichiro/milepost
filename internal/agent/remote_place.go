@@ -42,6 +42,7 @@ var (
 	_ BranchFiles    = RemoteGit{}
 	_ BranchSize     = RemoteGit{}
 	_ TipMerger      = RemoteGit{}
+	_ MergeFiles     = RemoteGit{}
 	_ GitHubClient   = RemoteGitHub{}
 	_ HeadMerger     = RemoteGitHub{}
 	_ PRFiles        = RemoteGitHub{}
@@ -278,6 +279,11 @@ func (r RemoteGit) Reason(ctx context.Context, repo, branch string) (string, err
 // ChangedFiles implements BranchFiles.
 func (r RemoteGit) ChangedFiles(ctx context.Context, repo, branch string) ([]string, error) {
 	return ask[[]string](ctx, r.q, model.RunnerJobGitReadFiles, gitInput{Repo: repo, Branch: branch})
+}
+
+// MergedFiles implements MergeFiles.
+func (r RemoteGit) MergedFiles(ctx context.Context, repo, commit string) ([]string, error) {
+	return ask[[]string](ctx, r.q, model.RunnerJobGitReadMergeFiles, stateInput{Repo: repo, Rev: commit})
 }
 
 // DiffSize implements BranchSize.

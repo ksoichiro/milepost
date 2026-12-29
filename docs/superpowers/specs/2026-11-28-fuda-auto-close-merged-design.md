@@ -130,8 +130,9 @@ For each merged change the evaluation reads two things. The first match decides.
 documentation change meant it. A line for an earlier head does not match and
 counts as no line.
 
-On a Remote Runner the files of a `local-merge` change cannot be read after the
-merge yet, so such a task stays open.
+On a Remote Runner the files of a `local-merge` change are read by a job on the
+runner that holds the repository. When it is offline or too old to know the job,
+the files are unknown.
 
 ## 6. The completion record
 
