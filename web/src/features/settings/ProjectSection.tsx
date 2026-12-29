@@ -420,6 +420,24 @@ export function ProjectSection({ project }: { project: Project }) {
         <label className={styles.inline}>
           <input
             type="checkbox"
+            // Servers that predate the setting omit it, and the default is off.
+            checked={project.auto_close_merged ?? false}
+            disabled={update.isPending}
+            onChange={(changed) => update.mutate({ auto_close_merged: changed.target.checked })}
+          />
+          Close finished tasks automatically
+        </label>
+        <small className={styles.hint}>
+          Moves a task to Done, ends its session and removes its worktree when the work is merged or
+          produced nothing to merge, and the agent recorded that nothing is left for you. A code
+          change also needs a passing verification result. The Agent tab says why a task stayed
+          open.
+        </small>
+      </div>
+      <div className={styles.field}>
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
             // Servers that predate the setting omit it, and the default is on.
             checked={project.merged_review_enabled ?? true}
             disabled={update.isPending}

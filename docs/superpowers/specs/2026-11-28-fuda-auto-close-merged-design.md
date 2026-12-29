@@ -1,216 +1,207 @@
-# fuda: close tasks whose work an agent merged itself
+# Close finished tasks that ask nothing of the owner
 
-Status: draft, 2026-11-28. Builds on `2026-11-23-fuda-gated-auto-merge-design.md`
-(the finish job, the verification line, `model.ClassifyChange`) and
-`2026-11-02-fuda-agent-merge-only-design.md` (Merge without finishing). This is
-a design only. The implementation is split into tasks (section 9).
+Status: accepted, 2026-12-29 (first draft 2026-11-28). Builds on
+`2026-11-23-fuda-gated-auto-merge-design.md` (the finish job, the verification
+line, `model.ClassifyChange`) and `2026-11-02-fuda-agent-merge-only-design.md`
+(Merge without finishing).
+
+The draft covered only tasks whose work an agent merged. The accepted version
+adds tasks that produced nothing to merge (research, registering tasks), looks
+at sessions that are idle and not only at stopped ones, and asks for a
+completion record from the agent.
 
 ## 1. Goal
 
 When an agent merges its own work (`gh pr merge` for `pr`, `git merge --no-ff`
-for `local-merge`), the task stays In Progress until the owner presses Merge and
-finish. The gated auto-merge does not help: it only evaluates open candidates,
-and a task with none ends as "nothing to merge" (`autoMerge` in
-`internal/agent/automerge_run.go`). Recent examples are the tasks behind #431,
-#433, #434 and #436.
+for `local-merge`), or finishes work that has nothing to merge, the task stays
+In Progress until the owner finishes it. Its session and worktree stay too. The
+gated auto-merge does not help: it only looks at open candidates.
 
-The goal is to move such a task to Done by itself when nothing is left that only
-the owner can check, and to leave it open, with the reason visible, when
-something is.
+The goal is to move such a task to Done, end its session and remove its
+worktree when nothing is left for the owner, and to leave it open, with the
+reason on screen, when something is.
 
-Closing is not merging. It never touches git or GitHub, so it is safe to run
-more often than auto-merge and needs no checks of its own.
+Closing is not merging. It changes no branch that holds work and nothing on
+GitHub, so it needs no checks of its own.
 
-## 2. Decisions
+## 2. How the owner uses it
 
-- Per project, off by default, in a new setting `auto_close_merged` that sits
-  next to `auto_merge` and is independent of it (section 7). Option B (reuse
-  `auto_merge`) was rejected: the two answer different questions, "may fuda
-  merge" and "may fuda close what is already merged", and some projects want
-  only one of them.
-- "No real-device check needed" is read from two signals together (section 4):
-  the verification line of the merged head, and the change kind. Labels were
-  rejected: they add a manual step for the owner.
-- Trigger: the existing auto-merge evaluation (session end and the 5 minute
-  sweep), plus the pull request watcher's first MERGED reading (section 5).
-  Watcher only and session end only were rejected: each misses a case.
-- Waiting for `make deploy` is not a close condition (section 6).
-- The close is the finish job of "Finish without merging" (nothing to merge, no
-  status), run with its own actor `fuda-auto-close`, followed by one record
-  comment. It reuses the existing code, so worktree removal and session cleanup
-  stay in one place.
+When: once per project, and then only to see why a task stayed open.
 
-## 3. Target
+1. Open the project's Settings and turn on **Close finished tasks
+   automatically** (below the automatic merge settings). It is off by default.
+   Nothing else has to be set, and it does not depend on Automatic merge.
+2. Agents work as before. When one is finished and asks nothing, its task moves
+   to Done, the session ends and the worktree is removed. A comment by
+   `milepost-auto-close` on the task says so and lists what the decision rests
+   on.
+3. When a task stays open, open its Agent tab. A line above the conversation
+   says "Not closed automatically:" and names every condition that is not met,
+   for example "the agent recorded no completion" or "verification skipped".
+   Do what it names, or press Finish as before. The line is information only.
+   It raises no badge and no notification.
+4. To get a closed task back, move it to In Progress and start or resume a
+   session. The branch is gone when it was merged or empty, like after any
+   other finish.
 
-A task qualifies for evaluation when all of these hold:
+The setting has no effect on tasks that are waiting, done or canceled, or that
+have unmerged work. Turning it off stops the closing at once.
 
-1. **Enabled.** The project's `auto_close_merged` is on.
-2. **Task state.** `autoMergeTaskReason` is empty: the task is not done,
-   canceled or waiting, every unfinished session is `stopped`, none has an
-   `attention` mark, and at least one session ended. This is the same function
-   auto-merge uses, so a session that asked the owner something keeps its task
-   open.
-3. **Something was merged.** The task has at least one finish candidate that is
-   merged (below) and none that is still open. A task with an open candidate is
-   left to the auto-merge evaluation or to the owner, whatever the setting.
-4. **Every merged candidate qualifies** under section 4. One that does not keeps
-   the whole task open, like the finish that merges all candidates or none.
+## 3. Decisions
 
-Merged is read per integration, with the readers that Merge and finish already
-uses:
+- **A project setting, on or off.** `auto_close_merged` sits next to
+  `auto_merge` and is independent of it. Reusing `auto_merge` was rejected: "may
+  milepost merge" and "may milepost close what is finished" are different
+  questions.
+- **Close at once.** No grace period. The owner can reopen the task.
+- **Facts first, the agent's word second.** milepost works out what it can by
+  itself. The agent's completion record is required on top, and can only make
+  the result stricter. It never lets something through that the facts do not.
+- **Unknown means keep.** What cannot be read or decided keeps the task open.
+- **The strictest change decides.** With several merged changes, one that does
+  not qualify keeps the whole task open.
+- **No AI review of the final report.** It could be added later, and then only
+  as one more reason to keep a task open.
+- **The close is "Finish without merging"**, run by the actor
+  `milepost-auto-close`, followed by one record comment. Session cleanup and
+  worktree removal stay in one place.
+- **Production deploys are not a condition** (section 7).
 
-| Integration | Merged means | Head for the verification line |
+## 4. Conditions
+
+All of them must hold.
+
+| # | Condition | Kept when |
 | --- | --- | --- |
-| `pr` | GitHub says `MERGED` (`m.github().View`, as `isMergedSessionPR`). The watcher's stored state is not trusted alone, because it lags. | The pull request's head commit. |
-| `local-merge` | `branchIsMerged` on the recorded branch (stage `merged` or `pushed`). | `Merge.Tip`, the tip that was merged. |
+| 1 | The project has the setting on | It is off or the project is archived |
+| 2 | The task is open | It is done, canceled or waiting |
+| 3 | Its sessions are at rest | One is not idle, stopped or ended, has an attention mark, waits for a planned resume, or has a message that was not delivered. No session at all also keeps the task |
+| 4 | The work was not merged by the owner | The owner pressed Merge for one of the changes |
+| 5 | Nothing is unmerged | An open pull request, a pull request closed without merging, a branch with commits that are not merged, or a worktree with changes |
+| 6 | Nothing is open in the task | The description has an unanswered blank (`refine.FindBlanks`), or the task has the label `needs-device-check` |
+| 7 | Every merged change qualifies | See section 5 |
+| 8 | The agent recorded completion | See section 6 |
 
-A pull request the owner or someone else created is not a session candidate
-(`belongsTo`) and is not looked at.
+An idle session is included because an agent that has finished its turn stays
+idle for up to the idle timeout, and that is the usual state of finished work.
+A session that the idle timeout stopped counts like any stopped one. Being idle
+or stopped is not taken as a sign of completion: only the record is.
 
-## 4. Telling "needs the owner" from "does not"
+What is merged is read again for each evaluation:
 
-For each merged candidate the evaluation reads two things.
+| Integration | Merged means | Merged head |
+| --- | --- | --- |
+| `pr` | GitHub says `MERGED` for every pull request of the task's sessions. The watcher's stored state lags and is not used. | The pull request's head commit |
+| `local-merge` | The recorded branch reads as merged | The tip that was merged |
 
-**Verification result.** The same `verdictFor` as gate 8, called with the merged
-head: the newest `Verification: pass|fail|skip <sha>` line in a comment by the
-task's own agent whose SHA equals that head (case-insensitive). The rules for
-who may write it and the exact SHA match stay as they are, so a result is never
-reused for another head. The skill writes `skip` whenever a real-device aspect
-is involved (the installed PWA on a real phone, Web Push, IME input, a real
-claude or codex, a real GitHub account, production data), so `skip` is how an
-agent says "the owner still has to look".
+A pull request recorded on the task that belongs to none of its sessions keeps
+the task open unless it is merged, because milepost cannot tell what it is for.
 
-**Change kind.** `model.ClassifyChange` over the changed files. The files are
-read from `gh pr diff --name-only` for `pr` (it works for a merged pull request)
-and from `git diff --name-only <merge commit>^1 <merge commit>` for
-`local-merge`, the same place `describeCandidate` reads them from before a merge.
-`model.MatchInstructionPaths` is applied to the same list.
+**Nothing to merge.** Every session has a branch from its start, so a task that
+produced nothing still has one. A branch whose tip is the commit the session
+started from holds no work and is ignored. A task with only such branches and no
+pull request has nothing to merge and passes conditions 5 and 7.
 
-The rule, evaluated in this order. The first match decides.
+**Worktrees.** For every unfinished session whose worktree is still there,
+the branch must point at the start commit or at a merged head, and the working
+tree must have no changed or untracked files compared with it. This catches work
+committed after the merge.
+
+## 5. Merged changes
+
+For each merged change the evaluation reads two things. The first match decides.
+
+- The verification line of the merged head (`verdictFor`, the same as gate 8 of
+  the automatic merge).
+- The changed files, from the pull request or from
+  `git diff --name-only <merge>^1 <merge>`.
 
 | # | Condition | Result |
 | --- | --- | --- |
 | 1 | Verification is `fail` | Keep. The merged work is known to be broken. |
-| 2 | Verification is `skip` | Keep. The agent asked for a real-device check. |
-| 3 | Any file matches an instruction path | Keep. The owner confirmed the merge, but what agents are told changed, so the owner closes it. This mirrors gate 3. |
-| 4 | Verification is `pass` | Close. |
-| 5 | Change kind is documentation only or tests only | Close, with no verification line needed. The same basis as stage 1 of auto-merge. |
-| 6 | Anything else (no line, code change) | Keep. What is unknown is not let through. |
+| 2 | Verification is `skip` | Keep. The agent asks the owner to look. |
+| 3 | The files are unknown | Keep. |
+| 4 | A file matches an instruction path | Keep. What agents are told changed, so the owner closes the task. |
+| 5 | Verification is `pass` | Close. |
+| 6 | Documentation or tests only | Close. No verification line is needed. |
+| 7 | Anything else | Keep. |
 
-Notes:
+`fail` and `skip` come before the change kind: an agent that wrote `skip` on a
+documentation change meant it. A line for an earlier head does not match and
+counts as no line.
 
-- The comparison uses the head at merge time. For `pr` that is the `headRefOid`
-  that `gh pr view` returns while the evaluation runs, not the watcher's stored
-  `HeadSHA`, which may be older than the final push. A line written for an
-  earlier head then fails to match and the task is kept, which is the safe
-  direction.
-- Rows 1 and 2 outrank 5: an agent that wrote `skip` on a documentation change
-  meant it.
-- A candidate whose files or head cannot be read counts as row 6.
-- Size limits do not apply: nothing is merged here.
+On a Remote Runner the files of a `local-merge` change cannot be read after the
+merge yet, so such a task stays open.
 
-## 5. Trigger and relation to auto-merge
+## 6. The completion record
 
-Two triggers, one evaluation:
-
-- **Session end and the 5 minute sweep.** `AutoMergeTasks` today lists tasks
-  with a stopped task session in a project whose `auto_merge` is not `off`. It
-  lists them when `auto_merge` is not `off` **or** `auto_close_merged` is on.
-  `local-merge` has no watcher, so the sweep is its only trigger and a merge by
-  the agent is noticed within `AutoMergeSweepInterval`.
-- **The watcher's first MERGED reading.** `Watcher.react` already notices
-  "newly MERGED" (`internal/prwatch/react.go`). It also asks the agent manager to
-  evaluate the pull request's task, through a narrow callback in the style of
-  `PRRerunner`, so a `pr` merge does not wait for the next sweep. The callback
-  only starts the same `goAutoMerge`, which takes the per-task lock and skips a
-  second concurrent run. A session still running at that moment is skipped by
-  gate 2, and the session-end trigger picks the task up.
-
-The evaluation is `AutoMergeTask` with two changes:
-
-- Gate 1 of auto-merge ("auto-merge is off") no longer ends the evaluation when
-  `auto_close_merged` is on. Auto-merge steps are skipped and only the close
-  evaluation runs.
-- Where `autoMerge` returns "nothing to merge", it runs the close evaluation
-  instead (when enabled). A task with open candidates never reaches it.
-
-The two share the lock (`am.take`) and the `needs_you` plumbing, so a close and
-an auto-merge of one task can never run at once. They use different actors
-(`fuda-auto-merge` merges, `fuda-auto-close` closes), so the activity and any
-later sampling view tell them apart.
-
-The result type gains an outcome `AutoMergeClosed`, and a kept task reports
-`AutoMergeSkipped` with the reason (section 8). A task is not marked
-`needs_you`: keeping a task open for a real-device check is the normal flow, not
-a failure.
-
-## 6. Production deploy is not a condition
-
-`make deploy` stays manual and fuda has no way to know it finished
-(`2026-11-23-fuda-gated-auto-merge-design.md`, section 7). Done after the merge
-does not hide the pending deploy: a merged but unpushed branch shows in the
-Branches graph. An owner who wants the task to stay open until the deploy has the
-project setting off, or the agent can write `Verification: skip` with the deploy
-as the thing to check. Option B (wait for the deploy) would need a push or deploy
-signal that does not exist and is not built here.
-
-## 7. Setting, API and screen
-
-- A column `projects.auto_close_merged` (boolean, default false), migration
-  `00061_project_auto_close_merged.sql` (renumber on merge if taken).
-- `Project`, `CreateProjectInput` and `UpdateProjectInput` get
-  `auto_close_merged` (`bool`, and a `*bool` in the update input like the other
-  optional fields). The OpenAPI file `web/openapi.json` is regenerated.
-- The project settings screen gets a checkbox "Close tasks whose work the agent
-  merged itself" next to the auto-merge selector, with a one line help text that
-  names the rule: closed only when the verification says pass, or when the change
-  is documentation or tests only.
-- The `fuda project` CLI and the MCP project tools show and set the field where
-  they already do so for `auto_merge`.
-- Exports and snapshots include the field like the other project settings.
-
-## 8. Record and showing why a task stayed open
-
-**Closed.** One task comment by `fuda-auto-close`, written after the finish job,
-which already writes its own comment and status change under the same actor:
+The agent writes one line in a comment on its task, as the last thing it does:
 
 ```
-Closed automatically: the agent merged its work itself and nothing is left for
-the owner to check.
-- <pull request URL or branch>: merged at <merge commit or head>, <kind>,
-  verification `<line>` (or "no verification line, documentation only")
+Completion: done
+Completion: needs-owner <what the owner has to do or decide>
 ```
 
-**Kept.** No comment, because this is the common case and a comment on every
-sweep would be noise. The reason is shown where the owner already looks for
-candidates: the Agent tab's finish area lists each merged candidate with the
-same reason text style as the auto-merge candidates, for example
-`Not closed automatically: verification skipped (`Verification: skip 3d0ed1f`),
-the owner checks it` or `... no verification result for the merged head`. The
-server computes it in the finish candidate reading next to `AutoMergeEval`, so
-the web UI needs only a new line, not new logic. When the evaluation moves from
-keep to close or the other way, nothing else changes.
+`done` means that the work the task asks for is complete and that nothing is
+asked of the owner: no permission, no answer, no look, no manual step.
 
-A merged candidate is listed there only while the task is not done.
+- Only a comment by the agent of one of the task's sessions counts, like the
+  verification line.
+- The newest record wins. `needs-owner` keeps the task open and its text is
+  shown as the reason.
+- A record does not count when the owner wrote to a session of the task after
+  it, or when a session was started after it. The new request is not covered
+  by what the agent said before.
 
-## 9. Not covered, and implementation tasks
+`make deploy` and a push of `main` are not requests to the owner in this sense
+(section 7).
 
-Not covered: closing a task whose work the owner merged by hand, closing on a
-push or deploy signal, closing tasks without any recorded branch or pull
-request, and a revert of the close (the owner moves the task back by hand, as
-for any status).
+## 7. Production deploy is not a condition
 
-Implementation tasks, in order (each its own fuda task):
+`make deploy` stays manual and milepost has no way to know it finished. A merged
+but unpushed branch still shows in the Branches graph. An agent for whose work
+the deploy matters writes `Completion: needs-owner`, and the task stays open.
 
-1. Setting: column, model, store, API, OpenAPI, CLI and MCP, settings screen,
-   export. The evaluation does not use it yet.
-2. Evaluation: the merged readers for both integrations, section 4 as a pure
-   function with a table test, the kept-reason text in the finish candidates.
-   Dry run, visible to the owner, no close yet.
-3. Close: the `AutoMergeTasks` change, the evaluation wired into
-   `AutoMergeTask`, the finish job with actor `fuda-auto-close`, the record
-   comment, the `AutoMergeClosed` outcome.
-4. Watcher trigger: the callback from `Watcher.react`, with a test that a first
-   MERGED reading starts one evaluation and a repeated one does not.
-5. Docs: the Web UI guide (`docs/web-ui.md`) and the agent-facing usage text
-   that describes the finish flow.
+## 8. When it runs
+
+- **A session ends or becomes idle.**
+- **The 5 minute sweep.** `local-merge` has no watcher, and a record can be
+  written at any time.
+- **The pull request watcher reads MERGED for the first time.** A `pr` merge
+  does not wait for the next sweep.
+
+All of them start the same evaluation of one task. It is skipped while the
+automatic merge evaluates the task, and the lock of a finish keeps the two from
+closing it at once. The automatic merge goes first, where it applies. The conditions are read again right before the close.
+A start during another evaluation of the same task makes that one look again
+when it is done, because it may have read the task before the change.
+
+## 9. API and screen
+
+- `projects.auto_close_merged` (boolean, default false), in `Project`, its create
+  and update inputs, exports, `milepost project show` and
+  `milepost project update --auto-close-merged`.
+- `GET /api/v1/tasks/{id}/auto-close` returns `enabled`, `close`, `reasons` and
+  `basis`. With the setting off, or for a task that is not open, it answers
+  `enabled: false` without reading GitHub or git.
+- Project Settings: the checkbox of section 2.
+- Agent tab: the line of section 2. It is shown only when the evaluation says
+  keep and at least one session exists. While a session is working it is hidden,
+  since "a session is running" tells the owner nothing.
+
+**The record comment**, by `milepost-auto-close`:
+
+```
+Closed automatically: the work is finished and nothing is left for the owner.
+- <pull request or branch>: merged at <head>, <kind>, `<verification line>`
+- Nothing to merge: no branch or pull request holds work
+- Completion record: `Completion: done` by <agent>
+```
+
+A kept task gets no comment and no attention mark: it is the normal case, and
+the sweep would repeat it.
+
+## 10. Not covered
+
+Closing a task whose work the owner merged by hand, closing on a push or deploy,
+tasks without any agent session, and undoing a close.

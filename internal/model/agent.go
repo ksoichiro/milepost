@@ -31,6 +31,8 @@ const (
 	AttentionAutoMergeFailed = "Auto-merge failed"
 	// The verification result of a code change says fail (stage 2).
 	AttentionAutoMergeVerification = "Auto-merge verification failed"
+	// Closing a finished task automatically failed.
+	AttentionAutoCloseFailed = "Automatic close failed"
 )
 
 // How a session was started.
@@ -77,7 +79,7 @@ type AgentSession struct {
 	FinishedAt     *time.Time `json:"finished_at"`
 	ResumeAt       *time.Time `json:"resume_at" doc:"When the server resumes the session after the usage limit or a failed sign-in, null when none is pending or auto resume is off"`
 	ResumeKind     string     `json:"resume_kind" required:"false" enum:"usage_limit,sign_in," doc:"Why the session is waiting to resume: usage_limit or sign_in; empty when no resume is pending"`
-	Attention      string     `json:"attention" doc:"Why milepost stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise"`
+	Attention      string     `json:"attention" doc:"Why milepost stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed, Auto-merge failed or Automatic close failed; empty otherwise"`
 	// RunnerID is empty while a start waits for a runner to take it.
 	RunnerID string `json:"runner_id" required:"false" doc:"The runner the session is on: local for the server's own machine, empty while the start waits for a runner"`
 	// Runner and RunnerWait are filled by the server when one session is read.

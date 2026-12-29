@@ -25,14 +25,17 @@ type finishPlan struct {
 	Tips map[string]string `json:"tips,omitempty"`
 	// Records are set for an auto-merge, for the comment after it.
 	Records []autoMergeRecord `json:"records,omitempty"`
+	// Closed is the record comment of an automatic close.
+	Closed string `json:"closed,omitempty"`
 }
 
-// The comments that end a finish, a merge and an auto-merge, and the one about a
-// worktree that could not be removed later, begin with these.
+// The comments that end a finish, a merge, an auto-merge and an automatic close,
+// and the one about a worktree that could not be removed later, begin with these.
 const (
 	finishedComment   = "Finished with agent sessions"
 	mergedComment     = "Merged "
 	autoMergedComment = "Auto-merged at "
+	closedComment     = "Closed automatically"
 	keptComment       = "Kept the worktree on its runner: "
 )
 
@@ -183,9 +186,16 @@ func (m *Manager) resumeFinish(ctx context.Context, job *model.AgentJob) error {
 			if len(plan.Records) > 0 && !written(autoMergedComment) {
 				_ = m.recordAutoMerge(withoutWork(bg), id, d, plan.Method, plan.Records)
 			}
+			if plan.Closed != "" && !written(closedComment) {
+				_ = m.recordAutoClose(withoutWork(bg), id, plan.Closed)
+			}
 		case len(plan.Records) > 0:
 			if _, err := m.runAutoMerge(bg, id, d, plan, job); err != nil {
 				slog.Error("go on with an auto-merge", "job", job.ID, "err", err)
+			}
+		case plan.Closed != "":
+			if _, err := m.runAutoClose(bg, id, d, plan.Closed, job); err != nil {
+				slog.Error("go on with an automatic close", "job", job.ID, "err", err)
 			}
 		default:
 			_, _ = m.runFinishJob(bg, job.Actor, id, d, plan.ToMerge, plan.Merged, plan.Status, plan.Method, job)

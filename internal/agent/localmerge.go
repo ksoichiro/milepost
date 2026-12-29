@@ -152,7 +152,12 @@ func (g GitMerger) ChangedFiles(ctx context.Context, repo, branch string) ([]str
 	if err != nil {
 		return nil, err
 	}
-	out, code, err := g.run(ctx, repo, "diff", "--name-only", "-z", main+"...refs/heads/"+branch)
+	return g.diffNames(ctx, repo, main+"...refs/heads/"+branch)
+}
+
+func (g GitMerger) diffNames(ctx context.Context, repo string, args ...string) ([]string, error) {
+	args = append([]string{"diff", "--name-only", "-z"}, args...)
+	out, code, err := g.run(ctx, repo, append(args, "--")...)
 	if err != nil {
 		return nil, err
 	}
@@ -166,6 +171,23 @@ func (g GitMerger) ChangedFiles(ctx context.Context, repo, branch string) ([]str
 		}
 	}
 	return files, nil
+}
+
+// MergeFiles is implemented by a LocalGit that can list the files a merge
+// brought into the main branch, which ChangedFiles cannot tell any more once
+// the branch is merged.
+type MergeFiles interface {
+	// MergedFiles returns the paths that differ between the first parent of
+	// the merge commit and the merge commit.
+	MergedFiles(ctx context.Context, repo, commit string) ([]string, error)
+}
+
+var _ MergeFiles = GitMerger{}
+
+func (g GitMerger) MergedFiles(ctx context.Context, repo, commit string) ([]string, error) {
+	// A rename counts as both of its paths, so moving a file out of a place
+	// that matters does not hide it.
+	return g.diffNames(ctx, repo, "--no-renames", commit+"^1", commit)
 }
 
 // DiffSize measures the change of branch against the main branch from

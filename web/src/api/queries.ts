@@ -77,6 +77,7 @@ export const queryKeys = {
   agentJob: (id: string) => ["agent-job", id] as const,
   offlineConflict: (taskId: string, seq: number) => ["offline-conflict", taskId, seq] as const,
   finishCandidates: (taskId: string) => ["task", taskId, "finish-candidates"] as const,
+  autoClose: (taskId: string) => ["task", taskId, "auto-close"] as const,
 };
 
 // The store hides finished tasks unless the query itself talks about
@@ -1000,6 +1001,22 @@ export function useFinishCandidates(taskId: string, enabled: boolean) {
           signal,
         }),
       ).candidates ?? [],
+    enabled,
+  });
+}
+
+// Asks git and GitHub when the project closes finished tasks, so it is only
+// enabled while the answer is shown.
+export function useAutoClose(taskId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.autoClose(taskId),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/tasks/{id}/auto-close", {
+          params: { path: { id: taskId } },
+          signal,
+        }),
+      ),
     enabled,
   });
 }

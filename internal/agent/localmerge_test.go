@@ -476,6 +476,29 @@ func TestGitMergerChangedFiles(t *testing.T) {
 	}
 }
 
+func TestGitMergerMergedFiles(t *testing.T) {
+	gitEnv(t)
+	repo := newGitRepo(t)
+	gitIn(t, repo, "mv", "base.txt", "old.txt")
+	gitIn(t, repo, "commit", "-q", "-m", "name")
+	gitIn(t, repo, "checkout", "-q", "-b", "feature")
+	gitIn(t, repo, "mv", "old.txt", "new.txt")
+	gitIn(t, repo, "commit", "-q", "-m", "move")
+	gitIn(t, repo, "checkout", "-q", "main")
+	commitFile(t, repo, "other.txt")
+	gitIn(t, repo, "merge", "-q", "--no-ff", "-m", "merge", "feature")
+	merge := strings.TrimSpace(gitIn(t, repo, "rev-parse", "HEAD"))
+
+	// A move counts as both paths, and what main got meanwhile does not count.
+	got, err := agent.GitMerger{}.MergedFiles(t.Context(), repo, merge)
+	if err != nil || !slices.Equal(got, []string{"new.txt", "old.txt"}) {
+		t.Errorf("files = %v, %v", got, err)
+	}
+	if _, err := (agent.GitMerger{}).MergedFiles(t.Context(), repo, "0123456789012345678901234567890123456789"); err == nil {
+		t.Error("no error for an unknown commit")
+	}
+}
+
 func TestGitMergerMasterBranch(t *testing.T) {
 	t.Parallel()
 	repo := newGitRepo(t)

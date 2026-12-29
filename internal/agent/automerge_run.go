@@ -61,11 +61,14 @@ type AutoMergeResult struct {
 // starts over (its notice may then be written once more).
 type autoMergeState struct {
 	mu sync.Mutex
-	// ctx is the server's; set by RunAutoMerger. Without it the session-end
-	// trigger does nothing.
+	// ctx is the server's; set by RunAutoMerger. Without it the triggers
+	// besides the sweep do nothing.
 	ctx context.Context
-	// busy holds the tasks being evaluated, by task ID.
+	// busy holds the tasks being evaluated, by task ID, and by closeKey for
+	// the automatic close.
 	busy map[string]struct{}
+	// again holds the busy keys asked for once more meanwhile.
+	again map[string]struct{}
 	// waits holds the tasks waiting on the main checkout, by task ID.
 	waits map[string]autoMergeWait
 	now   func() time.Time
@@ -86,6 +89,24 @@ func (s *autoMergeState) clock() time.Time {
 	return now()
 }
 
+// background is the context of evaluations no caller waits for, nil when the
+// server does not run any.
+func (s *autoMergeState) background() context.Context {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ctx == nil || s.ctx.Err() != nil {
+		return nil
+	}
+	return s.ctx
+}
+
+func (s *autoMergeState) isBusy(taskID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.busy[taskID]
+	return ok
+}
+
 func (s *autoMergeState) take(taskID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -103,6 +124,39 @@ func (s *autoMergeState) release(taskID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.busy, taskID)
+	delete(s.again, taskID)
+}
+
+// takeOrAsk is take, and asks the holder to look again when it fails. Both are
+// one step, so the holder cannot let go in between and miss it.
+func (s *autoMergeState) takeOrAsk(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.busy[key]; ok {
+		if s.again == nil {
+			s.again = map[string]struct{}{}
+		}
+		s.again[key] = struct{}{}
+		return false
+	}
+	if s.busy == nil {
+		s.busy = map[string]struct{}{}
+	}
+	s.busy[key] = struct{}{}
+	return true
+}
+
+// releaseUnlessAsked lets go of key and returns true, or keeps it and returns
+// false when the holder was asked to look again.
+func (s *autoMergeState) releaseUnlessAsked(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.again[key]; ok {
+		delete(s.again, key)
+		return false
+	}
+	delete(s.busy, key)
+	return true
 }
 
 // wait records that the task waits on the main checkout and reports whether
@@ -163,15 +217,14 @@ func (m *Manager) SweepAutoMerge(ctx context.Context) {
 	for _, id := range ids {
 		m.goAutoMerge(ctx, id)
 	}
+	m.sweepAutoClose(ctx, ids)
 }
 
 // autoMergeAfterExit evaluates the task of a session whose host just exited
 // (design section 6: evaluation runs when a session ends).
 func (m *Manager) autoMergeAfterExit(sessionID string) {
-	m.am.mu.Lock()
-	ctx := m.am.ctx
-	m.am.mu.Unlock()
-	if ctx == nil || ctx.Err() != nil {
+	ctx := m.am.background()
+	if ctx == nil {
 		return
 	}
 	ids, err := m.st.AutoMergeTasks(ctx, sessionID)
@@ -202,7 +255,10 @@ func (m *Manager) goAutoMerge(ctx context.Context, id model.DisplayID) {
 		}
 		if res.Outcome != AutoMergeSkipped {
 			slog.Info("auto-merge", "task", id.String(), "outcome", res.Outcome, "reason", res.Reason)
+			return
 		}
+		// Nothing for the auto-merge to do, so the work may be merged already.
+		m.autoCloseLogged(ctx, id)
 	}()
 }
 

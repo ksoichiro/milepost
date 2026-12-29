@@ -227,6 +227,10 @@ type finishCandidatesOutput struct {
 	}
 }
 
+type autoCloseOutput struct {
+	Body agent.AutoClose
+}
+
 type finishInput struct {
 	Actor string `header:"X-Milepost-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
@@ -841,6 +845,26 @@ func (s *server) registerAgent(api huma.API) {
 			out := &finishCandidatesOutput{}
 			out.Body.Candidates = c
 			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "get-task-auto-close", Method: http.MethodGet,
+		Path: "/api/v1/tasks/{id}/auto-close", Summary: "Say whether a task would be closed automatically and why not", Tags: tags,
+		Description: "Evaluates the conditions of the project setting auto_close_merged now, asking git and GitHub, and " +
+			"changes nothing. With the setting off or for a closed task it answers enabled: false without asking them."},
+		func(ctx context.Context, in *finishCandidatesInput) (*autoCloseOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			res, err := m.AutoClose(ctx, id)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &autoCloseOutput{Body: *res}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "finish-task-agent-sessions", Method: http.MethodPost,

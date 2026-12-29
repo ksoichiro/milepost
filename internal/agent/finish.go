@@ -429,7 +429,7 @@ func (m *Manager) checkNoOpenLeft(ctx context.Context, d *model.TaskDetail, toMe
 	}
 	var left []string
 	for _, c := range cands {
-		if c.State == "OPEN" && !slices.Contains(toMerge, c.URL) {
+		if c.State == "OPEN" && !slices.Contains(toMerge, c.URL) && !leavesEmptyBranch(ctx, d, c.URL) {
 			left = append(left, c.URL)
 		}
 	}

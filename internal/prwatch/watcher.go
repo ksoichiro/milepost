@@ -33,6 +33,9 @@ type Watcher struct {
 	rerunner agent.PRRerunner
 	// client is nil without Remote Runners.
 	client func(ctx context.Context, taskID string) (agent.PRClient, error)
+	// merged is told the task of a pull request seen merged for the first time;
+	// nil when nobody asked.
+	merged func(taskID string)
 	// ticked is the time of the last Tick, which only Tick uses.
 	ticked time.Time
 
@@ -51,6 +54,12 @@ func New(ctx context.Context, st *store.Store, c agent.PRChecker, now func() tim
 // now, which pauses the watch. Call it before Run.
 func (w *Watcher) SetClient(f func(ctx context.Context, taskID string) (agent.PRClient, error)) {
 	w.client = f
+}
+
+// OnMerged sets what is told the task of a pull request that is seen merged for
+// the first time, also with reactions off. Call it before Run.
+func (w *Watcher) OnMerged(f func(taskID string)) {
+	w.merged = f
 }
 
 // clientFor returns what to ask about pr.
@@ -213,6 +222,9 @@ func (w *Watcher) checkThen(ctx context.Context, pr model.PullRequest, backgroun
 				slog.Warn("record pull request check", "url", pr.URL, "err", err)
 			}
 			return nil
+		}
+		if w.merged != nil && c.State == model.PRStateMerged && (pr.State == nil || *pr.State != model.PRStateMerged) {
+			w.merged(pr.TaskID)
 		}
 		if w.sender == nil {
 			return nil

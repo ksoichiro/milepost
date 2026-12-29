@@ -435,3 +435,27 @@ func TestReactNoHoldWhenWatchingOff(t *testing.T) {
 		t.Errorf("hold = %v, want none while watching is off", r.HoldUntil)
 	}
 }
+
+func TestOnMergedIsToldOnceAlsoWithoutReactions(t *testing.T) {
+	st := openStore(t)
+	linkPRs(t, st, 1)
+	merged := open()
+	merged.State = model.PRStateMerged
+	f := &fakeChecker{results: map[string]result{prURL(1): {c: open()}}}
+	now := time.Now()
+	w := newWatcher(t, st, f, func() time.Time { return now })
+	var told []string
+	w.OnMerged(func(taskID string) { told = append(told, taskID) })
+	w.Tick(t.Context())
+	if len(told) != 0 {
+		t.Fatalf("told %v about an open pull request", told)
+	}
+	f.results[prURL(1)] = result{c: merged}
+	for range 2 {
+		now = now.Add(time.Minute)
+		w.Tick(t.Context())
+	}
+	if want := loadPRs(t, st)[1].TaskID; len(told) != 1 || told[0] != want {
+		t.Errorf("told %v, want [%s]", told, want)
+	}
+}

@@ -284,6 +284,35 @@ func TestRemoteFinishIsRecordedOnce(t *testing.T) {
 	}
 }
 
+// An automatic close goes on after a restart, before and after its finish was
+// written, and leaves one record.
+func TestAutoCloseGoesOnAfterRestart(t *testing.T) {
+	t.Parallel()
+	for _, finished := range []bool{false, true} {
+		t.Run(map[bool]string{false: "before", true: "after"}[finished]+" the finish", func(t *testing.T) {
+			t.Parallel()
+			r, _, _, _, stop := runningSession(t, false)
+			job, err := r.st.CreateAgentJob(t.Context(), AutoCloseActor, run1(), model.AgentJobFinish, nil, "")
+			r.must(err)
+			r.must(r.st.SaveAgentJobPlan(t.Context(), job.ID, finishPlan{Closed: closedComment + ": test"}))
+			if finished {
+				_, err = r.st.AddComment(t.Context(), AutoCloseActor, run1(), model.CreateCommentInput{Body: finishedComment + "."})
+				r.must(err)
+			}
+			stop()
+			r.newServer()
+			r.start()
+			if job := r.ended(model.AgentJobFinish); job.State != model.AgentJobSucceeded {
+				t.Fatalf("job = %+v", job)
+			}
+			eventually(t, "record", func() bool { n, _ := r.comments(closedComment); return n == 1 })
+			if n, _ := r.comments(finishedComment); n != 1 {
+				t.Errorf("%d finish comments, want one", n)
+			}
+		})
+	}
+}
+
 func TestRemoteMergeFailsAfterItsRequest(t *testing.T) {
 	t.Parallel()
 	r, m, _, _, stop := runningSession(t, true)

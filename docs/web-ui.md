@@ -434,6 +434,27 @@ hours, a manual "off" of auto start still stops everything, and a start that
 failed is tried again only in the next hours. The box can be ticked only while
 the one above it is on. Untick it to go back to the hours only.
 
+"Close finished tasks automatically" (off by default) moves a task to Done when
+its work is finished and nothing is left for you. Turn it on once per project. It does not
+depend on "Automatic merge" and changes nothing for tasks that wait for you.
+
+1. An agent works as usual, merges its own work (or makes no branch at all) and
+   leaves a completion record, a comment that begins with `Completion: done`.
+2. When the agent is idle, milepost checks the task. If every condition holds,
+   it ends the sessions, removes the worktrees and moves the task to Done, like
+   "Finish without merging". A comment by `milepost-auto-close` lists what the
+   decision rests on.
+3. When something is missing, the task stays open and its Agent tab shows "Not
+   closed automatically:" with every reason, for example a verification that was
+   skipped, uncommitted changes or a pull request you merged yourself. Do what
+   it names, or finish the task by hand as before. The line raises no badge and
+   sends no notification.
+4. To get a closed task back, move it to In Progress and start or resume a
+   session.
+
+A task is also kept when milepost cannot read something it needs. Deploying to
+production is not a condition, so a closed task may not be deployed yet.
+
 "Review merges in the Merged view" (on by default) shows or hides the Merged
 view and its Unreviewed merges badge for the project.
 

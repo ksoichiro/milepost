@@ -1004,6 +1004,9 @@ export const handlers = [
     } satisfies Schemas["AgentRateLimit"]),
   ),
   // No background job unless a test says so.
+  http.get("*/api/v1/tasks/:id/auto-close", () =>
+    HttpResponse.json({ enabled: false, close: false, reasons: [], basis: [] }),
+  ),
   http.get("*/api/v1/agent-jobs", () => HttpResponse.json({ items: [] })),
   http.get("*/api/v1/projects", () =>
     HttpResponse.json(projects.filter((candidate) => candidate.archived_at === null)),

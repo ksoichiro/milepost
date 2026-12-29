@@ -1416,6 +1416,64 @@ func (s *Store) AutoMergeTasks(ctx context.Context, sessionID string) ([]model.D
 	return out, err
 }
 
+// AutoCloseTasks returns the open tasks the automatic close looks at: those
+// with a task session at rest in a project that closes finished tasks, ordered
+// by project and number. A sessionID other than "" narrows it to that session's
+// task. Whether nothing is left to do is decided by the caller. Unlike
+// AutoMergeTasks it lists idle sessions and those the idle timeout stopped: the
+// agent's completion record says that the work is finished, not the end of its
+// host.
+func (s *Store) AutoCloseTasks(ctx context.Context, sessionID string) ([]model.DisplayID, error) {
+	var out []model.DisplayID
+	where, args := "", []any{string(model.AgentIdle), string(model.AgentStopped),
+		string(model.CategoryDone), string(model.CategoryCanceled), string(model.CategoryWaiting)}
+	if sessionID != "" {
+		where, args = " AND a.id = ?", append(args, sessionID)
+	}
+	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
+		out, err = queryAll(tx, `SELECT DISTINCT p.prefix, t.number FROM agent_sessions a
+			JOIN tasks t ON t.id = a.task_id
+			JOIN statuses st ON st.id = t.status_id
+			JOIN projects p ON p.id = t.project_id
+			WHERE a.kind = 'task' AND a.state IN (?, ?) AND st.category NOT IN (?, ?, ?)
+			AND p.auto_close_merged = 1 AND p.archived_at IS NULL`+where+`
+			ORDER BY p.prefix, t.number`, func(r rowScanner) (*model.DisplayID, error) {
+			var id model.DisplayID
+			return &id, r.Scan(&id.Prefix, &id.Number)
+		}, args...)
+		return err
+	})
+	return out, err
+}
+
+// TaskDisplayID returns the display ID of the task with the internal ID.
+func (s *Store) TaskDisplayID(ctx context.Context, taskID string) (model.DisplayID, error) {
+	var id model.DisplayID
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		return notFoundIfNoRows(tx.QueryRow(`SELECT p.prefix, t.number FROM tasks t JOIN projects p ON p.id = t.project_id
+			WHERE t.id = ?`, taskID).Scan(&id.Prefix, &id.Number), "task "+taskID)
+	})
+	return id, err
+}
+
+// LastOwnerMessageAt returns when the newest message was given to a session of
+// the task, the zero time when there is none.
+func (s *Store) LastOwnerMessageAt(ctx context.Context, taskID string) (time.Time, error) {
+	var at time.Time
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		var last sql.NullString
+		err := tx.QueryRow(`SELECT MAX(e.created_at) FROM agent_events e
+			JOIN agent_sessions a ON a.id = e.session_id
+			WHERE a.task_id = ? AND e.source = 'owner' AND e.type = 'user'`, taskID).Scan(&last)
+		if err != nil || !last.Valid {
+			return err
+		}
+		at, err = parseTime(last.String)
+		return err
+	})
+	return at, err
+}
+
 // priorityViewOrder is the order of the Priority view, shared by auto start
 // and auto resume so both pick work in the same sequence. It needs tasks as t
 // and projects as p.
