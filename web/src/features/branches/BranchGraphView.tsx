@@ -320,7 +320,7 @@ export function BranchGraphView({ prefix, highlight }: { prefix: string; highlig
         </p>
       )}
       {commits.length === 0 ? (
-        <p className={styles.empty}>No commits.</p>
+        !data.error && <p className={styles.empty}>No commits.</p>
       ) : (
         <ol className={styles.graph} aria-label="Commit graph">
           {commits.map((commit, i) => {

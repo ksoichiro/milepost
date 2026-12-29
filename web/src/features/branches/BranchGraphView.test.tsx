@@ -168,7 +168,7 @@ test("saysWhenTheHighlightedBranchIsNotInTheGraph", async () => {
   );
 });
 
-test("showsGitNotesAndAnEmptyGraph", async () => {
+test("showsGitErrorsWithoutClaimingTheGraphIsEmpty", async () => {
   serve({
     commits: [],
     branches: [],
@@ -179,7 +179,7 @@ test("showsGitNotesAndAnEmptyGraph", async () => {
   renderApp("/p/MOD/branches?view=graph");
 
   expect(await screen.findByText("git log failed (exit 128)")).toBeInTheDocument();
-  expect(screen.getByText("No commits.")).toBeInTheDocument();
+  expect(screen.queryByText("No commits.")).not.toBeInTheDocument();
 });
 
 test("switchesBetweenListAndGraph", async () => {
@@ -287,4 +287,11 @@ test("showsTagsAfterTheBranchLabelsOfTheirCommit", async () => {
   );
   // A tag on a commit outside the graph is not drawn.
   expect(screen.queryByLabelText("Tag old")).not.toBeInTheDocument();
+});
+
+test("showsAnEmptyGraphWithoutErrors", async () => {
+  serve({ commits: [], branches: [], unplaced: [], truncated: false, error: "" });
+  renderApp("/p/MOD/branches?view=graph");
+
+  expect(await screen.findByText("No commits.")).toBeInTheDocument();
 });

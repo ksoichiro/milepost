@@ -693,3 +693,16 @@ test("a project with Merged review off has no Merged entry points", async () => 
   expect(within(rail).queryByRole("link", { name: /^Merged/ })).toBeNull();
   expect(screen.queryByRole("link", { name: "Merged" })).toBeNull();
 });
+
+test("showsGitErrorsWithoutClaimingThereAreNoMergedChanges", async () => {
+  server.use(
+    http.get("*/api/v1/projects/:prefix/merged", () =>
+      HttpResponse.json({ repo_path: "/repo", items: [], error: "Runner studio is offline" }),
+    ),
+  );
+  renderApp("/p/MOD/branches?view=merged");
+
+  expect(await screen.findByText("Runner studio is offline")).toBeInTheDocument();
+  expect(screen.queryByText("No merged changes.")).not.toBeInTheDocument();
+  expect(screen.queryByText("No changes left to review.")).not.toBeInTheDocument();
+});

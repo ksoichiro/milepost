@@ -195,11 +195,13 @@ export function MergedView({ prefix }: { prefix: string }) {
             </p>
           )}
           {items.length === 0 ? (
-            <p className={styles.empty}>
-              {hideReviewed && (data.items?.length ?? 0) > 0
-                ? "No changes left to review."
-                : "No merged changes."}
-            </p>
+            (!data.error || (data.items?.length ?? 0) > 0) && (
+              <p className={styles.empty}>
+                {hideReviewed && (data.items?.length ?? 0) > 0
+                  ? "No changes left to review."
+                  : "No merged changes."}
+              </p>
+            )
           ) : (
             <ul className={styles.list} role="listbox" aria-label="Merged changes">
               {items.map((item, index) => {
