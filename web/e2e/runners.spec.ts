@@ -74,6 +74,7 @@ test("runners: add one, start an agent on it, wait while it is away, finish", as
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const undelivered = page.getByRole("region", { name: "Messages waiting for delivery" });
   await expect(undelivered.getByText("Also update the tests")).toBeVisible(slow);
+  await expect(page.getByRole("textbox", { name: /message/i })).toHaveValue("");
   await undelivered.getByRole("button", { name: "Withdraw Also update the tests" }).click();
   await expect(undelivered).toHaveCount(0, slow);
   machine.wakeHosts();

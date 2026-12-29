@@ -845,7 +845,9 @@ Building it settled these:
 - A waiting Refine keeps "Waiting..." on its button, and the reason with
   "Cancel" is a line under the task's header.
 - Messages that an agent on an offline runner has not taken are listed above
-  the message box, each with "Withdraw".
+  the message box, each with "Withdraw". A message leaves the box as soon as it
+  is listed, even while its send is still unanswered. When the send then fails,
+  its text and images come back to the box.
 - "Default runners" shows only when a runner on another machine is registered.
 
 ## 12. Testing

@@ -373,7 +373,8 @@ used as before. These things differ:
   still work. You can go on writing. An agent that still reaches the server
   takes your messages at once. Otherwise (the machine sleeps, say) they wait
   above the message box in the order they are delivered, and "Withdraw" removes
-  one that was not delivered. Restart and Rewind need the machine.
+  one that was not delivered. A listed message leaves the message box. If its
+  delivery fails, it comes back there with the reason. Restart and Rewind need the machine.
 - **Finish while it is offline** works. The dialog warns that commits that were
   not pushed stay on that machine. Its worktree is removed when it is back. A
   merge waits for a runner.

@@ -12,6 +12,9 @@ export type Attachment = {
   status: "uploading" | "done" | "error";
   imageId?: string;
   error?: string;
+  // Part of a message the server has, but whose delivery can still fail. It is
+  // not shown, and keeps its slot so that it can come back.
+  held?: boolean;
 };
 
 // The images attached to a message that is being written: picking, pasting and
@@ -179,6 +182,11 @@ export function useImageAttachments(upload: (file: File) => Promise<{ id: string
     setNotice(null);
   }
 
+  // Takes the attachments of a message out of the box, or puts them back.
+  function hold(sent: Set<number>, held: boolean) {
+    update((list) => list.map((item) => (sent.has(item.id) ? { ...item, held } : item)));
+  }
+
   function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     const files = Array.from(event.clipboardData.files);
     // Plain text keeps its default paste.
@@ -201,20 +209,22 @@ export function useImageAttachments(upload: (file: File) => Promise<{ id: string
     addFiles(Array.from(event.dataTransfer.files));
   }
 
+  const shown = attachments.filter((item) => item.held !== true);
   return {
-    attachments,
+    attachments: shown,
     notice,
     addFiles,
     remove,
     discard,
+    hold,
     onPaste,
     onDragOver,
     onDrop,
-    uploading: reading > 0 || attachments.some((item) => item.status === "uploading"),
+    uploading: reading > 0 || shown.some((item) => item.status === "uploading"),
     // A failed file blocks sending until it is removed, so a message never goes
     // out without an image the owner meant to include.
-    failed: attachments.some((item) => item.status === "error"),
-    imageIds: attachments.flatMap((item) => (item.imageId === undefined ? [] : [item.imageId])),
+    failed: shown.some((item) => item.status === "error"),
+    imageIds: shown.flatMap((item) => (item.imageId === undefined ? [] : [item.imageId])),
   };
 }
 
