@@ -505,6 +505,12 @@ A stop request goes to the host as a command, as now. `session.stop` is the
 fallback for a host that does not react: the runner signals a process it started
 and still recognizes by PID and start time.
 
+A host that was killed reports nothing, so with the stop request the server asks
+the runner for its live hosts. When the runner does not list the host, or
+`session.stop` has ended it, an idle session is stopped at once instead of after
+the silence of the table above, and the stop command is withdrawn so that the
+next host does not get it.
+
 ### 7.4 Merge, pull requests and cleanup
 
 `gh` operations need only a signed-in `gh`, so any runner of the project may
