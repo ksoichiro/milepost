@@ -62,10 +62,12 @@ func (m *Manager) stopHost(proc HostProcess) bool {
 	return proc.Done == nil
 }
 
-// awaitPoll notes that a host is about to start for the session.
+// awaitPoll notes that a host is about to start for the session, and ends the
+// polls the previous host left open.
 func (m *Manager) awaitPoll(sessionID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.queue.EndPolls(sessionID)
 	m.awaitingPoll[sessionID] = struct{}{}
 	delete(m.procs, sessionID)
 }

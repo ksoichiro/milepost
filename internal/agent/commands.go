@@ -60,7 +60,10 @@ type Queue struct {
 
 	mu sync.Mutex
 	// polling counts the host polls that are open now, per session.
-	polling  map[string]int
+	polling map[string]int
+	// epoch counts the EndPolls calls per session. A poll that began in an
+	// earlier epoch belongs to a host that was given up, and gets nothing.
+	epoch    map[string]int
 	sessions map[string][]*queued
 	// wake is closed and replaced when a command arrives for the session.
 	wake map[string]chan struct{}
@@ -78,7 +81,7 @@ func NewQueueWithAckTimeout(ackTimeout time.Duration) *Queue {
 	if ackTimeout <= 0 {
 		ackTimeout = defaultAckTimeout
 	}
-	return &Queue{ackTimeout: ackTimeout, sessions: map[string][]*queued{}, polling: map[string]int{}, wake: map[string]chan struct{}{}}
+	return &Queue{ackTimeout: ackTimeout, sessions: map[string][]*queued{}, polling: map[string]int{}, epoch: map[string]int{}, wake: map[string]chan struct{}{}}
 }
 
 // SetAlive installs the check that decides, when a command's wait runs out,
@@ -97,6 +100,29 @@ func (q *Queue) Polling(sessionID string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return q.polling[sessionID] > 0
+}
+
+// EndPolls ends the session's open polls without giving them a command. Called
+// before a new host starts: the server notices late, under load, that the
+// connection of the previous host is closed, and its poll would then take the
+// first command for the new host and lose it. A host that is alive after all
+// polls again and is served as before.
+func (q *Queue) EndPolls(sessionID string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.epoch[sessionID]++
+	if w, ok := q.wake[sessionID]; ok {
+		close(w)
+		delete(q.wake, sessionID)
+	}
+}
+
+// pollEpoch returns what pollFrom needs to tell whether EndPolls was called
+// since the poll began.
+func (q *Queue) pollEpoch(sessionID string) int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.epoch[sessionID]
 }
 
 // Push queues c for the session's host, giving it an ID when it has none.
@@ -241,6 +267,11 @@ func (q *Queue) dropAllExpiredLocked(now time.Time) {
 // Poll returns the session's commands that were not handed out yet, in
 // order. With none queued it waits up to wait for one, or until ctx ends.
 func (q *Queue) Poll(ctx context.Context, sessionID string, wait time.Duration) []Command {
+	return q.pollFrom(ctx, sessionID, wait, q.pollEpoch(sessionID))
+}
+
+// pollFrom is Poll for a poll that began in epoch (pollEpoch).
+func (q *Queue) pollFrom(ctx context.Context, sessionID string, wait time.Duration, epoch int) []Command {
 	q.mu.Lock()
 	q.polling[sessionID]++
 	q.mu.Unlock()
@@ -256,6 +287,11 @@ func (q *Queue) Poll(ctx context.Context, sessionID string, wait time.Duration) 
 	for {
 		q.mu.Lock()
 		q.dropAllExpiredLocked(time.Now())
+		// Nobody reads the answer of a poll that was cut off or ended.
+		if ctx.Err() != nil || q.epoch[sessionID] != epoch {
+			q.mu.Unlock()
+			return nil
+		}
 		var out []Command
 		for _, e := range q.sessions[sessionID] {
 			if !e.delivered {

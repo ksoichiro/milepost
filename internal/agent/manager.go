@@ -526,6 +526,8 @@ func (m *Manager) AppendEvents(ctx context.Context, sessionID string, evs []mode
 // commands, waiting up to wait for one. A finished session returns
 // ErrSessionFinished.
 func (m *Manager) PollCommands(ctx context.Context, sessionID string, wait time.Duration) ([]Command, error) {
+	// Read before the store calls: a new host may start while they wait.
+	epoch := m.queue.pollEpoch(sessionID)
 	a, err := m.st.GetAgentSession(ctx, sessionID)
 	if err != nil {
 		return nil, err
@@ -538,9 +540,12 @@ func (m *Manager) PollCommands(ctx context.Context, sessionID string, wait time.
 		return nil, err
 	}
 	m.mu.Lock()
-	delete(m.awaitingPoll, sessionID)
+	// A poll of the previous host says nothing about the one that starts.
+	if m.queue.pollEpoch(sessionID) == epoch {
+		delete(m.awaitingPoll, sessionID)
+	}
 	m.mu.Unlock()
-	cmds := m.queue.Poll(ctx, sessionID, wait)
+	cmds := m.queue.pollFrom(ctx, sessionID, wait, epoch)
 	// The next poll may be late on a loaded machine: measure the host's
 	// silence from the end of this one, not its start.
 	// A poll cut off by ctx may mean the host just died: say nothing then.

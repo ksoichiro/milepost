@@ -1216,6 +1216,50 @@ func TestSendAfterResumeWaitsForSlowHost(t *testing.T) {
 	}
 }
 
+// The poll of a host that exited can still be open on the server when the next
+// host starts. A message sent then is for the next host.
+func TestSendAfterResumeIsNotTakenByTheOldHostsPoll(t *testing.T) {
+	e := newStartEnv(t, 2*time.Second, nil, func(func() string) agent.Spawner {
+		return func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }
+	})
+	ctx := t.Context()
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+		ConversationID: newUUID("MOD-1"), WorktreePath: e.repo, Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := make(chan []agent.Command, 1)
+	go func() {
+		cmds, _ := e.m.PollCommands(ctx, a.ID, 10*time.Second)
+		old <- cmds
+	}()
+	waitFor(t, "the old host's poll", func() bool {
+		s, err := e.st.GetAgentSession(ctx, a.ID)
+		return err == nil && s.HostSeenAt != nil
+	})
+	time.Sleep(50 * time.Millisecond) // from the store write to the queue
+	state := model.AgentStopped
+	if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state}); err != nil {
+		t.Fatal(err)
+	}
+	sent := make(chan error, 1)
+	go func() { sent <- e.m.Send(ctx, a.ID, "hi", nil) }()
+	if cmds := <-old; len(cmds) != 0 {
+		t.Fatalf("the old host's poll took %d commands", len(cmds))
+	}
+	cmds, err := e.m.PollCommands(ctx, a.ID, 10*time.Second)
+	if err != nil || len(cmds) != 1 {
+		t.Fatalf("the new host's poll = %+v, %v; want the message", cmds, err)
+	}
+	if err := e.m.AckCommand(ctx, a.ID, cmds[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-sent; err != nil {
+		t.Errorf("Send = %v", err)
+	}
+}
+
 func TestSendWhileHostStartsAndAfterFirstPoll(t *testing.T) {
 	q := agent.NewQueueWithAckTimeout(100 * time.Millisecond)
 	spawned := make(chan struct{})
