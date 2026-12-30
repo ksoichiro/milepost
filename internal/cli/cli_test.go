@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -293,6 +294,27 @@ func TestServerStatusDown(t *testing.T) {
 	}
 	if !strings.HasPrefix(stderr, "error: ") || !strings.Contains(stderr, url) {
 		t.Errorf("stderr = %q, want error: prefix and %s", stderr, url)
+	}
+}
+
+// scripts/vps-remote.sh looks for these words to tell a long migration from a
+// server that does not start.
+func TestServerStatusDuringMigration(t *testing.T) {
+	srv := newTestServer(t)
+	srv.Close()
+	dir := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", dir)
+	dir = filepath.Join(dir, "milepost")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(dir, "milepost.db.migrating")
+	if err := os.WriteFile(marker, []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, err := runCLIErr(t, srv, "server", "status")
+	if err == nil || !strings.Contains(stderr, "the database is being migrated") {
+		t.Errorf("err = %v, stderr = %q", err, stderr)
 	}
 }
 

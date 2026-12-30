@@ -23,6 +23,7 @@ type app struct {
 	client *client.Client
 	url    string
 	json   bool
+	dbPath string
 }
 
 // Execute runs the root command with os.Args and prints any error to stderr.
@@ -102,6 +103,7 @@ func (a *app) init(cmd *cobra.Command) error {
 		actor = cfg.Actor
 	}
 	a.json, _ = flags.GetBool("json")
+	a.dbPath = cfg.DBPath()
 	// The agent id lets the server hold a chat about a task to its rules. The
 	// host's own client (agent_host.go) must not send it.
 	a.client = client.New(a.url, actor, cfg.Token).WithAgent(os.Getenv("MILEPOST_AGENT_ID"))

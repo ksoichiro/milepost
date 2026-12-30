@@ -13,6 +13,7 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/client"
 	"github.com/ksoichiro/milepost/internal/config"
+	"github.com/ksoichiro/milepost/internal/store"
 	"github.com/ksoichiro/milepost/internal/updater"
 )
 
@@ -73,7 +74,8 @@ func newUpdaterRunCmd() *cobra.Command {
 			u := updater.New(updater.Config{
 				StateDir: cfg.UpdaterDir(), RepoPath: cfg.Updater.RepoPath, BinaryPath: bin,
 				Plist: plist, Label: label, UpdaterLabel: updaterLabel, UID: os.Getuid(),
-				Health: health, SmokeStart: updater.Smoke, PATH: cfg.Updater.Path,
+				MigrationPID: func() int { return store.MigrationPID(cfg.DBPath()) },
+				Health:       health, SmokeStart: updater.Smoke, PATH: cfg.Updater.Path,
 			})
 			sigCtx, stop := notifyContext(ctx(cmd), os.Interrupt, syscall.SIGTERM)
 			defer stop()

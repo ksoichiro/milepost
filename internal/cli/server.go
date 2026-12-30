@@ -407,6 +407,10 @@ func newServerStatusCmd(a *app) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			h, err := a.client.Health(ctx(cmd))
 			if err != nil {
+				// scripts/vps-remote.sh looks for these words.
+				if store.MigrationPID(a.dbPath) != 0 {
+					return fmt.Errorf("server at %s: the database is being migrated: %w", a.url, err)
+				}
 				return fmt.Errorf("server at %s: %w", a.url, err)
 			}
 			if a.json {

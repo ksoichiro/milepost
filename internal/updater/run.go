@@ -50,6 +50,10 @@ type Config struct {
 	UID          int
 	// Health returns the version the production server reports.
 	Health func(ctx context.Context) (version string, err error)
+	// MigrationPID returns the ID of the production server's process while it
+	// applies migrations, and 0 otherwise. That time does not count towards
+	// HealthTimeout.
+	MigrationPID func() int
 	// SmokeStart starts binary on a throwaway data dir and returns its version.
 	SmokeStart    func(ctx context.Context, binary string) (version string, err error)
 	Runner        Runner
@@ -78,6 +82,9 @@ func New(cfg Config) *Updater {
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+	if cfg.MigrationPID == nil {
+		cfg.MigrationPID = func() int { return 0 }
 	}
 	if cfg.HealthTimeout == 0 {
 		cfg.HealthTimeout = 60 * time.Second
@@ -332,6 +339,7 @@ func (r *run) waitHealth(ctx context.Context, ok func(string) bool) error {
 	c := r.u.cfg
 	deadline := time.Now().Add(c.HealthTimeout)
 	var last error
+	migrating := 0
 	for {
 		v, err := c.Health(ctx)
 		if err == nil && ok(v) {
@@ -341,6 +349,18 @@ func (r *run) waitHealth(ctx context.Context, ok func(string) bool) error {
 			last = err
 		} else {
 			last = fmt.Errorf("server reports %q", v)
+		}
+		if pid := c.MigrationPID(); pid != 0 {
+			// launchd starts a server that died again, and that one migrates
+			// again, so a new process ID means the migration does not work.
+			if migrating != 0 && pid != migrating {
+				return fmt.Errorf("the server stopped during a migration: %w", last)
+			}
+			if migrating == 0 {
+				_, _ = fmt.Fprintln(r.log, "the server is migrating the database, waiting for it to finish")
+			}
+			migrating = pid
+			deadline = time.Now().Add(c.HealthTimeout)
 		}
 		if time.Now().After(deadline) {
 			return last

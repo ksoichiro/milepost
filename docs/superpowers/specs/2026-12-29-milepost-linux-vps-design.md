@@ -35,8 +35,10 @@ is the host name that `ssh` knows.
    keeps running. Then it takes a backup, swaps the binary and restarts. Tasks
    cannot be used for a few seconds.
 2. It ends with "updated from A to B". If the new version does not answer within
-   60 seconds, the command puts the old version and the backup back, says so and
-   fails. Nothing has to be cleaned up.
+   60 seconds, or stops while it starts, the command puts the old version and the
+   backup back, says so and fails. Nothing has to be cleaned up. Migrations of a
+   large database can take minutes. The command waits for them, however long they
+   take, and says so.
 3. Update the runners to the same commit: `make install` and a restart of the
    runner agent on each of them. The command prints a reminder and does not do
    it.
@@ -77,6 +79,13 @@ on the Mac is changed.
 - **The order of the remote update of the Mac**: check the new binary against the
   real config, back up through the running server, stop, rename, start, compare
   the version in the health answer, and go back by itself on failure.
+- **The time for migrations does not count towards the 60 seconds.** The server does
+  not listen before they are done, so it writes its process ID to
+  `milepost.db.migrating` next to the database while it applies them, and
+  `milepost server status` reports that. A longer fixed limit would only move the
+  problem and would leave a broken server down for longer. When the unit's main
+  process changes or is gone, the update fails at once: systemd starts a server
+  that died again, and it would migrate again without end.
 - **The backup from before the update is kept as its own file**
   (`~/.local/state/milepost/pre-update.db`). The retention keeps one backup per
   day, so the one in `backups/` can be gone the next morning.
