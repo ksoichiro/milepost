@@ -586,7 +586,11 @@ Every backup (the nightly one, `make deploy`, `make deploy-vps` and the remote u
 last 14 days, 8 ISO weeks and 12 months that have a backup, which is about 34
 files, and deletes the rest. Days without a backup do not use up a slot. The
 newest backup always stays. It also deletes `milepost.db.replaced-*` files older
-than 30 days. Change this in `config.toml`:
+than 30 days.
+
+Each backup is a full copy of the database, so the kept files take about 34 times its
+size: roughly 37 GiB for a database of 1.1 GiB. Lower the numbers in `config.toml` when
+the disk is too small for that:
 
 ```toml
 [backup]
