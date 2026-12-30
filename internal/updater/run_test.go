@@ -220,6 +220,59 @@ func TestRunWaitsForOldServerToUnloadBeforeBootstrap(t *testing.T) {
 	}
 }
 
+// A migration of a large database takes longer than HealthTimeout.
+func TestRunWaitsForALongMigration(t *testing.T) {
+	t.Parallel()
+	f := &fakeRunner{newBin: "v2"}
+	u, cfg, sha := newUpdater(t, f, "v2")
+	var until time.Time
+	migrating := func() bool {
+		if b, _ := os.ReadFile(cfg.BinaryPath); string(b) != "v2" {
+			return false
+		}
+		if until.IsZero() {
+			until = time.Now().Add(4 * cfg.HealthTimeout)
+		}
+		return time.Now().Before(until)
+	}
+	health := cfg.Health
+	u.cfg.Health = func(ctx context.Context) (string, error) {
+		if migrating() {
+			return "", errors.New("connection refused")
+		}
+		return health(ctx)
+	}
+	u.cfg.MigrationPID = func() int {
+		if migrating() {
+			return 100
+		}
+		return 0
+	}
+	if err := u.Run(t.Context(), Request{SHA: sha}); err != nil {
+		t.Fatal(err)
+	}
+	if st := ReadStatus(cfg.StateDir); st.State != StateSucceeded {
+		t.Errorf("status = %+v", st)
+	}
+}
+
+// launchd starts a crashed server again, and each start migrates again. Waiting
+// for as long as some server migrates would never end.
+func TestRunRollsBackWhenTheServerDiesInAMigration(t *testing.T) {
+	t.Parallel()
+	f := &fakeRunner{newBin: "bad"}
+	u, cfg, sha := newUpdater(t, f, "v2")
+	u.cfg.HealthTimeout = time.Hour
+	pid := 100
+	u.cfg.MigrationPID = func() int { pid++; return pid }
+	if err := u.Run(t.Context(), Request{SHA: sha}); err == nil {
+		t.Fatal("Run succeeded")
+	}
+	if st := ReadStatus(cfg.StateDir); st.State != StateRolledBack || !strings.Contains(st.Message, "stopped during a migration") {
+		t.Errorf("status = %+v", st)
+	}
+}
+
 func TestRunSecondHealthFailureIsFailedAndKeepsFiles(t *testing.T) {
 	t.Parallel()
 	f := &fakeRunner{newBin: "bad"}

@@ -151,7 +151,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := migrate(ctx, db); err != nil {
+	if err := migrate(ctx, db, path); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -170,11 +170,20 @@ func newMigrationProvider(db *sql.DB) (*goose.Provider, error) {
 	return provider, nil
 }
 
-func migrate(ctx context.Context, db *sql.DB) error {
+func migrate(ctx context.Context, db *sql.DB, path string) error {
 	provider, err := newMigrationProvider(db)
 	if err != nil {
 		return err
 	}
+	pending, err := provider.HasPending(ctx)
+	if err != nil {
+		return fmt.Errorf("check for pending migrations: %w", err)
+	}
+	if pending {
+		markMigration(path)
+	}
+	// Also without a pending one: a killed server may have left its marker.
+	defer func() { _ = os.Remove(migrationMarker(path)) }()
 	if _, err := provider.Up(ctx); err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}

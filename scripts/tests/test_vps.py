@@ -31,16 +31,38 @@ case "$*" in
 *"stop milepost.service"*) rm -f "$FAKE/running" ;;
 *"start milepost.service"* | *"enable --now milepost.service"*)
   touch "$FAKE/running"
+  rm -f "$FAKE/polls"
   "$HOME/.local/bin/milepost" version >> "$FAKE/db" ;;
+*"show milepost.service"*)
+  # The version crash dies at the third look and is started again by systemd.
+  polls=$(cat "$FAKE/polls" 2>/dev/null || echo 0)
+  if [ "$("$HOME/.local/bin/milepost" version)" = "milepost crash" ] && [ "$polls" -ge 3 ]; then
+    echo 200
+  else
+    echo 100
+  fi ;;
 esac
 """
 
 MILEPOST = """#!/bin/sh
+migrating=
 case "$1 $2" in
 "version ") echo "milepost @VERSION@" ;;
 "config check") [ ! -e "$FAKE/bad-config" ] ;;
 "server status")
   [ -e "$FAKE/running" ] && [ "@VERSION@" != broken ] || exit 1
+  polls=$(($(cat "$FAKE/polls" 2>/dev/null || echo 0) + 1))
+  echo "$polls" > "$FAKE/polls"
+  # sleep does nothing here, so one look stands for one second.
+  case @VERSION@ in
+  crash) migrating=yes ;;
+  slow) [ "$polls" -gt 200 ] || migrating=yes ;;
+  esac
+  if [ -n "$migrating" ]; then
+    echo "$polls" > "$FAKE/most-polls"
+    echo "error: server at http://127.0.0.1:3832: the database is being migrated" >&2
+    exit 1
+  fi
   echo "ok @VERSION@ at http://127.0.0.1:3832" ;;
 "data backup")
   [ -e "$FAKE/running" ] || exit 1
@@ -207,6 +229,24 @@ class VPSTest(unittest.TestCase):
         self.assertIn("the update failed, v1 is running again", out)
         self.assertEqual(self.version(), "milepost v1")
         self.assertTrue(self.running())
+        self.assertEqual(self.db.read_text(), before + "milepost v1\n")
+
+    def test_an_update_waits_for_a_long_migration(self):
+        self.installed()
+        out = self.vps("update", "slow")
+        self.assertIn("updated from v1 to slow", out)
+        self.assertIn("the database is being migrated", out)
+        self.assertEqual((self.fake / "most-polls").read_text(), "200\n")
+        self.assertEqual(self.version(), "milepost slow")
+
+    def test_a_server_that_dies_in_a_migration_fails_the_update_at_once(self):
+        self.installed()
+        before = self.db.read_text()
+        out = self.vps("update", "crash", ok=False)
+        self.assertIn("the server stopped", out)
+        self.assertIn("the update failed, v1 is running again", out)
+        self.assertEqual((self.fake / "most-polls").read_text(), "3\n")
+        self.assertEqual(self.version(), "milepost v1")
         self.assertEqual(self.db.read_text(), before + "milepost v1\n")
 
     def test_update_refusals_change_nothing(self):

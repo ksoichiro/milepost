@@ -45,7 +45,9 @@ agent-initiated updates away (section 2.3).
 
 The updater keeps the previous binary and the pre-update backup. After the
 restart it polls `GET /api/v1/health`. If the new server does not answer with
-the expected `version` in time, the updater rolls back by itself:
+the expected `version` in time (60 seconds, not counting the time the server
+spends on migrations), or it dies during a migration, the updater rolls back by
+itself:
 
 1. stop the production agent,
 2. restore the pre-update backup into the data directory,

@@ -29,11 +29,30 @@ version_of() {
 
 ctl() { systemctl --user "$@"; }
 
+main_pid() { ctl show milepost.service --property=MainPID --value; }
+
+# Waits 60 seconds for the version $1, not counting the time the server spends on
+# migrations: with a large database that alone can take minutes. A server that
+# dies ends the wait at once. systemd starts it again, so the process ID tells.
 wait_health() {
-	local got
-	for _ in $(seq 60); do
-		got=$("$BIN" server status 2>/dev/null || true)
-		[[ $got == "ok $1 "* ]] && return 0
+	local version=$1 got pid now waited=0 migrating=0
+	pid=$(main_pid)
+	while ((waited < 60)); do
+		got=$("$BIN" server status 2>&1 || true)
+		[[ $'\n'$got == *$'\n'"ok $version "* ]] && return 0
+		now=$(main_pid)
+		if [[ $now == 0 || $now != "$pid" ]]; then
+			log "the server stopped while it was starting"
+			return 1
+		fi
+		if [[ $got == *"the database is being migrated"* ]]; then
+			# Repeated, so that a quiet connection is not dropped on the way.
+			((migrating % 30)) || log "the database is being migrated, waiting for it to finish"
+			migrating=$((migrating + 1))
+			waited=0
+		else
+			waited=$((waited + 1))
+		fi
 		sleep 1
 	done
 	return 1

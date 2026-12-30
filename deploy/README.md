@@ -489,8 +489,10 @@ migrations apply to a fresh database and that the new binary accepts the
 and starts it. It ends with `updated from A to B` once the server answers with the
 new version.
 
-If that does not happen within 60 seconds, it puts the previous binary and the
-backup back, starts the old version and fails. What was written in the few seconds
+If that does not happen within 60 seconds, or the new server stops while it starts, it
+puts the previous binary and the backup back, starts the old version and fails. The time
+the server spends on migrations does not count: with a large database they can take
+minutes, and the command says `the database is being migrated` while it waits. What was written in the few seconds
 between the backup and the stop is lost in that case.
 
 If the server is down, the backup cannot be taken. `make deploy-vps-nobackup` does the
@@ -589,7 +591,7 @@ update". A separate launchd agent, `com.ksoichiro.milepost-updater`, does the wo
 kills the server. It builds the `main` commit the Web UI showed in a temporary
 worktree, runs the migration test and a smoke start, backs up the database,
 swaps the binary and checks `/api/v1/health`. If the new server does not
-become healthy it restores the backup and the previous binary by itself.
+become healthy within 60 seconds, not counting its migrations, it restores the backup and the previous binary by itself.
 
 Set it up once, in this order, starting with the first `make deploy` that
 includes it (a binary from before the updater has no `milepost updater` command):
