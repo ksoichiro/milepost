@@ -1070,6 +1070,8 @@ export function useCancelRunnerJob() {
       void qc.invalidateQueries({ queryKey: queryKeys.runnerJobs });
       void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
       void qc.invalidateQueries({ queryKey: queryKeys.tasksAll });
+      // A project shows the repository a runner was asked to make.
+      invalidateProjects(qc);
     },
   );
 }

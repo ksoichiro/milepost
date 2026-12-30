@@ -394,6 +394,17 @@ func (s *Store) finishRunnerJobTx(tx *sql.Tx, j *runnerJobRow, state string, res
 	if len(errMsg) > maxRunnerJobError {
 		errMsg = strings.ToValidUTF8(errMsg[:maxRunnerJobError], "")
 	}
+	if j.kind == model.RunnerJobRepoCreate && state == model.RunnerJobSucceeded {
+		// In the transaction that ends the job, so that the project never misses a
+		// repository that was made.
+		reason, err := s.recordRunnerRepositoryTx(tx, j, result)
+		if err != nil {
+			return err
+		}
+		if reason != "" {
+			state, result, errMsg = model.RunnerJobFailed, nil, reason
+		}
+	}
 	// Nobody reads the result of a job that was released while it ran.
 	if _, err := tx.Exec(`UPDATE runner_jobs SET state = ?, result = CASE WHEN released_at IS NULL THEN ? ELSE '' END, error = ?, lost = 0, lease_until = NULL, finished_at = ? WHERE id = ?`,
 		state, string(result), errMsg, formatTime(s.runnerNow()), j.id); err != nil {
@@ -407,6 +418,10 @@ func (s *Store) finishRunnerJobTx(tx *sql.Tx, j *runnerJobRow, state string, res
 			}
 		}
 		return s.releaseRunnerJobTx(tx, j.id, true)
+	case model.RunnerJobRepoCreate:
+		// The payload stays until the row goes: a runner that was lost can still
+		// report that it made the repository.
+		return s.releaseRunnerJobTx(tx, j.id, false)
 	case model.RunnerJobProbeVersions:
 		var caps model.RunnerCapabilities
 		if state == model.RunnerJobSucceeded && json.Unmarshal(result, &caps) == nil {
@@ -650,12 +665,16 @@ func (s *Store) ClaimRunnerJobs(ctx context.Context, runnerID string, in model.R
 				break
 			}
 			j := &waiting[i]
-			list, ok := lists[j.projectID]
+			key := j.projectID
+			if j.kind == model.RunnerJobRepoCreate {
+				key = j.kind
+			}
+			list, ok := lists[key]
 			if !ok {
-				if list, err = runnerListTx(tx, j.projectID); err != nil {
+				if list, err = jobListTx(tx, j); err != nil {
 					return err
 				}
-				lists[j.projectID] = list
+				lists[key] = list
 			}
 			if !mayClaim(j, r, list, runners) {
 				continue
@@ -684,6 +703,15 @@ func (s *Store) ClaimRunnerJobs(ctx context.Context, runnerID string, in model.R
 		s.wakeRunners()
 	}
 	return out, nil
+}
+
+// jobListTx returns the runners j may use, in order. The project of a
+// repository that is still to be made has no list yet.
+func jobListTx(tx *sql.Tx, j *runnerJobRow) ([]projectRunnerRow, error) {
+	if j.kind == model.RunnerJobRepoCreate {
+		return repoCreateListTx(tx)
+	}
+	return runnerListTx(tx, j.projectID)
 }
 
 // runnerListTx returns the runners a job of the project may use, in order.

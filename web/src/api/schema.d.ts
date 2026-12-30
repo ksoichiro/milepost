@@ -1031,7 +1031,7 @@ export interface paths {
         put?: never;
         /**
          * Create or clone the project's repository
-         * @description Runs git init (no url) or git clone under the server's repos directory and sets repo_path. Refused when the project already has a repo_path (409) or the directory exists (422).
+         * @description Runs git init (no url) or git clone on the machine that Default runners name first among those online. On the server's own machine, which is also the one without Default runners, the repository goes under the server's repos directory and into repo_path. On a Remote Runner it goes under that runner's repos directory, and the runner with its path is added to the project's runners (runner_paths). With no such runner online the call answers at once and the work waits for one: repo_creation says for which, and canceling its runner job (cancel-runner-job) drops the request. A call that has waited long answers the same way while the runner goes on. Refused when the project already has a repository, on the server or on a runner, or one is being created (409), and when it could not be created, for example because the directory exists (422).
          */
         post: operations["create-project-repository"];
         delete?: never;
@@ -3953,6 +3953,7 @@ export interface components {
             refine_language?: string | null;
             refine_review_to_todo?: boolean;
             repo_clone_url?: string;
+            repo_creation?: components["schemas"]["RepoCreation"];
             repo_managed?: boolean;
             repo_path?: string | null;
             runner_paths?: components["schemas"]["RunnerPath"][] | null;
@@ -4048,6 +4049,7 @@ export interface components {
             refine_language?: string | null;
             refine_review_to_todo?: boolean;
             repo_clone_url?: string;
+            repo_creation?: components["schemas"]["RepoCreation"];
             repo_managed?: boolean;
             repo_path?: string | null;
             runner_paths?: components["schemas"]["RunnerPath"][] | null;
@@ -4102,6 +4104,7 @@ export interface components {
             refine_language?: string | null;
             refine_review_to_todo?: boolean;
             repo_clone_url?: string;
+            repo_creation?: components["schemas"]["RepoCreation"];
             repo_managed?: boolean;
             repo_path?: string | null;
             repo_url?: string;
@@ -4390,6 +4393,18 @@ export interface components {
             /** @enum {string} */
             state: "running" | "succeeded" | "failed";
             task_id: string;
+        };
+        RepoCreation: {
+            /** @description Why it failed */
+            error?: string;
+            /** @description The runner job, which can be canceled while it waits */
+            job_id: string;
+            /** @description Name of the runner that makes it, or that it waits for */
+            runner?: string;
+            /** @enum {string} */
+            state: "waiting" | "running" | "failed";
+            /** @description What it waits for while it waits */
+            wait?: components["schemas"]["RunnerWait"];
         };
         ReviewPromptOutputBody: {
             /**

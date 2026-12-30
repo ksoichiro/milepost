@@ -50,6 +50,21 @@ func choiceOfTx(tx *sql.Tx, runners map[string]*runnerRow, projectID, pinnedID, 
 	return chooseRunner(list, runners, tool, needsPath, minProtocol, of), nil
 }
 
+// jobChoiceTx says where the waiting job j would run now.
+func jobChoiceTx(tx *sql.Tx, runners map[string]*runnerRow, j *runnerJobRow) (model.RunnerChoice, error) {
+	if j.kind != model.RunnerJobRepoCreate {
+		return choiceOfTx(tx, runners, j.projectID, j.pinnedID, j.tool, j.needsPath, j.minProtocol())
+	}
+	list, err := repoCreateListTx(tx)
+	if err != nil {
+		return model.RunnerChoice{}, err
+	}
+	if len(list) == 0 {
+		return model.RunnerChoice{Queued: true, Reason: "The default list no longer has a runner on another machine"}, nil
+	}
+	return chooseRunner(list, runners, j.tool, j.needsPath, j.minProtocol(), runnerListOwner("")), nil
+}
+
 // RunnerWait says why no runner would take a job of the kind now, or nil when
 // one would. An empty tool means the tool of the kind.
 func (s *Store) RunnerWait(ctx context.Context, projectID, pinnedID, tool, kind string) (*model.RunnerWait, error) {
@@ -168,7 +183,7 @@ func (s *Store) describeJobTx(tx *sql.Tx, runners map[string]*runnerRow, j *runn
 	if j.state != model.RunnerJobWaiting {
 		return nil
 	}
-	c, err := choiceOfTx(tx, runners, j.projectID, j.pinnedID, j.tool, j.needsPath, j.minProtocol())
+	c, err := jobChoiceTx(tx, runners, j)
 	if err != nil {
 		return err
 	}
@@ -187,7 +202,7 @@ func (s *Store) refinementWaitTx(tx *sql.Tx, runners map[string]*runnerRow, refi
 	if err != nil {
 		return nil, fmt.Errorf("find the waiting job of a refinement: %w", err)
 	}
-	c, err := choiceOfTx(tx, runners, j.projectID, j.pinnedID, j.tool, j.needsPath, j.minProtocol())
+	c, err := jobChoiceTx(tx, runners, j)
 	if err != nil {
 		return nil, err
 	}

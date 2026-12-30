@@ -2,9 +2,17 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test, vi } from "vitest";
+import type { Project } from "../../api/types";
 import { toast } from "../../components/Toast";
 import { projects, workKind, workKinds, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
+import {
+  offlineWait,
+  projectRunner,
+  runner,
+  runnerJob,
+  serveProjectRunners,
+} from "../../test/runners";
 import { server } from "../../test/server";
 import { selectOption } from "../../test/select";
 
@@ -671,6 +679,87 @@ test("createRepositoryShowsGitsMessageInline", async () => {
   } finally {
     toastError.mockRestore();
   }
+});
+
+// Serves MOD as the server answers after a runner was asked for the repository.
+function askedRunner(over: Partial<Project>) {
+  const mod = projects.find((project) => project.prefix === "MOD");
+  if (mod) Object.assign(mod, over);
+}
+
+test("createRepositoryWaitsForAnOfflineRunnerAndCanBeCanceled", async () => {
+  const user = userEvent.setup();
+  let canceled = "";
+  server.use(
+    http.post("*/api/v1/projects/:prefix/repository", () => {
+      askedRunner({
+        repo_creation: { job_id: "j1", state: "waiting", runner: "studio", wait: offlineWait },
+      });
+      return HttpResponse.json(projects.find((project) => project.prefix === "MOD"));
+    }),
+    http.post("*/api/v1/runner-jobs/:id/cancel", ({ params }) => {
+      canceled = String(params.id);
+      askedRunner({ repo_creation: undefined });
+      return HttpResponse.json(runnerJob(canceled, { state: "canceled" }));
+    }),
+  );
+  renderApp("/p/MOD/settings");
+
+  await user.click(await screen.findByRole("button", { name: "Create repository" }));
+  const notice = (await screen.findByText(/studio is offline since/)).closest("div")!;
+  expect(notice).toHaveTextContent("Create repository: Waiting for a runner.");
+  expect(screen.queryByRole("button", { name: "Create repository" })).not.toBeInTheDocument();
+
+  await user.click(within(notice).getByRole("button", { name: "Cancel" }));
+  expect(await screen.findByRole("button", { name: "Create repository" })).toBeEnabled();
+  expect(canceled).toBe("j1");
+});
+
+test("createRepositoryShowsTheRunnerAtWork", async () => {
+  askedRunner({ repo_creation: { job_id: "j1", state: "running", runner: "studio" } });
+  renderApp("/p/MOD/settings");
+
+  expect(await screen.findByText("Creating the repository on studio…")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Create repository" })).not.toBeInTheDocument();
+});
+
+test("createRepositoryShowsWhyTheRunnerFailedAndOffersAnotherTry", async () => {
+  askedRunner({
+    repo_creation: { job_id: "j1", state: "failed", runner: "studio", error: "/repos/mod exists" },
+  });
+  renderApp("/p/MOD/settings");
+
+  expect(await screen.findByText("/repos/mod exists")).toHaveAttribute("role", "alert");
+  expect(screen.getByRole("button", { name: "Create repository" })).toBeEnabled();
+});
+
+test("aRepositoryOnARunnerOffersNoCreate", async () => {
+  askedRunner({ runner_paths: [{ runner: "studio", repo_path: "/repos/mod" }] });
+  renderApp("/p/MOD/settings");
+
+  expect(await screen.findByText(/This server has no copy/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Create repository" })).not.toBeInTheDocument();
+});
+
+// The list of runners is not polled while it is empty.
+test("aRepositoryMadeOnARunnerShowsUpInTheRunners", async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.get("*/api/v1/runners", () => HttpResponse.json([runner("studio")])),
+    http.post("*/api/v1/projects/:prefix/repository", () => {
+      askedRunner({ runner_paths: [{ runner: "studio", repo_path: "/on/studio" }] });
+      serveProjectRunners([
+        projectRunner("studio", {
+          check: { path: "/on/studio", ok: true, error: "", checked_at: "2026-12-01T00:00:00Z" },
+        }),
+      ]);
+      return HttpResponse.json(projects.find((project) => project.prefix === "MOD"));
+    }),
+  );
+  renderApp("/p/MOD/settings");
+
+  await user.click(await screen.findByRole("button", { name: "Create repository" }));
+  expect(await screen.findByText("Repository found")).toBeInTheDocument();
 });
 
 test("projectWithRepoPathOffersNoCreate", async () => {

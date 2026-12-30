@@ -31,6 +31,7 @@ test("waitTextNamesTheRunnerAndTheReason", () => {
 
 test("jobsHaveReadableNames", () => {
   expect(jobLabel({ kind: "worktree.create" })).toBe("Start agent");
+  expect(jobLabel({ kind: "repo.create" })).toBe("Create repository");
   expect(jobLabel({ kind: "git.log" })).toBe("Git");
   expect(jobLabel({ kind: "something.new" })).toBe("something.new");
 });

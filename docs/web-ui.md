@@ -413,8 +413,8 @@ status is the default). A status always belongs to one fixed category (backlog,
 todo, in progress, waiting, done, canceled), and what a status means comes from
 its category, not its name.
 
-A new project has no repository. While "Local repository path" is empty, "Create
-repository" appears under it. Leave "Remote URL to clone" empty and milepost runs `git
+A new project has no repository. While it has none, on this server or on a
+runner, "Create repository" appears under "Local repository path". Leave "Remote URL to clone" empty and milepost runs `git
 init` with a README commit in its repos directory (`<repos dir>/<lowercase
 prefix>`) and switches the project to local merge. Enter an https://, ssh:// or
 user@host:path URL and it clones that repository instead. Either way the path
@@ -424,6 +424,14 @@ adopted: move or delete it first. The commit uses your git identity and signing
 settings, and git runs with the environment of your login shell, so a `gpg` that
 your shell finds also signs it under launchd. Set the path by
 hand instead to use a repository you already have.
+
+When "Default runners" in Preferences names other machines, the first one online
+makes the repository, in its own repos directory. It then appears under "Runners"
+with its path, and "Local repository path" stays empty. While none of them is
+online, "Waiting for a runner" with the reason takes the place of the button, and
+the repository is made when a machine is back. You can leave the page. "Cancel"
+drops the request. If the machine could not make it, the reason stays under the
+button and the project's settings are unchanged.
 
 "Start agents on Todo tasks automatically" lets auto start take this project's
 Todo tasks during the hours set in Preferences (Agent auto start). Under it,
@@ -465,7 +473,8 @@ empty when everything runs on the server's own machine. To let another machine
 work on it:
 
 1. Register the machine once in Preferences ("Runners", below) and clone the
-   repository there yourself.
+   repository there yourself. For a project with no repository yet, "Create
+   repository" above does this and the next step for you.
 2. Choose the machine under "Add a runner...", enter the path of the clone on
    that machine and press "Add". It may be offline. "This server" needs no path
    here, it uses "Local repository path".
@@ -549,7 +558,8 @@ when the machine comes back. "Cancel" takes the work back: the task stays as it
 was before a Refine, and a waiting start is removed.
 
 **Default runners** is the list for work that belongs to no repository, such as
-AI search. It shows once another machine is registered. The first one online is
+AI search. New repositories ("Create repository" in a project's settings) are
+made there too. It shows once another machine is registered. The first one online is
 used, and with an empty list this server does the work.
 
 **Stop using a machine.** "Disable" gives it no new work and keeps the

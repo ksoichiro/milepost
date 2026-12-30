@@ -3,6 +3,7 @@ package server
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -10,6 +11,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/repos"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // Write inputs declare the actor header so it shows up in OpenAPI. The
@@ -127,7 +130,12 @@ func (s *server) registerProjects(api huma.API) {
 			if err != nil {
 				return nil, mapErr(err)
 			}
+			making, err := s.st.RepoCreations(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
 			for i := range ps {
+				ps[i].RepoCreation = making[ps[i].Prefix]
 				ps[i].RunnerPaths = paths[ps[i].Prefix].Paths()
 				// The server has no checkout to ask, but the check of a runner's
 				// path has read it.
@@ -159,6 +167,11 @@ func (s *server) registerProjects(api huma.API) {
 				return nil, mapErr(err)
 			}
 			useRunnerPath(ctx, p, paths)
+			making, err := s.st.RepoCreations(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			p.RepoCreation = making[p.Prefix]
 			return &projectOutput{Body: p}, nil
 		})
 	huma.Register(api, huma.Operation{OperationID: "update-project", Method: http.MethodPatch,
@@ -172,16 +185,18 @@ func (s *server) registerProjects(api huma.API) {
 		})
 	huma.Register(api, huma.Operation{OperationID: "create-project-repository", Method: http.MethodPost,
 		Path: "/api/v1/projects/{prefix}/repository", Summary: "Create or clone the project's repository",
-		Description: "Runs git init (no url) or git clone under the server's repos directory and sets repo_path. " +
-			"Refused when the project already has a repo_path (409) or the directory exists (422).",
+		Description: "Runs git init (no url) or git clone on the machine that Default runners name first among those online. " +
+			"On the server's own machine, which is also the one without Default runners, the repository goes under the server's repos directory and into repo_path. " +
+			"On a Remote Runner it goes under that runner's repos directory, and the runner with its path is added to the project's runners (runner_paths). " +
+			"With no such runner online the call answers at once and the work waits for one: repo_creation says for which, " +
+			"and canceling its runner job (cancel-runner-job) drops the request. A call that has waited long answers the same way while the runner goes on. " +
+			"Refused when the project already has a repository, on the server or on a runner, or one is being created (409), " +
+			"and when it could not be created, for example because the directory exists (422).",
 		Tags: tags},
 		func(ctx context.Context, in *createRepositoryInput) (*projectOutput, error) {
-			if s.repos == nil {
-				return nil, huma.Error503ServiceUnavailable("repository creation is not configured on this server")
-			}
-			p, err := s.repos.Create(ctx, s.st, actorFrom(in.Actor), upper(in.Prefix), strings.TrimSpace(in.Body.URL))
+			p, err := s.createRepository(ctx, actorFrom(in.Actor), upper(in.Prefix), strings.TrimSpace(in.Body.URL))
 			if err != nil {
-				return nil, mapErr(err)
+				return nil, err
 			}
 			return &projectOutput{Body: p}, nil
 		})
@@ -200,6 +215,60 @@ func (s *server) registerProjects(api huma.API) {
 		})
 	s.registerTypes(api)
 	s.registerStatuses(api)
+}
+
+// repoCreateWait is how long a request waits for a runner that is online. A
+// long clone goes on without it, and repo_creation shows how it ends.
+const repoCreateWait = 90 * time.Second
+
+func (s *server) createRepository(ctx context.Context, actor, prefix, url string) (*model.Project, error) {
+	if url != "" {
+		// Before a runner is asked, so that a typo is not found out much later.
+		if err := repos.CheckURL(url); err != nil {
+			return nil, mapErr(err)
+		}
+	}
+	job, err := s.st.StartRunnerRepository(ctx, actor, prefix, url)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	if job == nil {
+		if s.repos == nil {
+			return nil, huma.Error503ServiceUnavailable("repository creation is not configured on this server")
+		}
+		p, err := s.repos.Create(ctx, s.st, actor, prefix, url)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		return p, nil
+	}
+	if job.Wait == nil || job.Wait.Reason == "" {
+		wait, cancel := context.WithTimeout(ctx, repoCreateWait)
+		defer cancel()
+		done, err := s.st.AwaitRunnerJob(wait, job.ID, nil)
+		switch {
+		case err != nil && wait.Err() == nil:
+			return nil, mapErr(err)
+		case err == nil && done.State == model.RunnerJobFailed:
+			return nil, mapErr(fmt.Errorf("%w: %s", store.ErrInvalid, done.Error))
+		case err == nil && done.State == model.RunnerJobCanceled:
+			return nil, mapErr(fmt.Errorf("%w: creating the repository was canceled", store.ErrConflict))
+		}
+	}
+	p, err := s.st.GetProject(ctx, prefix)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	paths, err := s.st.RunnerPaths(ctx)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	making, err := s.st.RepoCreations(ctx)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	p.RunnerPaths, p.RepoCreation = paths[p.Prefix].Paths(), making[p.Prefix]
+	return p, nil
 }
 
 func (s *server) registerTypes(api huma.API) {
