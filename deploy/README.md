@@ -527,6 +527,37 @@ git diff --name-only A B -- internal/store/migrations
 If it prints nothing, `make rollback-vps` is enough. The replaced database stays on the
 VPS as `~/.local/share/milepost/milepost.db.replaced-<time>` for 30 days.
 
+### Check that the VPS is large enough
+
+Before you move a large database to a VPS, measure how the VPS copes with one of
+that size:
+
+```sh
+make load-test-vps VPS=my-vps
+make load-test-vps VPS=my-vps LOAD_TEST_ARGS="-- -db-mib 2000 -images-mib 300"
+```
+
+It fills a new directory on the VPS with made-up data, by default a database of
+about 1.1 GB and 128 MB of images. Then it starts a second server on port 3942 and
+measures the time, memory and swap of a start, an idle server with a runner, common
+requests, a backup, an export, an import and a start that migrates every agent event.
+The report is a Markdown table. The installed server keeps running and its data is not
+used, but it is slower meanwhile. If memory runs out, the kernel stops the test
+first. The test needs `python3` and about 5 times the size of the database on the disk,
+and removes its files at the end.
+
+`-tasks`, `-comments`, `-sessions` and the other options of `internal/cmd/loaddata`
+change what the database consists of. Agent events fill the rest of it.
+
+Two things grow with the data:
+
+- `milepost data export` and `milepost data import` hold everything in memory, twice when
+  the command runs on the VPS itself. On 1 GB they need swap, and with a lot of task text
+  the kernel can stop the server during an export even with 2 GB of swap. Do not run them on
+  a server in use. To move a server, copy the files instead.
+- The kept backups take about 34 times the size of the database, see
+  [Backup retention](#backup-retention).
+
 ## Data, backup and restore
 
 Data lives in `$XDG_DATA_HOME/milepost`, or `~/.local/share/milepost` when that

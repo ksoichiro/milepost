@@ -9,7 +9,7 @@ LAUNCHD_LABEL ?= com.ksoichiro.milepost
 export LAUNCHD_LABEL
 LDFLAGS := -X github.com/ksoichiro/milepost/internal/cli.Version=$(VERSION)
 
-.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists install-runner-plist install-vps install-vps-units deploy-vps deploy-vps-nobackup rollback-vps rollback-vps-db build-linux
+.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists install-runner-plist install-vps install-vps-units deploy-vps deploy-vps-nobackup rollback-vps rollback-vps-db load-test-vps build-linux
 
 MILEPOST_URL ?= http://127.0.0.1:3832
 MILEPOST_TEST_MAX_RUNS ?= 2
@@ -80,6 +80,11 @@ rollback-vps:
 
 rollback-vps-db:
 	scripts/vps.sh rollback-db "$(VPS)"
+
+# Measures memory, times and disk use on the VPS with made-up data.
+# LOAD_TEST_ARGS goes to scripts/load-test.py.
+load-test-vps:
+	VERSION="$(VERSION)" LOAD_TEST_ARGS="$(LOAD_TEST_ARGS)" scripts/vps.sh load-test "$(VPS)"
 
 # The SQLite driver is pure Go, so no C cross compiler is needed.
 LINUX_ARCH ?= amd64

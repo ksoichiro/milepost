@@ -12,6 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 # Runs the command "on the host": its home, and its tools before the real ones.
 SSH = """#!/bin/sh
+[ "$1" != -o ] || shift 2
 echo "$1" >> "$FAKE/ssh-hosts"
 shift
 cd "$FAKE/home" && HOME="$FAKE/home" PATH="$FAKE/remote-bin:$PATH" exec /bin/sh -c "$*"
@@ -60,6 +61,20 @@ sed "s/@VERSION@/${3#VERSION=}/" "$FAKE/milepost.in" > "bin/milepost-linux-$arch
 chmod +x "bin/milepost-linux-$arch"
 """
 
+GO = """#!/bin/sh
+case "$1" in
+build) echo "$GOOS/$GOARCH" > "$3" ;;
+*) [ ! -e "$FAKE/bad-migrations" ] ;;
+esac
+"""
+
+# Stands in for scripts/load-test.py on the host.
+LOAD_TEST = """import os, sys
+files = sorted(os.listdir("milepost-loadtest-bin"))
+print("measured", *files, *sys.argv[1:], open("milepost-loadtest-bin/loaddata").read())
+sys.exit(3 if "fail" in sys.argv else 0)
+"""
+
 
 def script(path, body):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -83,11 +98,12 @@ class VPSTest(unittest.TestCase):
         (self.repo / "bin").mkdir()
         for name in ("vps.sh", "vps-remote.sh"):
             shutil.copy(ROOT / "scripts" / name, self.repo / "scripts" / name)
+        (self.repo / "scripts/load-test.py").write_text(LOAD_TEST)
         (self.fake / "milepost.in").write_text(MILEPOST)
         script(self.fake / "bin/ssh", SSH)
         script(self.fake / "bin/scp", SCP)
         script(self.fake / "bin/make", MAKE)
-        script(self.fake / "bin/go", '#!/bin/sh\n[ ! -e "$FAKE/bad-migrations" ]\n')
+        script(self.fake / "bin/go", GO)
         script(self.fake / "bin/git", '#!/bin/sh\ncat "$FAKE/branch"\n')
         script(self.fake / "remote-bin/systemctl", SYSTEMCTL)
         script(self.fake / "remote-bin/loginctl", '#!/bin/sh\ncat "$FAKE/linger"\n')
@@ -98,9 +114,9 @@ class VPSTest(unittest.TestCase):
         (self.fake / "linger").write_text("yes\n")
         (self.fake / "platform").write_text("Linux aarch64\n")
 
-    def vps(self, action, version="v2", host="my-vps", ok=True):
+    def vps(self, action, version="v2", host="my-vps", ok=True, **variables):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "MILEPOST_"))}
-        env.update(FAKE=str(self.fake), VERSION=version, PATH=f"{self.fake}/bin:{env['PATH']}")
+        env.update(FAKE=str(self.fake), VERSION=version, PATH=f"{self.fake}/bin:{env['PATH']}", **variables)
         result = subprocess.run(
             [str(self.repo / "scripts/vps.sh"), action, host], env=env, capture_output=True, text=True, timeout=60
         )
@@ -219,6 +235,19 @@ class VPSTest(unittest.TestCase):
                 self.assertIn(want, self.vps("update", "v2", ok=False))
                 self.assert_untouched()
                 (self.fake / name).unlink()
+
+    def test_load_test_leaves_the_installed_server_alone(self):
+        self.installed()
+        (self.fake / "branch").write_text("topic\n")
+        out = self.vps("load-test", LOAD_TEST_ARGS="--idle 5 -- -tasks 10")
+        self.assertIn("measured load-test.py loaddata milepost --bin milepost-loadtest-bin --idle 5 -- -tasks 10", out)
+        self.assertIn("linux/arm64", out)
+        self.assert_untouched()
+        self.assertFalse((self.home / "milepost-loadtest-bin").exists())
+
+    def test_load_test_that_fails_cleans_up_too(self):
+        self.vps("load-test", ok=False, LOAD_TEST_ARGS="fail")
+        self.assertFalse((self.home / "milepost-loadtest-bin").exists())
 
     def test_update_of_a_server_that_is_down(self):
         self.installed()

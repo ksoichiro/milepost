@@ -158,6 +158,24 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	return &Store{db: db, git: gitstate.Git{}}, nil
 }
 
+// OpenAt works like Open but stops at the migration with the given number. It
+// is for tools that build a database an update then has to migrate.
+func OpenAt(ctx context.Context, path string, version int64) (*Store, error) {
+	db, err := openDB(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	provider, err := newMigrationProvider(db)
+	if err == nil {
+		_, err = provider.UpTo(ctx, version)
+	}
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("apply migrations up to %d: %w", version, err)
+	}
+	return &Store{db: db, git: gitstate.Git{}}, nil
+}
+
 func newMigrationProvider(db *sql.DB) (*goose.Provider, error) {
 	sub, err := fs.Sub(migrationsFS, "migrations")
 	if err != nil {
