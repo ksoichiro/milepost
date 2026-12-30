@@ -392,11 +392,6 @@ func (r RemoteRepo) OriginURL(ctx context.Context, repo string) string {
 	return out
 }
 
-// Create makes the repository of a project and returns its path there.
-func (r RemoteRepo) Create(ctx context.Context, in RepoCreate) (string, error) {
-	return ask[string](ctx, r.q, model.RunnerJobRepoCreate, in)
-}
-
 // Run implements BranchChecker.
 func (r RemoteCheck) Run(ctx context.Context, in CheckInput) (model.BranchCheck, error) {
 	return ask[model.BranchCheck](ctx, r.q, model.RunnerJobCheckMerge, in)

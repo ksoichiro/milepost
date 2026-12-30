@@ -161,8 +161,13 @@ type Project struct {
 	// directory (Create repository).
 	RepoManaged bool `json:"repo_managed" required:"false"`
 	// RunnerPaths are the project's checkouts on its Remote Runners. Only the
-	// list has them, so that a CLI on such a machine finds its project.
+	// list, so that a CLI on such a machine finds its project, and the answer to
+	// Create repository have them.
 	RunnerPaths []RunnerPath `json:"runner_paths,omitempty" required:"false"`
+	// RepoCreation is the repository a Remote Runner was asked to make, until the
+	// project has it. Only the list, a single project and the answer to Create
+	// repository have it.
+	RepoCreation *RepoCreation `json:"repo_creation,omitempty" required:"false"`
 	// RepoCloneURL is the remote RepoPath was cloned from. When the directory
 	// is missing, the agent manager clones it again before a session starts.
 	RepoCloneURL string `json:"repo_clone_url" required:"false"`
@@ -200,6 +205,25 @@ type MovedOutTask struct {
 type RunnerPath struct {
 	Runner   string `json:"runner" doc:"Runner name"`
 	RepoPath string `json:"repo_path"`
+}
+
+// RepoCreation is a repository that a Remote Runner makes for a project.
+type RepoCreation struct {
+	JobID  string      `json:"job_id" doc:"The runner job, which can be canceled while it waits"`
+	State  string      `json:"state" enum:"waiting,running,failed"`
+	Runner string      `json:"runner,omitempty" required:"false" doc:"Name of the runner that makes it, or that it waits for"`
+	Wait   *RunnerWait `json:"wait,omitempty" required:"false" doc:"What it waits for while it waits"`
+	Error  string      `json:"error,omitempty" required:"false" doc:"Why it failed"`
+}
+
+// RepoCreate asks a runner for the repository of a project.
+type RepoCreate struct {
+	Prefix      string `json:"prefix"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	CloneURL    string `json:"clone_url,omitempty"`
+	// Owner names the work, so that a second try finds what a first one made.
+	Owner string `json:"owner"`
 }
 
 // ProjectSummary is a Project with its open task count, for list responses.

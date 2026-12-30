@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -743,15 +744,31 @@ func TestRemoteRestoreCleanAndCheck(t *testing.T) {
 		t.Fatalf("check = %+v", res)
 	}
 
-	made := RepoCreate{Prefix: "RUN", Name: "Runners", Owner: "job"}
+	_, err = r.st.CreateProject(ctx, "test", model.CreateProjectInput{Prefix: "NEW", Name: "New one"})
+	r.must(err)
+	_, err = r.st.SetDefaultRunners(ctx, "test", []string{"studio"})
+	r.must(err)
+	r.exec.CreateRepo = func(context.Context, RepoCreate) (string, error) {
+		return "", fmt.Errorf("%w: /repos/new already exists", store.ErrInvalid)
+	}
+	job, err := r.st.StartRunnerRepository(ctx, "test", "NEW", "")
+	r.must(err)
+	if job, err = r.st.AwaitRunnerJob(ctx, job.ID, nil); err != nil || job.State != model.RunnerJobFailed || job.Error != "/repos/new already exists" {
+		t.Fatalf("job %+v, %v", job, err)
+	}
 	r.exec.CreateRepo = func(_ context.Context, in RepoCreate) (string, error) {
-		if in != made {
+		if in.Prefix != "NEW" || in.Name != "New one" || in.Owner == "" {
 			t.Errorf("asked for %+v", in)
 		}
-		return "/repos/run", nil
+		return "/repos/new", nil
 	}
-	if dir, err := (RemoteRepo{r.q}).Create(ctx, made); err != nil || dir != "/repos/run" {
-		t.Fatalf("made %q, %v", dir, err)
+	job, err = r.st.StartRunnerRepository(ctx, "test", "NEW", "")
+	r.must(err)
+	if job, err = r.st.AwaitRunnerJob(ctx, job.ID, nil); err != nil || job.State != model.RunnerJobSucceeded {
+		t.Fatalf("job %+v, %v", job, err)
+	}
+	if list, err := r.st.ProjectRunners(ctx, "NEW"); err != nil || len(list) != 1 || list[0].RepoPath != "/repos/new" {
+		t.Fatalf("runners %+v, %v", list, err)
 	}
 }
 

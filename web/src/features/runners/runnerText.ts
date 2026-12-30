@@ -52,6 +52,7 @@ export function waitText(wait: RunnerWait, now: Date = new Date()): string {
 
 const jobLabels: Record<string, string> = {
   "repo.check": "Path check",
+  "repo.create": "Create repository",
   "ai.refine": "Refine",
   "ai.difficulty": "Refine",
   "ai.blanks": "Open questions",

@@ -200,7 +200,7 @@ func (s *Store) strandedTx(tx *sql.Tx, id string) (*runnerJobRow, string, error)
 	if err != nil {
 		return nil, "", err
 	}
-	c, err := choiceOfTx(tx, runners, j.projectID, j.pinnedID, j.tool, j.needsPath, j.minProtocol())
+	c, err := jobChoiceTx(tx, runners, j)
 	return j, c.Reason, err
 }
 

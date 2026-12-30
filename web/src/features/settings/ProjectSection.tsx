@@ -2,7 +2,12 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { errorMessage, useCreateProjectRepository, useUpdateProject } from "../../api/mutations";
+import {
+  errorMessage,
+  useCancelRunnerJob,
+  useCreateProjectRepository,
+  useUpdateProject,
+} from "../../api/mutations";
 import { queryKeys, useRefineStatus, useWorkKinds } from "../../api/queries";
 import type { Project } from "../../api/types";
 import { AutosaveInput } from "../../components/AutosaveInput";
@@ -10,6 +15,7 @@ import { Select } from "../../components/Select";
 import { forgetProject } from "../../lib/lastVisited";
 import { renderSampleLaunchText } from "../../lib/launchText";
 import { useLaunchDefaults } from "../../lib/useLaunchDefaults";
+import { RunnerWaitNotice } from "../runners/RunnerWaitNotice";
 import styles from "./SettingsScreen.module.css";
 import { repoPathText } from "../../lib/repoPath";
 
@@ -179,8 +185,12 @@ export function ProjectSection({ project }: { project: Project }) {
                   : "milepost created this repository. It has no remote and milepost never pushes it, so back the directory up yourself."}
               </small>
             )
+          ) : hasRepository ? (
+            <small className={styles.hint}>
+              This server has no copy. The repository is on the machines under Runners.
+            </small>
           ) : (
-            <CreateRepository prefix={project.prefix} />
+            <CreateRepository project={project} />
           )}
         </div>
       )}
@@ -649,11 +659,33 @@ export function ProjectSection({ project }: { project: Project }) {
   );
 }
 
-// Shown while a project has no repository path. Without a URL the server runs
-// git init and switches the project to local merge; with one it clones.
-function CreateRepository({ prefix }: { prefix: string }) {
-  const create = useCreateProjectRepository(prefix);
+// Shown while a project has no repository. Without a URL milepost runs git init
+// and switches the project to local merge; with one it clones. The server picks
+// the machine. A runner that is offline makes the repository when it is back, so
+// the state comes from the project and not from the request.
+function CreateRepository({ project }: { project: Project }) {
+  const create = useCreateProjectRepository(project.prefix);
+  const cancel = useCancelRunnerJob();
   const [url, setUrl] = useState("");
+  const asked = project.repo_creation;
+  if (asked?.state === "waiting" && asked.wait) {
+    return (
+      <RunnerWaitNotice
+        what="Create repository"
+        wait={asked.wait}
+        canceling={cancel.isPending}
+        onCancel={() => cancel.mutate(asked.job_id)}
+      />
+    );
+  }
+  if (asked?.state === "running") {
+    return (
+      <small className={styles.hint} role="status">
+        Creating the repository on {asked.runner}…
+      </small>
+    );
+  }
+  const failure = create.error ? errorMessage(create.error) : asked?.error;
   return (
     <>
       <div className={styles.inline}>
@@ -674,13 +706,14 @@ function CreateRepository({ prefix }: { prefix: string }) {
           {create.isPending ? "Creating…" : "Create repository"}
         </button>
       </div>
-      {create.error && (
+      {failure && !create.isPending && (
         <small className={styles.hint} role="alert">
-          {errorMessage(create.error)}
+          {failure}
         </small>
       )}
       <small className={styles.hint}>
-        Or let milepost make one in its repos directory. Without a URL it creates an empty git
+        Or let milepost make one in its repos directory, on the first machine of Default runners
+        that is online, or on this server when there are none. Without a URL it creates an empty git
         repository for notes and results and switches the project to local merge. With an https://,
         ssh:// or user@host:path URL it clones the repository.
       </small>

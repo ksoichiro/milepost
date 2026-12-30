@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -828,8 +830,9 @@ func TestLabelTools(t *testing.T) {
 }
 
 // newSessionWithServer is newSession with the given server options, for tools
-// that need more than the store (create_project needs a repos directory).
-func newSessionWithServer(t *testing.T, opts server.Options) (*mcp.ClientSession, *client.Client) {
+// that need more than the store (create_project needs a repos directory). With
+// listen the server gets a URL of its own, for a runner to connect to.
+func newSessionWithServer(t *testing.T, opts server.Options, listen ...func(url string)) (*mcp.ClientSession, *client.Client) {
 	t.Helper()
 	ctx := context.Background()
 	st, err := storetest.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
@@ -838,7 +841,14 @@ func newSessionWithServer(t *testing.T, opts server.Options) (*mcp.ClientSession
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	opts.Version = "test"
-	c := client.NewInProcess(server.New(st, opts), "claude-code")
+	srv := server.New(st, opts)
+	c := client.NewInProcess(srv, "claude-code")
+	for _, f := range listen {
+		ts := httptest.NewServer(srv)
+		t.Cleanup(ts.Close)
+		c = client.New(ts.URL, "claude-code", opts.Token)
+		f(ts.URL)
+	}
 	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Module"}); err != nil {
 		t.Fatal(err)
 	}
@@ -854,6 +864,76 @@ func newSessionWithServer(t *testing.T, opts server.Options) (*mcp.ClientSession
 	}
 	t.Cleanup(func() { _ = cs.Close() })
 	return cs, c
+}
+
+// newSessionWithRunner is newSessionWithServer with a runner on another machine
+// as the only default runner. It has not connected yet.
+func newSessionWithRunner(t *testing.T) (*mcp.ClientSession, *client.Client, *client.Runner) {
+	t.Helper()
+	var url string
+	cs, c := newSessionWithServer(t, server.Options{Token: "secret", Repos: repos.New(t.TempDir())}, func(u string) { url = u })
+	added, err := c.AddRunner(t.Context(), "studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := client.NewRunner(url, "").Register(t.Context(), added.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SetDefaultRunners(t.Context(), []string{"studio"}); err != nil {
+		t.Fatal(err)
+	}
+	return cs, c, client.NewRunner(url, reg.Token)
+}
+
+func TestCreateProjectToolNamesTheRunnerAndPath(t *testing.T) {
+	cs, c, r := newSessionWithRunner(t)
+	if _, err := r.Heartbeat(t.Context(), model.RunnerHeartbeat{InstanceID: "i1", Starting: true, Protocol: model.RunnerProtocol,
+		Capabilities: model.RunnerCapabilities{Tools: map[string]model.RunnerTool{"git": {Found: true}}}}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		got, err := r.Claim(t.Context(), model.RunnerClaimRequest{InstanceID: "i1", Class: model.RunnerClassOps, Slots: 1}, 30*time.Second)
+		if err != nil || len(got.Jobs) != 1 {
+			t.Errorf("claim = %+v, %v", got, err)
+			return
+		}
+		if err := r.Report(t.Context(), got.Jobs[0].ID, model.RunnerJobReport{ClaimToken: got.Jobs[0].ClaimToken,
+			Outcome: model.RunnerOutcomeSuccess, Result: json.RawMessage(`{"output":"/repos/idea"}`)}); err != nil {
+			t.Error(err)
+		}
+	}()
+	res := call(t, cs, "create_project", map[string]any{"prefix": "IDEA", "name": "Idea"})
+	<-done
+	out := text(t, res)
+	if res.IsError || !strings.Contains(out, "/repos/idea on the runner studio") || !strings.Contains(out, "auto start are on") {
+		t.Fatalf("create_project: %s", out)
+	}
+	p, err := c.GetProject(t.Context(), "IDEA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.RefineAutoStart || !p.AgentAutoStart || p.Integration != model.IntegrationLocalMerge {
+		t.Errorf("project = %+v", p)
+	}
+}
+
+func TestCreateProjectToolSaysWhatTheRepositoryWaitsFor(t *testing.T) {
+	cs, c, _ := newSessionWithRunner(t)
+	res := call(t, cs, "create_project", map[string]any{"prefix": "IDEA", "name": "Idea"})
+	out := text(t, res)
+	if res.IsError || !strings.Contains(out, "waits for the runner studio (") || !strings.Contains(out, "auto start are off") {
+		t.Fatalf("create_project: %s", out)
+	}
+	p, err := c.GetProject(t.Context(), "IDEA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.RefineAutoStart || p.AgentAutoStart || p.RepoCreation == nil {
+		t.Errorf("project = %+v", p)
+	}
 }
 
 func TestCreateProjectToolMakesARepositoryAndTurnsOnAutoStarts(t *testing.T) {

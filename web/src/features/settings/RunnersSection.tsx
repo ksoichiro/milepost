@@ -1,11 +1,13 @@
 import { Link } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { Check, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { errorMessage, useSetProjectRunners } from "../../api/mutations";
-import { useProjectRunners, useRunners } from "../../api/queries";
+import { queryKeys, useProjectRunners, useRunners } from "../../api/queries";
 import type { Project, ProjectRunner, ProjectRunnerInput } from "../../api/types";
 import { AutosaveInput } from "../../components/AutosaveInput";
 import { Select } from "../../components/Select";
+import { repoPathText } from "../../lib/repoPath";
 import { RunnerOrderList } from "../runners/RunnerOrderList";
 import { LOCAL_RUNNER, runnerLabel, runnerStatusText } from "../runners/runnerText";
 import own from "./RunnersSection.module.css";
@@ -76,6 +78,13 @@ export function RunnersSection({ project }: { project: Project }) {
   const chosen = useProjectRunners(project.prefix);
   const save = useSetProjectRunners(project.prefix);
   const [adding, setAdding] = useState<string | null>(null);
+  // A runner adds itself when it has made the repository, which the project
+  // list is the first to show.
+  const qc = useQueryClient();
+  const paths = repoPathText(project);
+  useEffect(() => {
+    void qc.invalidateQueries({ queryKey: queryKeys.projectRunners(project.prefix) });
+  }, [qc, project.prefix, paths]);
   const list = chosen.data;
   if (list === undefined || all.data === undefined) return null;
 
@@ -178,7 +187,8 @@ export function RunnersSection({ project }: { project: Project }) {
         )
       )}
       <span className={styles.hint}>
-        Clone the repository on the machine yourself.{" "}
+        Clone a repository that exists already on the machine yourself and add its path here. Create
+        repository in the Project section makes a new one.{" "}
         <Link to="/preferences" hash="runners">
           Register a runner in Preferences
         </Link>

@@ -424,6 +424,40 @@ those and no others, while it holds the job.
 - `session.launch` for a session that has ended fails at the claim. The runner
   never sees it, and no token is made.
 
+### 6.3 Creating a project's repository
+
+"Create repository" and the MCP tool `create_project` make the repository on the
+machine that will work on the project, not always on the server's disk.
+
+- The target is the first runner online in Default runners. A project without a
+  repository has no runner of its own yet, so nothing else could name one, and
+  neither the button nor the tool asks for it.
+- With no default runners, or when `local` comes first among those online, the
+  server makes it as before and sets `repo_path`. `local` counts as online here
+  even without its worker, because the server does this step itself.
+- On another machine the job `repo.create` runs. When it succeeds, the server
+  adds that runner with the returned path to `project_runners` in the same
+  transaction, asks for the path check, and switches the project to local merge
+  when there was no URL. `repo_path` stays empty.
+- With none of them online the job waits, as in section 10, and the request
+  answers at once. Any runner of the default list may then take it. The project
+  has `repo_creation` with the state, the runner and the reason until the
+  repository is there. A request to a runner that is online waits up to 90
+  seconds, and a clone that takes longer goes on without it.
+- A failure leaves the project's settings as they were and keeps the reason in
+  `repo_creation`. The same holds when the owner gave the project a path or a
+  runner while the job ran: the reason names the directory that was made.
+- "Has a repository" means a `repo_path` or a path on a runner. It decides the
+  409 of the API and whether the settings show "Create repository". A second
+  request while one waits or runs is a 409 too.
+- `create_project` turns the auto starts on only when the repository is there.
+  Otherwise its answer says which runner it waits for and that they are off.
+- Cloning again when the directory is missing covers only a repository on the
+  server's own machine. On a runner the path check reports the missing directory
+  and the owner clones it there.
+- An agent session on a runner still cannot create projects or repositories
+  (section 8.2).
+
 ## 7. Agent sessions
 
 ### 7.1 Start
@@ -738,6 +772,8 @@ the server token.
   fails and a comment says why, it does not move to another runner. Revoking the
   runner ends the retry with the session. A start without a choice picks from the
   list again.
+- **Create repository**: the job waits, and the project's settings say so with
+  "Cancel" (section 6.3).
 - **Usage limits** belong to the account signed in on a runner, so the stored
   limits get a runner column. The backend switch and auto start look at the
   limit of the runner that would run the work.
@@ -774,7 +810,30 @@ online is used. The path shows a check mark once the runner has confirmed it, or
 the reason it cannot be used. With no runner listed the project runs on the
 server's own machine as before. The setting does not clone the repository and
 does not move sessions that already exist. "Default runners" in Preferences is
-the same list for work that belongs to no repository, such as AI search.
+the same list for work that belongs to no repository, such as AI search. It also
+decides where a new repository is made.
+
+**Create a project's repository.** Use this for a new project that has no
+repository on any machine. For one that is cloned on a runner already, add the
+path as above.
+
+1. Once, put the machine that should hold new repositories first in "Default
+   runners" (Preferences, "Runners").
+2. Open the project's Settings. Under "Local repository path", leave the URL
+   empty for a new repository or enter one to clone, and press "Create
+   repository".
+3. When the machine is online, it appears under "Runners" with its path, and
+   "Repository found" follows. That is the finished state, there is no path to
+   enter.
+4. When it is offline, the line "Waiting for a runner" takes the place of the
+   button. Leave the page if you like: the repository is made when the machine is
+   back. "Cancel" drops the request.
+5. On a failure the reason stays under the button, and nothing else has changed.
+   Fix what it names and press the button again.
+
+In an Ask chat on the server's own machine the agent does the same with
+`create_project`, and says on which runner the repository is or for which one it
+waits.
 
 **Daily use.** Refine, Ask and Start agent are pressed as before. When the
 project lists several runners, the Start agent dialog has a "Runner" field set

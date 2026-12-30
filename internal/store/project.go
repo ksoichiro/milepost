@@ -959,9 +959,9 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 }
 
 // SetProjectRepository records a repository milepost created (cloneURL empty) or
-// cloned at path for the project. A project that already has a repo_path is
-// refused with ErrConflict: Create repository is only for projects without
-// one. A repository without a remote has nowhere to open pull requests, so it
+// cloned at path for the project. A project that already has a repo_path, or a
+// path on a runner, is refused with ErrConflict: Create repository is only for
+// projects without one. A repository without a remote has nowhere to open pull requests, so it
 // switches the project to local-merge.
 func (s *Store) SetProjectRepository(ctx context.Context, actor, prefix, path, cloneURL string) (*model.Project, error) {
 	if err := validateRepoPath(path); err != nil {
@@ -973,11 +973,8 @@ func (s *Store) SetProjectRepository(ctx context.Context, actor, prefix, path, c
 		if err != nil {
 			return err
 		}
-		if p.RepoPath != nil {
-			return fmt.Errorf("%w: project %s already has a repository at %s", ErrConflict, p.Prefix, *p.RepoPath)
-		}
-		if p.Inbox {
-			return errInboxRepo(p.Prefix)
+		if err := checkNoRepositoryTx(tx, p); err != nil {
+			return err
 		}
 		integration := p.Integration
 		if cloneURL == "" {

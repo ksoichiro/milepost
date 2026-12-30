@@ -550,8 +550,10 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 	// The launch flow of an Ask chat (project launch design 4): the three calls
 	// are not one transaction, and a project left without a repository is
 	// reported, not deleted, because deleting is the owner's call.
-	add(s, c, "create_project", "Create a project with a new local git repository (git init under the server's repos directory, "+
-		"no remote, local merge) and turn on Refine auto start and Agent auto start. "+
+	add(s, c, "create_project", "Create a project with a new local git repository (git init, no remote, local merge) "+
+		"and turn on Refine auto start and Agent auto start. The repository is made on the server's machine, or, when Default runners "+
+		"names other machines, on the first of those that is online; the result says where. With none online the project is created, "+
+		"its repository waits for the runner and the auto starts stay off. "+
 		"Call it only when the owner asked for a new project, and confirm the prefix and name with them first.",
 		func(ctx context.Context, c *client.Client, in createProjectIn) (result, error) {
 			p, err := c.CreateProject(ctx, model.CreateProjectInput{
@@ -561,11 +563,19 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 				return result{}, err
 			}
 			prefix := p.Prefix
-			if _, err = c.CreateProjectRepository(ctx, prefix, model.CreateRepositoryInput{}); err != nil {
+			made, err := c.CreateProjectRepository(ctx, prefix, model.CreateRepositoryInput{})
+			if err != nil {
 				// Not wrapped: errorText would print the API error alone and drop
 				// that the project exists.
 				return result{}, fmt.Errorf("project %s was created without a repository (%s). "+
 					"The owner can create it in the project's Settings with Create repository, then turn on Refine and Agent auto start there", prefix, errorText(err))
+			}
+			if made.RepoCreation != nil {
+				return result{made, fmt.Sprintf("Created project %s: %s. Its repository is not there yet: %s. "+
+					"Do not create it again. It is added to the project on its own when the runner has made it. "+
+					"Refine auto start and Agent auto start are off, because they need the repository: "+
+					"the owner can turn them on in the project's Settings then.",
+					prefix, made.Name, repoCreationText(made.RepoCreation))}, nil
 			}
 			on := true
 			if p, err = c.UpdateProject(ctx, prefix, model.UpdateProjectInput{RefineAutoStart: &on, AgentAutoStart: &on}); err != nil {
@@ -574,6 +584,9 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			repo := ""
 			if p.RepoPath != nil {
 				repo = *p.RepoPath
+			} else if len(made.RunnerPaths) > 0 {
+				p.RunnerPaths = made.RunnerPaths
+				repo = made.RunnerPaths[0].RepoPath + " on the runner " + made.RunnerPaths[0].Runner
 			}
 			return result{p, fmt.Sprintf("Created project %s: %s with a local repository at %s. Refine auto start and Agent auto start are on.",
 				p.Prefix, p.Name, repo)}, nil
@@ -695,4 +708,17 @@ func withoutBodyActivityValues(d *model.TaskDetail) *model.TaskDetail {
 		out.Activity[i] = a
 	}
 	return &out
+}
+
+// repoCreationText says what the repository of a new project waits for.
+func repoCreationText(c *model.RepoCreation) string {
+	switch {
+	case c.State == model.RunnerJobRunning:
+		return "the runner " + c.Runner + " is still making it"
+	case c.Runner == "":
+		return "it waits for a runner"
+	case c.Wait == nil || c.Wait.Reason == "":
+		return "it waits for the runner " + c.Runner
+	}
+	return "it waits for the runner " + c.Runner + " (" + c.Wait.Reason + ")"
 }

@@ -170,7 +170,9 @@ machine must reach the server over `https`, for example through
 
 Refine, analysis and relation scans of a project run on the first runner in its
 list that is online and has the tool. Refine also needs a path on that runner. AI
-search, Inbox sort and the other work without a repository use a list of their own:
+search, Inbox sort and the other work without a repository use a list of their own,
+which also decides where a new repository is made (see "Repositories milepost
+creates"):
 `milepost runner default laptop local` sets it, `milepost runner default` prints
 it, and `milepost runner default --clear` returns that work to the server's
 machine.
@@ -230,6 +232,16 @@ directory up is up to you. With a remote URL (`https://`, `ssh://` or
 directory goes missing later (a new machine, say), milepost clones it again
 before the next agent session or chat starts. milepost never deletes the
 directory.
+
+When the default runners (`milepost runner default`) name other machines, the
+first one online makes the repository instead of the server, in the repos
+directory of its own `config.toml`. milepost adds that machine and the path to the
+project's runners. While none of them is online the request waits, like other
+work. `milepost runner jobs` lists it and `milepost runner cancel <job ID>` drops
+it. If `local` is in the list, the server makes the repository when no machine
+before it is online. A repository on a runner is not cloned again when its
+directory goes missing: the project's settings then show the reason, and you clone
+it on that machine yourself.
 
 | Key | Environment | Default |
 | --- | --- | --- |
@@ -371,7 +383,10 @@ version (PoC). The form of such a task's Ask tab says so.
    to confirm.
 3. It calls the `create_project` MCP tool: a new project with a local git
    repository (`git init` in the repos directory, no remote, local merge) and
-   Refine auto start and Agent auto start turned on. It moves the idea task
+   Refine auto start and Agent auto start turned on. The repository is on the
+   server's machine or on the first default runner that is online. When none is
+   online the project has no repository until one is back, and the auto starts
+   stay off until you turn them on in its settings. It moves the idea task
    there (the chat moves with it) and creates one launch task in Todo as its
    child. The launch task holds what was learned, the PoC scope and its done
    condition: the scope runs end to end and is merged, and the final comment

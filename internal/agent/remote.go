@@ -117,15 +117,8 @@ type (
 		SessionID string `json:"session_id"`
 	}
 	// RepoCreate asks for the repository of a project.
-	RepoCreate struct {
-		Prefix      string `json:"prefix"`
-		Name        string `json:"name"`
-		Description string `json:"description,omitempty"`
-		CloneURL    string `json:"clone_url,omitempty"`
-		// Owner names the work, so that a second try finds what a first one made.
-		Owner string `json:"owner"`
-	}
-	none struct{}
+	RepoCreate = model.RepoCreate
+	none       struct{}
 )
 
 // Steps of the worktree jobs.

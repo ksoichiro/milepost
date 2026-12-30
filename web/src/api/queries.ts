@@ -112,7 +112,16 @@ export const projectsQueryOptions = queryOptions({
 });
 
 export function useProjects() {
-  return useQuery(projectsQueryOptions);
+  return useQuery({
+    ...projectsQueryOptions,
+    // A runner makes the repository on its own time, and the list tells when.
+    refetchInterval: (query) =>
+      query.state.data?.some((project) =>
+        ["waiting", "running"].includes(project.repo_creation?.state ?? ""),
+      )
+        ? runnerPollMs
+        : false,
+  });
 }
 
 // The project flagged as the inbox, when there is one. The server lists it
