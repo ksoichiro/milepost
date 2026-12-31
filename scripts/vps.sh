@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Installs, updates and rolls back the milepost server on a Linux VPS over ssh.
+# Installs, updates and rolls back the milepost server on a Linux VPS over ssh, and
+# sets up its off-site backup.
 # Run it through the make targets (install-vps, deploy-vps, rollback-vps and so
 # on). The part that runs on the VPS is vps-remote.sh.
 set -euo pipefail
@@ -49,6 +50,17 @@ units() {
 		"$host:.config/systemd/user/"
 }
 
+# Copies the off-site backup to the VPS and starts it. The first copy of a large
+# database takes minutes in which nothing is printed, hence the keep-alive.
+offsite() {
+	remote check-offsite
+	ssh "$host" mkdir -p .config/systemd/user .local/bin
+	scp scripts/offsite.py "$host:.local/bin/milepost-offsite"
+	scp deploy/systemd/milepost-litestream.service deploy/systemd/milepost-offsite.service \
+		deploy/systemd/milepost-offsite.timer "$host:.config/systemd/user/"
+	ssh -o ServerAliveInterval=30 "$host" bash -s -- offsite <scripts/vps-remote.sh
+}
+
 # Measures this checkout on the VPS with made-up data, next to the installed
 # server and without touching it. Any branch may be measured.
 load_test() {
@@ -80,6 +92,9 @@ units)
 	units
 	remote units
 	;;
+offsite)
+	offsite
+	;;
 update | update-nobackup)
 	stage update
 	remote "$action" "$VERSION"
@@ -92,6 +107,6 @@ rollback | rollback-db)
 	remote "$action"
 	;;
 *)
-	die "usage: vps.sh install|units|update|update-nobackup|load-test|rollback|rollback-db HOST"
+	die "usage: vps.sh install|units|offsite|update|update-nobackup|load-test|rollback|rollback-db HOST"
 	;;
 esac

@@ -9,7 +9,7 @@ LAUNCHD_LABEL ?= com.ksoichiro.milepost
 export LAUNCHD_LABEL
 LDFLAGS := -X github.com/ksoichiro/milepost/internal/cli.Version=$(VERSION)
 
-.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists install-runner-plist install-vps install-vps-units deploy-vps deploy-vps-nobackup rollback-vps rollback-vps-db load-test-vps build-linux
+.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists install-runner-plist install-vps install-vps-units install-vps-offsite deploy-vps deploy-vps-nobackup rollback-vps rollback-vps-db load-test-vps build-linux
 
 MILEPOST_URL ?= http://127.0.0.1:3832
 MILEPOST_TEST_MAX_RUNS ?= 2
@@ -68,6 +68,10 @@ install-vps:
 
 install-vps-units:
 	scripts/vps.sh units "$(VPS)"
+
+# Sets up the off-site backup, or replaces its script and units.
+install-vps-offsite:
+	scripts/vps.sh offsite "$(VPS)"
 
 deploy-vps:
 	VERSION="$(VERSION)" scripts/vps.sh update "$(VPS)"

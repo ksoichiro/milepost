@@ -146,11 +146,36 @@ roll_back() {
 	log "rolled back to $old"
 }
 
+check_offsite() {
+	local tool config=${XDG_CONFIG_HOME:-$HOME/.config}/milepost/offsite.toml
+	[[ -x $BIN ]] || die "$BIN is missing: install the server first with make install-vps"
+	"$BIN" push send --help >/dev/null 2>&1 ||
+		die "the installed milepost cannot send notifications yet: update it first with make deploy-vps"
+	for tool in litestream rclone; do
+		command -v "$tool" >/dev/null || die "$tool is not installed (deploy/README.md, \"Off-site backup\")"
+	done
+	[[ -f $config ]] || die "$config is missing (deploy/README.md, \"Off-site backup\")"
+}
+
+install_offsite() {
+	chmod 755 "$HOME/.local/bin/milepost-offsite"
+	ctl daemon-reload
+	ctl enable milepost-litestream.service
+	ctl restart milepost-litestream.service
+	log "making the first off-site backup, which takes minutes with a large database"
+	"$HOME/.local/bin/milepost-offsite" run --wait 60 ||
+		die "the off-site backup failed. Fix it and run this again. See also: journalctl --user -u milepost-litestream"
+	# Not before the first copy is there, or a run in between would report a failure.
+	ctl enable --now milepost-offsite.timer
+}
+
 main() {
 	case $1 in
 	check-install) check_install ;;
 	check-update) check_update "$2" ;;
 	install) install_server "$2" ;;
+	check-offsite) check_offsite ;;
+	offsite) install_offsite ;;
 	units)
 		ctl daemon-reload
 		ctl restart milepost-backup.timer
