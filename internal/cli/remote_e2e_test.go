@@ -264,15 +264,20 @@ func TestSessionOnARunnerEndToEnd(t *testing.T) {
 			Input map[string]any `json:"input"`
 		} `json:"request"`
 	}
-	for _, e := range events() {
-		if e.Type == "control_request/can_use_tool" {
-			if err := json.Unmarshal(e.Payload, &question); err != nil {
-				t.Fatal(err)
-			}
+	// The state can arrive in an earlier upload than the question itself.
+	waitFor(t, "question event", func() bool {
+		evs := events()
+		i := slices.IndexFunc(evs, func(e model.AgentEvent) bool { return e.Type == "control_request/can_use_tool" })
+		if i < 0 {
+			return false
 		}
-	}
+		if err := json.Unmarshal(evs[i].Payload, &question); err != nil {
+			t.Fatal(err)
+		}
+		return true
+	})
 	if question.RequestID == "" {
-		t.Fatalf("no question in %+v", events())
+		t.Fatalf("no request ID in %+v", events())
 	}
 	question.Request.Input["answers"] = map[string]string{"Which color?": "Blue"}
 	a.must(http.MethodPost, path+"/answers",
