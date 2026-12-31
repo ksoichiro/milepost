@@ -131,6 +131,11 @@ func openDB(ctx context.Context, path string) (*sql.DB, error) {
 	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "foreign_keys(1)")
 	q.Add("_pragma", "synchronous(NORMAL)")
+	// writeMu does not cover other processes, and Litestream takes the write
+	// lock now and then. A transaction that has read before it writes then fails
+	// at once with SQLITE_BUSY, because busy_timeout does not apply to it. Taking
+	// the lock at the start makes it wait. Read-only transactions are exempt.
+	q.Add("_txlock", "immediate")
 	dsn := "file:" + path + "?" + q.Encode()
 
 	db, err := sql.Open("sqlite", dsn)
@@ -221,23 +226,23 @@ func (s *Store) withTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	defer s.writeMu.Unlock()
 	// When ctx is canceled, database/sql rolls back on its own goroutine and
 	// tx.Rollback returns without waiting for it. SQLite would still be locked
-	// for the next writer, which fails at once with SQLITE_BUSY when it has read
-	// before it writes (busy_timeout does not apply then). Closing the
-	// connection waits until the transaction has ended.
+	// for the next writer. Closing the connection waits until the transaction
+	// has ended.
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
-	return runTx(ctx, conn, fn)
+	return runTx(ctx, conn, nil, fn)
 }
 
-// readTx runs fn in a transaction without taking the write mutex. It does not
-// prevent writes: modernc.org/sqlite ignores sql.TxOptions.ReadOnly, and
-// PRAGMA query_only is per connection so it would leak onto the pool. Callers
-// must perform writes only through withTx.
+// readTx runs fn in a transaction without taking the write mutex or the write
+// lock of SQLite. It does not prevent writes: modernc.org/sqlite uses
+// sql.TxOptions.ReadOnly only to leave out the _txlock mode, and PRAGMA
+// query_only is per connection so it would leak onto the pool. Callers must
+// perform writes only through withTx.
 func (s *Store) readTx(ctx context.Context, fn func(*sql.Tx) error) error {
-	return runTx(ctx, s.db, fn)
+	return runTx(ctx, s.db, &sql.TxOptions{ReadOnly: true}, fn)
 }
 
 // txBeginner is a *sql.DB or a *sql.Conn.
@@ -245,8 +250,8 @@ type txBeginner interface {
 	BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
 }
 
-func runTx(ctx context.Context, db txBeginner, fn func(*sql.Tx) error) (err error) {
-	tx, err := db.BeginTx(ctx, nil)
+func runTx(ctx context.Context, db txBeginner, opts *sql.TxOptions, fn func(*sql.Tx) error) (err error) {
+	tx, err := db.BeginTx(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}

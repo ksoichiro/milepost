@@ -69,6 +69,10 @@ server on the other machine and change the address in the clients.
   read transaction and takes over the checkpoints. Restarts of the server, updates
   and `milepost data restore` work with it running, so nothing has to be stopped
   or reset for them.
+- **The server waits for the write lock of Litestream.** Litestream takes it for a
+  moment now and then. The server takes the lock when a write transaction starts, so
+  that `busy_timeout` (5 seconds) applies. A transaction that reads first and asks for
+  the lock later would fail at once with `SQLITE_BUSY`.
 - **It looks for changes every 30 seconds instead of every second.** Each look that
   finds something is an upload, and providers charge per request. A server that
   writes all the time causes about 65 uploads a minute with the default and 4 with
