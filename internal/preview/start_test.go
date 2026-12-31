@@ -49,6 +49,10 @@ func startFixture(t *testing.T) (Registry, string, *[]seedCall, StartOptions) {
 	t.Setenv("MILEPOST_PREVIEW_FAKE", "1")
 	t.Setenv("MILEPOST_TOKEN", "secret")
 	t.Setenv("MILEPOST_MCP_REMOTE", "1")
+	// What an agent session on a runner has in its environment.
+	t.Setenv("MILEPOST_TOKEN_FILE", "/nonexistent/session-token")
+	t.Setenv("MILEPOST_URL", "https://production.invalid")
+	t.Setenv("MILEPOST_AGENT_ID", "session")
 	reg := Registry{Root: t.TempDir()}
 	wt := filepath.Join(t.TempDir(), "My-Tree")
 	if err := os.Mkdir(wt, 0o755); err != nil {
@@ -114,9 +118,12 @@ func TestStartRegistersAndSeeds(t *testing.T) {
 			t.Errorf("child env lacks %q", want)
 		}
 	}
-	for _, kv := range childEnv {
-		if strings.HasPrefix(kv, "MILEPOST_TOKEN=") || strings.HasPrefix(kv, "MILEPOST_MCP_REMOTE=") {
-			t.Errorf("child env leaks %q", kv)
+	for who, env := range map[string][]string{"child": childEnv, "seed": call.env} {
+		for _, kv := range env {
+			switch k, _, _ := strings.Cut(kv, "="); k {
+			case "MILEPOST_TOKEN", "MILEPOST_TOKEN_FILE", "MILEPOST_URL", "MILEPOST_AGENT_ID", "MILEPOST_MCP_REMOTE":
+				t.Errorf("%s env leaks %q", who, kv)
+			}
 		}
 	}
 }

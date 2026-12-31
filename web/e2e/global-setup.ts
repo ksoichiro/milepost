@@ -51,6 +51,18 @@ function stop(started: Started, pidPath: string): void {
   rmSync(started.dir, { recursive: true, force: true });
 }
 
+// The caller's environment without the URL and the token of the server that runs
+// an agent session. The servers started here do not know that token and answer
+// 401. Same list as previewEnv in internal/preview/start.go.
+function callerEnv(): NodeJS.ProcessEnv {
+  const session = ["MILEPOST_URL", "MILEPOST_TOKEN", "MILEPOST_TOKEN_FILE"];
+  return Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => !session.includes(key) && !key.startsWith("MILEPOST_AGENT_"),
+    ),
+  );
+}
+
 // Starts a server with its own database and an empty XDG_CONFIG_HOME (so the
 // developer's ~/.config/milepost never applies), waits for it, and seeds it. On
 // failure it stops what it started: Playwright skips globalTeardown when the
@@ -90,7 +102,7 @@ async function startServer(
   const server = spawn(join(root, "bin/milepost"), ["server", "run"], {
     cwd: root,
     env: {
-      ...process.env,
+      ...callerEnv(),
       MILEPOST_LISTEN: `127.0.0.1:${port}`,
       MILEPOST_DATA_DIR: dir,
       XDG_CONFIG_HOME: configDir,
@@ -120,7 +132,7 @@ async function startServer(
     execFileSync(join(root, "scripts/seed.sh"), [started.url], {
       cwd: root,
       stdio: "inherit",
-      env: { ...process.env, XDG_CONFIG_HOME: configDir, DEMO_REPO_PATH: demoRepo },
+      env: { ...callerEnv(), XDG_CONFIG_HOME: configDir, DEMO_REPO_PATH: demoRepo },
     });
   } catch (error) {
     stop(started, pidPath);
