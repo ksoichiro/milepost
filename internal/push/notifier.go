@@ -30,6 +30,8 @@ type event struct {
 	swtch  *model.AutoStartSwitch
 	// analysis is an automatic refine analysis that found suggestions.
 	analysis *model.AnalysisFinished
+	// message is a notification with a text of its own.
+	message *model.PushMessage
 }
 
 // Notifier turns agent attention and refine completion events into Web Push
@@ -90,11 +92,19 @@ func (n *Notifier) EnqueueAnalysis(f model.AnalysisFinished) {
 	n.enqueue(event{analysis: &f}, "analysis", f.AnalysisID)
 }
 
-func (n *Notifier) enqueue(e event, key, id string) {
+// EnqueueMessage is Enqueue for a notification that a script sends. It reports
+// whether the queue took it, so that the caller can try again.
+func (n *Notifier) EnqueueMessage(m model.PushMessage) bool {
+	return n.enqueue(event{message: &m}, "message", m.Title)
+}
+
+func (n *Notifier) enqueue(e event, key, id string) bool {
 	select {
 	case n.queue <- e:
+		return true
 	default:
 		slog.Warn("push queue full, dropping notification", key, id)
+		return false
 	}
 }
 
@@ -125,6 +135,8 @@ func (n *Notifier) handle(ctx context.Context, e event) {
 		p = NewSwitchPayload(*e.swtch)
 	case e.analysis != nil:
 		p = NewAnalysisPayload(*e.analysis)
+	case e.message != nil:
+		p = NewMessagePayload(*e.message)
 	default:
 		return
 	}

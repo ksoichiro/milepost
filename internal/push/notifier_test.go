@@ -285,3 +285,50 @@ func TestPayloadOmitsNeedsYouWhenUnset(t *testing.T) {
 		t.Fatalf("payload = %s", b)
 	}
 }
+
+func TestEnqueueMessageIsSent(t *testing.T) {
+	st := newStore(t)
+	n, err := New(t.Context(), st, "mailto:a@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &sendRec{seen: map[string]Payload{}}
+	n.send = rec.send
+	_ = st.PutPushSubscription(t.Context(), sub("https://a.example/1", "", "", ""))
+	if !n.EnqueueMessage(model.PushMessage{Title: "Off-site backup failed", Body: "no space"}) {
+		t.Fatal("message was dropped")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { n.Run(ctx); close(done) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for n.handled.Load() < 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("item was not handled")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	<-done
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	p := rec.seen["https://a.example/1"]
+	if p.Title != "Off-site backup failed" || p.Body != "no space" || p.Kind != "message" || p.Tag == "" || p.DisplayID != "" {
+		t.Errorf("payload = %+v", p)
+	}
+}
+
+func TestEnqueueMessageReportsAFullQueue(t *testing.T) {
+	n, err := New(t.Context(), newStore(t), "mailto:a@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range queueSize {
+		if !n.EnqueueMessage(model.PushMessage{Title: "x"}) {
+			t.Fatal("message was dropped before the queue was full")
+		}
+	}
+	if n.EnqueueMessage(model.PushMessage{Title: "x"}) {
+		t.Error("a full queue took the message")
+	}
+}

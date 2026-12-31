@@ -94,6 +94,9 @@ type Options struct {
 	// the public half is passed in so the server package never sees the private
 	// key. When empty, GET /api/v1/push/public-key answers 503.
 	PushPublicKey string
+	// PushMessage queues a notification for every subscribed browser and reports
+	// whether it was taken. When nil, POST /api/v1/push/notifications answers 503.
+	PushMessage func(model.PushMessage) bool
 	// AutoStart is the agent auto start scheduler. When nil, settings report
 	// the auto start status as off.
 	AutoStart AutoStartScheduler
@@ -153,6 +156,8 @@ type server struct {
 	prwatch      *prwatch.Watcher
 	// pushPublicKey is Options.PushPublicKey.
 	pushPublicKey string
+	// pushMessage is Options.PushMessage.
+	pushMessage func(model.PushMessage) bool
 	// agentReason is Options.AgentReason.
 	agentReason     string
 	agentReasonFunc func() string
@@ -285,7 +290,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	api := humachi.New(r, cfg)
 
 	s := &server{st: st, backupDir: opts.BackupDir, pruneBackups: opts.PruneBackups, refine: opts.Refine,
-		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, agentReasonFunc: opts.AgentReasonFunc, binaries: opts.Binaries, usageProbe: opts.UsageProbe, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart,
+		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, agentReasonFunc: opts.AgentReasonFunc, binaries: opts.Binaries, usageProbe: opts.UsageProbe, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, pushMessage: opts.PushMessage, hasToken: opts.Token != "", autoStart: opts.AutoStart,
 		taskImages: opts.TaskImages, imageGrace: opts.TaskImageGrace, repos: opts.Repos, repoReader: opts.RepoReader,
 		version: opts.Version, updaterDir: opts.UpdaterDir, updaterRepo: opts.UpdaterRepo}
 	s.registerData(api, opts.Version)

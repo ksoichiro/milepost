@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/refine"
 	"github.com/ksoichiro/milepost/internal/server"
 	"github.com/ksoichiro/milepost/internal/store"
@@ -147,5 +148,53 @@ func TestPutSubscriptionEmptyWindowAsSentByTheClient(t *testing.T) {
 	subs, err := st.ListPushSubscriptions(context.Background())
 	if err != nil || len(subs) != 1 || subs[0].QuietStart != "" || subs[0].QuietTZ != "" {
 		t.Fatalf("subs = %+v, err = %v", subs, err)
+	}
+}
+
+func TestSendPushNotification(t *testing.T) {
+	st, err := storetest.Open(t.Context(), filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	var got []model.PushMessage
+	taken := true
+	ts := httptest.NewServer(server.New(st, server.Options{Version: "test", PushMessage: func(m model.PushMessage) bool {
+		got = append(got, m)
+		return taken
+	}}))
+	t.Cleanup(ts.Close)
+	url := ts.URL + "/api/v1/push/notifications"
+
+	if code, body := pushDo(t, "POST", url, `{"title":"T","body":"B"}`); code != 200 || !strings.Contains(body, `"subscriptions":0`) {
+		t.Fatalf("no browsers: %d %s", code, body)
+	}
+	if code, body := pushDo(t, "PUT", ts.URL+"/api/v1/push/subscription", subBody("https://push.example/1", "")); code != 204 {
+		t.Fatalf("subscribe: %d %s", code, body)
+	}
+	if code, body := pushDo(t, "POST", url, `{"title":"T"}`); code != 200 || !strings.Contains(body, `"subscriptions":1`) {
+		t.Fatalf("one browser: %d %s", code, body)
+	}
+	if len(got) != 2 || got[0] != (model.PushMessage{Title: "T", Body: "B"}) || got[1].Title != "T" {
+		t.Errorf("messages = %+v", got)
+	}
+	for _, body := range []string{`{}`, `{"title":""}`, `{"title":"  "}`, `{"title":"` + strings.Repeat("x", 201) + `"}`} {
+		if code, _ := pushDo(t, "POST", url, body); code != 422 {
+			t.Errorf("%.20s: status %d, want 422", body, code)
+		}
+	}
+	if len(got) != 2 {
+		t.Errorf("a refused message was sent: %+v", got)
+	}
+	taken = false
+	if code, _ := pushDo(t, "POST", url, `{"title":"T"}`); code != 503 {
+		t.Errorf("full queue: status %d, want 503", code)
+	}
+}
+
+func TestSendPushNotificationWithoutPush(t *testing.T) {
+	ts, _ := pushServer(t, "")
+	if code, _ := pushDo(t, "POST", ts.URL+"/api/v1/push/notifications", `{"title":"T"}`); code != 503 {
+		t.Errorf("status %d, want 503", code)
 	}
 }

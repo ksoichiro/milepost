@@ -22,8 +22,10 @@ const (
 	// kindAnalysis opens the project's Refine screen, so the click needs only
 	// the project prefix.
 	kindAnalysis = "analysis"
-	tabAgent     = "agent"
-	tabDetail    = "detail"
+	// kindMessage belongs to no task, so the click opens the app.
+	kindMessage = "message"
+	tabAgent    = "agent"
+	tabDetail   = "detail"
 )
 
 // Payload is the JSON the service worker receives. Silent is the only field
@@ -80,6 +82,16 @@ func NewAnalysisPayload(f model.AnalysisFinished) Payload {
 		Tag:           "analysis-" + f.AnalysisID,
 		ProjectPrefix: f.ProjectPrefix,
 		Kind:          kindAnalysis,
+	}
+}
+
+// NewMessagePayload builds the notification for a message from a script.
+func NewMessagePayload(m model.PushMessage) Payload {
+	return Payload{
+		Title: m.Title,
+		Body:  m.Body,
+		Tag:   "message-" + strconv.FormatInt(now().UnixNano(), 10),
+		Kind:  kindMessage,
 	}
 }
 

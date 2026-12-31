@@ -299,6 +299,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		AgentStub:     cfg.Agent.Stub,
 		PRWatch:       watcher,
 		PushPublicKey: notifier.PublicKey(),
+		PushMessage:   notifier.EnqueueMessage,
 		AutoStart:     sched,
 		BasePath:      cfg.BasePath,
 		InstanceLabel: cfg.InstanceLabel,
