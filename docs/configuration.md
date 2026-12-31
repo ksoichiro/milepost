@@ -286,6 +286,12 @@ sound. Web Push needs HTTPS (the Tailscale URL) or `localhost`, and the
 installed service worker. The server creates its VAPID keys once and keeps them
 in its database.
 
+`milepost push send TITLE --body TEXT` sends a notification of your own, from a
+terminal or a script, to every browser that has them on. A click on it opens
+milepost. The command prints the number of browsers. The
+[off-site backup](../deploy/README.md#off-site-backup) of a server on a VPS reports its
+failures this way.
+
 | Key | Environment | Default |
 | --- | --- | --- |
 | `[push] subject` | `MILEPOST_PUSH_SUBJECT` | `mailto:milepost@localhost`. The contact URL sent to push services with each message. |

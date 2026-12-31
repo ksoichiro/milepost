@@ -470,8 +470,8 @@ systemctl --user start milepost-backup       # back up now
 The server starts at boot and again after a crash. The backup runs every day at
 03:30, or at the next boot when the machine was off then. Backups go to
 `~/.local/share/milepost/backups` and are pruned as described in
-[Backup retention](#backup-retention). They are on the same disk as the database, so
-copy them to another place as well.
+[Backup retention](#backup-retention). They are on the same disk as the database and
+leave out the images. The [off-site backup](#off-site-backup) covers both.
 
 Change a unit with `systemctl --user edit milepost`, not in the file itself. After
 the files in `deploy/systemd` changed, `make install-vps-units VPS=my-vps` replaces
@@ -529,6 +529,239 @@ git diff --name-only A B -- internal/store/migrations
 If it prints nothing, `make rollback-vps` is enough. The replaced database stays on the
 VPS as `~/.local/share/milepost/milepost.db.replaced-<time>` for 30 days.
 
+### Off-site backup
+
+This keeps a copy of the database and the images in a bucket at an S3-compatible
+provider. [Litestream](https://litestream.io) copies the database half a minute after a
+change and keeps 7 days of it. [rclone](https://rclone.org) copies new images once an
+hour. The same hourly run checks that the copy of the database is complete. It reports
+a failure as a milepost notification and through a monitoring service, which also
+notices when the VPS is down or the timer never ran.
+
+Encryption at rest is up to the provider. `config.toml`, the token and the key of the
+bucket are not in the copy. Keep them in a password manager.
+
+**Prepare**, once:
+
+1. Create a private bucket, and a key that can read, write and delete in this bucket
+   only. Plan for about 5 times the size of the database plus the images: a database
+   of 1.1 GB made a daily snapshot of 0.7 GB, and 7 days of them are kept.
+2. Create a check at a monitoring service with the URL format of
+   [healthchecks.io](https://healthchecks.io), with a period of 1 hour and a grace time
+   of 2 hours.
+3. On the VPS, install the tools. This is for x86_64. For aarch64 the file is
+   `litestream-0.5.21-linux-arm64.deb` with the checksum
+   `4cba95357dfc752e85cc2a1346246553aa8a9c23031e9cf6b5ba0fd610fd6a4f`:
+
+   ```sh
+   sudo apt-get install -y rclone curl
+   curl -fLO https://github.com/benbjohnson/litestream/releases/download/v0.5.21/litestream-0.5.21-linux-x86_64.deb
+   echo "af7f16bf7d5783e464c4d52375c46081ad0b91dd69430f2defeae30fb96c26fd  litestream-0.5.21-linux-x86_64.deb" | sha256sum -c
+   sudo apt-get install -y ./litestream-0.5.21-linux-x86_64.deb
+   ```
+
+   Do not enable the `litestream` system service of the package. milepost brings its
+   own unit.
+4. On the VPS, write `~/.config/milepost/offsite.toml` and run
+   `chmod 600 ~/.config/milepost/offsite.toml`:
+
+   ```toml
+   endpoint = "https://s3.example.com"
+   region = "auto"          # what the provider says, "auto" at Cloudflare R2
+   bucket = "my-bucket"
+   prefix = "milepost-1"    # a directory in the bucket
+   access_key_id = "..."
+   secret_access_key = "..."
+   ping_url = "https://hc-ping.com/..."    # optional
+   # data_dir = "..."       # only when the server does not use the default
+   ```
+
+**Start it** from the Mac:
+
+```sh
+make install-vps-offsite VPS=my-vps
+```
+
+It copies the script and the units, makes the first copy and ends with
+`the off-site backup is up to date`. Run it again after `scripts/offsite.py` or its
+units changed. An update of the server does not replace them.
+
+Then run `milepost push send "Test"` on the VPS. The browsers with notifications on
+show it. When there are none, the command says so.
+
+**Look after it** on the VPS:
+
+```sh
+journalctl --user -u milepost-offsite        # the hourly runs, and why one failed
+journalctl --user -u milepost-litestream     # the copy of the database
+~/.local/bin/milepost-offsite run            # check now
+```
+
+You get one notification per failure, not one an hour. After the cause is fixed the
+next run succeeds by itself.
+
+**Test a restore** every few months. It reads the storage only and leaves the server
+alone:
+
+```sh
+~/.local/bin/milepost-offsite restore ~/restore-test
+rm -r ~/restore-test
+```
+
+It checks the database and prints the number of rows and images, the number of images
+that are missing, and the time it took. Images can be up to an hour behind the
+database. It works on any machine with `litestream`, `rclone`, `offsite.toml` and Python
+3.11 or later, as `python3 scripts/offsite.py restore DIR`. The `python3` that comes with
+macOS is too old.
+
+### Recover from the off-site backup
+
+On a new VPS, restore before you start the off-site backup there:
+
+1. [Prepare the VPS](#prepare-the-vps) and [install](#install) milepost, with the
+   token from your password manager.
+2. Install the two tools and write `offsite.toml` as above, with the same `prefix`.
+3. From the Mac: `scp scripts/offsite.py my-vps:.local/bin/milepost-offsite`
+4. On the VPS, replace the empty data directory:
+
+   ```sh
+   systemctl --user stop milepost
+   mv ~/.local/share/milepost ~/.local/share/milepost.empty
+   ~/.local/bin/milepost-offsite restore ~/.local/share/milepost
+   systemctl --user start milepost
+   ```
+
+5. From the Mac: `make install-vps-offsite VPS=my-vps`. It continues the same copy. When
+   you forget step 4, it refuses, because an empty database would become the newest copy.
+
+On a VPS with 1 GB of memory and the storage on the same machine, restoring a database of
+1.1 GB and 655 images took between 17 and 46 seconds. Over a network the download comes on
+top.
+
+### Move the server to the VPS
+
+You copy the database file and the images while no server runs. Nothing is exported, so
+settings, runners, push subscriptions and the history of the tasks come along. Worktrees
+and agent processes do not.
+
+**Before the day of the move:**
+
+1. Set up the VPS up to [Install](#install), with the token of the Mac. Run
+   `make deploy-vps VPS=my-vps` and `make deploy` from the same commit.
+2. The VPS has no repositories. Every project whose Refine, Ask or agent sessions you
+   use needs a runner in its Settings, with the path of the clone on that runner. The
+   Mac can be that runner ([Runner on another machine](#runner-on-another-machine)).
+3. Copy the settings you need from the `config.toml` of the Mac, without `url`,
+   `repo_path` and other paths of the Mac. If remote clients use `/mcp`, set
+   `mcp_remote`, and `mcp_oauth_origin` with the new address.
+4. Do the "Prepare" steps of the [off-site backup](#off-site-backup). If you tried it with
+   test data, stop `milepost-offsite.timer` and `milepost-litestream` on the VPS and set a
+   new `prefix`.
+
+**The move:**
+
+1. Finish or stop the agent sessions. Open the web UI on each device that was offline, so
+   that it sends its waiting changes.
+2. On the Mac, stop the server and its jobs, and keep them from starting at the next
+   login. A job that you did not install gives an error that you can ignore:
+
+   ```sh
+   for job in milepost milepost-backup milepost-updater; do
+     launchctl disable gui/$(id -u)/com.ksoichiro.$job
+     launchctl bootout gui/$(id -u)/com.ksoichiro.$job
+   done
+   ```
+
+3. On the VPS, move the test data aside:
+
+   ```sh
+   systemctl --user stop milepost milepost-backup.timer
+   mv ~/.local/share/milepost ~/.local/share/milepost.test
+   mkdir -m 700 ~/.local/share/milepost
+   ```
+
+4. On the Mac, copy the data. Leave out a name that does not exist, and add
+   `milepost.db-wal` if that file is there. `agents`, `refine-logs`, `help-chat` and
+   `ask-chat` hold the history of old sessions and chats. Add them if you want to read it
+   later:
+
+   ```sh
+   COPYFILE_DISABLE=1 tar --no-xattrs -C ~/.local/share/milepost -cf - \
+     milepost.db task-images agent-images agent-images-pending |
+     ssh my-vps 'tar -C ~/.local/share/milepost -xf -'
+   ```
+
+5. Compare the two sides from the main checkout. `diff` prints nothing when they are
+   equal:
+
+   ```sh
+   scp scripts/offsite.py my-vps:.local/bin/milepost-offsite
+   python3.13 scripts/offsite.py summary ~/.local/share/milepost > mac.txt
+   ssh my-vps '~/.local/bin/milepost-offsite summary ~/.local/share/milepost' > vps.txt
+   diff mac.txt vps.txt
+   ```
+
+6. On the VPS: `systemctl --user start milepost milepost-backup.timer`. Look at a few
+   tasks and images at the new address.
+7. From the Mac: `make install-vps-offsite VPS=my-vps`.
+
+**Then change the clients** to the new address:
+
+- `url` in the `config.toml` of each machine with the CLI or the plugin, and the address
+  in the browser extension. Restart open agent sessions.
+- Runners: press "Add runner", run `milepost runner register --url` with the new address
+  and restart the agent of the runner.
+- Browsers and phones: open the new address, sign in, install the app again and turn
+  notifications on. Remove the old app, which goes on showing the old address.
+- Remote MCP clients with OAuth: connect them again.
+
+Do not start the server on the Mac any more. What is written there is not on the VPS.
+Its data directory stays as it was, as a last copy.
+
+### Move back to the Mac
+
+The same in the other direction, with everything that was written on the VPS:
+
+1. Finish or stop the agent sessions. On the VPS, stop the server first and Litestream
+   last, so that it uploads the last changes:
+
+   ```sh
+   systemctl --user disable --now milepost-offsite.timer milepost-backup.timer milepost
+   systemctl --user disable --now milepost-litestream
+   ls -A ~/.local/share/milepost
+   ```
+
+2. On the Mac, keep the old data and copy the new. Add `milepost.db-wal` if the VPS has
+   that file, or the last changes are missing. Leave `.milepost.db-litestream` there:
+
+   ```sh
+   mv ~/.local/share/milepost ~/.local/share/milepost.before-vps
+   mkdir -m 700 ~/.local/share/milepost
+   ssh my-vps 'tar -C ~/.local/share/milepost -cf - \
+     milepost.db task-images agent-images agent-images-pending' |
+     tar -C ~/.local/share/milepost -xf -
+   ```
+
+3. Compare the two sides as in the move above.
+4. Install the version of the VPS, or a newer one, on the Mac with `make install` and
+   start the server:
+
+   ```sh
+   for job in milepost milepost-backup milepost-updater; do
+     launchctl enable gui/$(id -u)/com.ksoichiro.$job
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.$job.plist
+   done
+   ```
+
+5. Set the clients back to the old address, as after the move.
+
+If the VPS is lost, fill the data directory from the storage instead of step 2, with
+`python3.13 scripts/offsite.py restore ~/.local/share/milepost`. Before you move to a VPS
+again, set a new `prefix`.
+
+With a database of 1.1 GB and 134 MB of images, copying to and from a virtual machine on
+the same Mac took 3 to 4 seconds. Over the internet it depends on the line.
+
 ### Check that the VPS is large enough
 
 Before you move a large database to a VPS, measure how the VPS copes with one of
@@ -556,7 +789,8 @@ Two things grow with the data:
 - `milepost data export` and `milepost data import` hold everything in memory, twice when
   the command runs on the VPS itself. On 1 GB they need swap, and with a lot of task text
   the kernel can stop the server during an export even with 2 GB of swap. Do not run them on
-  a server in use. To move a server, copy the files instead.
+  a server in use. To move a server, copy the files
+  ([Move the server to the VPS](#move-the-server-to-the-vps)).
 - The kept backups take about 34 times the size of the database, see
   [Backup retention](#backup-retention).
 
