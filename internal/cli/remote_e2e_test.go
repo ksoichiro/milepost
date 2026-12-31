@@ -54,8 +54,9 @@ func (m *machine) must(stdin string, args ...string) string {
 	return string(out)
 }
 
-// serve runs a command until the test ends or stop is called.
-func (m *machine) serve(args ...string) (stop func()) {
+// serve runs a command until the test ends or stop is called, which returns how
+// the command exited.
+func (m *machine) serve(args ...string) (stop func() error) {
 	m.t.Helper()
 	log, err := os.CreateTemp(m.home, "log-*")
 	if err != nil {
@@ -67,19 +68,21 @@ func (m *machine) serve(args ...string) (stop func()) {
 		m.t.Fatal(err)
 	}
 	stopped := false
-	stop = func() {
+	var exit error
+	stop = func() error {
 		if stopped {
-			return
+			return exit
 		}
 		stopped = true
 		_ = c.Process.Signal(syscall.SIGTERM)
 		kill := time.AfterFunc(20*time.Second, func() { _ = c.Process.Kill() })
-		_ = c.Wait()
+		exit = c.Wait()
 		kill.Stop()
 		_ = log.Close()
+		return exit
 	}
 	m.t.Cleanup(func() {
-		stop()
+		_ = stop()
 		if m.t.Failed() {
 			hosts, _ := filepath.Glob(filepath.Join(m.home, "data", "runner", "agents", "*.log"))
 			for _, name := range append(hosts, log.Name()) {
@@ -196,7 +199,7 @@ func TestSessionOnARunnerEndToEnd(t *testing.T) {
 		}
 	}
 
-	server.serve("server", "run")
+	stopServer := server.serve("server", "run")
 	var runners []model.Runner
 	waitFor(t, "answer of the server", func() bool { return a.call(http.MethodGet, "/runners", nil, &runners) == nil })
 	var status struct {
@@ -288,7 +291,7 @@ func TestSessionOnARunnerEndToEnd(t *testing.T) {
 	waitFor(t, "end of the turn", state(model.AgentIdle))
 
 	// The agent outlives the runner, but finishing waits for it.
-	stop()
+	_ = stop()
 	a.must(http.MethodPost, "/tasks/ABC-1/finish", map[string]any{"merge": []string{}}, nil)
 	waitFor(t, "waiting job", func() bool {
 		var jobs []model.RunnerJob
@@ -308,4 +311,16 @@ func TestSessionOnARunnerEndToEnd(t *testing.T) {
 	waitFor(t, "finished session", state(model.AgentFinished))
 	waitFor(t, "done task", func() bool { d, _ := task(); return d.StatusCategory == model.CategoryDone })
 	waitFor(t, "cleanup", func() bool { _, err := os.Stat(s.WorktreePath); return os.IsNotExist(err) })
+
+	// The server stops at once while the runner waits for work and a proxy holds
+	// a connection it has not used yet.
+	dial(t, addr)
+	time.Sleep(100 * time.Millisecond) // the server cannot say that it has accepted
+	start := time.Now()
+	if err := stopServer(); err != nil {
+		t.Errorf("the server ended with %v", err)
+	}
+	if took := time.Since(start); took > 4*time.Second {
+		t.Errorf("the server took %v to stop", took)
+	}
 }
