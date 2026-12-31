@@ -15,6 +15,11 @@ cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 STATE="$ROOT/web/test-results/verify"
 
+# An agent session carries the URL and the token of the server that runs it.
+# Neither the server nor the seed may use them: this server does not know that
+# token and answers 401. Same list as previewEnv in internal/preview/start.go.
+unset MILEPOST_URL MILEPOST_TOKEN MILEPOST_TOKEN_FILE "${!MILEPOST_AGENT_@}"
+
 stop() {
   if [ -f "$STATE/pid" ]; then
     kill "$(cat "$STATE/pid")" 2>/dev/null || true

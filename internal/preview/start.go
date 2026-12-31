@@ -50,11 +50,13 @@ type StartOptions struct {
 
 // previewEnv builds the child environment from the caller's. Everything that
 // could point the preview at production (token, listen address, data dir, ...)
-// is dropped before the preview's own values are added. MILEPOST_MCP_REMOTE is
+// is dropped before the preview's own values are added. An agent session on a
+// runner has MILEPOST_URL and MILEPOST_TOKEN_FILE set: the preview does not know
+// that token, so the seed would fail with 401. MILEPOST_MCP_REMOTE is
 // dropped too, so a preview never turns off its MCP DNS rebinding check,
 // which still guards its loopback port against direct requests.
 func previewEnv(base []string, extra ...string) []string {
-	drop := []string{"MILEPOST_TOKEN=", "MILEPOST_LISTEN=", "MILEPOST_DATA_DIR=", "MILEPOST_BASE_PATH=", "MILEPOST_INSTANCE_LABEL=", "MILEPOST_MCP_REMOTE=", "XDG_CONFIG_HOME=", "MILEPOST_AGENT_"}
+	drop := []string{"MILEPOST_URL=", "MILEPOST_TOKEN=", "MILEPOST_TOKEN_FILE=", "MILEPOST_LISTEN=", "MILEPOST_DATA_DIR=", "MILEPOST_BASE_PATH=", "MILEPOST_INSTANCE_LABEL=", "MILEPOST_MCP_REMOTE=", "XDG_CONFIG_HOME=", "MILEPOST_AGENT_"}
 	var out []string
 outer:
 	for _, kv := range base {
