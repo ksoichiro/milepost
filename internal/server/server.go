@@ -5,11 +5,15 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -349,12 +353,32 @@ func (w *statusWriter) Flush() {
 // Unwrap lets http.ResponseController reach the underlying writer.
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
+// bodyWatch remembers whether the connection ended before the request body did.
+type bodyWatch struct {
+	io.ReadCloser
+	cut atomic.Bool
+}
+
+func (b *bodyWatch) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	// Only these errors mean a lost client. Others, such as reading a closed
+	// body, can be a fault of the server.
+	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) {
+		b.cut.Store(true)
+	}
+	return n, err
+}
+
 // logRequests logs at debug level so tests and quiet runs stay silent;
-// server errors are always logged at error level.
+// server errors are logged at error level, except as noted below.
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		body := &bodyWatch{ReadCloser: r.Body}
+		if r.Body != nil && r.Body != http.NoBody {
+			r.Body = body
+		}
 		next.ServeHTTP(sw, r)
 		level := slog.LevelDebug
 		if sw.status >= 500 {
@@ -364,6 +388,13 @@ func logRequests(next http.Handler) http.Handler {
 		// condition, not a server fault, so it must not look like one.
 		if sw.status == http.StatusServiceUnavailable {
 			level = slog.LevelWarn
+		}
+		// Huma answers 500 when it cannot read the body. A client that went away
+		// while sending it, as a runner that drops a waiting claim does, is not a
+		// server fault. The request context cannot tell: net/http cancels it for a
+		// lost connection only after the body was read.
+		if sw.status == http.StatusInternalServerError && body.cut.Load() {
+			level = slog.LevelDebug
 		}
 		slog.Log(r.Context(), level, "request",
 			"method", r.Method, "path", r.URL.Path, "status", sw.status, "duration", time.Since(start))
