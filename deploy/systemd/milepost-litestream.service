@@ -1,0 +1,15 @@
+# Copies the database to the off-site storage all the time. `make
+# install-vps-offsite` puts it in ~/.config/systemd/user.
+[Unit]
+Description=milepost off-site copy of the database
+After=milepost.service
+# Never give up: the storage may be away for hours.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/bin/milepost-offsite replicate
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

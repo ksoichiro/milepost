@@ -1,0 +1,11 @@
+# Started by milepost-offsite.timer. The script reports a failure by itself.
+[Unit]
+Description=milepost off-site copy of the images and check of the database copy
+After=milepost.service milepost-litestream.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/milepost-offsite run
+# A run that hangs would hold back all later ones. The monitoring service raises
+# the alarm then, because the ping is missing.
+TimeoutStartSec=2h

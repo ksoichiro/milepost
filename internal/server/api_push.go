@@ -30,6 +30,19 @@ type deletePushSubscriptionInput struct {
 	Endpoint string `query:"endpoint" required:"true" doc:"Push service URL of the subscription"`
 }
 
+type sendPushNotificationInput struct {
+	Body struct {
+		Title string `json:"title" minLength:"1" maxLength:"200" pattern:"\\S" doc:"First line of the notification"`
+		Body  string `json:"body,omitempty" maxLength:"1000" doc:"Text below the title"`
+	}
+}
+
+type sendPushNotificationOutput struct {
+	Body struct {
+		Subscriptions int `json:"subscriptions" doc:"Number of browsers the notification goes to"`
+	}
+}
+
 func (s *server) registerPush(api huma.API) {
 	tags := []string{"push"}
 	huma.Register(api, huma.Operation{OperationID: "get-push-public-key", Method: http.MethodGet,
@@ -59,5 +72,23 @@ func (s *server) registerPush(api huma.API) {
 		DefaultStatus: http.StatusNoContent},
 		func(ctx context.Context, in *deletePushSubscriptionInput) (*struct{}, error) {
 			return nil, mapErr(s.st.DeletePushSubscription(ctx, in.Endpoint))
+		})
+	huma.Register(api, huma.Operation{OperationID: "send-push-notification", Method: http.MethodPost,
+		Path: "/api/v1/push/notifications", Summary: "Send a notification to every subscribed browser", Tags: tags,
+		Errors: []int{http.StatusUnprocessableEntity, http.StatusServiceUnavailable}},
+		func(ctx context.Context, in *sendPushNotificationInput) (*sendPushNotificationOutput, error) {
+			if s.pushMessage == nil {
+				return nil, huma.Error503ServiceUnavailable("web push is not configured")
+			}
+			subs, err := s.st.ListPushSubscriptions(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			if !s.pushMessage(model.PushMessage{Title: in.Body.Title, Body: in.Body.Body}) {
+				return nil, huma.Error503ServiceUnavailable("too many notifications are waiting, try again later")
+			}
+			out := &sendPushNotificationOutput{}
+			out.Body.Subscriptions = len(subs)
+			return out, nil
 		})
 }

@@ -50,6 +50,7 @@ migrating=
 case "$1 $2" in
 "version ") echo "milepost @VERSION@" ;;
 "config check") [ ! -e "$FAKE/bad-config" ] ;;
+"push send") [ "@VERSION@" != old ] ;;
 "server status")
   [ -e "$FAKE/running" ] && [ "@VERSION@" != broken ] || exit 1
   polls=$(($(cat "$FAKE/polls" 2>/dev/null || echo 0) + 1))
@@ -118,7 +119,7 @@ class VPSTest(unittest.TestCase):
         shutil.copytree(ROOT / "deploy/systemd", self.repo / "deploy/systemd")
         (self.repo / "scripts").mkdir()
         (self.repo / "bin").mkdir()
-        for name in ("vps.sh", "vps-remote.sh"):
+        for name in ("vps.sh", "vps-remote.sh", "offsite.py"):
             shutil.copy(ROOT / "scripts" / name, self.repo / "scripts" / name)
         (self.repo / "scripts/load-test.py").write_text(LOAD_TEST)
         (self.fake / "milepost.in").write_text(MILEPOST)
@@ -315,6 +316,56 @@ class VPSTest(unittest.TestCase):
         log = (self.fake / "systemctl.log").read_text()
         self.assertIn("daemon-reload", log)
         self.assertNotIn("milepost.service", log)
+
+
+    def offsite_ready(self):
+        self.installed()
+        for tool in ("litestream", "rclone"):
+            script(self.fake / "remote-bin" / tool, "#!/bin/sh\n")
+        config = self.home / ".config/milepost/offsite.toml"
+        config.parent.mkdir(parents=True)
+        config.touch()
+        # The script itself has its own tests.
+        script(
+            self.repo / "scripts/offsite.py",
+            '#!/bin/sh\necho "offsite $*" >> "$FAKE/systemctl.log"\n[ ! -e "$FAKE/bad-offsite" ]\n',
+        )
+
+    def test_offsite(self):
+        self.offsite_ready()
+        self.vps("offsite")
+        for name in ("milepost-litestream.service", "milepost-offsite.service", "milepost-offsite.timer"):
+            self.assertTrue((self.home / ".config/systemd/user" / name).exists(), name)
+        self.assertEqual(
+            (self.fake / "systemctl.log").read_text().splitlines(),
+            [
+                "--user daemon-reload",
+                "--user enable milepost-litestream.service",
+                "--user restart milepost-litestream.service",
+                "offsite run --wait 60",
+                "--user enable --now milepost-offsite.timer",
+            ],
+        )
+
+    def test_offsite_that_fails_does_not_start_the_timer(self):
+        self.offsite_ready()
+        (self.fake / "bad-offsite").touch()
+        self.assertIn("the off-site backup failed", self.vps("offsite", ok=False))
+        self.assertNotIn("milepost-offsite.timer", (self.fake / "systemctl.log").read_text())
+
+    def test_offsite_refusals_change_nothing(self):
+        self.assertIn("make install-vps", self.vps("offsite", ok=False))
+        self.offsite_ready()
+        config = self.home / ".config/milepost/offsite.toml"
+        config.unlink()
+        self.assertIn("offsite.toml is missing", self.vps("offsite", ok=False))
+        config.touch()
+        (self.fake / "remote-bin/rclone").unlink()
+        self.assertIn("rclone is not installed", self.vps("offsite", ok=False))
+        self.assert_untouched()
+        self.assertFalse((self.home / ".local/bin/milepost-offsite").exists())
+        self.vps("update", "old")
+        self.assertIn("make deploy-vps", self.vps("offsite", ok=False))
 
 
 class DeployGuardTest(unittest.TestCase):

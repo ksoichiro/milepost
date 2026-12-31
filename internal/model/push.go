@@ -14,3 +14,9 @@ type PushSubscription struct {
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 }
+
+// PushMessage is a notification with a text of its own, sent by a script.
+type PushMessage struct {
+	Title string `json:"title"`
+	Body  string `json:"body,omitempty"`
+}

@@ -776,6 +776,18 @@ func (c *Client) Backup(ctx context.Context) (string, error) {
 	return out.Path, nil
 }
 
+// SendPush sends a notification to every subscribed browser and returns how many
+// there are.
+func (c *Client) SendPush(ctx context.Context, m model.PushMessage) (int, error) {
+	var out struct {
+		Subscriptions int `json:"subscriptions"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/api/v1/push/notifications", nil, m, &out); err != nil {
+		return 0, err
+	}
+	return out.Subscriptions, nil
+}
+
 // --- agent hosts ---
 
 // AgentHostInfo is what an agent host needs to start claude.

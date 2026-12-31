@@ -163,6 +163,7 @@ var ownerRoutes = map[string]bool{
 	"POST /api/v1/tasks/{}/relations":                      true,
 	"POST /api/v1/updater/check":                           true,
 	"POST /api/v1/updater/requests":                        true,
+	"POST /api/v1/push/notifications":                      true,
 	"POST /api/v1/work-kinds":                              true,
 	"POST /api/v1/worktrees/clean":                         true,
 	"POST /api/v1/worktrees/remove":                        true,
