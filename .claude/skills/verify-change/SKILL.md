@@ -66,8 +66,19 @@ Use the way that matches what you changed. Do all that apply.
   Look at the screenshots (Read the PNG) instead of assuming they are right.
 - **API**: `curl -s <URL>/api/v1/... -H 'X-Milepost-Actor: claude-code'`. Check the
   status code and the body, including the error case.
-- **CLI**: `MILEPOST_URL=<URL> bin/milepost ...` and compare the output to what you
-  expect.
+- **CLI**: run it with the throwaway config and without the session's own
+  token, and compare the output to what you expect:
+
+  ```
+  env -u MILEPOST_TOKEN -u MILEPOST_TOKEN_FILE -u MILEPOST_AGENT_ID \
+    XDG_CONFIG_HOME="$(cat web/test-results/verify/dir)/config" \
+    MILEPOST_URL="$(cat web/test-results/verify/url)" \
+    bin/milepost project list
+  ```
+
+  An agent session's token is for the server that runs the session, so the
+  throwaway server answers it with 401. Without `XDG_CONFIG_HOME` the CLI
+  falls back to the owner's config and its `token_command`, which can hang.
 
 Check the unhappy path and a neighbouring feature too, not only the one case
 the change was written for. When something does not match, fix it and run
