@@ -139,3 +139,75 @@ func TestWithTxWaitsForTheRollbackOfACanceledContext(t *testing.T) {
 		t.Fatalf("next writer: %v", err)
 	}
 }
+
+// otherProcess opens the database of s a second time and takes the write lock,
+// as Litestream does. The returned function gives the lock back.
+func otherProcess(t *testing.T, s *Store) (release func()) {
+	t.Helper()
+	var path string
+	if err := s.db.QueryRowContext(t.Context(), `SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openDB(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	conn, err := db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if _, err := conn.ExecContext(t.Context(), `BEGIN IMMEDIATE`); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if _, err := conn.ExecContext(t.Context(), `ROLLBACK`); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestWithTxWaitsForAWriteLockOfAnotherProcess(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	release := otherProcess(t, s)
+	done := make(chan error, 1)
+	go func() {
+		done <- s.withTx(t.Context(), func(tx *sql.Tx) error {
+			var n int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM settings`).Scan(&n); err != nil {
+				return err
+			}
+			_, err := tx.Exec(`DELETE FROM settings WHERE key = 'none'`)
+			return err
+		})
+	}()
+	select {
+	case err := <-done:
+		t.Errorf("withTx did not wait for the lock: %v", err)
+		release()
+	case <-time.After(200 * time.Millisecond):
+		release()
+		if err := <-done; err != nil {
+			t.Errorf("withTx after the lock was released: %v", err)
+		}
+	}
+}
+
+func TestReadTxDoesNotWaitForAWriteLock(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	defer otherProcess(t, s)()
+	start := time.Now()
+	if err := s.readTx(t.Context(), func(tx *sql.Tx) error {
+		var n int
+		return tx.QueryRow(`SELECT COUNT(*) FROM settings`).Scan(&n)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// busy_timeout is 5 seconds: a read that waits fails after that.
+	if d := time.Since(start); d > 4*time.Second {
+		t.Errorf("readTx took %s", d)
+	}
+}
