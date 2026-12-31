@@ -320,6 +320,8 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	srv := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return sigCtx }}
 
+	drain := newDrainer(srv)
+
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
 	slog.Info("milepost server started", "version", Version, "listen", cfg.Listen, "data_dir", cfg.DataDir, "base_path", cfg.BasePath)
@@ -330,9 +332,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	case <-sigCtx.Done():
 	}
 	slog.Info("shutting down")
-	shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shutCtx); err != nil {
+	if err := drain.shutdown(5 * time.Second); err != nil {
 		return err
 	}
 	if err := <-errCh; err != nil && !errors.Is(err, http.ErrServerClosed) {
