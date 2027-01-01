@@ -90,6 +90,7 @@ make coverage-html # coverage.html from the profile of the last make test
 make lint    # golangci-lint run
 make seed    # demo data into an empty server (MILEPOST_URL, default :3832)
 make web-e2e # build, then Playwright flows against a seeded throwaway server
+make skew    # published older builds as runners of this server (network, gh)
 make web-size # gzipped entry bundle budget (200000 bytes)
 make compat  # update the schema snapshot of the current runner protocol
 make preview # start or refresh this worktree's preview server, print its URL
@@ -191,7 +192,7 @@ to get green: ask the owner instead.
 
 Work goes through one pull request per task, with `link_pull_request` to record
 it on the milepost task. The jobs in `.github/workflows/ci.yml` (`go-lint`,
-`go-test`, `web`, `e2e`) run on every pull request and on pushes to `main`.
+`go-test`, `web`, `e2e`, `skew`) run on every pull request and on pushes to `main`.
 They are the quality gate for code.
 
 - Locally, run only the tests for what you changed (`go test` of the packages
@@ -199,7 +200,7 @@ They are the quality gate for code.
   flow you changed). Leave the full `make ci` and `make web-e2e` to the jobs:
   run them locally only to reproduce a job failure. Push, then look at the jobs
   before you merge (`gh pr checks`) and quote their result in the report.
-  Merge only when all four have passed. They are not required
+  Merge only when all five have passed. They are not required
   checks in the branch protection (see the comment at the top of `ci.yml`), so
   GitHub does not stop the merge for you. Do not weaken this. When a job fails
   for a reason outside your change, register it as a task instead of merging

@@ -1005,7 +1005,9 @@ When all jobs of a push to `main` pass, the `publish` job in
 [`builds`](https://github.com/ksoichiro/milepost/releases/tag/builds):
 `linux-amd64`, the file that the e2e flows tested, and `darwin-arm64`. A
 documentation-only push starts no jobs and gets no build. The newest 150 builds
-are kept. "Server update" in the web UI installs them ([Remote update](#remote-update)).
+are kept, and so are the two that the `skew` job tests as runners: the last build of
+the runner protocol before the current one, and the first build of the current one.
+"Server update" in the web UI installs the newest ([Remote update](#remote-update)).
 `make deploy` and `make deploy-vps` build on your machine.
 
 To check a build as a machine would, without a login:

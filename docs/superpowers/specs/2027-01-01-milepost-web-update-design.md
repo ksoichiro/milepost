@@ -119,8 +119,9 @@ are added all the time. The signature covers what they would protect.
 `linux/arm64` and `darwin/amd64` are added when a machine needs them.
 
 The publish job keeps the newest 150 commits, because a release holds at most
-1000 files. A runner that is away for so long that its target is gone says so,
-and the next server update solves it.
+1000 files. The last build of protocol N-1 and the first of N stay longer, for the
+`skew` job (section 6). A runner that is away for so long that its target is gone
+says so, and the next server update solves it.
 
 ### Which commits are published
 
@@ -369,6 +370,9 @@ counts what a runner has to know, not merges.
 2. **Old binaries.** A `skew` job downloads the last published build of N-1 and
    the first of N and runs each as a runner against the new server, with the
    stub for `claude`: register, one AI job, one session from start to finish.
+   It skips what cannot exist and says so in the log: a build of a protocol
+   before 4, and one of N in the change that raises the protocol to N. Any other
+   missing build fails the job.
 3. **The way out.** The same job takes the oldest build that can update itself
    and lets it move to the new one. This proves the update contract over any
    distance.

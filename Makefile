@@ -20,7 +20,7 @@ LDFLAGS := -X github.com/ksoichiro/milepost/internal/cli.Version=$(VERSION) \
 	-X github.com/ksoichiro/milepost/internal/cli.Tree=$(BUILD_TREE) \
 	-X github.com/ksoichiro/milepost/internal/cli.Sequence=$(BUILD_SEQUENCE)
 
-.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists install-runner-plist install-vps install-vps-units install-vps-offsite deploy-vps deploy-vps-nobackup rollback-vps rollback-vps-db load-test-vps build-linux build-darwin
+.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e skew web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists install-runner-plist install-vps install-vps-units install-vps-offsite deploy-vps deploy-vps-nobackup rollback-vps rollback-vps-db load-test-vps build-linux build-darwin
 
 MILEPOST_URL ?= http://127.0.0.1:3832
 MILEPOST_TEST_MAX_RUNS ?= 2
@@ -161,6 +161,15 @@ extension-test:
 # the workflow runs it after installing Chromium.
 web-e2e: test-load-check build
 	pnpm --dir web e2e
+
+# Published builds as runners of today's server: the last one of the runner
+# protocol before and the first one of the current protocol. Needs the network
+# and a signed-in gh.
+skew:
+	rm -rf bin/skew
+	go build -o bin/skew/server ./cmd/milepost
+	go run ./internal/cmd/publish skew -server bin/skew/server -out bin/skew
+	MILEPOST_SKEW_DIR=$(CURDIR)/bin/skew go test -count=1 -v -run '^TestPublishedRunnersEndToEnd$$' ./internal/cli
 
 # TLA+ models under docs/tla, checked with TLC (needs Java). Not part of `ci`:
 # run it when you change what the models follow (docs/tla/README.md).

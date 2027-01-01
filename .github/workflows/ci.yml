@@ -23,8 +23,8 @@ on:
       - ".github/ISSUE_TEMPLATE/**"
       - ".github/PULL_REQUEST_TEMPLATE.md"
 
-# The jobs together run what `make ci` runs locally, plus the bundle size check
-# and the e2e flows. They run in parallel with no `needs`: the wall time is the
+# The jobs together run what `make ci` runs locally, plus the bundle size check,
+# the e2e flows and the older runners. They run in parallel with no `needs`: the wall time is the
 # slowest job instead of the sum, and an e2e run next to a failing lint is
 # accepted as the cost of that. Only `publish` waits for the others.
 jobs:
@@ -128,11 +128,28 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Runs published builds as runners of this commit's server, because runners
+  # are updated after the server (CONTRIBUTING.md, "Compatibility with older
+  # runners").
+  skew:
+    runs-on: ubuntu-latest
+    steps:
+      # The whole history, which orders the published builds.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make skew
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   # Signs the binaries of the e2e job and adds them to the release `builds`
   # (deploy/README.md, "Signed builds"). It builds nothing from npm: the signing
   # key must not be in a job that runs the scripts of packages.
   publish:
-    needs: [go-lint, go-test, web, e2e]
+    needs: [go-lint, go-test, web, e2e, skew]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ksoichiro/milepost'
     runs-on: ubuntu-latest
     # The environment holds the key and accepts only `main`.
