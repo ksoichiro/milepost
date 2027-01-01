@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useDetectBinaries } from "../../api/mutations";
 import { useBinaries } from "../../api/queries";
 import styles from "./PreferencesScreen.module.css";
@@ -14,9 +15,14 @@ export function BinariesSection() {
         Claude Code and Codex
       </h2>
       <span className={styles.hint}>
-        The programs the server runs for Refine and agent sessions. They are detected when the
-        server starts. Detect again after installing or moving one: new Refine runs and agent
-        sessions then use what is found.
+        The programs found on this server&apos;s own machine, used for the Refine runs and agent
+        sessions that run here. Work on another runner uses the programs on that machine: see{" "}
+        <Link to="/preferences" hash="runners">
+          Runners
+        </Link>{" "}
+        for what each one has. They are detected when the server starts. Detect again after
+        installing or moving one on this server: new Refine runs and agent sessions here then use
+        what is found.
       </span>
       {binaries.isError && (
         <span className={styles.error} role="alert">

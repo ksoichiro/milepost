@@ -1360,3 +1360,40 @@ test("lightweight model can be disabled by clearing its default", async () => {
   );
   await waitFor(() => expect(bodies).toEqual([{ refine_light_model: "" }]));
 });
+
+test.each([
+  { runner_list: true, disabled: 3 },
+  // Without a list the fields work as long as the server has any CLI.
+  { runner_list: false, disabled: 0 },
+])("claudeModelFieldsWithOnlyCodex runner_list=$runner_list", async ({ runner_list, disabled }) => {
+  const reason = "No runner of the default list has claude.";
+  server.use(
+    http.get("*/api/v1/refine/status", () =>
+      HttpResponse.json({
+        available: true,
+        runner_list,
+        default_language: "Japanese",
+        default_backend: "claude",
+        backends: [
+          { name: "claude", available: false, reason },
+          { name: "codex", available: true },
+        ],
+        model: null,
+        running: [],
+      } satisfies Schemas["RefineStatus"]),
+    ),
+  );
+  const { queryClient } = renderWithProviders(<ServerSection />);
+
+  await waitFor(() => expect(screen.getByLabelText("Codex refine model")).toBeEnabled());
+  await waitFor(() => expect(queryClient.getQueryData(["refine-status"])).toBeDefined());
+  await waitFor(() => expect(screen.queryAllByText(reason)).toHaveLength(disabled));
+  for (const label of ["model", "check model", "lightweight model"]) {
+    const field = screen.getByLabelText(`Claude Code refine ${label}`);
+    if (runner_list) expect(field).toBeDisabled();
+    else expect(field).toBeEnabled();
+  }
+  for (const label of ["model", "check model", "lightweight model"]) {
+    expect(screen.getByLabelText(`Codex refine ${label}`)).toBeEnabled();
+  }
+});

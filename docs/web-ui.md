@@ -374,6 +374,12 @@ used as before. These things differ:
 - **Waiting.** While no machine can take the work, the task says so in place:
   "Waiting for a runner. studio is offline since 14:02." It goes on by itself.
   "Cancel" takes it back, and a canceled start leaves no session.
+- **Refine backends.** The Refine button and its menu offer what the machines in
+  the project's list have, even while they are offline. When none has `claude` or
+  `codex`, the button is disabled and its tooltip gives the reason.
+- **Refine models.** The refine model fields in Preferences are checked on the
+  default runners (`milepost runner default`). A field is disabled, with the
+  reason below it, while none of them with that CLI is online.
 - **Name.** The Agent tab shows the machine above the message box, left of the
   usage. A session on this server shows no name. The Preview link opens the
   `https` address of that machine.

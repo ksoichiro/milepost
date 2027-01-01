@@ -262,9 +262,13 @@ type RefineStatus struct {
 	Model *string `json:"model"`
 	// DefaultBackend is the backend a start without a choice uses.
 	DefaultBackend string `json:"default_backend"`
-	// Backends lists claude and codex with whether each CLI was found.
+	// Backends lists claude and codex with whether each can run where the work
+	// would go: on a listed runner, or on the server without a list.
 	Backends []RefineBackendStatus `json:"backends"`
-	Running  []RunningRefinement   `json:"running"`
+	// RunnerList says that a runner list decided the availability, not the CLIs
+	// of the server.
+	RunnerList bool                `json:"runner_list" required:"false"`
+	Running    []RunningRefinement `json:"running"`
 	// SortReadTools are the [sort] read_tools the read step of an inbox sort
 	// may call with claude. Never null.
 	SortReadTools []string `json:"sort_read_tools" required:"false"`

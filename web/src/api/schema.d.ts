@@ -4280,6 +4280,7 @@ export interface components {
             default_language: string;
             model: string | null;
             reason?: string;
+            runner_list?: boolean;
             running: components["schemas"]["RunningRefinement"][] | null;
             sort_codex_read?: boolean;
             sort_read_tools?: string[] | null;
@@ -8991,7 +8992,10 @@ export interface operations {
     };
     "get-refine-status": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Project prefix. With it, available and backends say whether a refine of this project can start (it may wait for a runner that is offline). Without it, whether the refine models in Preferences can be checked now */
+                project?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
