@@ -1,7 +1,7 @@
 # Update the server and the runners from the web UI
 
-Status: decided by the owner on 2027-01-01. The published builds and the update
-of the server are built. Runners that follow the server are not built yet.
+Status: decided by the owner on 2027-01-01. The published builds, the
+update of the server and the runners that follow it are built.
 
 Before this design an update took a Mac that is awake: `make deploy-vps` built
 there and copied the binary to the VPS, then each runner needed `make install` and
