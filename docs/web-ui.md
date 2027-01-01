@@ -383,6 +383,8 @@ used as before. These things differ:
 - **Name.** The Agent tab shows the machine above the message box, left of the
   usage. A session on this server shows no name. The Preview link opens the
   `https` address of that machine.
+- **Usage.** Each machine has its own plan usage, see [Usage](#usage). The
+  warning in Start agent is about the machine selected there.
 - **Runner offline.** The conversation stays readable and the agent there may
   still work. You can go on writing. An agent that still reaches the server
   takes your messages at once. Otherwise (the machine sleeps, say) they wait
@@ -394,6 +396,25 @@ used as before. These things differ:
   merge waits for a runner.
 - **Branches and Merged** read the repository on the runner. While it is away
   they give the reason in place of the state.
+
+## Usage
+
+How much of the Claude Code and Codex plans is used. Look at it before you start
+work. The Rail shows the 5-hour window of both with its reset time. The icon rail
+and the phone show one number on the gauge icon, for the backend that the next
+auto start would use. A dash means there is no value yet or the window has reset.
+
+Press "Usage" for the 5-hour and weekly windows, when they reset and how old the
+value is. "Refresh" asks the CLIs for the current usage, which spends a little
+Claude usage. If a CLI gives no answer, the reason shows under it and the last
+value stays.
+
+When other machines are registered as runners, the popover has one part per
+machine. "Refresh" asks all that are online. One that is offline says since when
+and keeps its last value. The Rail and the badge show one machine, the first one
+online in "Default runners" ([Preferences](#runners)), or this server when that
+list is empty. Hover the numbers to see its name. If they stay a dash although
+your agents run on another machine, add that machine to "Default runners".
 
 ## Refine
 

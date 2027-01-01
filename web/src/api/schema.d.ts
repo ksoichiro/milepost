@@ -101,7 +101,7 @@ export interface paths {
         put?: never;
         /**
          * Read the current plan usage of a backend from its CLI
-         * @description Runs the CLI once (claude spends a little usage on a one-line prompt, codex spends none), stores what it reports like a session's report and returns it, so a backend without a running session shows a current value.
+         * @description Runs the CLI on the runner once (claude spends a little usage on a one-line prompt, codex spends none), stores what it reports like a session's report and returns it, so a backend without a running session shows a current value. Answers 503 when the runner cannot be asked now and 502 when its CLI gave no usage.
          */
         post: operations["refresh-agent-rate-limit"];
         delete?: never;
@@ -5824,6 +5824,8 @@ export interface operations {
             query?: {
                 /** @description The CLI whose plan usage to return */
                 backend?: "claude" | "codex";
+                /** @description The runner whose account it is; local is the server's own machine */
+                runner_id?: string;
             };
             header?: never;
             path?: never;
@@ -5856,6 +5858,8 @@ export interface operations {
             query?: {
                 /** @description The CLI whose plan usage to read */
                 backend?: "claude" | "codex";
+                /** @description The runner whose account it is; local is the server's own machine */
+                runner_id?: string;
             };
             header?: never;
             path?: never;
@@ -5870,6 +5874,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentRateLimit"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
             /** @description Unprocessable Entity */

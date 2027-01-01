@@ -62,6 +62,8 @@ export const queryKeys = {
   agentStatus: ["agent-status"] as const,
   agentAttention: ["agent-attention"] as const,
   agentRateLimit: ["agent-rate-limit"] as const,
+  agentRateLimitOf: (runnerId: string, backend: string) =>
+    ["agent-rate-limit", runnerId, backend] as const,
   agentSession: (id: string) => ["agent-session", id] as const,
   agentChanges: (id: string) => ["agent-session", id, "changes"] as const,
   agentFile: (id: string, path: string) => ["agent-session", id, "file", path] as const,
@@ -395,6 +397,7 @@ export function useBinaries() {
 // A runner reports every few seconds, and the owner watches the screens that
 // show it while a machine is being connected.
 const runnerPollMs = 5_000;
+const usagePollMs = 60_000;
 
 export function useRunners(enabled = true) {
   return useQuery({
@@ -424,8 +427,9 @@ export function useRunnerJobs() {
   });
 }
 
-export function useRunnerDefaults() {
+export function useRunnerDefaults(poll = false) {
   return useQuery({
+    refetchInterval: poll ? usagePollMs : false,
     queryKey: queryKeys.runnerDefaults,
     queryFn: async ({ signal }) =>
       expectData(await api.GET("/api/v1/runner-defaults", { signal })) ?? [],
@@ -753,20 +757,34 @@ export function useRefineStatus() {
 
 // The server keeps only the newest value, so a minute is fresh enough; turn
 // ends invalidate it sooner.
-// Claude and Codex each have their own plan windows, so the meters ask for the
-// backend of the session they sit in.
-export function useAgentRateLimit(backend: "claude" | "codex") {
+// Claude and Codex each have their own plan windows, and each runner its own
+// sign-in, so the meters ask for the backend and the runner of the session they
+// sit in. An empty runner is one that is not known yet.
+export function useAgentRateLimit(backend: "claude" | "codex", runnerId: string) {
   return useQuery({
-    queryKey: [...queryKeys.agentRateLimit, backend],
+    enabled: runnerId !== "",
+    queryKey: queryKeys.agentRateLimitOf(runnerId, backend),
     queryFn: async ({ signal }) =>
       expectData(
         await api.GET("/api/v1/agent-sessions/rate-limit", {
-          params: { query: { backend } },
+          params: { query: { backend, runner_id: runnerId } },
           signal,
         }),
       ),
-    refetchInterval: 60_000,
+    refetchInterval: usagePollMs,
   });
+}
+
+// The runner whose usage is shown where only one fits: the first online one of
+// the default runners, and this server without a list. The server picks the
+// same one for the backend it reports (Store.UsageRunner). The ID is empty
+// until the list is known.
+export function useUsageRunner(): { id: string; name: string } {
+  const { data, isPending } = useRunnerDefaults(true);
+  const list = (data ?? []).filter((runner) => runner.status !== "revoked");
+  const runner = list.find((candidate) => candidate.status === "online") ?? list[0];
+  if (runner !== undefined) return { id: runner.runner_id, name: runner.name };
+  return { id: isPending ? "" : "local", name: "local" };
 }
 
 export const settingsQueryOptions = queryOptions({

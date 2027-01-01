@@ -3,7 +3,7 @@ import { useInterruptAgent, useRestartAgent } from "../../api/mutations";
 import { useAgentStatus, useSessionRunner } from "../../api/queries";
 import type { AgentEvent, AgentSession } from "../../api/types";
 import { useOnline } from "../../lib/online";
-import { runnerLabel } from "../runners/runnerText";
+import { LOCAL_RUNNER, runnerLabel } from "../runners/runnerText";
 import styles from "./ActivityBar.module.css";
 import { UsageMeters } from "./UsageMeters";
 
@@ -80,7 +80,11 @@ export function ActivityBar({
           {runnerLabel(runner)}
         </span>
       )}
-      <UsageMeters events={events} backend={session.backend} />
+      <UsageMeters
+        events={events}
+        backend={session.backend}
+        runnerId={session.runner_id ?? LOCAL_RUNNER}
+      />
     </div>
   );
 }

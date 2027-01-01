@@ -1,6 +1,7 @@
 package autostart
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -48,6 +49,12 @@ type fakeStore struct {
 	override      *model.AutoStartOverride
 	// launchTemplate is the server-wide Launch template.
 	launchTemplate string
+	// usageRunner is the runner whose usage the screens show; empty is local.
+	usageRunner string
+}
+
+func (f *fakeStore) UsageRunner(context.Context) (string, error) {
+	return cmp.Or(f.usageRunner, model.LocalRunnerID), nil
 }
 
 func (f *fakeStore) LaunchTemplate(context.Context) (string, error) { return f.launchTemplate, nil }

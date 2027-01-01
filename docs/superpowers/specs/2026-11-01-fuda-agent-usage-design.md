@@ -264,3 +264,43 @@ revises those two non-goals.
   run, is not signed in or reports no window answers 502. The popover shows
   the reason under that backend and keeps the stored value.
 - Still out of scope: live updates, history, charts, notifications.
+
+### 7.1 Usage per runner (added 2027-01-01)
+
+Each runner signs in to its own accounts, so there is one usage per runner and
+backend. The API read and refreshed `local` only. On a server whose work all
+runs on other machines, every number on the screens was therefore a dash.
+
+- **API.** `GET .../rate-limit` and `POST .../rate-limit/refresh` take
+  `runner_id`, `local` when it is left out. An unknown runner answers 404. A
+  refresh of `local` runs the CLI directly as before. For another runner it is a
+  `probe.usage` job pinned to that runner, and the request waits for it up to 90
+  seconds, then cancels the job. A runner that is not online or has no such CLI
+  answers 503 at once, with its name and the reason, and leaves no job waiting.
+  A probe that fails answers 502 with the reason. The stored value is kept in
+  all of these cases.
+- **Popover.** With a runner besides the server's own machine, it has one part
+  per runner: the name, "Offline since 14:02" or the like while it is not
+  online, and the windows of the CLIs it has. A CLI that is missing is one line
+  of text. With the server's own machine alone, no name shows and the popover is
+  as before.
+- **Refresh** asks every runner that is online, for each CLI it has. A failure
+  shows under that backend of that runner and does not stop the others.
+- **Always visible part.** The rail rows and the badge show one runner: the first
+  one online in the default runners (Preferences, "Runners"), the first of the
+  list when none is online, and `local` when the list is empty. The tooltip
+  names it unless it is `local`. The owner chose this from screenshots over the
+  highest 5h value of all runners, which turns red for a runner that is not going
+  to be used. The auto start status follows the same runner. An auto start
+  itself still looks at the runner that would do the work.
+- **Agent tab and Start agent.** The meters show the runner of the session. The
+  warning in the dialog is about the runner selected there.
+
+**How the owner uses it.** Before starting work, look at the rail (or the badge
+on a phone) to see what is left on the machine that does most of it. To compare
+machines, or when the number is a dash or old, press "Usage" and read the part of
+each machine. "Refresh" reads them all again, which spends a little Claude usage
+on each. A machine that is offline keeps its last value, with the time of it, and
+needs nothing: wake it and press "Refresh" for a new one. Close the popover with
+Escape or a click outside. If the rail shows the wrong machine, change the order
+of the default runners. That also changes where work without a repository runs.

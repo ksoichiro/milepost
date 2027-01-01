@@ -17,7 +17,6 @@ import (
 	"github.com/ksoichiro/milepost/internal/agent/stream"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/store"
-	"github.com/ksoichiro/milepost/internal/usageprobe"
 )
 
 type agentStatus struct {
@@ -384,9 +383,14 @@ func (s *server) registerAgent(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "get-agent-rate-limit", Method: http.MethodGet,
 		Path: "/api/v1/agent-sessions/rate-limit", Summary: "Get the newest plan usage an agent session of a backend reported", Tags: tags},
 		func(ctx context.Context, in *struct {
-			Backend string `query:"backend" enum:"claude,codex" default:"claude" doc:"The CLI whose plan usage to return"`
+			Backend  string `query:"backend" enum:"claude,codex" default:"claude" doc:"The CLI whose plan usage to return"`
+			RunnerID string `query:"runner_id" default:"local" maxLength:"100" doc:"The runner whose account it is; local is the server's own machine"`
 		}) (*agentRateLimitOutput, error) {
-			rl, err := s.st.LatestAgentRateLimit(ctx, model.LocalRunnerID, in.Backend)
+			// A revoked runner stays readable: its sessions still show their usage.
+			if _, err := s.st.RunnerByID(ctx, in.RunnerID); err != nil {
+				return nil, mapErr(err)
+			}
+			rl, err := s.st.LatestAgentRateLimit(ctx, in.RunnerID, in.Backend)
 			if err != nil {
 				return nil, mapErr(err)
 			}
@@ -395,28 +399,22 @@ func (s *server) registerAgent(api huma.API) {
 
 	huma.Register(api, huma.Operation{OperationID: "refresh-agent-rate-limit", Method: http.MethodPost,
 		Path: "/api/v1/agent-sessions/rate-limit/refresh", Summary: "Read the current plan usage of a backend from its CLI", Tags: tags,
-		Errors: []int{http.StatusBadGateway, http.StatusServiceUnavailable},
-		Description: "Runs the CLI once (claude spends a little usage on a one-line prompt, codex spends none), stores " +
-			"what it reports like a session's report and returns it, so a backend without a running session shows a current value."},
+		Errors: []int{http.StatusNotFound, http.StatusBadGateway, http.StatusServiceUnavailable},
+		Description: "Runs the CLI on the runner once (claude spends a little usage on a one-line prompt, codex spends none), stores " +
+			"what it reports like a session's report and returns it, so a backend without a running session shows a current value. " +
+			"Answers 503 when the runner cannot be asked now and 502 when its CLI gave no usage."},
 		func(ctx context.Context, in *struct {
-			Backend string `query:"backend" enum:"claude,codex" default:"claude" doc:"The CLI whose plan usage to read"`
+			Backend  string `query:"backend" enum:"claude,codex" default:"claude" doc:"The CLI whose plan usage to read"`
+			RunnerID string `query:"runner_id" default:"local" maxLength:"100" doc:"The runner whose account it is; local is the server's own machine"`
 		}) (*agentRateLimitOutput, error) {
-			if s.usageProbe == nil {
-				return nil, huma.Error503ServiceUnavailable("usage refresh is not configured")
+			if in.RunnerID != model.LocalRunnerID {
+				if err := s.probeRunnerUsage(ctx, in.RunnerID, in.Backend); err != nil {
+					return nil, err
+				}
+			} else if err := s.probeOwnUsage(ctx, in.Backend); err != nil {
+				return nil, err
 			}
-			s.usageProbeMu.Lock()
-			defer s.usageProbeMu.Unlock()
-			info, err := s.usageProbe(ctx, in.Backend)
-			if errors.Is(err, usageprobe.ErrUnavailable) {
-				return nil, huma.Error503ServiceUnavailable(err.Error())
-			}
-			if err != nil {
-				return nil, huma.Error502BadGateway("could not read usage from " + in.Backend + ": " + err.Error())
-			}
-			if err := s.st.StoreAgentRateLimitSnapshot(ctx, model.LocalRunnerID, in.Backend, info); err != nil {
-				return nil, mapErr(err)
-			}
-			rl, err := s.st.LatestAgentRateLimit(ctx, model.LocalRunnerID, in.Backend)
+			rl, err := s.st.LatestAgentRateLimit(ctx, in.RunnerID, in.Backend)
 			if err != nil {
 				return nil, mapErr(err)
 			}
