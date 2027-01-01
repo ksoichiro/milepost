@@ -537,7 +537,7 @@ func TestRestartKeepsTheChosenRunner(t *testing.T) {
 			}
 			// studio is there and attic is not.
 			restart := model.AgentResumeCandidate{SessionID: acc.Session.ID, Task: run1(), Restart: true}
-			if got := m.ResumeWaits(t.Context(), restart); got != (c.want != "") {
+			if got := m.ResumePlace(t.Context(), restart).Away != ""; got != (c.want != "") {
 				t.Fatalf("the restart waits: %v", got)
 			}
 			m.Stop(acc.Session.ID)
@@ -568,7 +568,7 @@ func TestRestartWithoutTheChosenRunner(t *testing.T) {
 			r.must(err)
 			drop(r)
 			restart := model.AgentResumeCandidate{SessionID: acc.Session.ID, Task: run1(), Restart: true}
-			if m.ResumeWaits(t.Context(), restart) {
+			if m.ResumePlace(t.Context(), restart).Away != "" {
 				t.Fatal("the restart waits for a runner that cannot be used")
 			}
 			in, err := r.st.AgentRestartInput(t.Context(), acc.Session.ID)

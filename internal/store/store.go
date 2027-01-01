@@ -31,6 +31,9 @@ var (
 	// ErrUnavailable means that the machine that would have to answer cannot
 	// be reached now.
 	ErrUnavailable = errors.New("unavailable")
+	// ErrRunnerFull means that an automatic start has to wait for a session on
+	// its runner to stop working. Nothing was changed.
+	ErrRunnerFull = errors.New("the runner has no free slot")
 )
 
 //go:embed migrations/*.sql

@@ -1461,7 +1461,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Rename, enable or disable a runner */
+        /** Rename, enable, disable or limit a runner */
         patch: operations["update-runner"];
         trace?: never;
     };
@@ -4447,6 +4447,13 @@ export interface components {
             id: string;
             /** Format: date-time */
             last_seen_at?: string;
+            /** @description CPU and memory of the last heartbeat, while it is online */
+            load?: components["schemas"]["RunnerLoad"];
+            /**
+             * Format: int64
+             * @description How many task sessions may work on it at once; 0 means no limit
+             */
+            max_sessions: number;
             name: string;
             /** @description Whether the last heartbeat is recent, whatever the status */
             online: boolean;
@@ -4461,6 +4468,11 @@ export interface components {
             /** @enum {string} */
             status: "not_connected" | "online" | "offline" | "disabled" | "revoked" | "needs_update" | "server_older";
             version: string;
+            /**
+             * Format: int64
+             * @description Task sessions that are starting or running on it
+             */
+            working_sessions: number;
         };
         RunnerCapabilities: {
             tools?: {
@@ -4527,6 +4539,7 @@ export interface components {
             capabilities: components["schemas"]["RunnerCapabilities"];
             instance_id: string;
             jobs?: components["schemas"]["RunnerHeldJob"][] | null;
+            load?: components["schemas"]["RunnerLoad"];
             os: string;
             previews?: components["schemas"]["RunnerPreview"][] | null;
             /** Format: int64 */
@@ -4542,6 +4555,8 @@ export interface components {
              * @example https://example.com/schemas/RunnerHeartbeatReply.json
              */
             readonly $schema?: string;
+            /** @description Whether a heartbeat may carry load */
+            accepts_load?: boolean;
             /** @description Jobs of the request to stop */
             canceled: string[] | null;
             /**
@@ -4645,6 +4660,23 @@ export interface components {
             /** @enum {string} */
             outcome: "success" | "failure" | "canceled" | "handed_back";
             result?: unknown;
+        };
+        RunnerLoad: {
+            /**
+             * Format: int64
+             * @description Of all cores together
+             */
+            cpu_percent?: number;
+            /**
+             * Format: int64
+             * @description Bytes; 0 when the memory could not be read
+             */
+            memory_total?: number;
+            /**
+             * Format: int64
+             * @description Bytes
+             */
+            memory_used?: number;
         };
         RunnerPath: {
             repo_path: string;
@@ -5323,6 +5355,11 @@ export interface components {
             readonly $schema?: string;
             /** @description False stops new work and keeps the registration */
             enabled?: boolean;
+            /**
+             * Format: int64
+             * @description How many task sessions may work on it at once; 0 removes the limit
+             */
+            max_sessions?: number;
             name?: string;
         };
         UpdateSavedFilterInput: {

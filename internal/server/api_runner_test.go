@@ -211,3 +211,42 @@ func TestHeartbeatSaysHowLongSessionFilesStay(t *testing.T) {
 		t.Fatalf("reply = %+v, %v", out, err)
 	}
 }
+
+func TestRunnerLimitAndLoadOverHTTP(t *testing.T) {
+	t.Parallel()
+	as := &fakeAutoStart{}
+	ts, c := newTestServer(t, withServerToken, func(o *server.Options) { o.AutoStart = as })
+	r := connectRunner(t, ts.URL, c, "studio")
+	ctx := t.Context()
+
+	limit := 2
+	got, err := c.UpdateRunner(ctx, "studio", model.UpdateRunnerInput{MaxSessions: &limit})
+	if err != nil || got.MaxSessions != 2 || got.WorkingSessions != 0 || got.Load != nil {
+		t.Fatalf("update = %+v, %v", got, err)
+	}
+	if as.wakes.Load() != 1 {
+		t.Errorf("auto start was woken %d times, want 1", as.wakes.Load())
+	}
+	if _, err := c.UpdateRunner(ctx, "local", model.UpdateRunnerInput{MaxSessions: &limit}); err != nil {
+		t.Errorf("limit of this server: %v", err)
+	}
+	for _, bad := range []int{-1, model.MaxRunnerSessions + 1} {
+		_, err := c.UpdateRunner(ctx, "studio", model.UpdateRunnerInput{MaxSessions: &bad})
+		wantStatus(t, "limit out of range", err, http.StatusUnprocessableEntity)
+	}
+
+	cpu, in := 0, beat(false)
+	in.Load = &model.RunnerLoad{CPUPercent: &cpu, MemoryUsed: 3, MemoryTotal: 8}
+	if out, err := r.Heartbeat(ctx, in); err != nil || !out.AcceptsLoad {
+		t.Fatalf("heartbeat = %+v, %v", out, err)
+	}
+	l, err := c.ListRunners(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rn := range l {
+		if rn.Name == "studio" && (rn.Load == nil || rn.Load.CPUPercent == nil || *rn.Load.CPUPercent != 0 || rn.Load.MemoryTotal != 8) {
+			t.Errorf("load = %+v", rn.Load)
+		}
+	}
+}

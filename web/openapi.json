@@ -6416,6 +6416,15 @@
             "format": "date-time",
             "type": "string"
           },
+          "load": {
+            "$ref": "#/components/schemas/RunnerLoad",
+            "description": "CPU and memory of the last heartbeat, while it is online"
+          },
+          "max_sessions": {
+            "description": "How many task sessions may work on it at once; 0 means no limit",
+            "format": "int64",
+            "type": "integer"
+          },
           "name": {
             "type": "string"
           },
@@ -6467,6 +6476,11 @@
           },
           "version": {
             "type": "string"
+          },
+          "working_sessions": {
+            "description": "Task sessions that are starting or running on it",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -6481,7 +6495,9 @@
           "arch",
           "capabilities",
           "previews",
-          "created_at"
+          "created_at",
+          "max_sessions",
+          "working_sessions"
         ],
         "type": "object"
       },
@@ -6680,6 +6696,9 @@
               "null"
             ]
           },
+          "load": {
+            "$ref": "#/components/schemas/RunnerLoad"
+          },
           "os": {
             "maxLength": 100,
             "type": "string"
@@ -6734,6 +6753,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "accepts_load": {
+            "description": "Whether a heartbeat may carry load",
+            "type": "boolean"
           },
           "canceled": {
             "description": "Jobs of the request to stop",
@@ -6998,6 +7021,31 @@
           "claim_token",
           "outcome"
         ],
+        "type": "object"
+      },
+      "RunnerLoad": {
+        "additionalProperties": false,
+        "properties": {
+          "cpu_percent": {
+            "description": "Of all cores together",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "memory_total": {
+            "description": "Bytes; 0 when the memory could not be read",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "memory_used": {
+            "description": "Bytes",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "RunnerPath": {
@@ -9366,6 +9414,13 @@
           "enabled": {
             "description": "False stops new work and keeps the registration",
             "type": "boolean"
+          },
+          "max_sessions": {
+            "description": "How many task sessions may work on it at once; 0 removes the limit",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           },
           "name": {
             "type": "string"
@@ -15756,7 +15811,7 @@
             "description": "Error"
           }
         },
-        "summary": "Rename, enable or disable a runner",
+        "summary": "Rename, enable, disable or limit a runner",
         "tags": [
           "runners"
         ]

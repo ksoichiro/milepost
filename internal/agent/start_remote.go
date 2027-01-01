@@ -110,7 +110,7 @@ func (m *Manager) StartPlace(ctx context.Context, id model.DisplayID, backend st
 // It is store.ErrInvalid when that one cannot be used any more.
 func (m *Manager) startPlaceOn(ctx context.Context, id model.DisplayID, backend, runner string) (StartPlace, error) {
 	if !m.cfg.RemoteSessions {
-		return StartPlace{}, nil
+		return StartPlace{RunnerID: model.LocalRunnerID}, nil
 	}
 	p, err := m.st.GetProject(ctx, id.Prefix)
 	if err != nil {
@@ -126,7 +126,7 @@ func (m *Manager) startPlaceOn(ctx context.Context, id model.DisplayID, backend,
 		return StartPlace{}, err
 	}
 	if !c.Queued {
-		return StartPlace{Away: m.localReason()}, nil
+		return StartPlace{RunnerID: model.LocalRunnerID, Away: m.localReason()}, nil
 	}
 	out := StartPlace{Remote: true, RunnerID: c.RunnerID}
 	if !c.Online {
@@ -135,32 +135,39 @@ func (m *Manager) startPlaceOn(ctx context.Context, id model.DisplayID, backend,
 	return out, nil
 }
 
-// ResumeWaits reports whether the machine that would go on with a session is
-// away.
-func (m *Manager) ResumeWaits(ctx context.Context, c model.AgentResumeCandidate) bool {
+// ResumePlace returns where a session would go on, or start again. RunnerID is
+// empty when that cannot be told. The resume is then tried and says why.
+func (m *Manager) ResumePlace(ctx context.Context, c model.AgentResumeCandidate) StartPlace {
 	if !m.cfg.RemoteSessions {
-		return false
+		return StartPlace{RunnerID: model.LocalRunnerID}
 	}
 	a, err := m.st.GetAgentSession(ctx, c.SessionID)
 	if err != nil {
 		slog.Error("look at the machine of a due resume", "session", c.SessionID, "err", err)
-		return false
+		return StartPlace{}
 	}
 	if c.Restart {
 		in, err := m.st.AgentRestartInput(ctx, c.SessionID)
 		if err != nil {
 			slog.Error("read the start of a due resume", "session", c.SessionID, "err", err)
-			return false
+			return StartPlace{}
 		}
 		// A chosen runner that cannot be used any more is not waited for: the
 		// restart fails and tells the owner why.
 		pl, err := m.startPlaceOn(ctx, c.Task, a.Backend, in.Runner)
-		return err == nil && pl.Away != ""
+		if err != nil {
+			return StartPlace{}
+		}
+		return pl
 	}
 	if a.RunnerID == model.LocalRunnerID {
-		return m.localReason() != ""
+		return StartPlace{RunnerID: a.RunnerID, Away: m.localReason()}
 	}
-	return m.runnerAway(ctx, m.there(a.ProjectID, a.RunnerID, ""))
+	out := StartPlace{Remote: true, RunnerID: a.RunnerID}
+	if m.runnerAway(ctx, m.there(a.ProjectID, a.RunnerID, "")) {
+		out.Away = "the runner is not online"
+	}
+	return out
 }
 
 // PRClient is what a watcher asks about a pull request.

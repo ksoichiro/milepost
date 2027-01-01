@@ -56,6 +56,12 @@ type FileKeeper interface {
 	KeepFiles(retention time.Duration)
 }
 
+// LoadReader is an Executor that knows how busy its machine is. Load returns
+// nil when it cannot say, and does not wait for a reading.
+type LoadReader interface {
+	Load() *model.RunnerLoad
+}
+
 // Options configure a Worker. The zero times take their defaults.
 type Options struct {
 	API  API
@@ -126,6 +132,9 @@ type Worker struct {
 	lease    time.Duration
 	// freed is closed and replaced when a slot becomes free.
 	freed chan struct{}
+	// sendLoad is set while the server says that it knows the load of a
+	// heartbeat. An older one refuses a heartbeat with a field it does not know.
+	sendLoad bool
 	// stopping keeps a claim that is answered during a stop from starting.
 	stopping bool
 
@@ -303,11 +312,20 @@ func (w *Worker) beat(ctx context.Context, starting bool) (*model.RunnerHeartbea
 	if e, ok := w.o.Exec.(PreviewLister); ok {
 		in.Previews = e.Previews()
 	}
+	if e, ok := w.o.Exec.(LoadReader); ok {
+		// Asked each time, so that a value is there once the server takes it.
+		if l := e.Load(); w.loadWanted() {
+			in.Load = l
+		}
+	}
 	sent := wallNow()
 	out, err := w.o.API.Heartbeat(ctx, in)
 	if err != nil {
+		// The next answer can come from an older server.
+		w.wantLoad(false)
 		return nil, err
 	}
+	w.wantLoad(out.AcceptsLoad)
 	if e, ok := w.o.Exec.(FileKeeper); ok && out.SessionFilesMS > 0 {
 		e.KeepFiles(time.Duration(out.SessionFilesMS) * time.Millisecond)
 	}
@@ -334,6 +352,18 @@ func (w *Worker) beat(ctx context.Context, starting bool) (*model.RunnerHeartbea
 		}
 	}
 	return out, nil
+}
+
+func (w *Worker) loadWanted() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.sendLoad
+}
+
+func (w *Worker) wantLoad(yes bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.sendLoad = yes
 }
 
 func (w *Worker) firstHeartbeat(ctx context.Context) (*model.RunnerHeartbeatReply, error) {

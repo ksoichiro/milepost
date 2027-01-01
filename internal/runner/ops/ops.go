@@ -22,6 +22,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/preview"
 	"github.com/ksoichiro/milepost/internal/refine"
 	"github.com/ksoichiro/milepost/internal/runner"
+	"github.com/ksoichiro/milepost/internal/runner/load"
 )
 
 // Names of the tools a runner reports.
@@ -61,6 +62,8 @@ type Runner struct {
 	// PreviewRegistry is where this machine's previews are; a zero Root means
 	// the default place.
 	PreviewRegistry preview.Registry
+	// Meter reads how busy this machine is.
+	Meter load.Meter
 
 	mu   sync.Mutex
 	caps model.RunnerCapabilities
@@ -80,6 +83,9 @@ func (r *Runner) Sessions() ([]string, bool) {
 	}
 	return r.Agent.Sessions()
 }
+
+// Load implements worker.LoadReader.
+func (r *Runner) Load() *model.RunnerLoad { return r.Meter.Load() }
 
 // Previews implements worker.PreviewLister. A preview without a public origin
 // has a loopback address, which is of no use on another machine. The server
