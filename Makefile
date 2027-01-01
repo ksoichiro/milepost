@@ -5,6 +5,9 @@ VERSION ?= $(shell git describe --tags --match 'v*' --always --dirty)
 # count, because Go compiles them too.
 BUILD_COMMIT := $(shell git rev-parse HEAD)
 BUILD_TREE := $(if $(shell git status --porcelain),dirty,clean)
+# The place of the commit in the history of main, as in the published manifests.
+# An update never goes to a lower one.
+BUILD_SEQUENCE := $(shell git rev-list --count --first-parent HEAD)
 # Where `install` puts milepost. The remote updater stages a build elsewhere first.
 INSTALL_DIR ?= $(HOME)/.local/bin
 export INSTALL_DIR
@@ -14,7 +17,8 @@ LAUNCHD_LABEL ?= com.ksoichiro.milepost
 export LAUNCHD_LABEL
 LDFLAGS := -X github.com/ksoichiro/milepost/internal/cli.Version=$(VERSION) \
 	-X github.com/ksoichiro/milepost/internal/cli.Commit=$(BUILD_COMMIT) \
-	-X github.com/ksoichiro/milepost/internal/cli.Tree=$(BUILD_TREE)
+	-X github.com/ksoichiro/milepost/internal/cli.Tree=$(BUILD_TREE) \
+	-X github.com/ksoichiro/milepost/internal/cli.Sequence=$(BUILD_SEQUENCE)
 
 .PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists install-runner-plist install-vps install-vps-units install-vps-offsite deploy-vps deploy-vps-nobackup rollback-vps rollback-vps-db load-test-vps build-linux build-darwin
 

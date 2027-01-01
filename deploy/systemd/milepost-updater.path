@@ -1,0 +1,11 @@
+# Starts milepost-updater.service when the server writes an update request. The
+# directory is the default data_dir: with another one, set PathExists with
+# `systemctl --user edit milepost-updater.path`.
+[Unit]
+Description=Watch for a requested milepost update
+
+[Path]
+PathExists=%h/.local/share/milepost/updater/request.json
+
+[Install]
+WantedBy=default.target

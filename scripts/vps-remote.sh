@@ -12,6 +12,9 @@ STATE=${XDG_STATE_HOME:-$HOME/.local/state}/milepost
 # A copy of its own, because the retention may delete the one in backups/ the
 # same night.
 PRE_UPDATE_DB=$STATE/pre-update.db
+# The update from the web UI (internal/updater) uses the same lock, previous
+# binary and database copy, so either one can undo the other's update.
+LOCK=$STATE/update.lock
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 
 log() { echo "$*" || true; }
@@ -19,6 +22,14 @@ log() { echo "$*" || true; }
 die() {
 	echo "$*" >&2 || true
 	exit 1
+}
+
+# Held until this script ends, however it ends.
+lock() {
+	mkdir -p "$STATE"
+	chmod 700 "$STATE"
+	exec 9>"$LOCK"
+	flock -n 9 || die "another update of this server is running, maybe one from the web UI. Nothing was changed"
 }
 
 version_of() {
@@ -78,12 +89,20 @@ check_staged() {
 	"$STAGED" config check || die "config check failed, nothing was changed"
 }
 
+# The service is not started here: the path unit does that when there is a
+# request, and the service runs once at boot.
+enable_updater() {
+	ctl enable milepost-updater.service milepost-updater.path
+	ctl restart milepost-updater.path
+}
+
 install_server() {
 	check_install
 	check_staged "$1"
 	mv "$STAGED" "$BIN"
 	ctl daemon-reload
 	ctl enable --now milepost.service milepost-backup.timer
+	enable_updater
 	wait_health "$1" || die "the server did not become healthy, see: journalctl --user -u milepost"
 	log "milepost $1 is running"
 }
@@ -93,8 +112,6 @@ update_server() {
 	check_update "$version"
 	check_staged "$version"
 	old=$(version_of "$BIN")
-	mkdir -p "$STATE"
-	chmod 700 "$STATE"
 	if [[ $backup == yes ]]; then
 		path=$("$BIN" data backup | tail -n 1) ||
 			die "the backup failed, nothing was changed. If the server is down: make deploy-vps-nobackup"
@@ -172,19 +189,38 @@ install_offsite() {
 main() {
 	case $1 in
 	check-install) check_install ;;
-	check-update) check_update "$2" ;;
-	install) install_server "$2" ;;
+	check-update)
+		lock
+		check_update "$2"
+		;;
+	install)
+		lock
+		install_server "$2"
+		;;
 	check-offsite) check_offsite ;;
 	offsite) install_offsite ;;
 	units)
 		ctl daemon-reload
 		ctl restart milepost-backup.timer
+		enable_updater
 		log "units replaced. The server uses them from its next restart: systemctl --user restart milepost"
 		;;
-	update) update_server "$2" yes ;;
-	update-nobackup) update_server "$2" no ;;
-	rollback) roll_back no ;;
-	rollback-db) roll_back yes ;;
+	update)
+		lock
+		update_server "$2" yes
+		;;
+	update-nobackup)
+		lock
+		update_server "$2" no
+		;;
+	rollback)
+		lock
+		roll_back no
+		;;
+	rollback-db)
+		lock
+		roll_back yes
+		;;
 	*) die "unknown action $1" ;;
 	esac
 }

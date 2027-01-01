@@ -429,9 +429,8 @@ clients stay signed in.
 [configuration reference](../docs/configuration.md). Two things are different from a
 Mac:
 
-- Do not set `repo_path` under `[updater]`. "Server update" in the web UI builds from
-  a checkout and restarts with `launchctl`, which Linux does not have. Without
-  `repo_path` the section stays hidden. Use `make deploy-vps` instead.
+- `[updater]` with `enabled = true` turns on "Server update" in the web UI, which
+  updates this server without a Mac. See [Remote update](#remote-update).
 - Leave `url` out, or keep it at `http://127.0.0.1:3832`. The backup, the update and
   the restore ask the server through it.
 
@@ -442,8 +441,8 @@ make install-vps VPS=my-vps
 ```
 
 This builds the binary, copies it to `~/.local/bin/milepost` and the units in
-`deploy/systemd` to `~/.config/systemd/user`, enables the server and the backup
-timer, and ends when the server answers. Then publish it in your tailnet, on the
+`deploy/systemd` to `~/.config/systemd/user`, enables the server, the backup timer and
+the updater, and ends when the server answers. Then publish it in your tailnet, on the
 VPS:
 
 ```sh
@@ -463,6 +462,7 @@ On the VPS:
 systemctl --user status milepost             # is it running
 journalctl --user -u milepost -f             # log of the server
 journalctl --user -u milepost-backup         # log of the nightly backup
+journalctl --user -u milepost-updater        # log of the updates from the web UI
 systemctl --user list-timers                 # when the next backup runs
 systemctl --user start milepost-backup       # back up now
 ```
@@ -475,13 +475,21 @@ leave out the images. The [off-site backup](#off-site-backup) covers both.
 
 Change a unit with `systemctl --user edit milepost`, not in the file itself. After
 the files in `deploy/systemd` changed, `make install-vps-units VPS=my-vps` replaces
-the ones on the VPS. An update does not do that.
+the ones on the VPS. An update does not do that. "Server update" in the web UI says
+when it is needed.
 
 ### Update
+
+Two ways lead to the same result: "Server update" in the web UI
+([Remote update](#remote-update)), and this command on the Mac:
 
 ```sh
 make deploy-vps VPS=my-vps
 ```
+
+The command builds `main` itself, so it also works for a commit that CI has not
+published. Only one update runs at a time. The command stops before it changes anything
+when one from the web UI is running.
 
 While the old server keeps running, it checks that you are on `main`, that the
 migrations apply to a fresh database and that the new binary accepts the
@@ -498,7 +506,7 @@ between the backup and the stop is lost in that case.
 If the server is down, the backup cannot be taken. `make deploy-vps-nobackup` does the
 same without it. A failed update then puts back only the binary.
 
-Afterwards update each runner to the same commit
+Afterwards, whichever way you used, update each runner to the same commit
 ([Runner on another machine](#runner-on-another-machine)): `make install` and a
 restart of its agent.
 
@@ -861,61 +869,110 @@ automatic rollback.
 
 ## Remote update
 
-The Web UI can update the production server from `main`: Preferences, "Server
-update". A separate launchd agent, `com.ksoichiro.milepost-updater`, does the work
-(a subcommand of the same binary, `milepost updater run`), because the restart
-kills the server. It builds the `main` commit the Web UI showed in a temporary
-worktree, runs the migration test and a smoke start, backs up the database,
-swaps the binary and checks `/api/v1/health`. If the new server does not
-become healthy within 60 seconds, not counting its migrations, it restores the backup and the previous binary by itself.
+The web UI can update the server: Preferences, "Server update"
+([how to use it](../docs/web-ui.md#server-update)). It installs the
+[signed builds](#signed-builds) that CI publishes for `main`, so no Mac has to be
+awake and nothing is built on the server. This works for a server on a VPS and for
+one on a Mac.
 
-Set it up once, in this order, starting with the first `make deploy` that
-includes it (a binary from before the updater has no `milepost updater` command):
+The server only writes down the request. The update itself is a process of its own,
+because it stops the server: `milepost updater once` on Linux, which systemd starts
+when there is a request, and `milepost updater run` on a Mac, which launchd keeps
+running. It works in this order:
+
+1. Download the build and check its signature, commit, size and SHA-256.
+2. Check it while the old server still runs: the new binary prints its version, accepts
+   your `config.toml`, and starts once on an empty database.
+3. Back up the database, stop the server, swap the binary and start it.
+4. Wait for the new version to answer. It has 60 seconds, not counting the time it
+   spends on migrations. If it does not answer, or stops while it starts, the previous
+   binary and the database from before come back.
+
+A build that is older than the running one is refused. To go back, use
+`make rollback-vps`.
+
+### Turn it on for a VPS
+
+A server that `make install-vps` of this version installed has the units already, so
+start at step 3. Steps 1 and 2 are for an older one, and are run on the Mac:
+
+1. `make deploy-vps VPS=my-vps`. An older binary has no `milepost updater once`.
+2. `make install-vps-units VPS=my-vps`. This adds `milepost-updater.path`, which watches
+   for a request, and `milepost-updater.service`.
+3. On the VPS, add this to `~/.config/milepost/config.toml`:
+
+   ```toml
+   [updater]
+   enabled = true
+   ```
+
+4. On the VPS, restart the server: `systemctl --user restart milepost`. "Server update"
+   is now in Preferences.
+
+With a `data_dir` other than `~/.local/share/milepost`, also set the path that
+systemd watches, with `systemctl --user edit milepost-updater.path`:
+
+```ini
+[Path]
+PathExists=
+PathExists=/your/data_dir/updater/request.json
+```
+
+### Turn it on for a Mac
 
 1. `make deploy`.
-2. Register the launchd agent (below).
-3. Add `[updater]` to `config.toml`.
-4. Restart the server.
+2. Register the launchd agent:
 
-A binary that does not know a config key ignores it with a warning on stderr,
-so writing `[updater]` too early does not stop the old server, but the updater
-does nothing until the new binary runs. `milepost config check` fails on a typo or
-an unknown key. `make deploy` and the updater run it before they swap the
-binary.
+   ```sh
+   make install-plists
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-updater.plist
+   ```
 
-```sh
-make install-plists
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.milepost-updater.plist
-```
+3. Add this to `~/.config/milepost/config.toml`:
 
-and add the main checkout to `~/.config/milepost/config.toml` (the server shows the
-section only when `repo_path` is set, and the updater needs it):
+   ```toml
+   [updater]
+   enabled = true
+   # plist = "~/Library/LaunchAgents/com.ksoichiro.milepost.plist" (the default)
+   ```
 
-```toml
-[updater]
-repo_path = "/Users/you/src/github.com/you/milepost"
-# plist = "~/Library/LaunchAgents/com.ksoichiro.milepost.plist" (the default)
-# path = "..."  (PATH for go, pnpm and node; the plist sets one)
-```
+4. Restart the server and the updater, which read the file when they start:
 
-The server must be restarted once to read the new config. Logs of each update
-are in `<data dir>/updater/logs/` and in the Web UI. The agent replaces its own
-binary by `rename`, then restarts itself as the last step. `make deploy` stays
-as the manual path and as the recovery when the updater itself is broken.
+   ```sh
+   launchctl kickstart -k gui/$(id -u)/com.ksoichiro.milepost
+   launchctl kickstart -k gui/$(id -u)/com.ksoichiro.milepost-updater
+   ```
 
-"Check for updates" fetches `origin` in `repo_path` and fast-forwards the local
-`main` to `origin/main`, so a PR merged on GitHub shows up as the latest commit.
-The server runs `git fetch` as the launchd user, so `origin` must be reachable
-without a prompt (an SSH key in the agent or Keychain, or an HTTPS credential
-helper). If it is not, the button shows git's error. A local `main` that has
-commits not on `origin`, or has diverged, is not moved.
+`repo_path` is not used any more, because nothing is built from a checkout. Remove it.
+The server warns about it when it starts.
 
-The update API is not exposed through MCP or the CLI, and the server accepts it
-only from a human actor (a request with `X-Milepost-Actor` unset, `agent`,
-`claude-code` or `codex`, or any request with an `X-Milepost-Agent` header, gets 403). The
-header can be set by any client, so this keeps out accidents and the agents'
-usual path, not a determined local process, which could run `make deploy`
-anyway.
+### When something goes wrong
+
+- The log of each update is on the page and in `<data dir>/updater/logs/`.
+- "The updater has not picked it up yet" means that nothing looks for the request. On
+  Linux, see `systemctl --user status milepost-updater.path` and
+  `journalctl --user -u milepost-updater`. On a Mac, see
+  `launchctl list | grep updater` and `~/Library/Logs/milepost-updater.log`.
+- "The service files changed" means that this version comes with other systemd units or
+  plists than the installed ones. An update does not replace them. Run the command
+  that the page names, in a checkout of `main` on the Mac.
+- After a restart of the machine in the middle of an update, the page says that the
+  update was interrupted. Look at the version that runs before you try again.
+- `make deploy-vps` and `make deploy` do not need the updater and stay as the way out.
+  On the VPS only one update can run at a time, whichever way it was started. The
+  other one fails and changes nothing.
+- An update from the page keeps the previous binary and database where `make deploy-vps`
+  does, so `make rollback-vps` and `make rollback-vps-db` undo it too
+  ([Go back to the previous version](#go-back-to-the-previous-version)).
+
+### Who may ask for an update
+
+Only a person in the web UI. The update is not in MCP or the CLI, and the token of an
+agent session on a runner does not open this part of the API. The server also answers
+403 to a request with `X-Milepost-Actor` unset, `agent`, `claude-code` or `codex`, and
+to any request with an `X-Milepost-Agent` header. Any client with the server's token
+can set another name there, so this prevents accidents. It does not stop a local process
+that tries.
 
 ## Signed builds
 
@@ -924,8 +981,8 @@ When all jobs of a push to `main` pass, the `publish` job in
 [`builds`](https://github.com/ksoichiro/milepost/releases/tag/builds):
 `linux-amd64`, the file that the e2e flows tested, and `darwin-arm64`. A
 documentation-only push starts no jobs and gets no build. The newest 150 builds
-are kept. Nothing installs them yet, `make deploy` and `make deploy-vps` still
-build on your machine.
+are kept. "Server update" in the web UI installs them ([Remote update](#remote-update)).
+`make deploy` and `make deploy-vps` build on your machine.
 
 To check a build as a machine would, without a login:
 

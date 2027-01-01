@@ -106,12 +106,12 @@ type Repos struct {
 // of LAUNCHD_LABEL in the Makefile.
 const DefaultLaunchdLabel = "com.ksoichiro.milepost"
 
-// Updater configures the remote update (design: fuda-remote-update). The
-// server needs RepoPath to offer an update at all, and the updater agent needs
-// all three.
+// Updater configures the remote update (design: milepost-web-update). The
+// server offers it, and the updater serves it, only with Enabled.
 type Updater struct {
-	// RepoPath is the main checkout of the milepost repository. Empty means the
-	// remote update is not set up.
+	Enabled bool `toml:"enabled"`
+	// RepoPath was the checkout an update built from. Updates install the
+	// published binaries now, so it is only read to say that it has no effect.
 	RepoPath string `toml:"repo_path"`
 	// Label is the launchd label of the production agent. The updater agent
 	// is Label+"-updater". It follows the label the plists were installed with
@@ -120,8 +120,8 @@ type Updater struct {
 	// Plist is the production agent's plist, loaded again after the swap.
 	// Empty means ~/Library/LaunchAgents/<Label>.plist.
 	Plist string `toml:"plist"`
-	// Path is the PATH for build commands (go, pnpm, node), because launchd
-	// gives agents almost none.
+	// Path is the PATH for the commands an update runs, because launchd gives
+	// agents almost none.
 	Path string `toml:"path"`
 }
 
@@ -424,8 +424,22 @@ func loadInto(n *loadNotes, token bool) (Config, error) {
 		}
 		c.Agent.Stub = b
 	}
+	if v := os.Getenv("MILEPOST_UPDATER_ENABLED"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("MILEPOST_UPDATER_ENABLED=%q: want 1, true, 0 or false", v)
+		}
+		c.Updater.Enabled = b
+	}
 	if v := os.Getenv("MILEPOST_UPDATER_REPO_PATH"); v != "" {
 		c.Updater.RepoPath = v
+	}
+	if c.Updater.RepoPath != "" {
+		w := "updater.repo_path is not used any more, because updates install the published binaries: remove it"
+		if !c.Updater.Enabled {
+			w += " and set updater.enabled = true to keep the update from the web UI"
+		}
+		n.warnings = append(n.warnings, w)
 	}
 	if v := os.Getenv("MILEPOST_UPDATER_LABEL"); v != "" {
 		c.Updater.Label = v
