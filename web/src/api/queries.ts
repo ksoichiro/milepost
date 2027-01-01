@@ -34,6 +34,8 @@ export const queryKeys = {
   descendants: (id: string) => ["task", id, "descendants"] as const,
   search: (q: string) => ["search", q] as const,
   refineStatus: ["refine-status"] as const,
+  // Under refineStatus, so what refreshes that refreshes these too.
+  projectRefineStatus: (prefix: string) => ["refine-status", prefix] as const,
   relationScan: (id: string) => ["task", id, "relation-scan"] as const,
   branches: (prefix: string) => ["projects", prefix, "branches"] as const,
   branchGraph: (prefix: string, limit: number) =>
@@ -725,6 +727,20 @@ export function useWaitingSessions() {
 
 const emptyWaiting: Schemas["AgentAttention"][] = [];
 
+// Whether a refine of the project can start, and on which backends. Its own
+// query because each project follows its own runner list.
+export function useProjectRefineStatus(prefix: string) {
+  return useQuery({
+    queryKey: queryKeys.projectRefineStatus(prefix),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/refine/status", { params: { query: { project: prefix } }, signal }),
+      ),
+    refetchInterval: refineIdlePollMs,
+  });
+}
+
+// What runs, and whether the refine models can be checked.
 export function useRefineStatus() {
   return useQuery({
     queryKey: queryKeys.refineStatus,

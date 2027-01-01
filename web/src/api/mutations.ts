@@ -1027,6 +1027,7 @@ function settleRunners(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: queryKeys.runners });
   void qc.invalidateQueries({ queryKey: queryKeys.runnerJobs });
   void qc.invalidateQueries({ queryKey: queryKeys.runnerDefaults });
+  void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
 }
 
 export function useCreateRunner() {
@@ -1091,7 +1092,10 @@ export function useSetRunnerDefaults() {
   return useReportedMutation(
     async (runners: string[]) =>
       expectData(await api.PUT("/api/v1/runner-defaults", { body: { runners } })),
-    (qc) => void qc.invalidateQueries({ queryKey: queryKeys.runnerDefaults }),
+    (qc) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.runnerDefaults });
+      void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
+    },
   );
 }
 
@@ -1104,8 +1108,11 @@ export function useSetProjectRunners(prefix: string) {
           body: { runners },
         }),
       ),
-    // Also refreshes the list itself, which is under the same key.
-    invalidateProjects,
+    (qc) => {
+      // Also refreshes the list itself, which is under the same key.
+      invalidateProjects(qc);
+      void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
+    },
     // The section shows the failure: it says which rule the list breaks.
     () => true,
   );

@@ -12,6 +12,9 @@ import (
 )
 
 type refinementOutput struct{ Body *model.Refinement }
+type refineStatusInput struct {
+	Project string `query:"project" doc:"Project prefix. With it, available and backends say whether a refine of this project can start (it may wait for a runner that is offline). Without it, whether the refine models in Preferences can be checked now"`
+}
 type refineStatusOutput struct{ Body *model.RefineStatus }
 
 type startRefinementInput struct {
@@ -137,11 +140,11 @@ func (s *server) registerRefine(api huma.API) {
 		})
 	huma.Register(api, huma.Operation{OperationID: "get-refine-status", Method: http.MethodGet,
 		Path: "/api/v1/refine/status", Summary: "Report whether refine is available and what is running", Tags: tags},
-		func(ctx context.Context, _ *struct{}) (*refineStatusOutput, error) {
+		func(ctx context.Context, in *refineStatusInput) (*refineStatusOutput, error) {
 			if s.refine == nil {
 				return nil, errRefineNotConfigured()
 			}
-			st, err := s.refine.Status(ctx)
+			st, err := s.refine.StatusOf(ctx, in.Project)
 			if err != nil {
 				return nil, mapErr(err)
 			}

@@ -754,3 +754,84 @@ func TestQueueAnalysisPassesOverAProjectWithoutCLI(t *testing.T) {
 		}
 	}
 }
+
+func backendsOf(t *testing.T, m *Manager, project string) (*model.RefineStatus, map[string]model.RefineBackendStatus) {
+	t.Helper()
+	st, err := m.StatusOf(t.Context(), project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]model.RefineBackendStatus{}
+	for _, b := range st.Backends {
+		out[b.Name] = b
+	}
+	return st, out
+}
+
+// The button offers what a start would accept, which the machine of the server
+// does not decide once the project has a list.
+func TestStatusFollowsTheProjectsRunners(t *testing.T) {
+	s := newStore(t)
+	queueProject(t, s)
+	m := bareManager(t, s, Config{})
+	m.AddBackend(model.RefineBackendCodex, nil, "", "codex was not found")
+
+	st, got := backendsOf(t, m, "AAA")
+	if st.Available || st.RunnerList || st.Reason != "claude was not found" || got["codex"].Reason != "codex was not found" {
+		t.Errorf("without a list: %+v", st)
+	}
+
+	newMachine(t, s, "studio", newFakeRunner(), "codex").serves("AAA")
+	st, got = backendsOf(t, m, "AAA")
+	if !st.Available || !st.RunnerList || st.Reason != "" || !got["codex"].Available || got["claude"].Available {
+		t.Errorf("with a runner: %+v", st)
+	}
+	if want := "No runner of this project has claude."; got["claude"].Reason != want {
+		t.Errorf("reason = %q, want %q", got["claude"].Reason, want)
+	}
+	// The default list is another one.
+	if st, _ = backendsOf(t, m, ""); st.Available || st.RunnerList {
+		t.Errorf("without a project: %+v", st)
+	}
+	if _, err := m.StatusOf(t.Context(), "NONE"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("unknown project: %v", err)
+	}
+}
+
+// A start waits for a runner that is away, a model check does not.
+func TestStatusWithAnOfflineRunner(t *testing.T) {
+	s := newStore(t)
+	queueProject(t, s)
+	if _, err := s.AddRunner(t.Context(), "away"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetProjectRunners(t.Context(), "owner", "AAA", []model.ProjectRunnerInput{{Runner: "away", RepoPath: "/x"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetDefaultRunners(t.Context(), "owner", []string{"away"}); err != nil {
+		t.Fatal(err)
+	}
+	m := bareManager(t, s, Config{})
+	if st, got := backendsOf(t, m, "AAA"); !st.Available || !got["claude"].Available {
+		t.Errorf("project: %+v", st)
+	}
+	if st, got := backendsOf(t, m, ""); st.Available || !st.RunnerList || got["claude"].Reason != "The runner away is offline." || st.Reason != got["claude"].Reason {
+		t.Errorf("default list: %+v", st)
+	}
+}
+
+func TestStatusFollowsTheDefaultRunners(t *testing.T) {
+	s := newStore(t)
+	queueProject(t, s)
+	newMachine(t, s, "studio", newFakeRunner(), "claude")
+	if _, err := s.SetDefaultRunners(t.Context(), "owner", []string{"studio"}); err != nil {
+		t.Fatal(err)
+	}
+	// The CLI of the server does not count once there is a list.
+	m := bareManager(t, s, Config{})
+	m.AddBackend(model.RefineBackendCodex, nil, "/bin/codex", "")
+	st, got := backendsOf(t, m, "")
+	if !st.Available || !got["claude"].Available || got["codex"].Available || got["codex"].Reason != "No runner of the default list has codex." {
+		t.Errorf("status = %+v", st)
+	}
+}

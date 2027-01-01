@@ -2,7 +2,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useStartRefine, useStopRefinement } from "../../api/mutations";
-import { useRefineStatus } from "../../api/queries";
+import { useProjectRefineStatus, useRefineStatus } from "../../api/queries";
 import type { TaskDetail } from "../../api/types";
 import { RunnerWaitNotice } from "../runners/RunnerWaitNotice";
 import styles from "../task-detail/TaskHeader.module.css";
@@ -39,7 +39,7 @@ export function RefineWaitNotice({ task }: { task: TaskDetail }) {
 }
 
 export function RefineButton({ task }: { task: TaskDetail }) {
-  const status = useRefineStatus();
+  const status = useProjectRefineStatus(task.prefix);
   const start = useStartRefine(task.display_id);
   const stop = useStopRefinement();
   const running = task.refinements?.find((run) => run.state === "running");

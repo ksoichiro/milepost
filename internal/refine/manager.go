@@ -1048,8 +1048,23 @@ func (m *Manager) logFinish(rid string, err error) {
 	}
 }
 
-// Status reports availability and the running refinements.
+// Status is StatusOf no project.
 func (m *Manager) Status(ctx context.Context) (*model.RefineStatus, error) {
+	return m.StatusOf(ctx, "")
+}
+
+// StatusOf reports availability and the running refinements. Availability is
+// that of a refine of the project, or of a model check when prefix is empty:
+// each follows its own runner list.
+func (m *Manager) StatusOf(ctx context.Context, prefix string) (*model.RefineStatus, error) {
+	projectID, kind := "", model.RunnerJobAIModel
+	if prefix != "" {
+		p, err := m.st.GetProject(ctx, prefix)
+		if err != nil {
+			return nil, err
+		}
+		projectID, kind = p.ID, model.RunnerJobAIRefine
+	}
 	running, err := m.st.ListRunningRefinements(ctx)
 	if err != nil {
 		return nil, err
@@ -1068,19 +1083,34 @@ func (m *Manager) Status(ctx context.Context) (*model.RefineStatus, error) {
 		SortReadTools: append([]string{}, m.cfg.SortReadTools...), SortCodexRead: m.cfg.SortCodexRead,
 	}
 	for _, name := range []string{model.RefineBackendClaude, model.RefineBackendCodex} {
-		b := m.backend(name)
-		if b == nil {
-			continue
+		c, err := m.st.ChooseRunner(ctx, projectID, name, kind)
+		if err != nil {
+			return nil, err
 		}
-		st := model.RefineBackendStatus{Name: name, Available: b.path != ""}
-		if !st.Available {
-			st.Reason = b.reason
+		st := model.RefineBackendStatus{Name: name}
+		if c.Queued {
+			s.RunnerList = true
+			// A refine waits for a runner, a model check needs one now.
+			st.Reason = refusal(c, projectID == "")
+			st.Available = st.Reason == ""
+		} else {
+			b := m.backend(name)
+			if b == nil {
+				continue
+			}
+			st.Available = b.path != ""
+			if !st.Available {
+				st.Reason = b.reason
+			}
 		}
 		s.Backends = append(s.Backends, st)
 		s.Available = s.Available || st.Available
+		if name == m.defaultBackend {
+			s.Reason = st.Reason
+		}
 	}
-	if !s.Available {
-		s.Reason = m.backend(m.defaultBackend).reason
+	if s.Available {
+		s.Reason = ""
 	}
 	return s, nil
 }

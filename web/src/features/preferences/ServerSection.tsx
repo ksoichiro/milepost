@@ -608,7 +608,8 @@ function RefineCheckModelField() {
     setDraft(stored);
   }
 
-  const unavailable = refine.data?.available === false;
+  const refusal = claudeRefusal(refine.data);
+  const unavailable = refusal !== undefined;
   // The server always sends the default, so only the loading state has none.
   const placeholder = settings.data
     ? `${settings.data.refine_check_model_default} (default)`
@@ -637,7 +638,7 @@ function RefineCheckModelField() {
             setDraft(changed.target.value);
           }}
         />
-        <span className={styles.hint}>{unavailable ? refine.data?.reason : checkModelHint}</span>
+        <span className={styles.hint}>{refusal ? refusal.reason : checkModelHint}</span>
         <FieldError error={update.error} />
       </div>
       <SaveButton
@@ -650,6 +651,17 @@ function RefineCheckModelField() {
       />
     </form>
   );
+}
+
+type RefineStatus = NonNullable<ReturnType<typeof useRefineStatus>["data"]>;
+
+// Why the Claude model fields cannot be used, or undefined. On a runner list
+// Claude Code itself has to be there. Without a list the fields stay usable
+// while the server has any CLI, so a stored model can still be cleared.
+function claudeRefusal(status: RefineStatus | undefined): { reason?: string } | undefined {
+  if (status?.available === false) return { reason: status.reason };
+  const claude = status?.backends?.find((entry) => entry.name === "claude");
+  return status?.runner_list && claude?.available === false ? { reason: claude.reason } : undefined;
 }
 
 const codexModelHint =
@@ -740,8 +752,13 @@ function LightModelField({ backend }: { backend: "claude" | "codex" }) {
     setDraft(stored);
   }
   const status = refine.data?.backends?.find((entry) => entry.name === backend);
-  const unavailable =
-    backend === "claude" ? refine.data?.available === false : status?.available === false;
+  const refusal =
+    backend === "claude"
+      ? claudeRefusal(refine.data)
+      : status?.available === false
+        ? { reason: status.reason }
+        : undefined;
+  const unavailable = refusal !== undefined;
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = draft.trim();
@@ -763,10 +780,8 @@ function LightModelField({ backend }: { backend: "claude" | "codex" }) {
           }}
         />
         <span className={styles.hint}>
-          {unavailable
-            ? backend === "claude"
-              ? refine.data?.reason
-              : status?.reason
+          {refusal
+            ? refusal.reason
             : "Used for simple tasks. Clear to disable automatic model selection."}
         </span>
         <FieldError error={update.error} />
@@ -802,7 +817,8 @@ export function ServerSection() {
     setDraft(stored);
   }
 
-  const unavailable = refine.data?.available === false;
+  const refusal = claudeRefusal(refine.data);
+  const unavailable = refusal !== undefined;
   const modelDefault = settings.data?.refine_model_default;
   const placeholder = modelDefault ? `${modelDefault} (default)` : "Claude Code default";
 
@@ -834,7 +850,7 @@ export function ServerSection() {
               setDraft(changed.target.value);
             }}
           />
-          <span className={styles.hint}>{unavailable ? refine.data?.reason : modelHint}</span>
+          <span className={styles.hint}>{refusal ? refusal.reason : modelHint}</span>
           <FieldError error={update.error} />
         </div>
         <SaveButton

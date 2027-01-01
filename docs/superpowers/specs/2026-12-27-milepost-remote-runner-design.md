@@ -348,6 +348,15 @@ check of a refine model follow the default list. An empty list keeps the direct
 path on the server, which writes nothing to the queue. The model of agent
 sessions is checked where the refine models are.
 
+**What the screens offer.** `GET /api/v1/refine/status` answers by the same choice
+as the start, for each backend. With `?project=ABC` it follows the list of that
+project for `ai.refine`, and a runner that is offline counts, because the run
+waits for it. The Refine button and its backend menu read this. Without the
+parameter it follows the default list for `ai.model`, and the runner has to be
+online, because the owner waits for the check. The refine model fields in
+Preferences read this. `runner_list` says that a list decided. Without one the
+CLIs of the server decide, as before.
+
 **Kinds.** `ai.refine`, `ai.difficulty`, `ai.blanks`, `ai.model`, `ai.analyze`,
 `ai.relate`, `ai.translate`, `ai.judge`, `ai.sort_read` and `ai.sort`. The tool a
 job needs is its backend. Only `ai.refine` needs a path, and it always needs one:
