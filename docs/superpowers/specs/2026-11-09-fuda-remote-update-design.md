@@ -5,6 +5,11 @@ Settings section in `web/`). The decisions in section 2 were made by the owner
 in the design conversation on the task. Section 2.9 was added after the first
 deploy of the updater broke the production server.
 
+The [web update design](2027-01-01-milepost-web-update-design.md), decided but
+not built yet, replaces the build on the machine with signed binaries built by
+CI, adds the VPS, and lets runners follow the server. Where the two differ, that
+document wins once it is built.
+
 ## 1. Goal
 
 Today the owner updates the production server by running `make deploy` on the
@@ -333,7 +338,8 @@ running-work list), `internal/cli/data.go` (restore), `deploy/README.md`,
 ## 5. Out of scope
 
 - Prebuilt artifacts, GitHub Releases, update channels, scheduled or automatic
-  updates.
+  updates. (The [web update design](2027-01-01-milepost-web-update-design.md) brings
+  prebuilt binaries in a GitHub Release and automatic updates of runners.)
 - Updating `cmd/fuda-preview`'s binary (it keeps `make deploy-preview`).
 - A strict identity check for the update API (section 2.3).
 - Waiting for running work to finish (section 2.6).

@@ -113,6 +113,9 @@ type Options struct {
 	// TaskImages stores the images attached to task descriptions and comments.
 	// When nil, the image endpoints answer 503 and writes that name images fail.
 	TaskImages *images.Store
+	// SpoolDir is where data export and import keep their temporary files, each
+	// as large as the snapshot. When empty, the directory of the system is used.
+	SpoolDir string
 	// Repos creates and clones project repositories. When nil, Create
 	// repository answers 503.
 	Repos RepoCreator
@@ -171,6 +174,7 @@ type server struct {
 	hasToken        bool
 	autoStart       AutoStartScheduler
 	taskImages      *images.Store
+	spoolDir        string
 	repos           RepoCreator
 	repoReader      runner.RepoReader
 	imageGrace      time.Duration
@@ -295,7 +299,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 
 	s := &server{st: st, backupDir: opts.BackupDir, pruneBackups: opts.PruneBackups, refine: opts.Refine,
 		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, agentReasonFunc: opts.AgentReasonFunc, binaries: opts.Binaries, usageProbe: opts.UsageProbe, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, pushMessage: opts.PushMessage, hasToken: opts.Token != "", autoStart: opts.AutoStart,
-		taskImages: opts.TaskImages, imageGrace: opts.TaskImageGrace, repos: opts.Repos, repoReader: opts.RepoReader,
+		taskImages: opts.TaskImages, spoolDir: opts.SpoolDir, imageGrace: opts.TaskImageGrace, repos: opts.Repos, repoReader: opts.RepoReader,
 		version: opts.Version, updaterDir: opts.UpdaterDir, updaterRepo: opts.UpdaterRepo}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)

@@ -104,6 +104,9 @@ The Markdown export writes one directory per project with a `README.md` and
 one file per task. Repeat `--project PREFIX` to export only some projects.
 Re-running it overwrites the generated files and leaves other files alone.
 
+An export needs free disk space of about the size of the JSON file in the data
+directory of the server while it runs. So does an import.
+
 ## Web UI
 
 The server serves the web UI on the same port, so `http://127.0.0.1:3832/` is

@@ -41,7 +41,9 @@ is the host name that `ssh` knows.
    take, and says so.
 3. Update the runners to the same commit: `make install` and a restart of the
    runner agent on each of them. The command prints a reminder and does not do
-   it.
+   it. The [web update design](2027-01-01-milepost-web-update-design.md) replaces
+   this step once it is built: runners follow the server by themselves, and one
+   protocol generation of difference is allowed.
 
 **Going back**, when the new version runs but is not good:
 
@@ -62,6 +64,8 @@ on the Mac is changed.
 - **Build on the Mac.** A VPS with 1 GB of memory should not build the web UI, and
   needs no Go, Node or checkout this way. The SQLite driver is pure Go, so
   `GOOS=linux` is enough. The architecture comes from `uname -sm` on the VPS.
+  This stays the way to recover. Updates from the web UI will use binaries built
+  by CI ([web update design](2027-01-01-milepost-web-update-design.md)).
 - **`make deploy` refuses a server that is elsewhere, and there is a command of its
   own for the VPS.** The backup in `make deploy` goes to the configured URL and the
   restart goes to launchd on the Mac, so without the check it would back up the
@@ -93,7 +97,8 @@ on the Mac is changed.
   (`deploy-vps-nobackup`, `rollback-vps-db`), for the reason `deploy-nobackup` is
   one: neither should be a flag that is left on by mistake.
 - **No `[updater]` on the VPS.** "Server update" in the web UI builds from a checkout
-  and restarts with `launchctl`. Without `repo_path` the section is hidden.
+  and restarts with `launchctl`. Without `repo_path` the section is hidden. The
+  [web update design](2027-01-01-milepost-web-update-design.md) changes this.
 
 ## 4. Tests
 

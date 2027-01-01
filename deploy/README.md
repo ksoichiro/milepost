@@ -784,12 +784,14 @@ and removes its files at the end.
 `-tasks`, `-comments`, `-sessions` and the other options of `internal/cmd/loaddata`
 change what the database consists of. Agent events fill the rest of it.
 
-Two things grow with the data:
+These things grow with the data:
 
-- `milepost data export` and `milepost data import` hold everything in memory, twice when
-  the command runs on the VPS itself. On 1 GB they need swap, and with a lot of task text
-  the kernel can stop the server during an export even with 2 GB of swap. Do not run them on
-  a server in use. To move a server, copy the files
+- `milepost data export` and `milepost data import` take longer and need more disk, but
+  their memory does not grow with the size of the texts and images. With 10000 tasks of 10
+  comments and 128 MB of images (a JSON file of 400 MB), on a virtual machine with 1 GB of
+  memory and the command on the same machine, an export took 18 seconds, a Markdown export
+  27 and an import 56. The server used at most 104 MiB and the command less than 50 MiB,
+  with less than 10 MiB of swap. To move a server, copying the files is still faster
   ([Move the server to the VPS](#move-the-server-to-the-vps)).
 - The kept backups take about 34 times the size of the database, see
   [Backup retention](#backup-retention).
@@ -814,6 +816,11 @@ Worktrees and clones the server creates live in `~/.milepost`.
   `images/<task ID>/` next to each task file.
 - `milepost data import milepost.json` loads a snapshot into an empty database and
   writes its task images back.
+
+An export or import puts a temporary copy of the JSON into the data directory of the
+server and removes it at the end, so it needs that much free disk. A Markdown export
+needs the same again in the output directory. If a JSON export is killed, delete the
+`.milepost-export-*` file it leaves next to the output file.
 
 ### Backup retention
 

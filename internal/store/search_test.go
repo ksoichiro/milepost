@@ -328,3 +328,30 @@ func TestSearchIndexRowsFollowTheTasks(t *testing.T) {
 		}
 	}
 }
+
+// An import writes the index rows without the delete of the other write paths,
+// and a later write still has to find and replace them.
+func TestWriteAfterImportReplacesTheIndexRow(t *testing.T) {
+	t.Parallel()
+	src := newTestStore(t)
+	mustProject(t, src, "MOD")
+	mustTask(t, src, "MOD", model.CreateTaskInput{Title: "marmot"})
+	mustTask(t, src, "MOD", model.CreateTaskInput{Title: "wombat"})
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newTestStore(t)
+	if err := s.Import(t.Context(), snap); err != nil {
+		t.Fatal(err)
+	}
+	title := "capybara"
+	if _, err := s.UpdateTask(t.Context(), "a", mustDisplayID(t, "MOD-1"), model.UpdateTaskInput{Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+	for q, want := range map[string][]string{"marmot": {}, "capybara": {"MOD-1"}, "wombat": {"MOD-2"}} {
+		if got := hitIDs(searchIDs(t, s, q)); !sameIDs(got, want) {
+			t.Errorf("%s = %v, want %v", q, got, want)
+		}
+	}
+}

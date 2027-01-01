@@ -386,23 +386,3 @@ func setTaskLabels(tx *sql.Tx, cur *model.Task, names []string) (*fieldChange, e
 	slices.SortFunc(newNames, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
 	return &fieldChange{"labels", labelNames(oldNames), labelNames(newNames)}, nil
 }
-
-// loadAllTaskLabels returns the labels of every task by task ID, for export.
-func loadAllTaskLabels(tx *sql.Tx) (map[string][]model.TaskLabel, error) {
-	out := map[string][]model.TaskLabel{}
-	rows, err := tx.Query(`SELECT tl.task_id, l.id, l.name, l.color
-		FROM task_labels tl JOIN labels l ON l.id = tl.label_id ORDER BY lower(l.name), l.id`)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var taskID string
-		var l model.TaskLabel
-		if err := rows.Scan(&taskID, &l.ID, &l.Name, &l.Color); err != nil {
-			return nil, err
-		}
-		out[taskID] = append(out[taskID], l)
-	}
-	return out, rows.Err()
-}

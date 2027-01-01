@@ -23,6 +23,12 @@ func upsertFTS(tx *sql.Tx, taskID string) error {
 	if err := deleteFTS(tx, taskID); err != nil {
 		return err
 	}
+	return insertFTS(tx, taskID)
+}
+
+// insertFTS adds the tasks_fts row of a task that has none yet. An import calls
+// it directly, since it writes into an empty database.
+func insertFTS(tx *sql.Tx, taskID string) error {
 	// The mapping row comes first, since it assigns the rowid.
 	if _, err := tx.Exec(`INSERT INTO task_fts_rows (task_id) SELECT id FROM tasks WHERE id = ?`, taskID); err != nil {
 		return fmt.Errorf("map search index row: %w", err)

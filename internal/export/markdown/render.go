@@ -2,12 +2,14 @@ package markdown
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/ksoichiro/milepost/internal/agent/images"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/snapshot"
 )
 
 // File is one output file, Path relative to the export root with forward slashes.
@@ -28,78 +30,112 @@ func timePtr(t *time.Time) *string {
 	return &s
 }
 
-// Render lays out the snapshot. prefixes nil or empty means every project;
+// Renderer renders a snapshot one task at a time. It keeps only what the files
+// of other tasks and the project pages need: no descriptions, comments or images.
+type Renderer struct {
+	src snapshot.Source
+	// projects are those of src, with tasks reduced by outline.
+	projects []model.ProjectSnapshot
+	// selected are the indexes of the exported projects, sorted by prefix.
+	selected []int
+	index    map[string]*model.Task
+	related  map[string]map[string][]string
+	children map[string][]string
+}
+
+// outline is the part of a task that is kept.
+func outline(t *model.TaskSnapshot) model.TaskSnapshot {
+	return model.TaskSnapshot{Task: model.Task{
+		ID: t.ID, Prefix: t.Prefix, Number: t.Number, DisplayID: t.DisplayID, Title: t.Title,
+		StatusName: t.StatusName, Priority: t.Priority, Rank: t.Rank, ParentID: t.ParentID,
+	}}
+}
+
+// NewRenderer reads src once. prefixes nil or empty means every project,
 // otherwise only the listed prefixes (case-insensitive). Unknown prefixes are
 // an error. Only the projects being exported are validated.
-func Render(snap *model.Snapshot, prefixes []string) ([]File, error) {
-	// The index spans every project so a relation to a task in a project that
-	// prefixes filtered out still resolves to its display ID.
-	index := map[string]*model.Task{}
-	byPrefix := map[string]*model.ProjectSnapshot{}
-	for i := range snap.Projects {
-		p := &snap.Projects[i]
-		byPrefix[strings.ToUpper(p.Prefix)] = p
-		for j := range p.Tasks {
-			index[p.Tasks[j].ID] = &p.Tasks[j].Task
-		}
+func NewRenderer(src snapshot.Source, prefixes []string) (*Renderer, error) {
+	head := src.Head()
+	r := &Renderer{
+		src: src, projects: append([]model.ProjectSnapshot(nil), head.Projects...),
+		index: map[string]*model.Task{}, related: map[string]map[string][]string{}, children: map[string][]string{},
 	}
-
-	var selected []*model.ProjectSnapshot
+	byPrefix := map[string]int{}
+	for i, p := range r.projects {
+		byPrefix[strings.ToUpper(p.Prefix)] = i
+	}
 	if len(prefixes) == 0 {
-		for i := range snap.Projects {
-			selected = append(selected, &snap.Projects[i])
+		for i := range r.projects {
+			r.selected = append(r.selected, i)
 		}
-	} else {
-		seen := map[string]bool{}
-		for _, pre := range prefixes {
-			name := strings.ToUpper(pre)
-			p, ok := byPrefix[name]
-			if !ok {
-				return nil, fmt.Errorf("unknown project prefix %q", pre)
-			}
-			if !seen[name] {
-				seen[name] = true
-				selected = append(selected, p)
-			}
+	}
+	for _, pre := range prefixes {
+		i, ok := byPrefix[strings.ToUpper(pre)]
+		if !ok {
+			return nil, fmt.Errorf("unknown project prefix %q", pre)
+		}
+		if !slices.Contains(r.selected, i) {
+			r.selected = append(r.selected, i)
 		}
 	}
 	// The prefix becomes a directory name. The snapshot comes over HTTP, so a
 	// prefix like "../x" is refused here rather than trusted to have been
 	// validated by the server. Projects that were filtered out are not checked,
 	// so one broken project does not fail an export that excludes it.
-	for _, p := range selected {
-		if !model.ValidPrefix(p.Prefix) {
-			return nil, fmt.Errorf("invalid project prefix %q", p.Prefix)
+	for _, i := range r.selected {
+		if p := r.projects[i].Prefix; !model.ValidPrefix(p) {
+			return nil, fmt.Errorf("invalid project prefix %q", p)
 		}
 	}
-	// The prefix becomes a directory name. The snapshot comes over HTTP, so a
-	// prefix like "../x" is refused here rather than trusted to have been
-	// validated by the server. Projects that were filtered out are not checked,
-	// so one broken project does not fail an export that excludes it.
-	for _, p := range selected {
-		if !model.ValidPrefix(p.Prefix) {
-			return nil, fmt.Errorf("invalid project prefix %q", p.Prefix)
-		}
-	}
-	sort.Slice(selected, func(i, j int) bool { return selected[i].Prefix < selected[j].Prefix })
+	sort.Slice(r.selected, func(i, j int) bool {
+		return r.projects[r.selected[i]].Prefix < r.projects[r.selected[j]].Prefix
+	})
 
-	// related[task][key] lists the other ends of the task's links, where key
-	// is the kind seen from that task. blocks and duplicates are directed, so
-	// the other end sees them as blocked_by and duplicated_by. Any other kind
-	// is listed as related, as before kinds existed.
-	related := map[string]map[string][]string{}
-	addLink := func(id, key, other string) {
-		if related[id] == nil {
-			related[id] = map[string][]string{}
+	if err := src.EachTask(func(i int, t *model.TaskSnapshot) error {
+		p := &r.projects[i]
+		if slices.Contains(r.selected, i) {
+			if err := checkNames(p, t); err != nil {
+				return err
+			}
 		}
-		related[id][key] = append(related[id][key], other)
+		p.Tasks = append(p.Tasks, outline(t))
+		return nil
+	}); err != nil {
+		return nil, err
 	}
-	for _, r := range snap.Relations {
-		a, b := index[r.TaskAID], index[r.TaskBID]
+	// The index spans every project so a relation to a task in a project that
+	// prefixes filtered out still resolves to its display ID. A parent may be in
+	// another project too, so children are collected the same way.
+	for i := range r.projects {
+		for j := range r.projects[i].Tasks {
+			t := &r.projects[i].Tasks[j].Task
+			r.index[t.ID] = t
+			if t.ParentID != nil {
+				r.children[*t.ParentID] = append(r.children[*t.ParentID], t.ID)
+			}
+		}
+	}
+	r.addRelations(head.Relations)
+	return r, nil
+}
+
+// addRelations fills related: related[task][key] lists the other ends of the
+// task's links, where key is the kind seen from that task. blocks and duplicates
+// are directed, so the other end sees them as blocked_by and duplicated_by. Any
+// other kind is listed as related, as before kinds existed.
+func (r *Renderer) addRelations(relations []model.Relation) {
+	addLink := func(id, key, other string) {
+		if r.related[id] == nil {
+			r.related[id] = map[string][]string{}
+		}
+		r.related[id][key] = append(r.related[id][key], other)
+	}
+	for _, rel := range relations {
+		a, b := r.index[rel.TaskAID], r.index[rel.TaskBID]
 		if a == nil || b == nil {
 			continue
 		}
-		switch r.Kind {
+		switch rel.Kind {
 		case "blocks":
 			addLink(a.ID, "blocks", b.ID)
 			addLink(b.ID, "blocked_by", a.ID)
@@ -111,44 +147,84 @@ func Render(snap *model.Snapshot, prefixes []string) ([]File, error) {
 			addLink(b.ID, "related", a.ID)
 		}
 	}
+}
 
-	// A parent may be in another project, so children are collected over the
-	// whole snapshot, not only the selected projects.
-	children := map[string][]string{}
-	for _, p := range snap.Projects {
-		for _, t := range p.Tasks {
-			if t.ParentID != nil {
-				children[*t.ParentID] = append(children[*t.ParentID], t.ID)
-			}
+// checkNames refuses a task whose files could not be named safely.
+func checkNames(p *model.ProjectSnapshot, t *model.TaskSnapshot) error {
+	// The display ID becomes a file name, so it must be the project's
+	// prefix, a hyphen and a number, in canonical form.
+	if d, err := model.ParseDisplayID(t.DisplayID); err != nil || d.Prefix != p.Prefix || d.String() != t.DisplayID {
+		return fmt.Errorf("invalid task display id %q in project %s", t.DisplayID, p.Prefix)
+	}
+	_, err := imageFiles(p, *t)
+	return err
+}
+
+// Each calls fn with every file and reads the source once more for that: first
+// the project pages, then the files of each task in the order of the source.
+func (r *Renderer) Each(fn func(File) error) error {
+	for _, i := range r.selected {
+		if err := fn(readmeFile(&r.projects[i])); err != nil {
+			return err
 		}
 	}
+	return r.src.EachTask(func(i int, t *model.TaskSnapshot) error {
+		if !slices.Contains(r.selected, i) {
+			return nil
+		}
+		files, err := r.taskFiles(&r.projects[i], *t)
+		if err != nil {
+			return err
+		}
+		for _, f := range files {
+			if err := fn(f); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
 
+func readmeFile(p *model.ProjectSnapshot) File {
+	return File{p.Prefix + "/README.md", []byte(renderReadme(p))}
+}
+
+// taskFiles returns the file of a task and those of its images.
+func (r *Renderer) taskFiles(p *model.ProjectSnapshot, t model.TaskSnapshot) ([]File, error) {
+	links := map[string][]string{}
+	for key, ids := range r.related[t.ID] {
+		links[key] = displayIDs(r.index, ids)
+	}
+	content, err := renderTask(p, t, displayIDs(r.index, r.children[t.ID]), links)
+	if err != nil {
+		return nil, err
+	}
+	imgs, err := imageFiles(p, t)
+	if err != nil {
+		return nil, err
+	}
+	return append([]File{{p.Prefix + "/" + t.DisplayID + ".md", []byte(content)}}, imgs...), nil
+}
+
+// Render is a Renderer for a snapshot that is in memory. It returns the files
+// by project, and in each one by task number.
+func Render(snap *model.Snapshot, prefixes []string) ([]File, error) {
+	r, err := NewRenderer(snapshot.FromModel(snap), prefixes)
+	if err != nil {
+		return nil, err
+	}
 	var files []File
-	for _, p := range selected {
-		files = append(files, File{p.Prefix + "/README.md", []byte(renderReadme(p))})
-
-		tasks := append([]model.TaskSnapshot(nil), p.Tasks...)
+	for _, i := range r.selected {
+		p := &r.projects[i]
+		files = append(files, readmeFile(p))
+		tasks := append([]model.TaskSnapshot(nil), snap.Projects[i].Tasks...)
 		sort.Slice(tasks, func(i, j int) bool { return tasks[i].Number < tasks[j].Number })
 		for _, t := range tasks {
-			// The display ID becomes a file name, so it must be the project's
-			// prefix, a hyphen and a number, in canonical form.
-			if d, err := model.ParseDisplayID(t.DisplayID); err != nil || d.Prefix != p.Prefix || d.String() != t.DisplayID {
-				return nil, fmt.Errorf("invalid task display id %q in project %s", t.DisplayID, p.Prefix)
-			}
-			links := map[string][]string{}
-			for key, ids := range related[t.ID] {
-				links[key] = displayIDs(index, ids)
-			}
-			content, err := renderTask(p, t, displayIDs(index, children[t.ID]), links)
+			fs, err := r.taskFiles(p, t)
 			if err != nil {
 				return nil, err
 			}
-			files = append(files, File{p.Prefix + "/" + t.DisplayID + ".md", []byte(content)})
-			imgFiles, err := imageFiles(p, t)
-			if err != nil {
-				return nil, err
-			}
-			files = append(files, imgFiles...)
+			files = append(files, fs...)
 		}
 	}
 	return files, nil

@@ -1,12 +1,15 @@
 package markdown
 
 import (
+	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/snapshot"
 )
 
 func sp(s string) *string { return &s }
@@ -435,5 +438,73 @@ func TestRenderListsChildrenInOtherProjects(t *testing.T) {
 	got := render(t, snap, []string{"MOD"})["MOD/MOD-1.md"]
 	if !strings.Contains(got, `children: ["MOD-2", "WEB-1"]`+"\n") {
 		t.Errorf("child in another project missing:\n%s", got)
+	}
+}
+
+// tasksOnce is a source that fails a test that keeps a task: each one is wiped
+// after the callback.
+type tasksOnce struct{ snapshot.Source }
+
+func (s tasksOnce) EachTask(fn func(int, *model.TaskSnapshot) error) error {
+	return s.Source.EachTask(func(p int, t *model.TaskSnapshot) error {
+		c := *t
+		err := fn(p, &c)
+		c = model.TaskSnapshot{}
+		return err
+	})
+}
+
+func TestRendererWritesTheSameFiles(t *testing.T) {
+	for _, prefixes := range [][]string{nil, {"mod", "MOD"}, {"WEB"}} {
+		r, err := NewRenderer(tasksOnce{snapshot.FromModel(fixture())}, prefixes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		if err := r.Each(func(f File) error {
+			got[f.Path] = string(f.Content)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if want := render(t, fixture(), prefixes); !reflect.DeepEqual(got, want) {
+			t.Errorf("%v: got %v, want %v", prefixes, got, want)
+		}
+	}
+}
+
+func TestRendererStopsAtAnError(t *testing.T) {
+	r, err := NewRenderer(snapshot.FromModel(fixture()), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := errors.New("disk full")
+	if err := r.Each(func(f File) error {
+		if strings.HasSuffix(f.Path, "MOD-2.md") {
+			return stop
+		}
+		return nil
+	}); !errors.Is(err, stop) {
+		t.Errorf("err = %v, want the callback's", err)
+	}
+}
+
+// What cannot be written is found before the first file is.
+func TestNewRendererRejectsBadNames(t *testing.T) {
+	for name, edit := range map[string]func(*model.TaskSnapshot){
+		"display id": func(s *model.TaskSnapshot) { s.DisplayID = "../x" },
+		"image":      func(s *model.TaskSnapshot) { s.Images = []model.Image{{ID: "../x.png", Data: []byte("A")}} },
+		"comment image": func(s *model.TaskSnapshot) {
+			s.Comments = []model.Comment{{Images: []model.Image{{ID: "../x.png", Data: []byte("A")}}}}
+		},
+	} {
+		snap := fixture()
+		edit(&snap.Projects[1].Tasks[1])
+		if _, err := NewRenderer(snapshot.FromModel(snap), nil); err == nil || !strings.Contains(err.Error(), "../x") {
+			t.Errorf("%s: err = %v, want mention of ../x", name, err)
+		}
+		if _, err := NewRenderer(snapshot.FromModel(snap), []string{"WEB"}); err != nil {
+			t.Errorf("%s: a project that is not exported failed the export: %v", name, err)
+		}
 	}
 }
