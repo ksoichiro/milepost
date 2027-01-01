@@ -29,8 +29,6 @@ class InstallPathsTest(unittest.TestCase):
                 index = tokens.index("exec")
                 self.assertEqual(pathlib.Path(tokens[index + 1]).parent, install_dir)
                 self.assertNotIn("@INSTALL_DIR@", command)
-                if source.name == "milepost-updater.plist":
-                    self.assertIn(str(install_dir), tokens[1])
 
     def test_label_is_configurable(self):
         with tempfile.TemporaryDirectory() as tmp:

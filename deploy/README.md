@@ -663,8 +663,8 @@ and agent processes do not.
 2. The VPS has no repositories. Every project whose Refine, Ask or agent sessions you
    use needs a runner in its Settings, with the path of the clone on that runner. The
    Mac can be that runner ([Runner on another machine](#runner-on-another-machine)).
-3. Copy the settings you need from the `config.toml` of the Mac, without `url`,
-   `repo_path` and other paths of the Mac. If remote clients use `/mcp`, set
+3. Copy the settings you need from the `config.toml` of the Mac, without `url`
+   and the paths of the Mac. If remote clients use `/mcp`, set
    `mcp_remote`, and `mcp_oauth_origin` with the new address.
 4. Do the "Prepare" steps of the [off-site backup](#off-site-backup). If you tried it with
    test data, stop `milepost-offsite.timer` and `milepost-litestream` on the VPS and set a
@@ -947,8 +947,9 @@ PathExists=/your/data_dir/updater/request.json
    launchctl kickstart -k gui/$(id -u)/com.ksoichiro.milepost-updater
    ```
 
-`repo_path` is not used any more, because nothing is built from a checkout. Remove it.
-The server warns about it when it starts.
+`repo_path` and `path` in `[updater]` are not used any more, because nothing is built
+from a checkout. Remove them. The server warns about them when it starts, and so does
+`milepost config check`.
 
 ### When something goes wrong
 

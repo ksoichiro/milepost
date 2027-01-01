@@ -1,10 +1,11 @@
 # Update the server and the runners from the web UI
 
-Status: decided by the owner on 2027-01-01, not built yet.
+Status: decided by the owner on 2027-01-01. The published builds and the update
+of the server are built. Runners that follow the server are not built yet.
 
-Today an update takes a Mac that is awake: `make deploy-vps` builds there and
-copies the binary to the VPS, then each runner needs `make install` and a
-restart by hand. This document compares the ways to start both from the web UI,
+Before this design an update took a Mac that is awake: `make deploy-vps` built
+there and copied the binary to the VPS, then each runner needed `make install` and
+a restart by hand. This document compares the ways to start both from the web UI,
 records the one that was chosen, and sets how far apart the versions of server and runner may be.
 
 It changes parts of three older designs. [Section 9](#9-earlier-decisions) lists
@@ -450,7 +451,8 @@ the new units on the VPS. `deploy/README.md` gets the commands.
 - **Heartbeat.** The runner reports its update (state, commit, message) only
   after the answer said `accepts_update`. `retry` in the answer is a counter
   that "Retry" raises.
-- **Config.** `[updater] enabled = true` replaces `repo_path`. The old key warns.
+- **Config.** `[updater] enabled = true` replaces `repo_path`. The old keys
+  `repo_path` and `path` only warn.
 - **States.** `downloading` and `checking` replace `testing` and `building`.
 - **Release job.** It needs `contents: write` and the environment with the key,
   for this job only. It takes the binaries from the e2e job and does not run npm,
