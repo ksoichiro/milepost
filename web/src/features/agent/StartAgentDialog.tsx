@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { errorMessage, useStartAgent, useUploadPendingImage } from "../../api/mutations";
 import { taskQueryOptions, useAgentRateLimit, useWorkKinds } from "../../api/queries";
-import type { AgentSession, AgentStartInput } from "../../api/types";
+import type { AgentSession, AgentStartInput, Runner } from "../../api/types";
 import {
   appendWorkKindInstructions,
   renderLaunchText,
@@ -182,7 +182,7 @@ export function StartAgentDialog({
     claude: limitResetsAt(claudeLimit, now),
     codex: limitResetsAt(codexLimit, now),
   };
-  const limitNotice = limitMessage(backend, resets, now);
+  const limitNotice = limitMessage(backend, resets, runner.tools, now);
   const fullNotice = fullRunnerNotice(runner.slots);
 
   const openQuestions = findBlanks(task.body ?? "").length;
@@ -340,19 +340,28 @@ export function StartAgentDialog({
 }
 
 // Says that the chosen backend is at its plan limit and, when another one is
-// not, suggests it. When all of them are full it only reports the resets.
+// not, suggests it. When all of them are full it only reports the resets. A
+// backend whose CLI the runner lacks is no alternative and is left out.
 function limitMessage(
   backend: Backend,
   resets: Record<Backend, Date | null>,
+  tools: Runner["capabilities"]["tools"],
   now: Date,
 ): string | null {
   const chosenReset = resets[backend];
   if (chosenReset === null) return null;
   const at = (value: Backend) => `${backendLabel(value)} resets ${resetLabel(resets[value]!, now)}`;
-  const others = BACKENDS.filter((value) => value !== backend);
+  // A runner that reported no tools at all may have any, as the server judges it.
+  const known = Object.keys(tools ?? {}).length > 0;
+  const others = BACKENDS.filter(
+    (value) => value !== backend && (!known || tools?.[value]?.found === true),
+  );
   const free = others.filter((value) => resets[value] === null);
   if (free.length > 0) {
     return `${backendLabel(backend)} has reached its usage limit (${at(backend)}). Consider ${free.map(backendLabel).join(" or ")} instead.`;
+  }
+  if (others.length === 0) {
+    return `${backendLabel(backend)} has reached its usage limit (${at(backend)}).`;
   }
   const all = [backend, ...others].map(at).join(", ");
   return `All backends have reached their usage limit (${all}).`;

@@ -12,7 +12,8 @@ export function useRunnerChoice(prefix: string, projectPath: string) {
   const first = runners.find((runner) => runner.status === "online") ?? runners[0];
   const value = chosen ?? first?.name ?? "";
   const current = runners.find((runner) => runner.name === value);
-  const slots = runnerSlots(useRunners().data, value);
+  const all = useRunners().data;
+  const slots = runnerSlots(all, value);
   return {
     runners,
     value,
@@ -24,5 +25,7 @@ export function useRunnerChoice(prefix: string, projectPath: string) {
     path: current?.repo_path || projectPath,
     // How full it is, when it has a limit.
     slots,
+    // The CLIs it reported. Missing or empty says nothing about what is there.
+    tools: all?.find((runner) => runner.name === (value || LOCAL_RUNNER))?.capabilities.tools,
   };
 }

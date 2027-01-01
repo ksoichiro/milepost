@@ -464,6 +464,43 @@ test("limitSaysAllBackendsAreFull", async () => {
   expect(note).toHaveTextContent(/Claude Code resets .*Codex resets /);
 });
 
+test("limitSuggestsOnlyABackendTheRunnerHas", async () => {
+  const user = userEvent.setup();
+  setPreferences({ agentBackend: "claude" });
+  serveProjectRunners([projectRunner("studio"), projectRunner("laptop")]);
+  serveRunners([
+    runner("studio", {
+      capabilities: { tools: { claude: { found: true }, codex: { found: false } } },
+    }),
+    runner("laptop", {
+      capabilities: { tools: { claude: { found: true }, codex: { found: true } } },
+    }),
+  ]);
+  limitReply(1, 0.2);
+  renderDialog();
+  const field = await screen.findByRole("combobox", { name: "Runner" });
+  await waitFor(() =>
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /^Claude Code has reached its usage limit \(Claude Code resets [^)]*\)\.$/,
+    ),
+  );
+  await selectOption(user, field, "laptop");
+  expect(await screen.findByText(/Consider Codex instead/)).toBeInTheDocument();
+});
+
+test("limitOfABackendTheRunnerLacksIsNotCounted", async () => {
+  setPreferences({ agentBackend: "claude" });
+  // A tool the runner does not report is missing too.
+  serveRunners([runner("local", { capabilities: { tools: { claude: { found: true } } } })]);
+  limitReply(1, 1);
+  renderDialog();
+  await waitFor(() =>
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /^Claude Code has reached its usage limit \(Claude Code resets [^)]*\)\.$/,
+    ),
+  );
+});
+
 test("limitIsOfTheRunnerTheSessionGoesTo", async () => {
   const user = userEvent.setup();
   setPreferences({ agentBackend: "claude" });
