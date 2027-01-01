@@ -210,11 +210,25 @@ func (g *generator) fill(ctx context.Context, db *sql.DB, dir string) error {
 				return err
 			}
 		}
+		if err := mapSearchRows(tx); err != nil {
+			return err
+		}
 		return g.addImages(tx, images.NewTaskStore(dir), tasks)
 	}); err != nil {
 		return err
 	}
 	return g.addSessions(ctx, db, tasks)
+}
+
+// mapSearchRows records the search index row of every task, as the store does on
+// a write. A schema from before the mapping gets it from the migration.
+func mapSearchRows(tx *sql.Tx) error {
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name = 'task_fts_rows'`).Scan(&n); err != nil || n == 0 {
+		return err
+	}
+	_, err := tx.Exec(`INSERT INTO task_fts_rows (fts_rowid, task_id) SELECT rowid, task_id FROM tasks_fts`)
+	return err
 }
 
 func inTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
