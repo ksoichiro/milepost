@@ -332,8 +332,8 @@ func (s *Store) ReleaseRunnerJobs(ctx context.Context, prefix string) error {
 }
 
 func (s *Store) releaseRunnerJobsTx(tx *sql.Tx, prefix string) error {
-	jobs, err := queryAll(tx, `SELECT `+runnerJobCols+` FROM runner_jobs WHERE substr(key, 1, ?) = ? AND released_at IS NULL`,
-		scanRunnerJobRow, len(prefix), prefix)
+	query, args := releasableRunnerJobsQuery(prefix)
+	jobs, err := queryAll(tx, query, scanRunnerJobRow, args...)
 	if err != nil {
 		return fmt.Errorf("list jobs to release: %w", err)
 	}
@@ -346,6 +346,16 @@ func (s *Store) releaseRunnerJobsTx(tx *sql.Tx, prefix string) error {
 		}
 	}
 	return nil
+}
+
+// releasableRunnerJobsQuery asks for the prefix as a range of keys because
+// SQLite cannot search the key index for substr(). prefix must not be empty.
+func releasableRunnerJobsQuery(prefix string) (string, []any) {
+	// The first string after every string that starts with prefix.
+	end := []byte(prefix)
+	end[len(end)-1]++
+	return `SELECT ` + runnerJobCols + ` FROM runner_jobs WHERE key >= ? AND key < ? AND released_at IS NULL`,
+		[]any{prefix, string(end)}
 }
 
 func (s *Store) releaseRunnerJobTx(tx *sql.Tx, id string, clear bool) error {
