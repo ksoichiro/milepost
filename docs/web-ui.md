@@ -272,6 +272,8 @@ Refine suggestions are not added to it, because leaving them does not block
 anything. Their counts show on the Merged and Refine entries of the current
 project, and in the Rail tooltip of every project row ("Unreviewed: N",
 "Pending: N").
+The server reads the merges of a project at most once a minute, so a new merge
+can take up to a minute to show in the count. A mark changes it at once.
 
 1. Pick the days to look at: "Today", "Yesterday", "Last 7 days" (the default,
    the same period the unreviewed badge counts), or "Pick date" for one day. A range of several days is grouped under a date

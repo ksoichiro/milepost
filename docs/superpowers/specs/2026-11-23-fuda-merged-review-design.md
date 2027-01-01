@@ -285,3 +285,21 @@ owner merges can still fill the top N.
   and finish. The 7 day window means this fades in a week.
 - Not done: "Verification is skip or has no result" is not a reason, because
   verification results are not stored as structured data (section 6).
+
+## 9. The count does not read git on every list (2027-01-01)
+
+The project list read the merges of every project on each call. With the
+repositories on a runner, each read is a `git.read.merged_shas` job, and a job
+row stays for 7 days, so the job table grew with the number of calls.
+
+- The server keeps the merge commits of each project in memory for one minute.
+  A new merge shows in `unreviewed_merged_count` at most that much later.
+- Only the commits are kept. Marks and `owner_merges` are read from the
+  database on each call, so a mark changes the count at once.
+- What is kept is not used when the day changes, or when the repository moves to
+  another path or runner.
+- Calls at the same time share one read. A read goes on when its caller leaves,
+  so a page that reloads does not start another one.
+- A failed read counts as 0, as before, and is tried again after 15 seconds.
+- The Merged view itself is not cached. It can list a merge that the badge does
+  not count yet.

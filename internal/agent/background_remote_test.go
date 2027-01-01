@@ -137,3 +137,19 @@ func TestStoreReadsTheRepositoryOfTheRunner(t *testing.T) {
 		t.Fatalf("branches of the task = %+v", b)
 	}
 }
+
+// Each read is a job, and a page that is open asks for the list all day.
+func TestProjectListDoesNotMakeAJobPerCall(t *testing.T) {
+	t.Parallel()
+	r, m, _, _, _ := runningSession(t, false)
+	r.st.SetGitSource(m.GitSource)
+	for range 5 {
+		_, err := r.st.ListProjectSummaries(t.Context(), false)
+		r.must(err)
+	}
+	var n int
+	r.must(r.st.DB().QueryRowContext(t.Context(), `SELECT count(*) FROM runner_jobs WHERE kind = ?`, model.RunnerJobGitReadMergedSHAs).Scan(&n))
+	if n != 1 {
+		t.Fatalf("%d jobs for five lists, want 1", n)
+	}
+}
