@@ -543,7 +543,8 @@ silently overwrite. Other writes fail fast with a clear message. Specified in
 - `fuda data export --format json` writes one JSON file containing all
   projects, settings, tasks, comments, relations, milestones, activity.
   `fuda data import` restores it into an empty database. This is the
-  migration path if the schema or the tool changes.
+  migration path if the schema or the tool changes. Both work in pieces, see
+  [Export and import in pieces](2027-01-01-milepost-streaming-snapshot-design.md).
 - `fuda data export --format markdown` writes a directory tree:
   `MOD/MOD-42.md` with YAML front matter (type, status, priority,
   milestone, parent, relations, timestamps) and the body followed by
