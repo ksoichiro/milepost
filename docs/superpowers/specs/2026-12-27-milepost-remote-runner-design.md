@@ -42,6 +42,8 @@ usable while those machines are asleep.
 - Several users, or runners owned by someone else.
 - Moving a started agent session to another runner.
 - Updating a runner from the web UI. The updater keeps updating the server only.
+  (Changed later: the [web update design](2027-01-01-milepost-web-update-design.md)
+  makes runners follow the server.)
 
 ## 2. Decisions by the owner
 
@@ -799,6 +801,8 @@ Each heartbeat carries a protocol number. The server supports its own number and
 the one before it, so the server can be updated first. A runner outside that
 range shows "Needs update", gets no new jobs, and its running sessions go on. A
 runner that is newer than the server shows "Server is older" in the same way.
+When to raise the number is in section 6 of the
+[web update design](2027-01-01-milepost-web-update-design.md).
 
 The owner side has endpoints to list, add, rename, enable, disable and revoke
 runners, to list and cancel jobs, and to set a project's runner list. They need
