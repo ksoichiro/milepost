@@ -179,6 +179,18 @@ describe("useAgentStream", () => {
     expect(streams).toBe(1);
   });
 
+  it("reportsAFirstPageThatIsGone", async () => {
+    server.use(
+      http.get("*/api/v1/agent-sessions/s1/events", () => new HttpResponse(null, { status: 404 })),
+    );
+
+    const { result } = renderHook(() => useAgentStream("s1"), { wrapper: createWrapper() });
+
+    expect(result.current.failed).toBe(false);
+    await waitFor(() => expect(result.current.failed).toBe(true));
+    expect(result.current.loaded).toBe(false);
+  });
+
   it("firesAuthRequiredOnceOn401", async () => {
     let streams = 0;
     let fired = 0;

@@ -17,7 +17,11 @@ export function SettingsScreen({ prefix }: { prefix: string }) {
     <div className={styles.screen}>
       <h1 className={styles.heading}>Settings</h1>
       {project === undefined || lookups.statuses === undefined || lookups.types === undefined ? (
-        <Skeleton rows={4} />
+        projects.isError || lookups.error !== null ? (
+          <p role="alert">Could not load settings.</p>
+        ) : (
+          <Skeleton rows={4} />
+        )
       ) : (
         <>
           <ProjectSection key={project.prefix} project={project} />

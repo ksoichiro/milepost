@@ -375,6 +375,14 @@ test("showsLoadingBeforeFirstPage", () => {
   expect(screen.getByText("Loading conversation…")).toBeInTheDocument();
   expect(screen.queryByText("a")).not.toBeInTheDocument();
   expect(screen.getByTestId("timeline")).toBeInTheDocument();
+  expect(screen.getByLabelText("Loading")).toBeInTheDocument();
+});
+
+test("aFailedFirstPageSaysSoInsteadOfLoading", () => {
+  render(<T items={[]} loaded={false} failed />);
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not load the conversation.");
+  expect(screen.queryByText("Loading conversation…")).toBeNull();
+  expect(screen.queryByLabelText("Loading")).toBeNull();
 });
 
 test("showsLoadingEarlier", () => {

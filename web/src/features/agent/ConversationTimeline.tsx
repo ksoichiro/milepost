@@ -8,6 +8,7 @@ import { PermissionCard } from "./PermissionCard";
 import { OwnerEdit } from "./OwnerEdit";
 import { QuestionCard } from "./QuestionCard";
 import { formatStamp } from "./stamp";
+import { Skeleton } from "../../components/Skeleton";
 
 // Within this distance of the bottom the view keeps following new items.
 const followThresholdPx = 40;
@@ -367,6 +368,7 @@ export function Timeline({
   editableKey,
   chat = false,
   loaded,
+  failed = false,
   hasOlder,
   loadingOlder,
   onNeedOlder,
@@ -378,6 +380,8 @@ export function Timeline({
   editableKey?: string;
   chat?: boolean;
   loaded: boolean;
+  // The first page will not come, so waiting for it would never end.
+  failed?: boolean;
   hasOlder: boolean;
   loadingOlder: boolean;
   onNeedOlder(): void;
@@ -464,7 +468,17 @@ export function Timeline({
   return (
     <div ref={ref} className={styles.timeline} onScroll={onScroll} data-testid="timeline">
       <div ref={contentRef} className={styles.content}>
-        {!loaded && <div className={styles.loading}>Loading conversation…</div>}
+        {!loaded && failed && (
+          <p className={styles.firstLoad} role="alert">
+            Could not load the conversation.
+          </p>
+        )}
+        {!loaded && !failed && (
+          <>
+            <p className={styles.firstLoad}>Loading conversation…</p>
+            <Skeleton rows={4} />
+          </>
+        )}
         {loaded && loadingOlder && <div className={styles.loading}>Loading earlier…</div>}
         {loaded &&
           items.map((item) => (

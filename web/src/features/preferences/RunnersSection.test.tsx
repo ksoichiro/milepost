@@ -351,3 +351,42 @@ test("aLimitOutOfRangeIsNotSent", async () => {
   await user.clear(field);
   expect(within(studio).queryByRole("alert")).toBeNull();
 });
+
+test("theRunnersShowLoadingUntilTheyArrive", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  // Returns nothing, so the next handler answers once released.
+  server.use(http.get("*/api/v1/runners", () => held));
+  renderApp("/preferences");
+  const section = await screen.findByRole("region", { name: "Runners" });
+  expect(within(section).getByLabelText("Loading")).toBeInTheDocument();
+
+  release();
+  await row("This server");
+  await waitFor(() => expect(within(section).queryByLabelText("Loading")).toBeNull());
+});
+
+test("theDefaultRunnersShowLoadingUntilTheyArrive", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  server.use(http.get("*/api/v1/runner-defaults", () => held));
+  renderApp("/preferences");
+  await row("studio");
+  const section = screen.getByRole("region", { name: "Runners" });
+  expect(within(section).getByRole("heading", { name: "Default runners" })).toBeInTheDocument();
+  expect(within(section).getByLabelText("Loading")).toBeInTheDocument();
+
+  release();
+  await waitFor(() => expect(within(section).queryByLabelText("Loading")).toBeNull());
+  expect(within(section).getByRole("combobox", { name: "Add a default runner" })).toBeVisible();
+});
+
+test("aFailedLoadOfTheDefaultRunnersSaysSo", async () => {
+  server.use(http.get("*/api/v1/runner-defaults", () => new HttpResponse(null, { status: 500 })));
+  renderApp("/preferences");
+  await row("studio");
+  expect(await screen.findByText(/^Could not load the default runners/)).toHaveAttribute(
+    "role",
+    "alert",
+  );
+});

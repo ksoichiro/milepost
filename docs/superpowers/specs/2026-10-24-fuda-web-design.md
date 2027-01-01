@@ -485,6 +485,12 @@ This section exists because of the anti-goals.
   renders cached data immediately and refreshes in the background
   (stale-while-revalidate through the query cache). First load of a
   project shows a lightweight skeleton for at most the list area.
+  Every part of a screen that waits for its first data shows the skeleton,
+  never a blank area. Its bars stand out from the background in both themes
+  and pulse slowly (they stay still with `prefers-reduced-motion`). While it
+  shows, there is no empty or error text. A first load that failed for good
+  shows an error in its place. The Agent tab adds "Loading conversation…"
+  above the bars, and its toolbar and input do not wait for them.
 - **Refetch on focus** and after any mutation of the project's tasks,
   so edits made by agents through the API show up when the owner comes
   back to the tab. Polling every 30 seconds while the tab is visible as

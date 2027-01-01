@@ -7,6 +7,7 @@ import { queryKeys, useProjectRunners, useRunners } from "../../api/queries";
 import type { Project, ProjectRunner, ProjectRunnerInput } from "../../api/types";
 import { AutosaveInput } from "../../components/AutosaveInput";
 import { Select } from "../../components/Select";
+import { Skeleton } from "../../components/Skeleton";
 import { repoPathText } from "../../lib/repoPath";
 import { RunnerOrderList } from "../runners/RunnerOrderList";
 import { LOCAL_RUNNER, runnerLabel, runnerStatusText } from "../runners/runnerText";
@@ -86,7 +87,23 @@ export function RunnersSection({ project }: { project: Project }) {
     void qc.invalidateQueries({ queryKey: queryKeys.projectRunners(project.prefix) });
   }, [qc, project.prefix, paths]);
   const list = chosen.data;
-  if (list === undefined || all.data === undefined) return null;
+  if (list === undefined || all.data === undefined) {
+    const error = chosen.error ?? all.error;
+    return (
+      <section className={styles.section} aria-labelledby="project-runners-heading">
+        <h2 id="project-runners-heading" className={styles.sectionHeading}>
+          Runners
+        </h2>
+        {error === null ? (
+          <Skeleton rows={2} />
+        ) : (
+          <p role="alert" className={own.error}>
+            Could not load runners: {errorMessage(error)}
+          </p>
+        )}
+      </section>
+    );
+  }
 
   // The path of the server's own machine is the project's repository path.
   const input = (names: string[], paths: Record<string, string> = {}): ProjectRunnerInput[] =>

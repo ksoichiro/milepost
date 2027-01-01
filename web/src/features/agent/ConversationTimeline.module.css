@@ -242,3 +242,11 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* The whole pane waits for this, so it is larger than the lines between items. */
+.firstLoad {
+  align-self: center;
+  margin: var(--space-4) 0 0;
+  color: var(--fg-muted);
+  font-size: var(--text-md);
+}

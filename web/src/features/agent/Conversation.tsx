@@ -71,7 +71,7 @@ export function Conversation({
   toolbar: (live: AgentSession, question: boolean) => ReactNode;
   onStateChange?: (state: string) => void;
 }): JSX.Element {
-  const { events, session, loaded, hasOlder, loadingOlder, olderFailed, loadOlder } =
+  const { events, session, loaded, failed, hasOlder, loadingOlder, olderFailed, loadOlder } =
     useAgentStream(initial.id);
   const live = session ?? initial;
   const state = live.state;
@@ -112,6 +112,7 @@ export function Conversation({
         editableKey={rewindTarget(items, state, live.backend)}
         chat={live.kind === "chat"}
         loaded={loaded}
+        failed={failed}
         hasOlder={hasOlder}
         loadingOlder={loadingOlder}
         onNeedOlder={loadOlder}
