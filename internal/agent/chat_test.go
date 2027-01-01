@@ -650,7 +650,8 @@ func TestChatSystemPromptWithSubject(t *testing.T) {
 	got := agent.ChatSystemPrompt(p, "English", subject)
 	for _, want := range []string{"MOD-1", "Tidy the header", "get_task", "in_progress", "update_task", "start an agent session",
 		"whatever the milepost workflow skill says about starting work",
-		"refused because Refine is pending or running", "settles an open question blank", "Decision (source:", "do not try clear_body", "leave the result as a comment only"} {
+		"refused because Refine is pending or running", "settles an open question blank", "Decision (source:", "do not try clear_body", "leave the result as a comment only",
+		"does not list this runner"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, got)
 		}

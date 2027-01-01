@@ -346,6 +346,11 @@ explains what it asks, compares the options and recommends one. Once you decide,
 blank in the description with your answer. It does not fill the blank before that. The chat appears in the project's Ask list
 with the task ID.
 
+A chat that runs on a runner can do this for its own task in every project, also
+in one that does not list the runner, such as the inbox. The other tasks of such
+a project are read-only for it: it cannot change, comment on or link them. It can
+create tasks in the inbox.
+
 ### Undertakings
 
 An undertaking is work that is studied for days or weeks before code is
