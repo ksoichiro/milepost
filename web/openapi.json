@@ -9844,6 +9844,42 @@
         },
         "type": "object"
       },
+      "UpdaterBuild": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "Whether an update to it is possible: false for the running build and for an older one",
+            "type": "boolean"
+          },
+          "compare_url": {
+            "description": "Page with the commits in between, empty when there is none",
+            "type": "string"
+          },
+          "newer": {
+            "description": "How many commits of main it is ahead of the running build; negative when that one is newer, and 0 also when the running build does not know its place",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha",
+          "subject",
+          "version",
+          "available",
+          "newer",
+          "compare_url"
+        ],
+        "type": "object"
+      },
       "UpdaterCheck": {
         "additionalProperties": false,
         "properties": {
@@ -9856,16 +9892,12 @@
             "readOnly": true,
             "type": "string"
           },
-          "advanced": {
-            "description": "True when local main moved to origin/main",
+          "changed": {
+            "description": "True when it is another one than before the check",
             "type": "boolean"
           },
-          "message": {
-            "description": "Why main did not move, or that it is current; empty when it moved",
-            "type": "string"
-          },
           "sha": {
-            "description": "Local main after the check",
+            "description": "Commit of the newest published build",
             "type": "string"
           },
           "subject": {
@@ -9875,8 +9907,7 @@
         "required": [
           "sha",
           "subject",
-          "advanced",
-          "message"
+          "changed"
         ],
         "type": "object"
       },
@@ -9893,8 +9924,16 @@
             "type": "string"
           },
           "configured": {
-            "description": "false when the server has no [updater] repo_path, and nothing else is filled",
+            "description": "false when the server has no [updater] enabled = true, and nothing else is filled",
             "type": "boolean"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/UpdaterBuild",
+            "description": "Absent when the published builds cannot be read"
+          },
+          "latest_error": {
+            "description": "Why the last look at the published builds failed",
+            "type": "string"
           },
           "logs": {
             "description": "Log names, newest first",
@@ -9906,13 +9945,19 @@
               "null"
             ]
           },
-          "main": {
-            "$ref": "#/components/schemas/UpdaterMain",
-            "description": "Absent when main cannot be resolved in the repository"
-          },
           "requested": {
             "$ref": "#/components/schemas/UpdaterRequested",
-            "description": "Present while a request waits for the updater agent"
+            "description": "Present while a request waits for the updater"
+          },
+          "restart_sessions": {
+            "description": "Live sessions to restart after an update to the latest build",
+            "items": {
+              "$ref": "#/components/schemas/UpdaterSession"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "running_work": {
             "description": "What a restart would interrupt",
@@ -9924,19 +9969,57 @@
               "null"
             ]
           },
+          "service_files_command": {
+            "description": "Command that installs the service files of this build, empty when they are installed",
+            "type": "string"
+          },
+          "service_manager": {
+            "description": "What starts the server and the updater",
+            "enum": [
+              "launchd",
+              "systemd",
+              ""
+            ],
+            "type": "string"
+          },
+          "sha": {
+            "description": "The commit it was built from, empty when not known",
+            "type": "string"
+          },
           "status": {
             "$ref": "#/components/schemas/UpdaterStatus"
+          },
+          "subject": {
+            "description": "Title of that commit, empty when it has no published build",
+            "type": "string"
           },
           "version": {
             "description": "The version this server is running",
             "type": "string"
+          },
+          "waiting_runners": {
+            "description": "Runners that get no jobs after an update to the latest build until they are updated too",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
           "configured",
+          "service_manager",
           "status",
           "version",
+          "sha",
+          "subject",
+          "latest_error",
           "running_work",
+          "waiting_runners",
+          "restart_sessions",
+          "service_files_command",
           "logs"
         ],
         "type": "object"
@@ -9966,22 +10049,6 @@
         ],
         "type": "object"
       },
-      "UpdaterMain": {
-        "additionalProperties": false,
-        "properties": {
-          "sha": {
-            "type": "string"
-          },
-          "subject": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "sha",
-          "subject"
-        ],
-        "type": "object"
-      },
       "UpdaterRequestInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -9995,9 +10062,9 @@
             "type": "string"
           },
           "sha": {
-            "description": "A commit on main, as shown by GET /api/v1/updater",
-            "maxLength": 64,
-            "minLength": 7,
+            "description": "A commit of main with a published build, as shown by GET /api/v1/updater",
+            "maxLength": 40,
+            "minLength": 40,
             "pattern": "^[0-9a-f]+$",
             "type": "string"
           }
@@ -10028,6 +10095,31 @@
         ],
         "type": "object"
       },
+      "UpdaterSession": {
+        "additionalProperties": false,
+        "properties": {
+          "display_id": {
+            "description": "Empty for a chat about no task",
+            "type": "string"
+          },
+          "runner": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "display_id",
+          "title",
+          "runner"
+        ],
+        "type": "object"
+      },
       "UpdaterStatus": {
         "additionalProperties": false,
         "properties": {
@@ -10051,8 +10143,8 @@
           "state": {
             "enum": [
               "idle",
-              "testing",
-              "building",
+              "downloading",
+              "checking",
               "backing_up",
               "swapping",
               "verifying",
@@ -18962,7 +19054,7 @@
             "description": "Error"
           }
         },
-        "summary": "Fetch origin and bring the local main branch up to origin/main",
+        "summary": "Look for a newer published build now",
         "tags": [
           "updater"
         ]
@@ -19057,7 +19149,7 @@
             "description": "Error"
           }
         },
-        "summary": "Ask the updater to update the server to a commit of main",
+        "summary": "Ask the updater to update the server to a published build of main",
         "tags": [
           "updater"
         ]

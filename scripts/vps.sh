@@ -47,6 +47,7 @@ stage() {
 units() {
 	ssh "$host" mkdir -p .config/systemd/user
 	scp deploy/systemd/milepost.service deploy/systemd/milepost-backup.service deploy/systemd/milepost-backup.timer \
+		deploy/systemd/milepost-updater.path deploy/systemd/milepost-updater.service \
 		"$host:.config/systemd/user/"
 }
 

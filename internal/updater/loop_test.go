@@ -35,7 +35,7 @@ func TestLoopMarksStaleStatusFailed(t *testing.T) {
 	t.Parallel()
 	f := &fakeRunner{}
 	u, cfg, _ := newUpdater(t, f, "v2")
-	if err := WriteStatus(cfg.StateDir, Status{State: StateBuilding, SHA: "abc"}); err != nil {
+	if err := WriteStatus(cfg.StateDir, Status{State: StateChecking, SHA: "abc"}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -49,9 +49,9 @@ func TestLoopMarksStaleStatusFailed(t *testing.T) {
 
 func TestLoopRunsRequestOnce(t *testing.T) {
 	t.Parallel()
-	f := &fakeRunner{newBin: "v2"}
-	u, cfg, sha := newUpdater(t, f, "v2")
-	if err := WriteRequest(cfg.StateDir, Request{SHA: sha}); err != nil {
+	f := &fakeRunner{}
+	u, cfg, _ := newUpdater(t, f, "v2")
+	if err := WriteRequest(cfg.StateDir, Request{SHA: target}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
@@ -60,9 +60,60 @@ func TestLoopRunsRequestOnce(t *testing.T) {
 	if _, ok := ReadRequest(cfg.StateDir); ok {
 		t.Error("the request was not consumed")
 	}
-	if n := countCalls(f, "make install"); n != 1 {
-		t.Errorf("build ran %d times, want 1", n)
+	if n := countCalls(f, "launchctl bootstrap"); n != 1 {
+		t.Errorf("the server was started %d times, want 1", n)
 	}
+	if st := ReadStatus(cfg.StateDir); st.State != StateSucceeded {
+		t.Errorf("status = %+v", st)
+	}
+}
+
+// systemd starts the updater for each request, so a file that stays would make
+// it start again and again.
+func TestOnceRemovesWhatIsNoRequest(t *testing.T) {
+	t.Parallel()
+	f := &fakeRunner{}
+	u, cfg, _ := newUpdater(t, f, "v2")
+	if err := os.MkdirAll(cfg.StateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(requestPath(cfg.StateDir), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	Once(t.Context(), u)
+	if _, err := os.Stat(requestPath(cfg.StateDir)); err == nil {
+		t.Error("the file is still there")
+	}
+	if len(f.calls) != 0 || ReadStatus(cfg.StateDir).State != StateIdle {
+		t.Errorf("calls = %v", f.calls)
+	}
+}
+
+// make deploy-vps and make rollback-vps hold the same lock.
+func TestOnceDoesNotRunNextToAnotherUpdate(t *testing.T) {
+	t.Parallel()
+	f := &fakeRunner{}
+	u, cfg, _ := newUpdater(t, f, "v2")
+	unlock, err := lock(cfg.LockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteRequest(cfg.StateDir, Request{SHA: target}); err != nil {
+		t.Fatal(err)
+	}
+	Once(t.Context(), u)
+	if st := ReadStatus(cfg.StateDir); st.State != StateFailed || st.SHA != target || !strings.Contains(st.Message, "make deploy-vps") {
+		t.Errorf("status = %+v", st)
+	}
+	if len(f.calls) != 0 {
+		t.Errorf("calls = %v", f.calls)
+	}
+	// Nothing to repair before the next try.
+	unlock()
+	if err := WriteRequest(cfg.StateDir, Request{SHA: target}); err != nil {
+		t.Fatal(err)
+	}
+	Once(t.Context(), u)
 	if st := ReadStatus(cfg.StateDir); st.State != StateSucceeded {
 		t.Errorf("status = %+v", st)
 	}

@@ -90,3 +90,21 @@ func TestRunningWorkSkipsSessionsWithAHost(t *testing.T) {
 		}
 	}
 }
+
+// Work that runs through the runner queue goes on after the restart.
+func TestRunningWorkSkipsWorkOnARunner(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	sc, err := s.CreateRelationScan(t.Context(), "owner", mustDisplayID(t, "MOD-1"), "claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveRunnerWork(t.Context(), model.RunnerWork{Key: model.RunnerWorkScan + "/" + sc.ID, State: []byte(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.RunningWork(t.Context()); err != nil || len(got) != 0 {
+		t.Errorf("RunningWork = %+v, %v; want nothing", got, err)
+	}
+}

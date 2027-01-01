@@ -1,0 +1,12 @@
+# Started by milepost-updater.path. A unit of its own, because an update stops
+# the server.
+[Unit]
+Description=Update milepost to the build asked for in the web UI
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/milepost updater once
+
+[Install]
+# At boot too: it marks an update that the machine was restarted in.
+WantedBy=default.target
