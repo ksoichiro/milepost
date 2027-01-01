@@ -29,7 +29,7 @@ func isolate(t *testing.T) string {
 			}
 		})
 	}
-	for _, k := range []string{"MILEPOST_LISTEN", "MILEPOST_DATA_DIR", "MILEPOST_URL", "MILEPOST_ACTOR", "MILEPOST_TOKEN", "MILEPOST_TOKEN_FILE", "MILEPOST_MCP_REMOTE", "MILEPOST_BASE_PATH", "MILEPOST_INSTANCE_LABEL", "MILEPOST_REFINE_CLAUDE_PATH", "MILEPOST_REFINE_BACKEND", "MILEPOST_REFINE_CODEX_PATH", "MILEPOST_REFINE_TIMEOUT", "MILEPOST_REFINE_MAX_CONCURRENT", "MILEPOST_REFINE_LANGUAGE", "MILEPOST_LANGUAGE", "MILEPOST_REFINE_MODEL", "MILEPOST_AGENT_IDLE_TIMEOUT", "MILEPOST_AGENT_LOG_RETENTION", "MILEPOST_AGENT_WORKTREE_DIR", "MILEPOST_REPOS_DIR", "MILEPOST_AGENT_STUB", "MILEPOST_AGENT_HOST_URL", "MILEPOST_AGENT_AUTO_RESUME", "MILEPOST_AGENT_MODEL", "MILEPOST_AGENT_EFFORT", "MILEPOST_AGENT_MODE", "MILEPOST_AGENT_BACKEND", "MILEPOST_AGENT_CODEX_MODEL", "MILEPOST_AGENT_CODEX_EFFORT", "MILEPOST_AGENT_CODEX_MODE", "MILEPOST_GH_PATH"} {
+	for _, k := range []string{"MILEPOST_LISTEN", "MILEPOST_DATA_DIR", "MILEPOST_URL", "MILEPOST_ACTOR", "MILEPOST_TOKEN", "MILEPOST_TOKEN_FILE", "MILEPOST_MCP_REMOTE", "MILEPOST_BASE_PATH", "MILEPOST_INSTANCE_LABEL", "MILEPOST_REFINE_CLAUDE_PATH", "MILEPOST_REFINE_BACKEND", "MILEPOST_REFINE_CODEX_PATH", "MILEPOST_REFINE_TIMEOUT", "MILEPOST_REFINE_MAX_CONCURRENT", "MILEPOST_REFINE_LANGUAGE", "MILEPOST_LANGUAGE", "MILEPOST_REFINE_MODEL", "MILEPOST_AGENT_IDLE_TIMEOUT", "MILEPOST_AGENT_LOG_RETENTION", "MILEPOST_AGENT_WORKTREE_DIR", "MILEPOST_REPOS_DIR", "MILEPOST_AGENT_STUB", "MILEPOST_AGENT_HOST_URL", "MILEPOST_AGENT_AUTO_RESUME", "MILEPOST_RUNNER_AUTO_UPDATE", "MILEPOST_AGENT_MODEL", "MILEPOST_AGENT_EFFORT", "MILEPOST_AGENT_MODE", "MILEPOST_AGENT_BACKEND", "MILEPOST_AGENT_CODEX_MODEL", "MILEPOST_AGENT_CODEX_EFFORT", "MILEPOST_AGENT_CODEX_MODE", "MILEPOST_GH_PATH"} {
 		t.Setenv(k, "")
 	}
 	return home
@@ -63,7 +63,7 @@ func TestConfigEnvOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Language: "English", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push, Updater: Default().Updater, Repos: Default().Repos, Sort: Default().Sort, Backup: Default().Backup}
+	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Language: "English", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push, Updater: Default().Updater, Runner: Default().Runner, Repos: Default().Repos, Sort: Default().Sort, Backup: Default().Backup}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("got %+v, want %+v", c, want)
 	}
@@ -836,5 +836,25 @@ func TestPushSubjectDefault(t *testing.T) {
 	}
 	if c.Push.Subject != "mailto:milepost@localhost" {
 		t.Errorf("Push.Subject = %q", c.Push.Subject)
+	}
+}
+
+func TestRunnerAutoUpdateConfig(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil || !c.Runner.AutoUpdate {
+		t.Fatalf("default = %v, %v, want true", c.Runner.AutoUpdate, err)
+	}
+	writeConfig(t, home, "[runner]\nauto_update = false\n")
+	if c, err = Load(); err != nil || c.Runner.AutoUpdate {
+		t.Fatalf("file false = %v, %v", c.Runner.AutoUpdate, err)
+	}
+	t.Setenv("MILEPOST_RUNNER_AUTO_UPDATE", "1")
+	if c, err = Load(); err != nil || !c.Runner.AutoUpdate {
+		t.Fatalf("env 1 over false file = %v, %v", c.Runner.AutoUpdate, err)
+	}
+	t.Setenv("MILEPOST_RUNNER_AUTO_UPDATE", "maybe")
+	if _, err = Load(); err == nil || !strings.Contains(err.Error(), "MILEPOST_RUNNER_AUTO_UPDATE") {
+		t.Fatalf("bad env = %v", err)
 	}
 }

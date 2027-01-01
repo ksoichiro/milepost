@@ -7999,6 +7999,9 @@
       "server_older"
      ]
     },
+    "update": {
+     "ref": "RunnerUpdate"
+    },
     "version": {
      "types": [
       "string"
@@ -8265,6 +8268,9 @@
       "boolean"
      ]
     },
+    "update": {
+     "ref": "RunnerUpdate"
+    },
     "version": {
      "types": [
       "string"
@@ -8287,6 +8293,11 @@
    ],
    "properties": {
     "accepts_load": {
+     "types": [
+      "boolean"
+     ]
+    },
+    "accepts_update": {
      "types": [
       "boolean"
      ]
@@ -8324,6 +8335,17 @@
        "string"
       ]
      }
+    },
+    "retry": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64"
+    },
+    "server_commit": {
+     "types": [
+      "string"
+     ]
     },
     "server_protocol": {
      "types": [
@@ -8837,6 +8859,31 @@
    },
    "required": [
     "found"
+   ]
+  },
+  "RunnerUpdate": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "commit": {
+     "types": [
+      "string"
+     ]
+    },
+    "message": {
+     "types": [
+      "string"
+     ]
+    },
+    "state": {
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "required": [
+    "state"
    ]
   },
   "RunnerWait": {

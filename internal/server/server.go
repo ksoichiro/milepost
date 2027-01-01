@@ -45,6 +45,9 @@ const (
 // Options configures New.
 type Options struct {
 	Version string
+	// Commit is the full commit of this build, which the runners follow. It is
+	// empty for a local build, since no other machine can get that one.
+	Commit string
 	// Token, when non-empty, is required as a bearer token on /api/ and /mcp.
 	Token string
 	// Static, when non-nil, is served at / with an SPA fallback to index.html.
@@ -325,7 +328,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerAgent(api)
 	s.registerAgentStream(r)
 	s.registerUpdater(api)
-	s.registerRunner(api, opts.RunnerLogDir, opts.SessionFiles)
+	s.registerRunner(api, opts.RunnerLogDir, opts.SessionFiles, opts.Commit)
 	s.registerRunners(api)
 	return api
 }

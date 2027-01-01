@@ -1525,6 +1525,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runners/{name}/retry-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let a runner try its failed update again
+         * @description The runner learns it from its next heartbeat. 409 when its last update did not fail.
+         */
+        post: operations["retry-runner-update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runners/{name}/revoke": {
         parameters: {
             query?: never;
@@ -4516,6 +4536,8 @@ export interface components {
             sessions?: components["schemas"]["RunnerSession"][] | null;
             /** @enum {string} */
             status: "not_connected" | "online" | "offline" | "disabled" | "revoked" | "needs_update" | "server_older";
+            /** @description The last report of a runner that can follow the server's version */
+            update?: components["schemas"]["RunnerUpdate"];
             version: string;
             /**
              * Format: int64
@@ -4595,6 +4617,7 @@ export interface components {
             protocol: number;
             sessions?: string[];
             starting?: boolean;
+            update?: components["schemas"]["RunnerUpdate"];
             version: string;
         };
         RunnerHeartbeatReply: {
@@ -4606,6 +4629,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Whether a heartbeat may carry load */
             accepts_load?: boolean;
+            /** @description Whether a heartbeat may carry update */
+            accepts_update?: boolean;
             /** @description Jobs of the request to stop */
             canceled: string[] | null;
             /**
@@ -4620,6 +4645,13 @@ export interface components {
             lease_ms: number;
             /** @description Jobs of the request the runner does not hold any more */
             lost: string[] | null;
+            /**
+             * Format: int64
+             * @description Goes up each time the owner asks to try a failed update again
+             */
+            retry?: number;
+            /** @description The full commit the server runs, empty when it is a local build */
+            server_commit?: string;
             /** Format: int64 */
             server_protocol: number;
             /**
@@ -4795,6 +4827,14 @@ export interface components {
             found: boolean;
             signed_in?: boolean;
             version?: string;
+        };
+        RunnerUpdate: {
+            /** @description The full commit the runner runs */
+            commit?: string;
+            /** @description Why the update failed, or why the runner does not follow the server */
+            message?: string;
+            /** @description current, downloading, waiting_for_build, draining, restarting, failed or off */
+            state: string;
         };
         RunnerWait: {
             /** @description Why it cannot be done now, without a period; empty when the runner is online and takes it when it has room */
@@ -9684,6 +9724,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunnerJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "retry-runner-update": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is asking; an agent actor is refused */
+                "X-Milepost-Actor"?: string;
+                /** @description Set by agent sessions; any value is refused */
+                "X-Milepost-Agent"?: string;
+            };
+            path: {
+                /** @description Runner name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Runner"];
                 };
             };
             /** @description Error */

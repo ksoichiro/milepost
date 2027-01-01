@@ -19,6 +19,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/config"
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/refine"
+	"github.com/ksoichiro/milepost/internal/runner/selfupdate"
 	"github.com/ksoichiro/milepost/internal/server"
 	"github.com/ksoichiro/milepost/internal/store"
 	"github.com/ksoichiro/milepost/internal/store/storetest"
@@ -433,5 +434,37 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"","structu
 	stop()
 	if err := waitErr(t, ended); err != nil {
 		t.Errorf("runner run: %v", err)
+	}
+}
+
+func TestRunnerCheck(t *testing.T) {
+	e := newRunnerEnv(t)
+	if _, err := e.run(t.Context(), "", "runner", "check"); ExitCode(err) != 1 || !strings.Contains(err.Error(), "runner register") {
+		t.Errorf("without a registration: %v, code %d", err, ExitCode(err))
+	}
+	var enr model.RunnerEnrollment
+	if err := json.Unmarshal([]byte(e.must("", "runner", "add", "laptop", "--json")), &enr); err != nil {
+		t.Fatal(err)
+	}
+	e.must(enr.Code+"\n", "runner", "register")
+	if out := e.must("", "runner", "check"); !strings.Contains(out, "can run as laptop") {
+		t.Errorf("printed %q", out)
+	}
+	if e.status("laptop") == model.RunnerOnline {
+		t.Error("the check looks like a running runner")
+	}
+	r, err := config.LoadRunner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.URL = "http://127.0.0.1:1"
+	if err := config.SaveRunner(r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.run(t.Context(), "", "runner", "check"); ExitCode(err) != selfupdate.ExitUnreachable {
+		t.Errorf("with the server down: %v, code %d", err, ExitCode(err))
+	}
+	if ExitCode(nil) != 0 {
+		t.Error("success has an exit code")
 	}
 }

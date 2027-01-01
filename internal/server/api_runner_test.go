@@ -368,3 +368,82 @@ func TestAgentRateLimitOfARunner(t *testing.T) {
 		t.Error("the stored usage of a disabled runner is gone")
 	}
 }
+
+// The names are part of the update contract, so the answer is read as text.
+func TestHeartbeatTellsTheCommitOfTheServer(t *testing.T) {
+	t.Parallel()
+	commit := strings.Repeat("ab", 20)
+	for name, tt := range map[string]struct {
+		commit string
+		want   any
+	}{"clean build": {commit, commit}, "local build": {"", nil}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ts, c := newTestServer(t, withServerToken, func(o *server.Options) { o.Commit = tt.commit })
+			r := connectRunner(t, ts.URL, c, "mac")
+			out, err := r.Heartbeat(t.Context(), beat(false))
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := json.Marshal(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got map[string]any
+			if err := json.Unmarshal(b, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got["server_commit"] != tt.want || got["accepts_update"] != true {
+				t.Fatalf("reply = %s", b)
+			}
+		})
+	}
+}
+
+func TestRetryRunnerUpdateIsForPersons(t *testing.T) {
+	t.Parallel()
+	ts, c := newTestServer(t, withServerToken)
+	r := connectRunner(t, ts.URL, c, "mac")
+	in := beat(false)
+	// A state this server does not know yet must not make the runner look broken.
+	in.Update = &model.RunnerUpdate{State: "from_the_future"}
+	if _, err := r.Heartbeat(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	in.Update = &model.RunnerUpdate{State: model.RunnerUpdateFailed, Message: "did not start"}
+	if _, err := r.Heartbeat(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name, actor, agent string
+		status             int
+	}{
+		{"agent actor", "claude-code", "", http.StatusForbidden},
+		{"no actor", "", "", http.StatusForbidden},
+		{"agent session", "owner", "s1", http.StatusForbidden},
+		{"person", "owner", "", http.StatusOK},
+	} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+"/api/v1/runners/mac/retry-update", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer secret")
+		if tt.actor != "" {
+			req.Header.Set("X-Milepost-Actor", tt.actor)
+		}
+		if tt.agent != "" {
+			req.Header.Set("X-Milepost-Agent", tt.agent)
+		}
+		resp, err := testHTTPClient(t).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != tt.status {
+			t.Errorf("%s: %d, want %d", tt.name, resp.StatusCode, tt.status)
+		}
+	}
+	if out, err := r.Heartbeat(t.Context(), in); err != nil || out.Retry != 1 {
+		t.Fatalf("reply = %+v, %v", out, err)
+	}
+}

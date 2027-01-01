@@ -50,6 +50,18 @@ func resolveCommit(commit, tree string, info *debug.BuildInfo) (string, string) 
 	return commit, tree
 }
 
+// isClean reports whether this is a clean build of Commit, the same as any other
+// one.
+func isClean() bool { return Commit != "" && Tree == treeClean }
+
+// cleanCommit is the commit of a clean build and empty for a local one.
+func cleanCommit() string {
+	if !isClean() {
+		return ""
+	}
+	return Commit
+}
+
 // buildInfo is what `milepost version --json` prints. The publish job reads it
 // from the binary it signs (internal/cmd/publish).
 type buildInfo struct {
@@ -97,7 +109,7 @@ func newVersionCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
 				return printJSON(cmd.OutOrStdout(), buildInfo{
-					Version: Version, Commit: Commit, Clean: Commit != "" && Tree == treeClean,
+					Version: Version, Commit: Commit, Clean: isClean(),
 					Protocol: model.RunnerProtocol,
 				})
 			}

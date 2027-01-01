@@ -62,10 +62,41 @@ type LoadReader interface {
 	Load() *model.RunnerLoad
 }
 
+// Updater moves the runner to the version of the server. The server's own worker
+// has none, since it is the server.
+type Updater interface {
+	// Report is what a heartbeat says about it.
+	Report() model.RunnerUpdate
+	// Answered gets the answer to every heartbeat the server accepted.
+	Answered(model.RunnerHeartbeatReply)
+	// Unreachable is called when the server did not answer the first requests, so
+	// that nothing can be said about this version.
+	Unreachable()
+	// Refused is called when the server does not take this process.
+	Refused(error)
+	// Run works until ctx ends. It returns true when this process has to end and
+	// start again from its binary.
+	Run(ctx context.Context, h Host) bool
+}
+
+// Host is what an Updater can do with the worker.
+type Host interface {
+	// Tell sends a heartbeat now, so that the server knows the present Report.
+	Tell(ctx context.Context)
+	// Drain takes no new job, tells the server the present Report and waits until the running ones have ended and
+	// their results are delivered, however long that takes. It returns early only
+	// with the error of ctx.
+	Drain(ctx context.Context) error
+	// Resume takes jobs again after Drain.
+	Resume()
+}
+
 // Options configure a Worker. The zero times take their defaults.
 type Options struct {
 	API  API
 	Exec Executor
+	// Updater, when set, follows the version of the server.
+	Updater Updater
 	// StateDir holds undelivered results and the lock of the process.
 	StateDir string
 	Version  string
@@ -91,6 +122,10 @@ const (
 	// flushGrace how long the last results may take to reach the server.
 	killGrace  = 10 * time.Second
 	flushGrace = 5 * time.Second
+	// tellWait bounds how long a change of the update waits for its heartbeat,
+	// and drainTick is how often a drain looks whether the last job has ended.
+	tellWait  = 10 * time.Second
+	drainTick = 100 * time.Millisecond
 	// canceledFor is how long a canceled job this process does not run is
 	// remembered: its claim was lost on the way, and its lease soon ends.
 	canceledFor = 5 * time.Minute
@@ -135,8 +170,17 @@ type Worker struct {
 	// sendLoad is set while the server says that it knows the load of a
 	// heartbeat. An older one refuses a heartbeat with a field it does not know.
 	sendLoad bool
+	// sendUpdate is the same for the report of the updater.
+	sendUpdate bool
+	// draining means that no claim may bring a job. asking counts the claims that
+	// still can, which were sent before that.
+	draining bool
+	asking   int
 	// stopping keeps a claim that is answered during a stop from starting.
 	stopping bool
+
+	// tell asks for a heartbeat now and is closed after it.
+	tell chan chan struct{}
 
 	// wg counts the goroutines that run and report jobs.
 	wg    sync.WaitGroup
@@ -156,7 +200,7 @@ func New(o Options) *Worker {
 	def(&o.RetryMax, defaultRetryMax)
 	id := make([]byte, 16)
 	_, _ = rand.Read(id) // never fails, see crypto/rand
-	return &Worker{o: o, instance: hex.EncodeToString(id), jobs: map[string]*job{}, canceled: map[string]time.Time{}, freed: make(chan struct{})}
+	return &Worker{o: o, instance: hex.EncodeToString(id), jobs: map[string]*job{}, canceled: map[string]time.Time{}, freed: make(chan struct{}), tell: make(chan chan struct{})}
 }
 
 func wallNow() time.Time { return time.Now().Round(0) }
@@ -183,13 +227,13 @@ func (w *Worker) Run(ctx context.Context) error {
 	}
 	for _, r := range old {
 		if err := w.deliver(ctx, r); err != nil {
-			return ended(ctx, err)
+			return w.notTaken(ctx, err)
 		}
 	}
 	w.o.Exec.Refresh(ctx)
 	first, err := w.firstHeartbeat(ctx)
 	if err != nil {
-		return ended(ctx, err)
+		return w.notTaken(ctx, err)
 	}
 
 	// base outlives ctx: a stop still extends leases and reports results.
@@ -201,6 +245,14 @@ func (w *Worker) Run(ctx context.Context) error {
 	bg.Go(func() { w.heartbeats(loops, time.Duration(first.HeartbeatMS)*time.Millisecond) })
 	bg.Go(func() { w.watchLeases(loops) })
 	bg.Go(func() { w.refreshes(loops) })
+	restart := make(chan struct{})
+	if w.o.Updater != nil {
+		bg.Go(func() {
+			if w.o.Updater.Run(loops, w) {
+				close(restart)
+			}
+		})
+	}
 	claims, stopClaims := context.WithCancel(base)
 	defer context.AfterFunc(ctx, stopClaims)()
 	var claiming sync.WaitGroup
@@ -213,6 +265,11 @@ func (w *Worker) Run(ctx context.Context) error {
 		w.beginStop()
 		claiming.Wait() // no job starts after this
 		w.stopJobs(base)
+	case <-restart:
+		// The drain has left no job, and no claim can have brought one since.
+		slog.Info("runner: ending, to start again as another version")
+		stopClaims()
+		claiming.Wait()
 	case <-base.Done():
 		stopClaims()
 		claiming.Wait()
@@ -235,6 +292,14 @@ func ended(ctx context.Context, err error) error {
 	return err
 }
 
+// notTaken returns why the worker ends before it has begun.
+func (w *Worker) notTaken(ctx context.Context, err error) error {
+	if w.o.Updater != nil && (errors.Is(err, ErrRevoked) || errors.Is(err, ErrRefused)) {
+		w.o.Updater.Refused(err)
+	}
+	return ended(ctx, err)
+}
+
 // retry calls fn until it succeeds, the server gives a final answer, or ctx
 // ends.
 func (w *Worker) retry(ctx context.Context, what string, fn func() error) error {
@@ -249,6 +314,9 @@ func (w *Worker) retry(ctx context.Context, what string, fn func() error) error 
 		}
 		if n == 0 {
 			slog.Warn("runner: cannot reach the server, trying again", "what", what, "err", err)
+			if w.o.Updater != nil {
+				w.o.Updater.Unreachable()
+			}
 		}
 		if !sleep(ctx, pause) {
 			return ctx.Err()
@@ -318,14 +386,23 @@ func (w *Worker) beat(ctx context.Context, starting bool) (*model.RunnerHeartbea
 			in.Load = l
 		}
 	}
+	if w.o.Updater != nil && w.updateWanted() {
+		// Without a state there is nothing to say yet.
+		if u := w.o.Updater.Report(); u.State != "" {
+			in.Update = &u
+		}
+	}
 	sent := wallNow()
 	out, err := w.o.API.Heartbeat(ctx, in)
 	if err != nil {
 		// The next answer can come from an older server.
-		w.wantLoad(false)
+		w.wants(false, false)
 		return nil, err
 	}
-	w.wantLoad(out.AcceptsLoad)
+	w.wants(out.AcceptsLoad, out.AcceptsUpdate)
+	if w.o.Updater != nil {
+		w.o.Updater.Answered(*out)
+	}
 	if e, ok := w.o.Exec.(FileKeeper); ok && out.SessionFilesMS > 0 {
 		e.KeepFiles(time.Duration(out.SessionFilesMS) * time.Millisecond)
 	}
@@ -360,10 +437,66 @@ func (w *Worker) loadWanted() bool {
 	return w.sendLoad
 }
 
-func (w *Worker) wantLoad(yes bool) {
+func (w *Worker) updateWanted() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.sendLoad = yes
+	return w.sendUpdate
+}
+
+// wants keeps which optional fields the server takes.
+func (w *Worker) wants(load, update bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.sendLoad, w.sendUpdate = load, update
+}
+
+// Tell implements Host.
+func (w *Worker) Tell(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, tellWait)
+	defer cancel()
+	told := make(chan struct{})
+	select {
+	case w.tell <- told:
+	case <-ctx.Done():
+		return
+	}
+	select {
+	case <-told:
+	case <-ctx.Done():
+	}
+}
+
+// Drain implements Host.
+func (w *Worker) Drain(ctx context.Context) error {
+	w.mu.Lock()
+	w.draining = true
+	w.mu.Unlock()
+	// After that, so that the claims the server ends now are not asked again.
+	w.Tell(ctx)
+	for {
+		w.mu.Lock()
+		// A claim that was sent before can still bring a job. It is not dropped,
+		// since the server would think that the job runs here.
+		idle := len(w.jobs) == 0 && w.asking == 0
+		w.mu.Unlock()
+		if idle {
+			return nil
+		}
+		if !sleep(ctx, drainTick) {
+			return ctx.Err()
+		}
+	}
+}
+
+// Resume implements Host.
+func (w *Worker) Resume() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.draining {
+		return
+	}
+	w.draining = false
+	w.freeLocked()
 }
 
 func (w *Worker) firstHeartbeat(ctx context.Context) (*model.RunnerHeartbeatReply, error) {
@@ -385,8 +518,21 @@ func (w *Worker) firstHeartbeat(ctx context.Context) (*model.RunnerHeartbeatRepl
 func (w *Worker) heartbeats(ctx context.Context, every time.Duration) {
 	down := false
 	next := every
-	for sleep(ctx, next) {
+	for {
+		var told chan struct{}
+		t := time.NewTimer(next)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case told = <-w.tell:
+			t.Stop()
+		case <-t.C:
+		}
 		out, err := w.beat(ctx, false)
+		if told != nil {
+			close(told)
+		}
 		switch {
 		case isFatal(err):
 			w.fatal(err)
@@ -438,8 +584,15 @@ func (w *Worker) cancelLocked(id string) {
 	}
 }
 
+// freeLocked makes the claims that wait without a slot ask again.
+func (w *Worker) freeLocked() {
+	close(w.freed)
+	w.freed = make(chan struct{})
+}
+
 // slots returns the free slots of a class, the cancellations already known and
-// a channel that is closed when a slot becomes free.
+// a channel that is closed when a slot becomes free. With a free slot the claim
+// counts as asking until the caller ends it with asked.
 func (w *Worker) slots(class string, limit int) (int, []string, <-chan struct{}) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -457,7 +610,24 @@ func (w *Worker) slots(class string, limit int) (int, []string, <-chan struct{})
 		}
 		known = append(known, id)
 	}
+	if w.draining {
+		free = 0
+	}
+	if free > 0 {
+		w.asking++
+	}
 	return max(free, 0), known, w.freed
+}
+
+// asked ends a claim that was sent with this many free slots. The jobs it
+// brought are held by then, so a drain never sees a moment without either.
+func (w *Worker) asked(free int) {
+	if free <= 0 {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.asking--
 }
 
 // claims asks for jobs of one class. Even without a free slot it keeps a
@@ -485,6 +655,9 @@ func (w *Worker) claims(ctx, base context.Context, class string, limit int) {
 		out, err := w.o.API.Claim(poll, model.RunnerClaimRequest{InstanceID: w.instance, Class: class, Slots: free, KnownCanceled: known}, wait)
 		dropped := poll.Err() != nil
 		cancel()
+		if err != nil {
+			w.asked(free)
+		}
 		switch {
 		case isFatal(err):
 			w.fatal(err)
@@ -507,6 +680,7 @@ func (w *Worker) claims(ctx, base context.Context, class string, limit int) {
 			// The time of the request is safe, and the next heartbeat extends it.
 			w.start(base, c, sent.Add(lease))
 		}
+		w.asked(free)
 	}
 }
 
@@ -595,8 +769,7 @@ func (w *Worker) finish(base context.Context, j *job, report *model.RunnerJobRep
 	}
 	w.mu.Lock()
 	j.running = false
-	close(w.freed)
-	w.freed = make(chan struct{})
+	w.freeLocked()
 	w.mu.Unlock()
 	if report != nil {
 		if err := w.deliver(base, r); isFatal(err) {

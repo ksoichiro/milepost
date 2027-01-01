@@ -26,7 +26,7 @@ func potentialRunner(r *runnerRow, tool string) bool {
 
 // readyRunner reports whether the runner would take the job now.
 func readyRunner(r *runnerRow, tool string, minProtocol int) bool {
-	return r != nil && r.Online && r.Protocol >= minProtocol && canTake(r, tool)
+	return r != nil && r.Online && r.Protocol >= minProtocol && !r.Update.TakesNoJobs() && canTake(r, tool)
 }
 
 // chooseRunner returns the runner of the list a job goes to: the first that is

@@ -6553,6 +6553,10 @@
             ],
             "type": "string"
           },
+          "update": {
+            "$ref": "#/components/schemas/RunnerUpdate",
+            "description": "The last report of a runner that can follow the server's version"
+          },
           "version": {
             "type": "string"
           },
@@ -6806,6 +6810,9 @@
           "starting": {
             "type": "boolean"
           },
+          "update": {
+            "$ref": "#/components/schemas/RunnerUpdate"
+          },
           "version": {
             "maxLength": 200,
             "type": "string"
@@ -6837,6 +6844,10 @@
             "description": "Whether a heartbeat may carry load",
             "type": "boolean"
           },
+          "accepts_update": {
+            "description": "Whether a heartbeat may carry update",
+            "type": "boolean"
+          },
           "canceled": {
             "description": "Jobs of the request to stop",
             "items": {
@@ -6866,6 +6877,15 @@
               "array",
               "null"
             ]
+          },
+          "retry": {
+            "description": "Goes up each time the owner asks to try a failed update again",
+            "format": "int64",
+            "type": "integer"
+          },
+          "server_commit": {
+            "description": "The full commit the server runs, empty when it is a local build",
+            "type": "string"
           },
           "server_protocol": {
             "format": "int64",
@@ -7329,6 +7349,27 @@
         },
         "required": [
           "found"
+        ],
+        "type": "object"
+      },
+      "RunnerUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "description": "The full commit the runner runs",
+            "type": "string"
+          },
+          "message": {
+            "description": "Why the update failed, or why the runner does not follow the server",
+            "type": "string"
+          },
+          "state": {
+            "description": "current, downloading, waiting_for_build, draining, restarting, failed or off",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
         ],
         "type": "object"
       },
@@ -16088,6 +16129,68 @@
           }
         },
         "summary": "Ask a runner for its CLI versions, Codex models or usage",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/api/v1/runners/{name}/retry-update": {
+      "post": {
+        "description": "The runner learns it from its next heartbeat. 409 when its last update did not fail.",
+        "operationId": "retry-runner-update",
+        "parameters": [
+          {
+            "description": "Who is asking; an agent actor is refused",
+            "in": "header",
+            "name": "X-Milepost-Actor",
+            "schema": {
+              "description": "Who is asking; an agent actor is refused",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Set by agent sessions; any value is refused",
+            "in": "header",
+            "name": "X-Milepost-Agent",
+            "schema": {
+              "description": "Set by agent sessions; any value is refused",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Runner name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "Runner name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Runner"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Let a runner try its failed update again",
         "tags": [
           "runners"
         ]
