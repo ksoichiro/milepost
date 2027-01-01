@@ -124,3 +124,26 @@ test("anOfflineSessionSaysSoAndKeepsItsMessagesWithdrawable", async () => {
   await waitFor(() => expect(screen.queryByText("first")).toBeNull());
   expect(screen.getByRole("button", { name: "Withdraw 2 images" })).toBeInTheDocument();
 });
+
+test("theUsageIsOfTheRunnerTheSessionIsOn", async () => {
+  const running = { ...session("running", "id-studio"), backend: "codex" } as AgentSession;
+  server.use(
+    http.get("*/api/v1/agent-sessions/s1", () =>
+      HttpResponse.json({ ...running, runner: "studio" }),
+    ),
+    http.get("*/api/v1/agent-sessions/rate-limit", ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      const here = query.get("runner_id") === "id-studio" && query.get("backend") === "codex";
+      return HttpResponse.json({
+        five_hour: {
+          utilization: here ? 0.42 : 0.9,
+          resets_at: new Date(Date.now() + 3_600_000).toISOString(),
+        },
+        seven_day: null,
+        received_at: new Date().toISOString(),
+      });
+    }),
+  );
+  show(running);
+  expect(await screen.findByText("5h 42%")).toBeInTheDocument();
+});

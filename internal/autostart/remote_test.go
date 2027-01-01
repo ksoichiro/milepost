@@ -92,3 +92,18 @@ func TestTickSkipsTheProjectsOfAServerWithoutTools(t *testing.T) {
 	f.tick(1)
 	f.wantStarts("FUDA-2")
 }
+
+// The status names the backend of the machine whose usage the screens show.
+func TestStatusLooksAtTheMachineOfTheDefaultList(t *testing.T) {
+	for runner, want := range map[string]string{model.LocalRunnerID: "codex", "studio": "claude"} {
+		t.Run(runner, func(t *testing.T) {
+			f := newFixture(t)
+			f.withFallback()
+			f.st.usageRunner = runner
+			f.s.limited = map[string]time.Time{limitKey(model.LocalRunnerID, "claude"): f.now.Add(time.Hour)}
+			if got := f.status(); got.Backend != want {
+				t.Errorf("backend = %q, want %q (%+v)", got.Backend, want, got)
+			}
+		})
+	}
+}

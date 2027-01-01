@@ -460,6 +460,30 @@ func TestLocalMergeAllowsOneRunner(t *testing.T) {
 	e.wantErr(update(local), ErrInvalid, "only one runner")
 }
 
+func TestUsageRunner(t *testing.T) {
+	e := newRunnerEnv(t)
+	want := func(id string) {
+		t.Helper()
+		if got, err := e.s.UsageRunner(e.ctx); err != nil || got != id {
+			t.Errorf("usage runner = %q, %v, want %q", got, err, id)
+		}
+	}
+	a, b := e.online("a"), e.online("b")
+	want(model.LocalRunnerID)
+	_, err := e.s.SetDefaultRunners(e.ctx, "test", []string{"a", "b"})
+	e.must(err)
+	want(a)
+	e.t = e.t.Add(2 * time.Minute)
+	e.beat(b)
+	want(b)
+	// With nobody online the first one's last value is shown.
+	e.t = e.t.Add(2 * time.Minute)
+	want(a)
+	_, err = e.s.RevokeRunner(e.ctx, "a")
+	e.must(err)
+	want(b)
+}
+
 func TestDefaultRunners(t *testing.T) {
 	e := newRunnerEnv(t)
 	e.beat(model.LocalRunnerID)

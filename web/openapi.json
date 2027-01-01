@@ -10378,6 +10378,18 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "The runner whose account it is; local is the server's own machine",
+            "explode": false,
+            "in": "query",
+            "name": "runner_id",
+            "schema": {
+              "default": "local",
+              "description": "The runner whose account it is; local is the server's own machine",
+              "maxLength": 100,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -10410,7 +10422,7 @@
     },
     "/api/v1/agent-sessions/rate-limit/refresh": {
       "post": {
-        "description": "Runs the CLI once (claude spends a little usage on a one-line prompt, codex spends none), stores what it reports like a session's report and returns it, so a backend without a running session shows a current value.",
+        "description": "Runs the CLI on the runner once (claude spends a little usage on a one-line prompt, codex spends none), stores what it reports like a session's report and returns it, so a backend without a running session shows a current value. Answers 503 when the runner cannot be asked now and 502 when its CLI gave no usage.",
         "operationId": "refresh-agent-rate-limit",
         "parameters": [
           {
@@ -10427,6 +10439,18 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "The runner whose account it is; local is the server's own machine",
+            "explode": false,
+            "in": "query",
+            "name": "runner_id",
+            "schema": {
+              "default": "local",
+              "description": "The runner whose account it is; local is the server's own machine",
+              "maxLength": 100,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -10439,6 +10463,16 @@
               }
             },
             "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {

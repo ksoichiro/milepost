@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -143,6 +144,26 @@ func (s *Store) RemoteRunnerListed(ctx context.Context) (bool, error) {
 		return nil
 	})
 	return found, err
+}
+
+// UsageRunner returns the runner whose plan usage stands for the others where
+// only one fits: the first of the default list that is online, or the first of
+// it when none is. Without a list it is the server's own machine.
+func (s *Store) UsageRunner(ctx context.Context) (string, error) {
+	list, err := s.DefaultRunners(ctx)
+	if err != nil {
+		return "", err
+	}
+	first := ""
+	for _, r := range list {
+		if r.Status == model.RunnerOnline {
+			return r.RunnerID, nil
+		}
+		if first == "" && r.Status != model.RunnerRevoked {
+			first = r.RunnerID
+		}
+	}
+	return cmp.Or(first, model.LocalRunnerID), nil
 }
 
 // RunnerUnavailable says why no runner would take a job of the kind now, or ""

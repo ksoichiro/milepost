@@ -388,6 +388,8 @@ searches and Inbox sorts have no Stop of their own. Canceling their job
 **Usage limits.** The stored limits have a runner column, and so does the
 server's memory of a backend that reported its limit. A `probe.usage` of a runner
 stores what it read. Automatic work looks only at runners that are online.
+The screens show the usage per runner, see section 7.1 of
+`2026-11-01-fuda-agent-usage-design.md`.
 
 **Images.** A payload lists the images that the run shows. The runner may fetch
 those and no others, while it holds the job.

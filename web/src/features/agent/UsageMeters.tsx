@@ -59,12 +59,15 @@ function contextDetail(tokens: number | null, window: number | null): string {
 export function UsageMeters({
   events,
   backend,
+  runnerId,
 }: {
   events: AgentEvent[];
   backend: "claude" | "codex";
+  // The runner the session is on, empty while its start waits for one.
+  runnerId: string;
 }) {
   const now = useNow();
-  const limit = useAgentRateLimit(backend).data;
+  const limit = useAgentRateLimit(backend, runnerId).data;
   const ctx = contextUsage(events);
   const five = planMeter(limit?.five_hour, limit?.received_at, now);
   const seven = planMeter(limit?.seven_day, limit?.received_at, now);

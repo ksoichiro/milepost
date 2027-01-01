@@ -511,20 +511,31 @@ export function useDetectBinaries() {
   });
 }
 
-// Asks the server to read the plan usage from the CLI itself, for a backend
+export type UsageTarget = { runnerId: string; backend: "claude" | "codex" };
+
+// Asks the server to read the plan usage from the CLIs themselves, for backends
 // with no session running. Claude spends a little usage on a one-line prompt.
-// The answer replaces the cached value that useAgentRateLimit shows.
-export function useRefreshAgentRateLimit(backend: "claude" | "codex") {
+// Each answer replaces the cached value that useAgentRateLimit shows as it
+// comes, and a target that fails reports to onFailed without holding up the
+// others.
+export function useRefreshAgentRateLimits(onFailed: (target: UsageTarget, reason: string) => void) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async () =>
-      expectData(
-        await api.POST("/api/v1/agent-sessions/rate-limit/refresh", {
-          params: { query: { backend } },
+    mutationFn: async (targets: UsageTarget[]) => {
+      await Promise.all(
+        targets.map(async (target) => {
+          try {
+            const data = expectData(
+              await api.POST("/api/v1/agent-sessions/rate-limit/refresh", {
+                params: { query: { backend: target.backend, runner_id: target.runnerId } },
+              }),
+            );
+            qc.setQueryData(queryKeys.agentRateLimitOf(target.runnerId, target.backend), data);
+          } catch (error) {
+            onFailed(target, error instanceof Error ? error.message : String(error));
+          }
         }),
-      ),
-    onSuccess: (data) => {
-      qc.setQueryData([...queryKeys.agentRateLimit, backend], data);
+      );
     },
   });
 }

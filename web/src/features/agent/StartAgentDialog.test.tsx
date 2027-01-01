@@ -464,6 +464,33 @@ test("limitSaysAllBackendsAreFull", async () => {
   expect(note).toHaveTextContent(/Claude Code resets .*Codex resets /);
 });
 
+test("limitIsOfTheRunnerTheSessionGoesTo", async () => {
+  const user = userEvent.setup();
+  setPreferences({ agentBackend: "claude" });
+  serveProjectRunners([
+    projectRunner("studio"),
+    projectRunner("local", { repo_path: "/repo/mod" }),
+  ]);
+  const reset = new Date(Date.now() + 3 * 3600_000).toISOString();
+  server.use(
+    http.get("*/api/v1/agent-sessions/rate-limit", ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      const full = query.get("runner_id") === "local" && query.get("backend") === "claude";
+      return HttpResponse.json({
+        received_at: new Date().toISOString(),
+        five_hour: { utilization: full ? 1 : 0.1, resets_at: reset },
+        seven_day: null,
+      });
+    }),
+  );
+  renderDialog();
+  const field = await screen.findByRole("combobox", { name: "Runner" });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByText(/has reached its usage limit/)).not.toBeInTheDocument();
+  await selectOption(user, field, "local");
+  expect(await screen.findByText(/Claude Code has reached its usage limit/)).toBeInTheDocument();
+});
+
 test("noLimitNoticeBelowTheLimit", async () => {
   setPreferences({ agentBackend: "claude" });
   limitReply(0.99, 0.5);

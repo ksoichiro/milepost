@@ -174,8 +174,8 @@ export function StartAgentDialog({
   // work the questions out.
   // Suggestions only: the owner may start on a full backend on purpose, and
   // nothing here changes the Backend select.
-  const claudeLimit = useAgentRateLimit("claude").data;
-  const codexLimit = useAgentRateLimit("codex").data;
+  const claudeLimit = useAgentRateLimit("claude", runner.id).data;
+  const codexLimit = useAgentRateLimit("codex", runner.id).data;
   const now = new Date();
   const resets: Record<Backend, Date | null> = {
     claude: limitResetsAt(claudeLimit, now),

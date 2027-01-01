@@ -2,10 +2,13 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -209,5 +212,120 @@ func TestHeartbeatSaysHowLongSessionFilesStay(t *testing.T) {
 	out, err := r.Heartbeat(t.Context(), beat(false))
 	if err != nil || out.SessionFilesMS != time.Hour.Milliseconds() {
 		t.Fatalf("reply = %+v, %v", out, err)
+	}
+}
+
+// usageAnswer is what a runner reads from a CLI.
+const usageAnswer = `{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.42,"resetsAt":1793422800,"status":"allowed"}}}`
+
+func TestAgentRateLimitOfARunner(t *testing.T) {
+	t.Parallel()
+	ts, c := newTestServer(t, withServerToken, func(o *server.Options) {
+		o.UsageProbe = func(context.Context, string) (json.RawMessage, error) {
+			t.Error("the server ran its own CLI for a runner")
+			return nil, errors.New("not here")
+		}
+	})
+	r := connectRunner(t, ts.URL, c, "studio")
+	runners, err := c.ListRunners(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	studio := runners[slices.IndexFunc(runners, func(r model.Runner) bool { return r.Name == "studio" })].ID
+	type usage struct {
+		FiveHour *model.RateLimitWindow `json:"five_hour"`
+		Detail   string                 `json:"detail"`
+	}
+	call := func(ctx context.Context, method, path, query string) (int, usage) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, method, ts.URL+"/api/v1/agent-sessions/rate-limit"+path+"?"+query, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer secret")
+		res, err := testHTTPClient(t).Do(req)
+		if err != nil {
+			t.Error(err)
+			return 0, usage{}
+		}
+		defer func() { _ = res.Body.Close() }()
+		var out usage
+		if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+			t.Error(err)
+		}
+		return res.StatusCode, out
+	}
+	// answer reports on the next job of the runner.
+	answer := func(report model.RunnerJobReport) {
+		t.Helper()
+		got, err := r.Claim(t.Context(), claimOps, 30*time.Second)
+		if err != nil || len(got.Jobs) != 1 || got.Jobs[0].Kind != model.RunnerJobProbeUsage {
+			t.Errorf("claim = %+v, %v", got, err)
+			return
+		}
+		report.ClaimToken = got.Jobs[0].ClaimToken
+		if err := r.Report(t.Context(), got.Jobs[0].ID, report); err != nil {
+			t.Error(err)
+		}
+	}
+	refresh := func(report model.RunnerJobReport) (status int, out usage) {
+		t.Helper()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			status, out = call(t.Context(), http.MethodPost, "/refresh", "backend=codex&runner_id="+studio)
+		}()
+		answer(report)
+		<-done
+		return status, out
+	}
+
+	status, out := refresh(model.RunnerJobReport{Outcome: model.RunnerOutcomeSuccess, Result: []byte(usageAnswer)})
+	if status != http.StatusOK || out.FiveHour == nil || out.FiveHour.Utilization != 0.42 {
+		t.Fatalf("refresh = %d %+v", status, out)
+	}
+	if status, out := call(t.Context(), http.MethodGet, "", "backend=codex&runner_id="+studio); status != http.StatusOK || out.FiveHour == nil || out.FiveHour.Utilization != 0.42 {
+		t.Errorf("stored usage = %d %+v", status, out)
+	}
+	for _, q := range []string{"backend=codex", "backend=codex&runner_id=local", "backend=claude&runner_id=" + studio} {
+		if status, out := call(t.Context(), http.MethodGet, "", q); status != http.StatusOK || out.FiveHour != nil {
+			t.Errorf("%s = %d %+v, want no value", q, status, out)
+		}
+	}
+
+	status, out = refresh(model.RunnerJobReport{Outcome: model.RunnerOutcomeFailure, Error: "not signed in"})
+	if status != http.StatusBadGateway || !strings.Contains(out.Detail, "studio") || !strings.Contains(out.Detail, "not signed in") {
+		t.Errorf("failed refresh = %d %+v, want 502 with the runner and the reason", status, out)
+	}
+
+	refused := func(query string, want int, parts ...string) {
+		t.Helper()
+		status, out := call(t.Context(), http.MethodPost, "/refresh", query)
+		if status != want {
+			t.Errorf("refresh %s = %d %+v, want %d", query, status, out, want)
+		}
+		for _, p := range parts {
+			if !strings.Contains(out.Detail, p) {
+				t.Errorf("refresh %s says %q, want %q in it", query, out.Detail, p)
+			}
+		}
+	}
+	refused("backend=claude&runner_id="+studio, http.StatusServiceUnavailable, "studio", "claude")
+	refused("backend=codex&runner_id=nope", http.StatusNotFound)
+	if status, _ := call(t.Context(), http.MethodGet, "", "runner_id=nope"); status != http.StatusNotFound {
+		t.Errorf("usage of an unknown runner = %d, want 404", status)
+	}
+	off := false
+	if _, err := c.UpdateRunner(t.Context(), "studio", model.UpdateRunnerInput{Enabled: &off}); err != nil {
+		t.Fatal(err)
+	}
+	refused("backend=codex&runner_id="+studio, http.StatusServiceUnavailable, "studio is disabled")
+	// Nothing is left that would run later.
+	if l, err := c.ListRunnerJobs(t.Context(), model.RunnerJobWaiting, "studio"); err != nil || len(l) != 0 {
+		t.Errorf("waiting jobs = %+v, %v", l, err)
+	}
+	// What was read before stays readable.
+	if _, out := call(t.Context(), http.MethodGet, "", "backend=codex&runner_id="+studio); out.FiveHour == nil {
+		t.Error("the stored usage of a disabled runner is gone")
 	}
 }

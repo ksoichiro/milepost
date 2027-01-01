@@ -43,6 +43,7 @@ type Store interface {
 	ReleasedAutoStartCandidates(ctx context.Context) ([]model.AutoStartCandidate, error)
 	DropAutoStartRelease(ctx context.Context, id model.DisplayID) error
 	AgentRateLimitRejectedUntil(ctx context.Context, since time.Time, runnerID, backend string) (bool, time.Time, error)
+	UsageRunner(ctx context.Context) (string, error)
 	LatestAgentRateLimit(ctx context.Context, runnerID, backend string) (model.AgentRateLimit, error)
 	AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error)
 	AgentFirstResult(ctx context.Context, sessionID string) (found, isError bool, detail string, err error)
@@ -863,8 +864,14 @@ func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error) {
 	s.mu.Unlock()
 	if stopped == "" {
 		// A limit hit since the last tick shows before the next one runs.
+		// The screens show one machine's usage next to this backend, so both
+		// have to be about the same machine.
+		runnerID, err := s.st.UsageRunner(ctx)
+		if err != nil {
+			return model.AutoStartStatus{}, err
+		}
 		chain := cfg.Chain()
-		lim, err := s.limits(ctx, model.LocalRunnerID, chain, start, end)
+		lim, err := s.limits(ctx, runnerID, chain, start, end)
 		if err != nil {
 			return model.AutoStartStatus{}, err
 		}
@@ -874,7 +881,7 @@ func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error) {
 			s.mu.Lock()
 			all := true
 			for b := range lim {
-				all = all && s.signedOut[b]
+				all = all && s.signedOut[limitKey(runnerID, b)]
 			}
 			s.mu.Unlock()
 			if all {
@@ -891,7 +898,7 @@ func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error) {
 		case pick > 0:
 			out.Backend = chain[pick].Backend
 			s.mu.Lock()
-			signedOut := s.period.Equal(start) && s.signedOut[chain[0].Backend]
+			signedOut := s.period.Equal(start) && s.signedOut[limitKey(runnerID, chain[0].Backend)]
 			s.mu.Unlock()
 			why := " " + reasonUsageLimit
 			if signedOut {

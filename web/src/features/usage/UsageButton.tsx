@@ -1,9 +1,11 @@
 import * as Popover from "@radix-ui/react-popover";
 import { Gauge } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { useRefreshAgentRateLimit } from "../../api/mutations";
-import { useAgentRateLimit, useSettings } from "../../api/queries";
+import { type UsageTarget, useRefreshAgentRateLimits } from "../../api/mutations";
+import { useAgentRateLimit, useRunners, useSettings, useUsageRunner } from "../../api/queries";
+import type { Runner } from "../../api/types";
 import { type Level, planLevel, planMeter } from "../agent/usage";
+import { LOCAL_RUNNER, runnerLabel, runnerStatusText } from "../runners/runnerText";
 import styles from "./UsageButton.module.css";
 
 type Backend = "claude" | "codex";
@@ -46,22 +48,28 @@ function Row({
 }
 
 function BackendUsage({
+  runnerId,
   backend,
   label,
   error,
+  nested = false,
 }: {
+  runnerId: string;
   backend: Backend;
   label: string;
+  // Under the name of a runner, which is the heading above.
+  nested?: boolean;
   error: string | null;
 }) {
+  const Heading = nested ? "h4" : "h3";
   const now = useNow();
-  const limit = useAgentRateLimit(backend);
+  const limit = useAgentRateLimit(backend, runnerId);
   const data = limit.data;
   const five = planMeter(data?.five_hour, data?.received_at, now);
   const seven = planMeter(data?.seven_day, data?.received_at, now);
   return (
     <section className={styles.backend} aria-label={label}>
-      <h3 className={styles.heading}>{label}</h3>
+      <Heading className={styles.heading}>{label}</Heading>
       <Row
         label="5h"
         percent={five.percent}
@@ -106,9 +114,17 @@ function clock(d: Date): string {
 
 // One row per backend: name, bar, the 5h percent and its reset time. The 7d window stays
 // in the popover, to keep the rail item short.
-function GlanceBackend({ backend, label }: { backend: Backend; label: string }) {
+function GlanceBackend({
+  runnerId,
+  backend,
+  label,
+}: {
+  runnerId: string;
+  backend: Backend;
+  label: string;
+}) {
   const now = useNow();
-  const data = useAgentRateLimit(backend).data;
+  const data = useAgentRateLimit(backend, runnerId).data;
   const five = planMeter(data?.five_hour, data?.received_at, now);
   const percent = five.percent;
   // planMeter returns a null percent for a window already past its reset, so a
@@ -116,11 +132,7 @@ function GlanceBackend({ backend, label }: { backend: Backend; label: string }) 
   // so the clock time alone is clear and keeps the narrow rail on one line.
   const resets = percent === null || !data?.five_hour ? null : new Date(data.five_hour.resets_at);
   return (
-    <span
-      className={styles.glanceRow}
-      data-level={percent === null ? "ok" : planLevel(percent)}
-      title={`${label} 5h`}
-    >
+    <span className={styles.glanceRow} data-level={percent === null ? "ok" : planLevel(percent)}>
       <span className={styles.glanceName}>{label}</span>
       <span className={styles.track} aria-hidden>
         <span className={styles.fill} style={{ width: `${Math.min(percent ?? 0, 100)}%` }} />
@@ -141,15 +153,23 @@ function GlanceBackend({ backend, label }: { backend: Backend; label: string }) 
 function Glance({ full }: { full: boolean }) {
   const next = useNextBackend();
   const now = useNow();
-  const data = useAgentRateLimit(next).data;
+  const runner = useUsageRunner();
+  // Names the machine only when it is not the obvious one.
+  const on = runner.name === LOCAL_RUNNER ? "" : ` on ${runner.name}`;
+  const data = useAgentRateLimit(next, runner.id).data;
   const five = planMeter(data?.five_hour, data?.received_at, now);
   const level = five.percent === null ? "ok" : planLevel(five.percent);
   return (
     <>
       {full && (
-        <span className={styles.glance} data-usage-glance data-testid="usage-glance">
+        <span
+          className={styles.glance}
+          data-usage-glance
+          data-testid="usage-glance"
+          title={`5h${on}`}
+        >
           {backends.map((b) => (
-            <GlanceBackend key={b.id} backend={b.id} label={b.short} />
+            <GlanceBackend key={b.id} runnerId={runner.id} backend={b.id} label={b.short} />
           ))}
         </span>
       )}
@@ -158,7 +178,7 @@ function Glance({ full }: { full: boolean }) {
         data-usage-badge
         data-level={level}
         data-testid="usage-badge"
-        title={`${backends.find((b) => b.id === next)?.label} 5h`}
+        title={`${backends.find((b) => b.id === next)?.label} 5h${on}`}
       >
         {five.percent === null ? "—" : five.percent}
       </span>
@@ -166,33 +186,98 @@ function Glance({ full }: { full: boolean }) {
   );
 }
 
+const targetKey = ({ runnerId, backend }: UsageTarget) => `${runnerId}/${backend}`;
+
+function hasTool(runner: Runner, backend: Backend): boolean {
+  return runner.capabilities.tools?.[backend]?.found === true;
+}
+
+// One runner of several: its name, its state while it is not online, and the
+// backends it has.
+function RunnerUsage({ runner, errors }: { runner: Runner; errors: Record<string, string> }) {
+  const label = runnerLabel(runner.name);
+  const missing = backends.filter((b) => !hasTool(runner, b.id));
+  return (
+    <section className={styles.runner} aria-label={label}>
+      <h3 className={styles.runnerName}>
+        {label}
+        {runner.status !== "online" && (
+          <span className={styles.runnerStatus}>{runnerStatusText(runner)}</span>
+        )}
+      </h3>
+      {backends
+        .filter((b) => hasTool(runner, b.id))
+        .map((b) => (
+          <BackendUsage
+            key={b.id}
+            runnerId={runner.id}
+            backend={b.id}
+            label={b.label}
+            error={errors[targetKey({ runnerId: runner.id, backend: b.id })] ?? null}
+            nested
+          />
+        ))}
+      {missing.length > 0 && (
+        <span className={styles.note}>
+          {missing.map((b) => b.label).join(" and ")} not found on this machine
+        </span>
+      )}
+    </section>
+  );
+}
+
 // Mounted only while the popover is open: the details (Resets, Updated) and
 // Refresh are not needed on every screen.
 function Panel() {
-  const claude = useRefreshAgentRateLimit("claude");
-  const codex = useRefreshAgentRateLimit("codex");
-  const mutations = { claude, codex };
-  const pending = claude.isPending || codex.isPending;
-  const refresh = () => {
-    claude.mutate();
-    codex.mutate();
-  };
+  const runners = useRunners();
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const refresh = useRefreshAgentRateLimits((target, reason) =>
+    setErrors((old) => ({ ...old, [targetKey(target)]: reason })),
+  );
+  // With this server alone nothing is named, and its CLIs are asked whatever
+  // was detected, so that the reason of a missing one shows.
+  const several = (runners.data ?? []).some((runner) => runner.id !== LOCAL_RUNNER)
+    ? (runners.data ?? [])
+    : null;
+  const targets: UsageTarget[] =
+    several === null
+      ? backends.map((b) => ({ runnerId: LOCAL_RUNNER, backend: b.id }))
+      : several
+          .filter((runner) => runner.status === "online")
+          .flatMap((runner) =>
+            backends
+              .filter((b) => hasTool(runner, b.id))
+              .map((b) => ({ runnerId: runner.id, backend: b.id })),
+          );
+  if (runners.isPending) return <span className={styles.note}>Loading…</span>;
   return (
     <>
-      {backends.map((b) => (
-        <BackendUsage
-          key={b.id}
-          backend={b.id}
-          label={b.label}
-          error={mutations[b.id].error?.message ?? null}
-        />
-      ))}
+      {several === null
+        ? backends.map((b) => (
+            <BackendUsage
+              key={b.id}
+              runnerId={LOCAL_RUNNER}
+              backend={b.id}
+              label={b.label}
+              error={errors[targetKey({ runnerId: LOCAL_RUNNER, backend: b.id })] ?? null}
+            />
+          ))
+        : several.map((runner) => <RunnerUsage key={runner.id} runner={runner} errors={errors} />)}
       <div className={styles.actions}>
-        <button type="button" className={styles.refresh} disabled={pending} onClick={refresh}>
-          {pending ? "Refreshing…" : "Refresh"}
+        <button
+          type="button"
+          className={styles.refresh}
+          disabled={refresh.isPending || targets.length === 0}
+          onClick={() => {
+            setErrors({});
+            refresh.mutate(targets);
+          }}
+        >
+          {refresh.isPending ? "Refreshing…" : "Refresh"}
         </button>
         <span className={styles.note}>
           Refresh asks each CLI for its current usage. Claude spends a little of it.
+          {several !== null && " Runners that are not online keep their last value."}
         </span>
       </div>
     </>
