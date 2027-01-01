@@ -48,11 +48,12 @@ The main points:
 ## Checks
 
 The pull request has to pass the jobs in `.github/workflows/ci.yml`
-(`go-lint`, `go-test`, `web`, `e2e`). Locally, the same checks are:
+(`go-lint`, `go-test`, `web`, `e2e`, `skew`). Locally, the same checks are:
 
 ```sh
 make ci        # Go lint and test, web lint and test, openapi-check
 make web-e2e   # Playwright flows against a seeded throwaway server
+make skew      # published older builds as runners of this server (needs a signed-in gh)
 ```
 
 The jobs run on every pull request. A change that touches only documentation
@@ -71,7 +72,14 @@ with the server, one file per protocol: the API operations that `internal/client
 calls, and the payload and result of every kind of runner job. `go test
 ./internal/compat` compares today's definitions with both files. It fails for a
 removed operation, field or accepted value, a new required request field, and a
-changed type. It cannot see a changed meaning, so look for that in review.
+changed type. It cannot see a changed meaning.
+
+The `skew` job (`make skew`) finds some of that. It runs the last published build
+of protocol N-1 and the first one of N as runners of the new server. Each
+registers, does one AI job and takes one session from start to finish. The log
+names a build that it skips because it cannot exist: none was published before
+protocol 4, and in the change that raises the protocol there is none of N yet. Any
+other build that is missing fails the job. Look for the rest in review.
 
 When the test says that the snapshot is out of date, run `make compat` and commit
 the file. When it reports a break, `make compat` refuses to write. Do not edit
@@ -90,7 +98,9 @@ the file by hand to get past it.
 | Field removed or renamed, or its meaning changed | Yes, in two steps |
 
 To raise it, add one to `RunnerProtocol` and run `make compat`. It writes the
-file of the new protocol and deletes the one that is no longer supported.
+file of the new protocol and deletes the one that is no longer supported. Never
+raise it by more than one between two published builds: the runners in use would
+get no jobs, and the `skew` job fails.
 
 Several changes can share one raise as long as no build with the new number has
 been published. Until then you may delete the file of the new protocol and write

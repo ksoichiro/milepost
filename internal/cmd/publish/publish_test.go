@@ -214,9 +214,7 @@ func TestOldBuildsAreRemoved(t *testing.T) {
 	// Odd commits only, as not every commit has a build. 200 is newer than the
 	// commit of this run, whose history does not have it.
 	for i := 1; i < 2*keepCommits+2; i += 2 {
-		for _, suffix := range []string{".json", ".json.sig", "-linux-amd64.gz", "-darwin-arm64.gz"} {
-			s.files[commitNo(i)+suffix] = nil
-		}
+		addBuild(t, p, s, i, 2)
 	}
 	newer := commitNo(9999) + ".json"
 	s.files[newer], s.files["notes.txt"] = nil, nil
@@ -236,6 +234,129 @@ func TestOldBuildsAreRemoved(t *testing.T) {
 		if _, ok := s.files[name]; !ok {
 			t.Errorf("%s is gone", name)
 		}
+	}
+}
+
+// addBuild puts a build of the given protocol into the release.
+func addBuild(t *testing.T, p publisher, s *fakeStore, i, protocol int) {
+	t.Helper()
+	raw, err := json.Marshal(release.Manifest{Format: release.Format, Commit: commitNo(i), Sequence: i, Protocol: protocol})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.files[commitNo(i)+".json"], s.files[commitNo(i)+".json.sig"] = raw, release.Sign(raw, p.private...)
+	s.files["latest.json"], s.files["latest.json.sig"] = raw, release.Sign(raw, p.private...)
+	for _, platform := range release.Platforms {
+		s.files[release.BinaryName(commitNo(i), platform)] = nil
+	}
+}
+
+// The skew job needs the last build of the protocol before and the first one of
+// the current protocol, however old they are.
+func TestBuildsForSkewAreNotRemoved(t *testing.T) {
+	p, s := newPublisher(t)
+	n := keepCommits + 10
+	for i := 1; i < n; i++ {
+		protocol := 4
+		if i <= 5 {
+			protocol = 3
+		}
+		addBuild(t, p, s, i, protocol)
+	}
+	// Twice: the builds that stay must not push out others, or be lost later.
+	for _, i := range []int{n, n + 1} {
+		if err := p.publish(t.Context(), buildNo(i), historyTo(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 1; i <= n+1; i++ {
+		want := i == 5 || i == 6 || i > n+1-keepCommits
+		for _, suffix := range []string{".json", ".json.sig", "-linux-amd64.gz", "-darwin-arm64.gz"} {
+			if _, ok := s.files[commitNo(i)+suffix]; ok != want {
+				t.Errorf("build %d%s there = %v, want %v", i, suffix, ok, want)
+			}
+		}
+	}
+}
+
+func TestNothingIsRemovedWhenAManifestCannotBeRead(t *testing.T) {
+	p, s := newPublisher(t)
+	n := keepCommits + 2
+	for i := 1; i < n; i++ {
+		addBuild(t, p, s, i, 4)
+		s.files[commitNo(i)+".json.sig"] = []byte("bad\n")
+	}
+	if err := p.prune(t.Context(), historyTo(n), 4); err == nil {
+		t.Error("prune succeeded")
+	}
+	if _, ok := s.files[commitNo(1)+".json"]; !ok {
+		t.Error("a build is gone")
+	}
+}
+
+func TestSkewBuilds(t *testing.T) {
+	// protocols[i] is the protocol of build i+1.
+	tests := []struct {
+		name      string
+		protocols []int
+		protocol  int
+		change    func(*fakeStore)
+		want      []int
+		skipped   string
+		wantErr   string
+	}{
+		{name: "no build of the protocol before was ever published", protocols: []int{4, 4, 4}, protocol: 4,
+			want: []int{1}, skipped: "protocol 3"},
+		{name: "both", protocols: []int{4, 4, 5, 5, 5}, protocol: 5, want: []int{2, 3}},
+		{name: "the change that raises the protocol", protocols: []int{4, 4, 4}, protocol: 5,
+			want: []int{3}, skipped: "protocol 5"},
+		{name: "raised by two", protocols: []int{4, 4}, protocol: 6, wantErr: "protocol 5"},
+		{name: "no builds at all", protocol: 4, wantErr: "no build"},
+		{name: "the protocol before is gone", protocols: []int{5, 5}, protocol: 5, wantErr: "protocol 4"},
+		{name: "the current protocol is gone", protocols: []int{4, 5}, protocol: 5,
+			change:  func(s *fakeStore) { delete(s.files, commitNo(2)+".json") },
+			wantErr: "the newest build"},
+		{name: "a signature is gone", protocols: []int{4, 4}, protocol: 4,
+			change: func(s *fakeStore) { delete(s.files, commitNo(1)+".json.sig") }, wantErr: "not found"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, s := newPublisher(t)
+			var log bytes.Buffer
+			p.log = &log
+			for i, protocol := range tt.protocols {
+				addBuild(t, p, s, i+1, protocol)
+			}
+			// Published after the checkout of this run was made.
+			if len(tt.protocols) > 0 {
+				latest, sig := s.files["latest.json"], s.files["latest.json.sig"]
+				addBuild(t, p, s, 99, 9)
+				s.files["latest.json"], s.files["latest.json.sig"] = latest, sig
+			}
+			if tt.change != nil {
+				tt.change(s)
+			}
+			got, err := p.skewBuilds(t.Context(), tt.protocol, historyTo(10))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("skewBuilds() = %v, %v, want an error with %q", got, err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var sequences []int
+			for _, m := range got {
+				sequences = append(sequences, m.Sequence)
+			}
+			if !slices.Equal(sequences, tt.want) {
+				t.Errorf("builds = %v, want %v", sequences, tt.want)
+			}
+			if tt.skipped == "" && log.Len() > 0 || !strings.Contains(log.String(), tt.skipped) {
+				t.Errorf("log = %q, want the skip of %q", log.String(), tt.skipped)
+			}
+		})
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -106,6 +107,13 @@ func (m *machine) killHosts() {
 	}
 }
 
+// claudeStub answers the question for the version and the AI job refine.
+const claudeStub = `#!/bin/sh
+case "$*" in *--version*) echo '2.0.0 (Claude Code)'; exit ;; esac
+cat >/dev/null
+echo '{"type":"result","subtype":"success","is_error":false,"result":"{}","structured_output":{"title":"A clear title","body":"What to do."}}'
+`
+
 // api calls the server as the web UI does.
 type api struct {
 	t   *testing.T
@@ -161,33 +169,66 @@ func freeAddress(t *testing.T) string {
 	return l.Addr().String()
 }
 
-// A server that has neither claude nor git nor gh, and one runner that has
-// them, both as real processes.
+func buildMilepost(t *testing.T) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "milepost")
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "github.com/ksoichiro/milepost/cmd/milepost").CombinedOutput(); err != nil { //nolint:gosec // fixed arguments
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	return bin
+}
+
 func TestSessionOnARunnerEndToEnd(t *testing.T) {
 	// A runner tells its hosts apart by the start time ps prints.
 	if err := exec.Command("ps", "-p", "1").Run(); err != nil {
 		t.Skipf("this environment does not allow ps: %v", err)
 	}
-	git, err := exec.LookPath("git")
-	if err != nil {
+	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
-	bin := filepath.Join(t.TempDir(), "milepost")
-	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "github.com/ksoichiro/milepost/cmd/milepost").CombinedOutput(); err != nil { //nolint:gosec // fixed arguments
-		t.Fatalf("build: %v\n%s", err, out)
-	}
+	bin := buildMilepost(t)
+	testRunner(t, bin, bin)
+}
 
-	addr := freeAddress(t)
-	a := api{t, "http://" + addr}
-	server := newMachine(t, bin, t.TempDir(), "MILEPOST_LISTEN="+addr, "MILEPOST_URL="+a.url, "MILEPOST_TOKEN=secret",
-		"MILEPOST_REFINE_CLAUDE_PATH=/nonexistent/claude")
-	// The runner says that it has claude because of this file. Its sessions use
-	// the stub.
-	claude := filepath.Join(t.TempDir(), "claude")
-	if err := os.WriteFile(claude, []byte("#!/bin/sh\necho '2.0.0 (Claude Code)'\n"), 0o700); err != nil { //nolint:gosec // it has to be executable
+// Published builds as runners of today's server. `make skew` downloads them and
+// sets the variable. Nothing that is missing is skipped here, because the job in
+// CI would then pass without a test.
+func TestPublishedRunnersEndToEnd(t *testing.T) {
+	dir := os.Getenv("MILEPOST_SKEW_DIR")
+	if dir == "" {
+		t.Skip("MILEPOST_SKEW_DIR is not set, see `make skew`")
+	}
+	runners, err := filepath.Glob(filepath.Join(dir, "protocol-*", "milepost-"+runtime.GOOS+"-"+runtime.GOARCH))
+	if err != nil || len(runners) == 0 {
+		t.Fatalf("no published build for this platform in %s: %v", dir, err)
+	}
+	server := buildMilepost(t)
+	for _, runner := range runners {
+		t.Run(filepath.Base(filepath.Dir(runner)), func(t *testing.T) { testRunner(t, server, runner) })
+	}
+}
+
+// testRunner runs a server that has neither claude nor git nor gh, and one
+// runner that has them, both as real processes of the given binaries. The
+// runner registers, does an AI job, and takes a session from start to finish.
+func testRunner(t *testing.T, serverBin, runnerBin string) {
+	git, err := exec.LookPath("git")
+	if err != nil {
 		t.Fatal(err)
 	}
-	studio := newMachine(t, bin, filepath.Dir(git)+":/usr/bin:/bin", "MILEPOST_URL="+a.url, "MILEPOST_AGENT_STUB=1",
+	addr := freeAddress(t)
+	a := api{t, "http://" + addr}
+	server := newMachine(t, serverBin, t.TempDir(), "MILEPOST_LISTEN="+addr, "MILEPOST_URL="+a.url, "MILEPOST_TOKEN=secret",
+		"MILEPOST_REFINE_CLAUDE_PATH=/nonexistent/claude")
+	// The runner says that it has claude because of this file, and AI jobs run it.
+	// Its sessions use the stub.
+	claude := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(claude, []byte(claudeStub), 0o700); err != nil { //nolint:gosec // it has to be executable
+		t.Fatal(err)
+	}
+	studio := newMachine(t, runnerBin, filepath.Dir(git)+":/usr/bin:/bin", "MILEPOST_URL="+a.url, "MILEPOST_AGENT_STUB=1",
+		// Or a published build would replace itself by that of the server's commit.
+		"MILEPOST_RUNNER_AUTO_UPDATE=0",
 		"MILEPOST_REFINE_CLAUDE_PATH="+claude)
 
 	t.Cleanup(studio.killHosts)
@@ -219,6 +260,7 @@ func TestSessionOnARunnerEndToEnd(t *testing.T) {
 	server.must("", "project", "create", "ABC", "--name", "Name")
 	server.must("", "project", "update", "ABC", "--runner", "studio="+repo)
 	server.must("", "task", "create", "-p", "ABC", "work")
+	server.must("", "task", "create", "-p", "ABC", "vague")
 	a.must(http.MethodGet, "/agent-sessions/status", nil, &status)
 	if !status.Available {
 		t.Fatalf("with a listed runner: %+v", status)
@@ -229,6 +271,30 @@ func TestSessionOnARunnerEndToEnd(t *testing.T) {
 		a.must(http.MethodGet, "/runners", nil, &runners)
 		return slices.ContainsFunc(runners, func(r model.Runner) bool { return r.Name == "studio" && r.Status == model.RunnerOnline })
 	})
+	// The runner is the binary it should be.
+	var version struct {
+		Version  string
+		Protocol int
+	}
+	if err := json.Unmarshal([]byte(studio.must("", "version", "--json")), &version); err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(runners, func(r model.Runner) bool { return r.Name == "studio" })
+	if r := runners[i]; r.Version != version.Version || r.Protocol != version.Protocol {
+		t.Fatalf("the runner has version %q and protocol %d, want %+v", r.Version, r.Protocol, version)
+	}
+	t.Logf("runner: version %s, protocol %d. Server: protocol %d", version.Version, version.Protocol, model.RunnerProtocol)
+
+	a.must(http.MethodPost, "/tasks/ABC-2/refinements", map[string]any{}, nil)
+	var refined model.TaskDetail
+	waitFor(t, "end of the AI job", func() bool {
+		a.must(http.MethodGet, "/tasks/ABC-2", nil, &refined)
+		return len(refined.Refinements) == 1 && refined.Refinements[0].FinishedAt != nil
+	})
+	if r := refined.Refinements[0]; r.State != model.RefinementSucceeded || r.ProposedTitle == nil || *r.ProposedTitle != "A clear title" {
+		t.Fatalf("refinement = %+v", r)
+	}
+
 	a.must(http.MethodPost, "/tasks/ABC-1/agent-sessions", map[string]any{"prompt": "STUB-ASK please"}, nil)
 	task := func() (*model.TaskDetail, model.AgentSession) {
 		t.Helper()

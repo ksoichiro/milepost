@@ -5,6 +5,7 @@
 //	publish run -dir bin          sign and publish (the publish job)
 //	publish key                   print a new signing key (once, by the owner)
 //	publish check [-out DIR] [COMMIT]   download a build and verify it
+//	publish skew -server BIN -out DIR   download the builds that the skew job runs
 package main
 
 import (
@@ -32,10 +33,11 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: publish run|key|check")
+		return errors.New("usage: publish run|key|check|skew")
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	repo := fs.String("repo", defaultRepo, "GitHub repository")
+	base := func() string { return "https://github.com/" + *repo + "/releases/download/" + release.Tag + "/" }
 	switch args[0] {
 	case "run":
 		dir := fs.String("dir", "bin", "directory with the binaries milepost-<platform>")
@@ -73,8 +75,24 @@ func run(ctx context.Context, args []string) error {
 		if fs.NArg() > 0 {
 			commit = fs.Arg(0)
 		}
-		base := "https://github.com/" + *repo + "/releases/download/" + release.Tag + "/"
-		return check(ctx, base, commit, *out, release.PublicKeys(), os.Stdout)
+		return check(ctx, base(), commit, *out, release.PublicKeys(), os.Stdout)
+	case "skew":
+		server := fs.String("server", "", "milepost binary of the server, which says the current protocol")
+		out := fs.String("out", "", "directory for the builds, one directory each")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if *server == "" || *out == "" {
+			return errors.New("usage: publish skew -server BIN -out DIR")
+		}
+		return retry(os.Stdout, 10*time.Second, func() error {
+			store := &ghStore{repo: *repo}
+			if err := store.find(ctx); err != nil {
+				return err
+			}
+			p := publisher{store: store, public: release.PublicKeys(), log: os.Stdout}
+			return p.skew(ctx, base(), *server, *out)
+		})
 	}
 	return fmt.Errorf("unknown command %q", args[0])
 }

@@ -23,8 +23,8 @@ import (
 	"github.com/ksoichiro/milepost/internal/updater/release"
 )
 
-// keepCommits is how many builds stay. A release holds at most 1000 files, and
-// each build has four.
+// keepCommits is how many builds stay, besides those of generations. A release
+// holds at most 1000 files, and each build has four.
 const keepCommits = 150
 
 // store is the release on GitHub.
@@ -61,7 +61,7 @@ func (p publisher) publish(ctx context.Context, b build, history []string) error
 	if err := p.moveLatest(ctx, b.manifest.Sequence, raw, sig); err != nil {
 		return err
 	}
-	return p.prune(ctx, history)
+	return p.prune(ctx, history, b.manifest.Protocol)
 }
 
 // add uploads the files of the commit and returns its manifest and signature.
@@ -177,8 +177,8 @@ var commitFile = regexp.MustCompile(`^([0-9a-f]{40})[.-]`)
 
 // prune removes the builds that are older than the newest keepCommits. A commit
 // outside the history is newer than this run, or nothing this tool knows, and
-// stays.
-func (p publisher) prune(ctx context.Context, history []string) error {
+// stays. So do the builds that the skew job needs, whatever their age.
+func (p publisher) prune(ctx context.Context, history []string, protocol int) error {
 	names, err := p.store.list(ctx)
 	if err != nil {
 		return err
@@ -189,6 +189,7 @@ func (p publisher) prune(ctx context.Context, history []string) error {
 			files[m[1]] = append(files[m[1]], n)
 		}
 	}
+	var old []string
 	kept := 0
 	for _, commit := range history {
 		if len(files[commit]) == 0 {
@@ -196,6 +197,19 @@ func (p publisher) prune(ctx context.Context, history []string) error {
 		}
 		if kept < keepCommits {
 			kept++
+			continue
+		}
+		old = append(old, commit)
+	}
+	if len(old) == 0 {
+		return nil
+	}
+	previous, first, err := p.generations(ctx, withManifest(names, history), protocol)
+	if err != nil {
+		return err
+	}
+	for _, commit := range old {
+		if previous != nil && previous.Commit == commit || first != nil && first.Commit == commit {
 			continue
 		}
 		// The signature and the manifest go first, so that a build that is half
@@ -247,18 +261,10 @@ func describe(ctx context.Context, dir string) (build, []string, error) {
 		}
 		b.binaries[platform] = content
 	}
-	shallow, err := output(ctx, "git", "rev-parse", "--is-shallow-repository")
+	history, err := firstParents(ctx)
 	if err != nil {
 		return b, nil, err
 	}
-	if shallow != "false" {
-		return b, nil, errors.New("the checkout is shallow, so its commits cannot be counted (fetch-depth: 0)")
-	}
-	list, err := output(ctx, "git", "rev-list", "--first-parent", "HEAD")
-	if err != nil {
-		return b, nil, err
-	}
-	history := strings.Fields(list)
 	message, err := output(ctx, "git", "log", "-1", "--format=%B")
 	if err != nil {
 		return b, nil, err
@@ -333,17 +339,18 @@ type ghStore struct {
 	ids  map[string]string
 }
 
+func (s *ghStore) find(ctx context.Context) error {
+	id, err := output(ctx, "gh", "api", "repos/"+s.repo+"/releases/tags/"+release.Tag, "--jq", ".id")
+	if err == nil {
+		_, err = strconv.ParseInt(id, 10, 64)
+	}
+	s.id = id
+	return err
+}
+
 // open finds the release, or creates it on the first run.
 func (s *ghStore) open(ctx context.Context) error {
-	find := func() error {
-		id, err := output(ctx, "gh", "api", "repos/"+s.repo+"/releases/tags/"+release.Tag, "--jq", ".id")
-		if err == nil {
-			_, err = strconv.ParseInt(id, 10, 64)
-		}
-		s.id = id
-		return err
-	}
-	if find() == nil {
+	if s.find(ctx) == nil {
 		return nil
 	}
 	// When the release was there and only the request failed, this fails too.
@@ -352,7 +359,7 @@ func (s *ghStore) open(ctx context.Context) error {
 		"--notes", "Signed builds of main, for the update of a milepost server and its runners. Not a version to install by hand."); err != nil {
 		return err
 	}
-	return find()
+	return s.find(ctx)
 }
 
 func (s *ghStore) list(ctx context.Context) ([]string, error) {
