@@ -425,7 +425,8 @@ func (r *run) waitHealth(ctx context.Context, ok func(string) bool) error {
 			// The service manager starts a server that died again, and that one
 			// migrates again, so a new process ID means the migration does not work.
 			if migrating != 0 && pid != migrating {
-				return fmt.Errorf("the server stopped during a migration: %w", last)
+				r.logf("the last health check: %v", last)
+				return errors.New("the server stopped during a migration, the log has its last lines")
 			}
 			if migrating == 0 {
 				r.logf("the server is migrating the database, waiting for it to finish")
@@ -435,7 +436,8 @@ func (r *run) waitHealth(ctx context.Context, ok func(string) bool) error {
 		}
 		if known {
 			if pid, ok := c.Service.PID(ctx, r.sh); ok && (pid == 0 || pid != first) {
-				return fmt.Errorf("the server stopped while it was starting: %w", last)
+				r.logf("the last health check: %v", last)
+				return errors.New("the server stopped while it was starting, the log has its last lines")
 			}
 		}
 		if time.Now().After(deadline) {

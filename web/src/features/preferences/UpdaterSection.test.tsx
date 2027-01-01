@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { expect, test, vi } from "vitest";
@@ -245,6 +245,31 @@ test.each([
   });
   renderWithProviders(<UpdaterSection />);
   expect(await screen.findByText(/has not picked it up/)).toHaveTextContent(want);
+});
+
+// Every poll brings the same answer while nothing picks the request up, so no
+// render comes from there.
+test("the hint appears on a page that stays open", async () => {
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "Date"],
+    shouldAdvanceTime: true,
+  });
+  try {
+    updater({
+      requested: {
+        sha: latest,
+        requested_by: "owner",
+        requested_at: new Date().toISOString(),
+      },
+    });
+    renderWithProviders(<UpdaterSection />);
+    await screen.findByRole("status");
+    expect(screen.queryByText(/has not picked it up/)).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(21_000));
+    expect(screen.getByText(/has not picked it up/)).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 // The page offers the reload when the health endpoint has a new version.

@@ -338,6 +338,10 @@ func TestRunRollsBackAtOnceWhenTheServerDies(t *testing.T) {
 	}
 	if st := ReadStatus(cfg.StateDir); st.State != StateRolledBack || !strings.Contains(st.Message, "stopped while it was starting") {
 		t.Errorf("status = %+v", st)
+	} else if strings.Contains(st.Message, "connection refused") {
+		// The health check only failed because the server had stopped. In the
+		// message it would hide the sentence that says what happened.
+		t.Errorf("the message has the health check in it: %q", st.Message)
 	}
 	if f.has("journalctl --user -u milepost.service") < 0 {
 		t.Error("the server's log lines are missing")

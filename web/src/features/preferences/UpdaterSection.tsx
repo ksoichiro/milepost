@@ -28,15 +28,30 @@ const workLabels: Record<string, string> = {
 
 // Both service managers start the updater within seconds, so a request older
 // than this means that nothing looks for it.
-function waitedLong(requestedAt: string): boolean {
-  return Date.now() - new Date(requestedAt).getTime() > 20_000;
-}
+const pickUpMs = 20_000;
 
 const pickUpHints: Record<string, string> = {
   launchd: "Check that its launchd agent is running (launchctl list | grep updater).",
   systemd:
     "Check on the server that systemctl --user status milepost-updater.path says active, and read journalctl --user -u milepost-updater.",
 };
+
+// Polls that bring the same answer do not render the page again, so the hint
+// needs a timer of its own to appear.
+function PickUpHint({ requestedAt, manager }: { requestedAt: string; manager: string }) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const left = new Date(requestedAt).getTime() + pickUpMs - Date.now();
+    const timer = setTimeout(() => setLate(true), Math.max(0, left));
+    return () => clearTimeout(timer);
+  }, [requestedAt]);
+  if (!late) return null;
+  return (
+    <span className={styles.hint}>
+      The updater has not picked it up yet. {pickUpHints[manager]}
+    </span>
+  );
+}
 
 type Build = components["schemas"]["UpdaterBuild"];
 
@@ -189,7 +204,7 @@ export function UpdaterSection() {
       </div>
       <div className={panel.panel}>
         <div
-          className={panel.statusRow}
+          className={failedState ? `${panel.statusRow} ${panel.statusFailed}` : panel.statusRow}
           role={failedState ? "alert" : "status"}
           aria-busy={running}
         >
@@ -204,10 +219,12 @@ export function UpdaterSection() {
             <span role="alert" className={styles.error}>
               {errorMessage(check.error)}
             </span>
-          ) : !stateRunning && requested !== undefined && waitedLong(requested.requested_at) ? (
-            <span className={styles.hint}>
-              The updater has not picked it up yet. {pickUpHints[info.service_manager]}
-            </span>
+          ) : !stateRunning && requested !== undefined ? (
+            <PickUpHint
+              key={requested.requested_at}
+              requestedAt={requested.requested_at}
+              manager={info.service_manager}
+            />
           ) : check.isSuccess && !running ? (
             <span data-testid="update-check-result">
               {check.data.changed
