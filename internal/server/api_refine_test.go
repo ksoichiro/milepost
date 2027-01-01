@@ -3,6 +3,7 @@ package server_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/refine"
 	"github.com/ksoichiro/milepost/internal/server"
+	"github.com/ksoichiro/milepost/internal/store"
 	"github.com/ksoichiro/milepost/internal/store/storetest"
 )
 
@@ -91,6 +93,12 @@ func (b *syncBuffer) String() string {
 // last-in first: the manager closes before the server and the store.
 func newRefineServer(t *testing.T, g *gateRunner, claudePath, reason string) *client.Client {
 	t.Helper()
+	url, _ := refineServerURL(t, g, claudePath, reason)
+	return client.New(url, "tester", "").WithHTTPClient(testHTTPClient(t))
+}
+
+func refineServerURL(t *testing.T, g *gateRunner, claudePath, reason string) (string, *store.Store) {
+	t.Helper()
 	captureLogs(t)
 	st, err := storetest.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
@@ -101,7 +109,7 @@ func newRefineServer(t *testing.T, g *gateRunner, claudePath, reason string) *cl
 	ts := httptest.NewServer(server.New(st, server.Options{Version: "test", Refine: m}))
 	t.Cleanup(ts.Close)
 	t.Cleanup(m.Close)
-	return client.New(ts.URL, "tester", "").WithHTTPClient(testHTTPClient(t))
+	return ts.URL, st
 }
 
 func seedTask(t *testing.T, c *client.Client, repoPath string) string {
@@ -555,4 +563,38 @@ func TestStopRefinementOverHTTP(t *testing.T) {
 		t.Errorf("start after stop: %v", err)
 	}
 	waitStarted(t, g)
+}
+
+func TestRefineStatusTakesAProject(t *testing.T) {
+	t.Parallel()
+	url, s := refineServerURL(t, newGateRunner(), "", "claude not found")
+	c := client.New(url, "tester", "").WithHTTPClient(testHTTPClient(t))
+	ctx := context.Background()
+	seedTask(t, c, "")
+	if _, err := s.AddRunner(ctx, "studio"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetProjectRunners(ctx, "owner", "RF", []model.ProjectRunnerInput{{Runner: "studio", RepoPath: "/x"}}); err != nil {
+		t.Fatal(err)
+	}
+	get := func(query string) (int, model.RefineStatus) {
+		t.Helper()
+		resp, err := testHTTPClient(t).Get(url + "/api/v1/refine/status" + query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var out model.RefineStatus
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+	if code, st := get("?project=RF"); code != http.StatusOK || !st.Available || !st.RunnerList {
+		t.Errorf("project: %d %+v", code, st)
+	}
+	if code, st := get(""); code != http.StatusOK || st.Available {
+		t.Errorf("server: %d %+v", code, st)
+	}
+	if code, _ := get("?project=NONE"); code != http.StatusNotFound {
+		t.Errorf("unknown project: %d", code)
+	}
 }
