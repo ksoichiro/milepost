@@ -9,7 +9,9 @@ import (
 // publicKeys are the keys a build may be signed with, in base64. The private
 // ones are secrets of the GitHub environment `builds`. How to create and change
 // them: deploy/README.md, "Signed builds".
-var publicKeys = []string{}
+var publicKeys = []string{
+	"diHTNooejt5a0wo4DFi1J4lWonE4cW6v+KPnX6q0/Zg=",
+}
 
 // PublicKeys returns the keys this binary trusts.
 func PublicKeys() []ed25519.PublicKey {
