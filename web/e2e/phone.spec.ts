@@ -186,6 +186,27 @@ test("phone: the detail header stays below the top bar while scrolling", async (
   await expectHeaderPinned(page, topbar!.height);
 });
 
+test("phone: every action of the detail header is on screen and Move opens", async ({ page }) => {
+  await openProject(page);
+  await page.goto("/p/MOD/tasks/MOD-2?tab=detail");
+  const names = ["Back", "Start agent", "Refine", "Copy ID", "Move"];
+  const width = page.viewportSize()!.width;
+  for (const name of names) {
+    const button = page.getByRole("button", { name, exact: true });
+    // Polled because Start agent appears only once the agent status has loaded,
+    // which moves the buttons after it.
+    await expect
+      .poll(async () => {
+        const box = await button.boundingBox();
+        return box !== null && box.x >= 0 && box.x + box.width <= width;
+      })
+      .toBe(true);
+  }
+
+  await page.getByRole("button", { name: "Move", exact: true }).click({ timeout: 5000 });
+  await expect(page.getByRole("dialog", { name: /^Move/ })).toBeVisible();
+});
+
 test("phone: the Ask tab has no page scroll, only the timeline scrolls", async ({ page }) => {
   await openProject(page);
   await rows(page).first().click();
