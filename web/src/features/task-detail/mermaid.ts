@@ -29,9 +29,9 @@ export function renderMermaid(source: string, mode: DiagramMode): Promise<string
         // shown as an image as well (svgImageUrl), so even markup that gets
         // through never runs.
         securityLevel: "strict",
-        // Plain SVG text: an image cannot show the HTML labels drawn in a
+        // Labels are plain SVG text because no HTML label plugin is registered.
+        // Keep it that way: an image cannot show labels drawn in a
         // foreignObject with the page's fonts.
-        htmlLabels: false,
         suppressErrorRendering: true,
         theme: mode === "dark" ? "dark" : "default",
         darkMode: mode === "dark",

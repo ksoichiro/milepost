@@ -25,3 +25,8 @@ updates:
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
+      # Vitest 5.1.2 cannot read jsdom 31.3.0 Blob bytes (vitest-dev/vitest#12288).
+      # Remove this once a Vitest release with the fix is in use.
+      - dependency-name: jsdom
+        versions:
+          - ">=31.3.0"
