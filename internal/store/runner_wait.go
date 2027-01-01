@@ -52,7 +52,7 @@ func choiceOfTx(tx *sql.Tx, runners map[string]*runnerRow, projectID, pinnedID, 
 
 // jobChoiceTx says where the waiting job j would run now.
 func jobChoiceTx(tx *sql.Tx, runners map[string]*runnerRow, j *runnerJobRow) (model.RunnerChoice, error) {
-	if j.kind != model.RunnerJobRepoCreate {
+	if j.kind != model.RunnerJobRepoCreate || j.pinnedID != "" {
 		return choiceOfTx(tx, runners, j.projectID, j.pinnedID, j.tool, j.needsPath, j.minProtocol())
 	}
 	list, err := repoCreateListTx(tx)

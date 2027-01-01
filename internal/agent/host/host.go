@@ -269,9 +269,15 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	if h.remote && info.Worktree == "" {
-		// A chat that belongs to no project. Without a directory of its own the
-		// agent would run in the runner's.
+		// A chat without a repository. Without a directory of its own the agent
+		// would run in the runner's. One of a project gets its own, which keeps
+		// what an approved command leaves there away from other projects. It is
+		// named after the session and not the project, because the chat can move
+		// to another project and claude resumes only in the same directory.
 		info.Worktree = filepath.Join(cfg.SpoolDir, "help-chat")
+		if info.ProjectPrefix != "" {
+			info.Worktree = filepath.Join(cfg.SpoolDir, "ask-chat", cfg.SessionID)
+		}
 		if err := os.MkdirAll(info.Worktree, 0o700); err != nil {
 			return fmt.Errorf("make the directory of the chat: %w", err)
 		}

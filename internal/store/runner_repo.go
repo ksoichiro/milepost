@@ -87,6 +87,17 @@ func repoCreateListTx(tx *sql.Tx) ([]projectRunnerRow, error) {
 // the job waits. When it ends, finishRunnerJobTx records the path, so neither a
 // restart of the server nor a caller that has gone loses it.
 func (s *Store) StartRunnerRepository(ctx context.Context, actor, prefix, cloneURL string) (*model.RunnerJob, error) {
+	return s.startRepository(ctx, actor, prefix, cloneURL, "")
+}
+
+// StartRepositoryOnRunner asks one runner for a new local repository. Neither
+// the default list nor the server's own machine takes its place, so it never
+// returns nil without an error.
+func (s *Store) StartRepositoryOnRunner(ctx context.Context, actor, prefix, runnerID string) (*model.RunnerJob, error) {
+	return s.startRepository(ctx, actor, prefix, "", runnerID)
+}
+
+func (s *Store) startRepository(ctx context.Context, actor, prefix, cloneURL, pinnedID string) (*model.RunnerJob, error) {
 	var out *model.RunnerJob
 	err := s.withRunnerTx(ctx, func(tx *sql.Tx) error {
 		p, err := projectByPrefix(tx, prefix)
@@ -108,7 +119,7 @@ func (s *Store) StartRunnerRepository(ctx context.Context, actor, prefix, cloneU
 		if err != nil {
 			return fmt.Errorf("list project runners: %w", err)
 		}
-		if len(listed) > 0 {
+		if len(listed) > 0 && pinnedID == "" {
 			// Only local is left: any other runner has a path.
 			return nil
 		}
@@ -116,9 +127,12 @@ func (s *Store) StartRunnerRepository(ctx context.Context, actor, prefix, cloneU
 		if err != nil {
 			return err
 		}
-		list, err := runnerListTx(tx, "")
-		if err != nil {
-			return err
+		list, of := []projectRunnerRow{{runnerID: pinnedID}}, "this Ask chat"
+		if pinnedID == "" {
+			of = runnerListOwner("")
+			if list, err = runnerListTx(tx, ""); err != nil {
+				return err
+			}
 		}
 		// The server makes a repository without the worker of its own machine, so
 		// local is always ready: only a runner before it that is online comes first.
@@ -127,7 +141,7 @@ func (s *Store) StartRunnerRepository(ctx context.Context, actor, prefix, cloneU
 			list = list[:local]
 		}
 		kind := model.RunnerJobKinds[model.RunnerJobRepoCreate]
-		c := chooseRunner(list, runners, kind.Tool, kind.NeedsPath, kind.MinProtocol, runnerListOwner(""))
+		c := chooseRunner(list, runners, kind.Tool, kind.NeedsPath, kind.MinProtocol, of)
 		switch {
 		case local >= 0 && !c.Online:
 			return nil
@@ -135,7 +149,7 @@ func (s *Store) StartRunnerRepository(ctx context.Context, actor, prefix, cloneU
 			return fmt.Errorf("%w: %s", ErrInvalid, c.Reason)
 		}
 		row, _, err := s.enqueueRunnerJobTx(tx, model.RunnerJobSpec{
-			Key: model.RunnerJobRepoCreate + "/" + p.ID + "/" + ulid.Make().String(), Kind: model.RunnerJobRepoCreate, ProjectID: p.ID,
+			Key: model.RunnerJobRepoCreate + "/" + p.ID + "/" + ulid.Make().String(), Kind: model.RunnerJobRepoCreate, ProjectID: p.ID, PinnedRunnerID: pinnedID,
 			Payload: repoCreatePayload{Actor: actor, RepoCreate: model.RepoCreate{Prefix: p.Prefix, Name: p.Name,
 				Description: p.Description, CloneURL: cloneURL, Owner: repoOwner(p.ID, cloneURL)}},
 		})

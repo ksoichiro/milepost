@@ -265,7 +265,7 @@ func (m *Manager) StartHelpChat(ctx context.Context, actor string, in ChatInput)
 	if err := checkBackendChoices(StartInput{Backend: in.Backend, Model: in.Model, Effort: in.Effort}); err != nil {
 		return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 	}
-	runnerID, err := m.chatRunner(ctx, "", cmp.Or(in.Backend, model.AgentBackendClaude))
+	runnerID, err := m.chatRunner(ctx, nil, cmp.Or(in.Backend, model.AgentBackendClaude))
 	if err != nil {
 		return nil, err
 	}
@@ -350,7 +350,7 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 	if err != nil {
 		return nil, err
 	}
-	runnerID, err := m.chatRunner(ctx, p.ID, cmp.Or(in.Backend, model.AgentBackendClaude))
+	runnerID, err := m.chatRunner(ctx, p, cmp.Or(in.Backend, model.AgentBackendClaude))
 	if err != nil {
 		return nil, err
 	}

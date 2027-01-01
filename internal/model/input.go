@@ -58,6 +58,36 @@ type CreateRepositoryInput struct {
 	URL string `json:"url,omitempty" required:"false"`
 }
 
+// LaunchProjectInput is the request body for launching a project. An agent on
+// a runner may send it, so it has no other setting of a project: some of them
+// run commands.
+type LaunchProjectInput struct {
+	Prefix      string `json:"prefix"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty" required:"false"`
+	// RefineLanguage is empty for the server default.
+	RefineLanguage string `json:"refine_language,omitempty" required:"false"`
+}
+
+// The steps of a project launch that can fail after the project was created.
+const (
+	LaunchStepRepository = "repository"
+	LaunchStepAutoStart  = "auto_start"
+)
+
+// ProjectLaunch is how far the launch of a project got. Without Incomplete and
+// without a repo_creation in the project everything is done.
+type ProjectLaunch struct {
+	Project    *Project          `json:"project"`
+	Incomplete *LaunchIncomplete `json:"incomplete,omitempty" required:"false" doc:"The step that failed after the project was created"`
+}
+
+// LaunchIncomplete names the step that failed. The ones after it were not tried.
+type LaunchIncomplete struct {
+	Step   string `json:"step" enum:"repository,auto_start"`
+	Reason string `json:"reason"`
+}
+
 // UpdateProjectInput is the request body for updating a project.
 type UpdateProjectInput struct {
 	Prefix      *string `json:"prefix,omitempty"`

@@ -347,13 +347,22 @@ func (m *Manager) resumeStart(ctx context.Context, job *model.AgentJob) error {
 }
 
 // chatRunner returns the runner a new chat of a project runs on, or by the
-// default list one that belongs to no project. The owner waits for the answer,
-// so a chat does not wait for a runner.
-func (m *Manager) chatRunner(ctx context.Context, projectID, tool string) (string, error) {
+// default list one that belongs to no project (p is nil). A project with
+// neither a runner list nor a repository, such as the inbox, follows the default
+// list too: nothing ties its chats to the server. The owner waits for the
+// answer, so a chat does not wait for a runner.
+func (m *Manager) chatRunner(ctx context.Context, p *model.Project, tool string) (string, error) {
 	if !m.cfg.RemoteSessions {
 		return model.LocalRunnerID, nil
 	}
+	projectID := ""
+	if p != nil {
+		projectID = p.ID
+	}
 	c, err := m.st.ChooseRunner(ctx, projectID, tool, model.RunnerJobSessionLaunch)
+	if err == nil && !c.Queued && p != nil && (p.RepoPath == nil || *p.RepoPath == "") {
+		c, err = m.st.ChooseRunner(ctx, "", tool, model.RunnerJobSessionLaunch)
+	}
 	switch {
 	case err != nil:
 		return "", err

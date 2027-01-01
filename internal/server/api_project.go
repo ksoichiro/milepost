@@ -228,7 +228,15 @@ func (s *server) createRepository(ctx context.Context, actor, prefix, url string
 			return nil, mapErr(err)
 		}
 	}
-	job, err := s.st.StartRunnerRepository(ctx, actor, prefix, url)
+	var job *model.RunnerJob
+	var err error
+	if sess, ok := ctx.Value(runnerSessionKey{}).(store.RunnerSession); ok {
+		// The project has to list the runner of the chat that asks, or the chat
+		// could not go on in it. A session never sends a URL.
+		job, err = s.st.StartRepositoryOnRunner(ctx, actor, prefix, sess.RunnerID)
+	} else {
+		job, err = s.st.StartRunnerRepository(ctx, actor, prefix, url)
+	}
 	if err != nil {
 		return nil, mapErr(err)
 	}

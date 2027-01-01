@@ -293,3 +293,42 @@ func TestRunnerRepositoryAfterTheSettingsChanged(t *testing.T) {
 		t.Fatalf("creation = %+v for a project with a repository", c)
 	}
 }
+
+// A repository for an Ask chat is made by the runner of the chat, whatever the
+// default list says.
+func TestStartRepositoryOnANamedRunner(t *testing.T) {
+	e := newRepoEnv(t)
+	first, id := e.online("first"), e.online("studio")
+	e.defaults("local", "first")
+	start := func() *model.RunnerJob {
+		j, err := e.s.StartRepositoryOnRunner(e.ctx, "alice", "RUN", id)
+		e.must(err)
+		return j
+	}
+	j := start()
+	if j == nil || j.PinnedRunner != "studio" || j.Wait == nil || j.Wait.Runner != "studio" || j.Wait.Reason != "" {
+		t.Fatalf("job = %+v, want one pinned to studio", j)
+	}
+	e.t = e.t.Add(time.Hour)
+	if c := e.creation(); c == nil || c.Runner != "studio" || c.Wait == nil || !strings.Contains(c.Wait.Reason, "studio is offline") {
+		t.Fatalf("creation = %+v, want it to wait for studio", c)
+	}
+	e.beat(first)
+	e.beat(id)
+	if got := e.claim(first); got != nil {
+		t.Fatalf("first took %+v", got)
+	}
+	e.reportPath(id, e.mustClaim(id), "/work/run")
+	list, err := e.s.ProjectRunners(e.ctx, "RUN")
+	e.must(err)
+	if len(list) != 1 || list[0].Name != "studio" {
+		t.Fatalf("runners = %+v, want studio alone", list)
+	}
+
+	poor := e.add("poor")
+	e.beatWith(poor, model.RunnerHeartbeat{Capabilities: model.RunnerCapabilities{Tools: map[string]model.RunnerTool{"claude": {Found: true}}}})
+	_, err = e.s.CreateProject(e.ctx, "test", model.CreateProjectInput{Prefix: "NEW", Name: "New"})
+	e.must(err)
+	_, err = e.s.StartRepositoryOnRunner(e.ctx, "alice", "NEW", poor)
+	e.wantErr(err, ErrInvalid, "has git")
+}

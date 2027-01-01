@@ -85,6 +85,12 @@ Git and `gh` work that belongs to them. The reasoning is in section 8 of
   list the runner. It can also create tasks in the Inbox. Project settings,
   deleting tasks, starting other sessions, merging through milepost, runner
   management and `/mcp` are closed to it.
+- The token of an Ask chat can also create a project with an empty repository on
+  the chat's own runner, with Refine auto start and Agent auto start on, and move
+  the task of the chat there. It can set only the prefix, name, description and
+  language of that project. The agent is told to ask you first, but the server
+  cannot check that it did. Sessions that start on their own in such a project
+  run on that runner, not on the server machine.
 - The session token limits the milepost API, not the agent. An agent runs as the
   runner's OS user, so it can use what that user can, such as a signed-in `gh`,
   and can read the runner token. Do not keep the server token on a runner, because

@@ -297,7 +297,8 @@ func (h *HostSet) RemoveOldFiles(cutoff time.Time) error {
 			id, rest, _ := strings.Cut(e.Name(), ".")
 			return id, e.Type().IsRegular() && slices.Contains(sessionFileSuffixes, "."+rest)
 		}),
-		add(filepath.Join(h.Files, "plugin"), func(e os.DirEntry) (string, bool) { return e.Name(), e.IsDir() }))
+		add(filepath.Join(h.Files, "plugin"), func(e os.DirEntry) (string, bool) { return e.Name(), e.IsDir() }),
+		add(filepath.Join(h.Files, "ask-chat"), func(e os.DirEntry) (string, bool) { return e.Name(), e.IsDir() }))
 	if err != nil {
 		return err
 	}

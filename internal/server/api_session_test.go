@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -254,14 +255,214 @@ func TestSessionTokenRefusals(t *testing.T) {
 		{"another session in the header", "GET", "/api/v1/projects", "", []string{"X-Milepost-Agent", "other"}, 403, "another session"},
 		{"escaped path", "GET", "/api/v1/projects/RUN%2Flabels", "", nil, 403, "not open"},
 		{"new project", "POST", "/api/v1/projects", `{"prefix":"NEW","name":"New"}`, nil, 403, "cannot create projects"},
+		{"launch a project", "POST", "/api/v1/project-launches", `{"prefix":"NEW","name":"New"}`, nil, 403, "cannot create projects"},
 		{"delete a task", "DELETE", "/api/v1/tasks/RUN-1", "", nil, 403, "cannot delete tasks"},
 		{"task in the Inbox", "POST", "/api/v1/projects/INB/tasks", `{"title":"idea"}`, nil, 201, ""},
 		{"change a task in the Inbox", "PATCH", "/api/v1/tasks/INB-1", `{"title":"other"}`, nil, 403, "does not list"},
+		{"move a task out of the Inbox", "POST", "/api/v1/tasks/INB-1/project", `{"project":"RUN"}`, nil, 403, "does not list"},
 		{"move to another project", "POST", "/api/v1/tasks/RUN-1/project", `{"project":"OTH"}`, nil, 403, "does not list"},
 	} {
 		if code, detail := e.do(tc.method, tc.path, tc.body, tc.header...); code != tc.code || !strings.Contains(detail, tc.detail) {
 			t.Errorf("%s: %d %q, want %d %q", tc.name, code, detail, tc.code, tc.detail)
 		}
+	}
+}
+
+// asChat makes the token of e that of an Ask chat on the runner. An empty task
+// makes a chat about the project alone.
+func (e *sessionEnv) asChat(project, task string) {
+	e.Helper()
+	a, err := e.st.CreateAgentChat(e.Context(), "owner", project, model.NewAgentChat{Prompt: "an idea", Task: task, ConversationID: "c-chat-" + project + task})
+	e.must(err)
+	e.sid = a.ID
+	e.token, err = e.st.IssueSessionToken(e.Context(), a.ID, e.runnerID)
+	e.must(err)
+}
+
+// withInbox adds the Inbox with one idea, INB-1, and another task, INB-2.
+func (e *sessionEnv) withInbox() {
+	e.Helper()
+	inbox := true
+	_, err := e.st.CreateProject(e.Context(), "owner", model.CreateProjectInput{Prefix: "INB", Name: "Inbox"})
+	e.must(err)
+	_, err = e.st.UpdateProject(e.Context(), "owner", "INB", model.UpdateProjectInput{Inbox: &inbox})
+	e.must(err)
+	for _, title := range []string{"idea", "other idea"} {
+		_, err = e.st.CreateTask(e.Context(), "owner", "INB", model.CreateTaskInput{Title: title})
+		e.must(err)
+	}
+}
+
+// gitOnline makes the runner one that can make a repository.
+func (e *sessionEnv) gitOnline() {
+	e.Helper()
+	_, err := e.st.HeartbeatRunner(e.Context(), e.runnerID, model.RunnerHeartbeat{InstanceID: "i1", Starting: true, Protocol: model.RunnerProtocol,
+		Capabilities: model.RunnerCapabilities{Tools: map[string]model.RunnerTool{"git": {Found: true}}}})
+	e.must(err)
+}
+
+// answerRepo is the runner making one repository. The result is what it reports.
+func (e *sessionEnv) answerRepo(result string) {
+	done := make(chan struct{})
+	// The context of the test ends before its cleanups, so this never hangs when
+	// no repository is asked for.
+	e.Cleanup(func() { <-done })
+	go func() {
+		defer close(done)
+		for e.Context().Err() == nil {
+			got, err := e.st.ClaimRunnerJobs(e.Context(), e.runnerID, model.RunnerClaimRequest{InstanceID: "i1", Class: model.RunnerClassOps, Slots: 1})
+			if err != nil {
+				if e.Context().Err() == nil {
+					e.Error(err)
+				}
+				return
+			}
+			for _, j := range got.Jobs {
+				if j.Kind != model.RunnerJobRepoCreate {
+					continue
+				}
+				if err := e.st.ReportRunnerJob(e.Context(), e.runnerID, j.ID, model.RunnerJobReport{ClaimToken: j.ClaimToken,
+					Outcome: model.RunnerOutcomeSuccess, Result: json.RawMessage(result)}); err != nil {
+					e.Error(err)
+				}
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+}
+
+func (e *sessionEnv) mcp() *mcp.ClientSession {
+	e.Helper()
+	ts := httptest.NewServer(e.h)
+	e.Cleanup(ts.Close)
+	c := client.New(ts.URL, "tester", e.token).WithHTTPClient(ts.Client()).WithAgent(e.sid)
+	t1, t2 := mcp.NewInMemoryTransports()
+	ss, err := milepostmcp.NewServer(c, "test").Connect(e.Context(), t1, nil)
+	e.must(err)
+	e.Cleanup(func() { _ = ss.Close() })
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(e.Context(), t2, nil)
+	e.must(err)
+	e.Cleanup(func() { _ = cs.Close() })
+	return cs
+}
+
+// An idea in the Inbox becomes a project from its Ask chat on a runner, with
+// the tools the chat's instructions name.
+func TestAskChatOnARunnerLaunchesAProject(t *testing.T) {
+	t.Parallel()
+	e := newSessionEnv(t)
+	e.withInbox()
+	e.gitOnline()
+	// The default list does not name the chat's runner.
+	_, err := e.st.SetDefaultRunners(t.Context(), "owner", []string{"local"})
+	e.must(err)
+	e.asChat("INB", "INB-1")
+	cs := e.mcp()
+	tool := func(name string, args map[string]any) string {
+		t.Helper()
+		res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
+		e.must(err)
+		text := res.Content[0].(*mcp.TextContent).Text
+		if res.IsError {
+			t.Fatalf("%s: %s", name, text)
+		}
+		return text
+	}
+
+	e.answerRepo(`{"output":"/repos/new"}`)
+	out := tool("create_project", map[string]any{"prefix": "NEW", "name": "New", "description": "An idea", "refine_language": "Japanese"})
+	if !strings.Contains(out, "/repos/new on the runner studio") || !strings.Contains(out, "auto start are on") {
+		t.Errorf("create_project: %s", out)
+	}
+	p, err := e.st.GetProject(t.Context(), "NEW")
+	e.must(err)
+	if !p.RefineAutoStart || !p.AgentAutoStart || p.RepoPath != nil || p.Integration != model.IntegrationLocalMerge ||
+		p.Description != "An idea" || p.RefineLanguage == nil || *p.RefineLanguage != "Japanese" {
+		t.Errorf("project = %+v", p)
+	}
+	list, err := e.st.ProjectRunners(t.Context(), "NEW")
+	e.must(err)
+	if len(list) != 1 || list[0].Name != "studio" {
+		t.Errorf("runners = %+v, want studio alone", list)
+	}
+
+	tool("move_task_to_project", map[string]any{"id": "INB-1", "project": "NEW"})
+	tool("create_task", map[string]any{"project": "NEW", "title": "Build the PoC", "parent": "NEW-1", "status": "Todo"})
+	tool("update_task", map[string]any{"id": "NEW-1", "summary": "Launched as NEW: PoC in NEW-2"})
+	tool("add_comment", map[string]any{"id": "NEW-1", "body": "Created the project"})
+
+	for _, tc := range []struct{ name, method, path, body, detail string }{
+		{"settings of the new project", "PATCH", "/api/v1/projects/NEW", `{"name":"Other"}`, "cannot change project settings"},
+		{"settings of another project", "PATCH", "/api/v1/projects/OTH", `{"agent_auto_start":true}`, "cannot change project settings"},
+		{"plain project", "POST", "/api/v1/projects", `{"prefix":"TWO","name":"Two"}`, "cannot create projects"},
+		{"repository of another project", "POST", "/api/v1/projects/INB/repository", `{}`, "cannot create repositories"},
+		{"another task of the Inbox", "POST", "/api/v1/tasks/INB-2/project", `{"project":"NEW"}`, "does not list"},
+	} {
+		if code, detail := e.do(tc.method, tc.path, tc.body); code != http.StatusForbidden || !strings.Contains(detail, tc.detail) {
+			t.Errorf("%s: %d %q, want 403 %q", tc.name, code, detail, tc.detail)
+		}
+	}
+}
+
+func TestAskChatOnARunnerMovesItsTaskOnlyToAProjectOfTheRunner(t *testing.T) {
+	t.Parallel()
+	e := newSessionEnv(t)
+	e.withInbox()
+	e.asChat("INB", "INB-1")
+	if code, detail := e.do("POST", "/api/v1/tasks/INB-1/project", `{"project":"OTH"}`); code != http.StatusForbidden || !strings.Contains(detail, "does not list") {
+		t.Errorf("to a project that does not list the runner: %d %q", code, detail)
+	}
+	if code, detail := e.do("POST", "/api/v1/tasks/INB-1/project", `{"project":"RUN"}`); code != http.StatusOK {
+		t.Errorf("to a project that lists the runner: %d %q", code, detail)
+	}
+}
+
+// What a launch cannot finish is named, and nothing else is opened by it.
+func TestProjectLaunchFromARunner(t *testing.T) {
+	t.Parallel()
+	e := newSessionEnv(t)
+	e.gitOnline()
+	e.asChat("RUN", "")
+	launch := func(body string) (int, model.ProjectLaunch) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/project-launches", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+e.token)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		e.h.ServeHTTP(w, req)
+		var out model.ProjectLaunch
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	if code, _ := launch(`{"prefix":"RUN","name":"Again"}`); code != http.StatusConflict {
+		t.Errorf("a prefix in use: %d, want 409", code)
+	}
+	if code, _ := launch(`{"prefix":"BAD","name":"Bad","merge_check_command":"true"}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("another setting: %d, want 422", code)
+	}
+	if _, err := e.st.GetProject(t.Context(), "BAD"); err == nil {
+		t.Error("the refused request created a project")
+	}
+
+	e.answerRepo(`{"error":{"message":"/repos/new exists already"}}`)
+	code, out := launch(`{"prefix":"NEW","name":"New"}`)
+	if code != http.StatusCreated || out.Project == nil || out.Project.Prefix != "NEW" || out.Incomplete == nil ||
+		out.Incomplete.Step != model.LaunchStepRepository || !strings.Contains(out.Incomplete.Reason, "/repos/new exists already") {
+		t.Fatalf("launch = %d %+v", code, out)
+	}
+	p, err := e.st.GetProject(t.Context(), "NEW")
+	e.must(err)
+	if p.RefineAutoStart || p.AgentAutoStart {
+		t.Errorf("auto starts are on without a repository: %+v", p)
+	}
+
+	help, err := e.st.CreateHelpChat(t.Context(), "owner", model.NewAgentChat{Prompt: "how?", ConversationID: "c-help"})
+	e.must(err)
+	e.token, err = e.st.IssueSessionToken(t.Context(), help.ID, e.runnerID)
+	e.must(err)
+	if code, _ := launch(`{"prefix":"TWO","name":"Two"}`); code != http.StatusForbidden {
+		t.Errorf("a help chat: %d, want 403", code)
 	}
 }
 

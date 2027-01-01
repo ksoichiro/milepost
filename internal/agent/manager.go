@@ -454,11 +454,16 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	if err != nil {
 		return nil, err
 	}
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
 	// An empty worktree would make the host run claude in its own working
 	// directory, outside anything the chat is confined to: a project without
-	// a repository gets its empty chat directory instead.
+	// a repository gets its empty chat directory instead. A host on another
+	// machine makes its own.
 	noRepo := info.Worktree == ""
-	if noRepo {
+	if noRepo && a.RunnerID == model.LocalRunnerID {
 		dir, err := m.chatDir(p.ID)
 		if err != nil {
 			return nil, err
@@ -481,10 +486,6 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 			return nil, err
 		}
 		taskMap = RenderTaskMap(*subject, desc)
-		a, err := m.st.GetAgentSession(ctx, sessionID)
-		if err != nil {
-			return nil, err
-		}
 		info.AddDirs = m.mapRepoDirs(ctx, a.RunnerID, p.Prefix, append([]model.Task{*subject}, desc...))
 	}
 	prompt := ChatSystemPromptWithMap

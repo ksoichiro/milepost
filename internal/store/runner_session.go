@@ -120,6 +120,38 @@ func (s *Store) RunnerSessionByToken(ctx context.Context, token string) (RunnerS
 	return v, nil
 }
 
+// IsProjectChat reports whether the session is an Ask chat of a project. A task
+// session and a help chat, which has no project, are not.
+func (s *Store) IsProjectChat(ctx context.Context, sessionID string) (bool, error) {
+	var is bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM agent_sessions WHERE id = ? AND kind = 'chat' AND project_id IS NOT NULL)`,
+		sessionID).Scan(&is); err != nil {
+		return false, fmt.Errorf("read the kind of a session: %w", err)
+	}
+	return is, nil
+}
+
+// IsChatAbout reports whether the session is an Ask chat about the task.
+func (s *Store) IsChatAbout(ctx context.Context, sessionID, displayID string) (bool, error) {
+	var is bool
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		id, err := scopedDisplayID(displayID)
+		if err != nil {
+			return err
+		}
+		t, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_sessions WHERE id = ? AND kind = 'chat' AND subject_task_id = ?)`,
+			sessionID, t.ID).Scan(&is); err != nil {
+			return fmt.Errorf("read the task of a chat: %w", err)
+		}
+		return nil
+	})
+	return is, err
+}
+
 // CheckRunnerWrite returns ErrForbidden unless the target belongs to a project
 // that lists the runner. An id that does not exist is ErrNotFound.
 func (s *Store) CheckRunnerWrite(ctx context.Context, runnerID string, target WriteTarget, id string) error {
