@@ -341,8 +341,10 @@ On the runner machine:
 
 1. Install `git`, `gh` and `claude` or `codex`, sign in to them, and clone the
    repositories.
-2. Build and install milepost with `make install`, from the same commit as the
-   server. The runner does not need the server token, so do not copy it there.
+2. Build and install milepost with `make install`. The commit does not have to be
+   the server's: a runner whose protocol is the same or one behind gets jobs. A
+   newer commit than the server's is not guaranteed to work, so update the
+   server first. The runner does not need the server token, so do not copy it there.
 3. In the web UI open Preferences, "Runners", press "Add runner" and run the
    register command it shows. It asks for the code:
 
@@ -506,9 +508,11 @@ between the backup and the stop is lost in that case.
 If the server is down, the backup cannot be taken. `make deploy-vps-nobackup` does the
 same without it. A failed update then puts back only the binary.
 
-Afterwards, whichever way you used, update each runner to the same commit
+Afterwards, whichever way you used, update each runner
 ([Runner on another machine](#runner-on-another-machine)): `make install` and a
-restart of its agent.
+restart of its agent. This is not urgent. A runner keeps working as long as its
+protocol is at most one behind the server's, and only new features may be
+missing. Further behind, it gets no more jobs until you update it.
 
 `make deploy` is for a server on the same Mac. When `url` (or `MILEPOST_URL`) points to
 another machine, it stops before it changes anything, and so does

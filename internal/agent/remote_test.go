@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -625,6 +626,33 @@ func TestRemoteOpsAreTheKindsOfSessions(t *testing.T) {
 		if _, ok := model.RunnerJobKinds[kind]; !ok {
 			t.Errorf("the queue does not know %s", kind)
 		}
+	}
+}
+
+// The enum tags tell internal/compat which values an older runner knows.
+func TestEnumsOfTheWireAreComplete(t *testing.T) {
+	t.Parallel()
+	enum := func(typ reflect.Type, field string) []string {
+		f, _ := typ.FieldByName(field)
+		return strings.Split(f.Tag.Get("enum"), ",")
+	}
+	var codes []string
+	for _, c := range remoteCodes {
+		codes = append(codes, c.code)
+	}
+	if got := enum(reflect.TypeFor[remoteError](), "Code"); !slices.Equal(got, codes) {
+		t.Errorf("codes = %v, want %v", got, codes)
+	}
+	src, err := os.ReadFile("remote.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var steps []string
+	for _, m := range regexp.MustCompile(`(?m)^\tstep[A-Z]\w*\s*= "(\w+)"$`).FindAllStringSubmatch(string(src), -1) {
+		steps = append(steps, m[1])
+	}
+	if got := enum(reflect.TypeFor[worktreeInput](), "Step"); len(steps) == 0 || !slices.Equal(got, steps) {
+		t.Errorf("steps = %v, want %v", got, steps)
 	}
 }
 

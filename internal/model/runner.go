@@ -13,7 +13,8 @@ const LocalRunnerID = "local"
 // RunnerProtocol is the version of the runner API this build speaks. Raise it
 // when a runner has to know something new to do its work, such as a job kind.
 // 1 has the checks and probes, 2 adds the AI jobs, 3 adds the operations of
-// agent sessions, 4 the files of a merge.
+// agent sessions, 4 the files of a merge. CONTRIBUTING.md ("Compatibility with
+// older runners") says which changes need it, and internal/compat finds breaks.
 const RunnerProtocol = 4
 
 // RunnerProtocolSupported reports whether the server gives jobs to a runner
