@@ -85,6 +85,9 @@ Git and `gh` work that belongs to them. The reasoning is in section 8 of
   list the runner. It can also create tasks in the Inbox. Project settings,
   deleting tasks, starting other sessions, merging through milepost, runner
   management and `/mcp` are closed to it.
+- The token of an Ask chat about a task can also update that one task, its status
+  included, and comment on it when its project does not list the runner, such as
+  the Inbox. Other tasks of that project stay closed to it.
 - The token of an Ask chat can also create a project with an empty repository on
   the chat's own runner, with Refine auto start and Agent auto start on, and move
   the task of the chat there. It can set only the prefix, name, description and

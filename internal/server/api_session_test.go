@@ -418,6 +418,57 @@ func TestAskChatOnARunnerMovesItsTaskOnlyToAProjectOfTheRunner(t *testing.T) {
 	}
 }
 
+// The chat's instructions tell it to keep its task up to date, which has to work
+// where no runner is listed. Nothing else in that project opens with it.
+func TestAskChatOnARunnerWritesItsOwnTaskOnly(t *testing.T) {
+	t.Parallel()
+	e := newSessionEnv(t)
+	e.withInbox()
+	other, err := e.st.AddComment(t.Context(), "tester", model.DisplayID{Prefix: "INB", Number: 1}, model.CreateCommentInput{Body: "note"})
+	e.must(err)
+	taskToken := e.token
+	writes := []struct{ name, method, path, body string }{
+		{"update", "PATCH", "", `{"title":"better idea","body":"settled"}`},
+		{"status", "PATCH", "", `{"status":"Todo"}`},
+		{"comment", "POST", "/comments", `{"body":"why"}`},
+		{"image for an update or a comment", "POST", "/images", "x"},
+	}
+	refused := func(name, method, path, body string) {
+		t.Helper()
+		if code, detail := e.do(method, path, body); code != http.StatusForbidden || !strings.Contains(detail, "does not list") {
+			t.Errorf("%s: %d %q, want 403", name, code, detail)
+		}
+	}
+
+	e.asChat("INB", "INB-1")
+	for _, w := range writes {
+		if code, detail := e.do(w.method, "/api/v1/tasks/INB-1"+w.path, w.body); code == http.StatusForbidden || (w.path != "/images" && code >= 300) {
+			t.Errorf("%s of the chat's task: %d %q", w.name, code, detail)
+		}
+		refused(w.name+" of another task of the Inbox", w.method, "/api/v1/tasks/INB-2"+w.path, w.body)
+		refused(w.name+" of a task of another project", w.method, "/api/v1/tasks/OTH-1"+w.path, w.body)
+	}
+	got, err := e.st.GetTask(t.Context(), model.DisplayID{Prefix: "INB", Number: 1})
+	e.must(err)
+	if got.Title != "better idea" || got.StatusName != "Todo" {
+		t.Errorf("task = %q in %q", got.Title, got.StatusName)
+	}
+	if code, _ := e.do("PATCH", "/api/v1/tasks/INB-1", `{"status":"In Progress"}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("the chat's task to In Progress: %d, want 422", code)
+	}
+	refused("link of the chat's task", "POST", "/api/v1/tasks/INB-1/relations", `{"other":"INB-2"}`)
+	refused("change of a comment", "PATCH", "/api/v1/comments/"+other.ID, `{"body":"x"}`)
+
+	e.asChat("INB", "")
+	for _, w := range writes {
+		refused(w.name+" from a chat about the project", w.method, "/api/v1/tasks/INB-1"+w.path, w.body)
+	}
+	e.token = taskToken
+	for _, w := range writes {
+		refused(w.name+" from a task session", w.method, "/api/v1/tasks/INB-1"+w.path, w.body)
+	}
+}
+
 // What a launch cannot finish is named, and nothing else is opened by it.
 func TestProjectLaunchFromARunner(t *testing.T) {
 	t.Parallel()
