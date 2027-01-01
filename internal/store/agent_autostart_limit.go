@@ -10,6 +10,14 @@ import (
 	"github.com/ksoichiro/milepost/internal/model"
 )
 
+// rateLimitRejectedQuery reads across every session, so it relies on the
+// partial index idx_agent_events_rate_limit to skip the other events.
+const rateLimitRejectedQuery = `SELECT COALESCE(json_extract(e.payload, '$.rate_limit_info.resetsAt'), 0)
+	FROM agent_events e JOIN agent_sessions a ON a.id = e.session_id
+	WHERE e.type = 'rate_limit_event' AND a.runner_id = ? AND a.backend = ?
+	  AND json_extract(e.payload, '$.rate_limit_info.status') = 'rejected'
+	  AND (e.created_at >= ? OR COALESCE(json_extract(e.payload, '$.rate_limit_info.resetsAt'), 0) > ?)`
+
 // AgentRateLimitRejectedUntil reports whether any session of the backend
 // (empty means claude) stored a rejected rate_limit_event at or after since,
 // or an earlier one whose reset time is still ahead: a limit hit before the
@@ -22,11 +30,7 @@ func (s *Store) AgentRateLimitRejectedUntil(ctx context.Context, since time.Time
 		backend = model.AgentBackendClaude
 	}
 	err = s.readTx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT COALESCE(json_extract(e.payload, '$.rate_limit_info.resetsAt'), 0)
-			FROM agent_events e JOIN agent_sessions a ON a.id = e.session_id
-			WHERE e.type = 'rate_limit_event' AND a.runner_id = ? AND a.backend = ?
-			  AND json_extract(e.payload, '$.rate_limit_info.status') = 'rejected'
-			  AND (e.created_at >= ? OR COALESCE(json_extract(e.payload, '$.rate_limit_info.resetsAt'), 0) > ?)`,
+		rows, err := tx.Query(rateLimitRejectedQuery,
 			runnerID, backend, formatTime(since), time.Now().Unix())
 		if err != nil {
 			return err
