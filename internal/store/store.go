@@ -57,6 +57,8 @@ type Store struct {
 	gitSource GitSource
 	// runners is the in-memory part of the runner job queue.
 	runners runnerState
+	// mergedSHAs keeps the merges that the project list counts.
+	mergedSHAs mergedSHAsCache
 }
 
 // SetGitState replaces the evaluator that reads the merge state of recorded

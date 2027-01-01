@@ -674,10 +674,11 @@ LEFT JOIN statuses s ON s.id = t.status_id`
 const UnreviewedMergedDays = 7
 
 // fillUnreviewedMerged sets UnreviewedMergedCount of every project with a
-// repository. Git runs outside any transaction and in parallel, and a git
-// problem leaves the count at 0, because the list must not fail for it.
+// repository. Git runs outside any transaction and in parallel, at most once in
+// mergedSHAsTTL for a project, and a git problem leaves the count at 0, because
+// the list must not fail for it.
 func (s *Store) fillUnreviewedMerged(ctx context.Context, out []model.ProjectSummary) {
-	now := time.Now().In(time.Local)
+	now := s.mergedSHAs.clock().In(time.Local)
 	start := time.Date(now.Year(), now.Month(), now.Day()-(UnreviewedMergedDays-1), 0, 0, 0, 0, time.Local)
 	end := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.Local).Add(-time.Second)
 	shas := make([][]string, len(out))
@@ -694,13 +695,7 @@ func (s *Store) fillUnreviewedMerged(ctx context.Context, out []model.ProjectSum
 			if err != nil || !ok || (repo.path == "" && !repo.remote) {
 				return
 			}
-			c, cancel := context.WithTimeout(ctx, gitstate.ListDeadline)
-			defer cancel()
-			c, cancelSoon := repo.incidental(c)
-			defer cancelSoon()
-			if got, err := l.MergedSHAs(c, repo.path, start, end); err == nil {
-				shas[i] = got
-			}
+			shas[i] = s.mergedSHAs.get(ctx, out[i].ID, repo, l, start, end)
 		}()
 	}
 	wg.Wait()

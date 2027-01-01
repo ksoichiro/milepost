@@ -490,6 +490,9 @@ func (r RemoteState) MergeCommit(ctx context.Context, repoPath, sha string) gits
 	return r.merged(ctx, model.RunnerJobGitReadCommit, stateInput{Repo: repoPath, Rev: sha})
 }
 
+// Place tells the store which machine the answers come from.
+func (r RemoteState) Place() string { return r.q.runner() }
+
 // MergedSHAs implements gitstate.MergedSHALister.
 func (r RemoteState) MergedSHAs(ctx context.Context, repoPath string, since, until time.Time) ([]string, error) {
 	return ask[[]string](ctx, r.q, model.RunnerJobGitReadMergedSHAs, stateInput{Repo: repoPath, Since: since, Until: until})
