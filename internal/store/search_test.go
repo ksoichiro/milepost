@@ -270,3 +270,88 @@ func TestListFilterNumberAndSubstring(t *testing.T) {
 		t.Errorf("substring list = %d items", len(page.Items))
 	}
 }
+
+// task_id is not indexed in tasks_fts, so a delete by it reads the whole index
+// on every write. SQLite shows a lookup by rowid as "INDEX 0:=".
+func TestDeleteFTSLooksUpTheRow(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	if plan := queryPlan(t, s, deleteFTSQuery); !strings.Contains(plan, "tasks_fts VIRTUAL TABLE INDEX 0:=") {
+		t.Errorf("the delete scans tasks_fts:\n%s", plan)
+	}
+}
+
+// Every write path has to leave one index row per task, under the rowid that
+// task_fts_rows has for it.
+func TestSearchIndexRowsFollowTheTasks(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	check := func(step string, want int) {
+		t.Helper()
+		var mapped, indexed, matched int
+		if err := s.DB().QueryRow(`SELECT (SELECT COUNT(*) FROM task_fts_rows), (SELECT COUNT(*) FROM tasks_fts),
+			(SELECT COUNT(*) FROM task_fts_rows r JOIN tasks_fts f ON f.rowid = r.fts_rowid AND f.task_id = r.task_id)`).
+			Scan(&mapped, &indexed, &matched); err != nil {
+			t.Fatal(err)
+		}
+		if mapped != want || indexed != want || matched != want {
+			t.Errorf("%s: %d mapped, %d indexed, %d matched, want %d", step, mapped, indexed, matched, want)
+		}
+	}
+	for _, title := range []string{"one", "two", "three"} {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: title})
+	}
+	check("create", 3)
+	title := "deux"
+	if _, err := s.UpdateTask(t.Context(), "a", mustDisplayID(t, "MOD-2"), model.UpdateTaskInput{Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.AddComment(t.Context(), "a", mustDisplayID(t, "MOD-1"), model.CreateCommentInput{Body: "note"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("update and comment", 3)
+	if err := s.DeleteComment(t.Context(), "a", c.ID); err != nil {
+		t.Fatal(err)
+	}
+	// The newest row goes, so the next task gets its rowid again.
+	if err := s.DeleteTask(t.Context(), "a", mustDisplayID(t, "MOD-3")); err != nil {
+		t.Fatal(err)
+	}
+	check("delete", 2)
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "four"})
+	check("create after delete", 3)
+	for q, want := range map[string][]string{"one": {"MOD-1"}, "two": {}, "deux": {"MOD-2"}, "three": {}, "four": {"MOD-4"}, "note": {}} {
+		if got := hitIDs(searchIDs(t, s, q)); !sameIDs(got, want) {
+			t.Errorf("%s = %v, want %v", q, got, want)
+		}
+	}
+}
+
+// An import writes the index rows without the delete of the other write paths,
+// and a later write still has to find and replace them.
+func TestWriteAfterImportReplacesTheIndexRow(t *testing.T) {
+	t.Parallel()
+	src := newTestStore(t)
+	mustProject(t, src, "MOD")
+	mustTask(t, src, "MOD", model.CreateTaskInput{Title: "marmot"})
+	mustTask(t, src, "MOD", model.CreateTaskInput{Title: "wombat"})
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newTestStore(t)
+	if err := s.Import(t.Context(), snap); err != nil {
+		t.Fatal(err)
+	}
+	title := "capybara"
+	if _, err := s.UpdateTask(t.Context(), "a", mustDisplayID(t, "MOD-1"), model.UpdateTaskInput{Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+	for q, want := range map[string][]string{"marmot": {}, "capybara": {"MOD-1"}, "wombat": {"MOD-2"}} {
+		if got := hitIDs(searchIDs(t, s, q)); !sameIDs(got, want) {
+			t.Errorf("%s = %v, want %v", q, got, want)
+		}
+	}
+}

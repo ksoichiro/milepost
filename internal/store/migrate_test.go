@@ -353,3 +353,56 @@ func TestMigrationRenamesFudaNames(t *testing.T) {
 		t.Errorf("other payload = %q, want it unchanged", got)
 	}
 }
+
+// taskFTSRowsMigration is the version of 00081_task_fts_rows.sql. Renumber it
+// together with the file when main takes the number first.
+const taskFTSRowsMigration = 81
+
+// TestMigrationMapsSearchIndexRows checks that index rows written before the
+// mapping existed are found by it, so the next write replaces them instead of
+// adding a second row.
+func TestMigrationMapsSearchIndexRows(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "fuda.db")
+	old, err := OpenAt(t.Context(), path, taskFTSRowsMigration-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const now = "2027-01-01T00:00:00.000000000Z"
+	for _, q := range []string{
+		`INSERT INTO projects (id, prefix, name, next_task_number, created_at, updated_at) VALUES ('p1', 'MOD', 'MOD', 3, '` + now + `', '` + now + `')`,
+		`INSERT INTO task_types (id, project_id, name, rank, is_default, created_at, updated_at) VALUES ('ty1', 'p1', 'Task', 'a0', 1, '` + now + `', '` + now + `')`,
+		`INSERT INTO statuses (id, project_id, name, category, rank, is_default, created_at, updated_at) VALUES ('st1', 'p1', 'Backlog', 'backlog', 'a0', 1, '` + now + `', '` + now + `')`,
+		`INSERT INTO tasks (id, project_id, number, title, type_id, status_id, rank, created_at, updated_at) VALUES
+			('t1', 'p1', 1, 'marmot', 'ty1', 'st1', 'a0', '` + now + `', '` + now + `'),
+			('t2', 'p1', 2, 'wombat', 'ty1', 'st1', 'a1', '` + now + `', '` + now + `')`,
+		// The rowids follow the last write of a task, not its ID.
+		`INSERT INTO tasks_fts (rowid, task_id, title, body, comments) VALUES (4, 't2', 'wombat', '', ''), (9, 't1', 'marmot', '', '')`,
+	} {
+		if _, err := old.DB().ExecContext(t.Context(), q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	title := "capybara"
+	if _, err := s.UpdateTask(t.Context(), "a", mustDisplayID(t, "MOD-1"), model.UpdateTaskInput{Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+	for q, want := range map[string][]string{"marmot": {}, "capybara": {"MOD-1"}, "wombat": {"MOD-2"}} {
+		if got := hitIDs(searchIDs(t, s, q)); !sameIDs(got, want) {
+			t.Errorf("%s = %v, want %v", q, got, want)
+		}
+	}
+	var n int
+	if err := s.DB().QueryRowContext(t.Context(), `SELECT COUNT(*) FROM tasks_fts`).Scan(&n); err != nil || n != 2 {
+		t.Errorf("tasks_fts rows = %d, %v, want 2", n, err)
+	}
+}

@@ -389,7 +389,9 @@ every older entry.
 ### 4.5 Search
 
 - SQLite FTS5 virtual table over task title, body, and comment bodies,
-  kept in sync by triggers. Queries support the FTS5 syntax plus a small
+  kept in sync by the store in the same transaction. `task_fts_rows` holds
+  the index rowid of each task, because FTS5 cannot look a row up by task ID
+  without reading the whole index. Queries support the FTS5 syntax plus a small
   filter language in the same string: `project:MOD status:"In Progress"
   category:todo type:Feature priority:P1 milestone:"0.3" parent:MOD-12`.
 - `status:` matches the status name (case-insensitive, per project).

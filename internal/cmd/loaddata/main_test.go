@@ -71,6 +71,11 @@ func TestGenerateReachesTheSizesAndIsReadable(t *testing.T) {
 	if len(hits) == 0 {
 		t.Error("the search index does not know the most common word")
 	}
+	var mapped int
+	if err := st.DB().QueryRowContext(t.Context(),
+		`SELECT COUNT(*) FROM task_fts_rows r JOIN tasks_fts f ON f.rowid = r.fts_rowid AND f.task_id = r.task_id`).Scan(&mapped); err != nil || mapped != 40 {
+		t.Errorf("%d tasks have their search index row mapped, %v, want 40", mapped, err)
+	}
 }
 
 func TestGenerateAtAnOlderSchemaIsMigratedByOpen(t *testing.T) {

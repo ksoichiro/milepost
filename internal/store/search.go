@@ -27,25 +27,35 @@ func upsertFTS(tx *sql.Tx, taskID string) error {
 }
 
 // insertFTS adds the tasks_fts row of a task that has none yet. An import calls
-// it directly: the delete reads the whole index, which adds up when it is done
-// once for every task.
+// it directly, since it writes into an empty database.
 func insertFTS(tx *sql.Tx, taskID string) error {
+	// The mapping row comes first, since it assigns the rowid.
+	if _, err := tx.Exec(`INSERT INTO task_fts_rows (task_id) SELECT id FROM tasks WHERE id = ?`, taskID); err != nil {
+		return fmt.Errorf("map search index row: %w", err)
+	}
 	_, err := tx.Exec(
-		`INSERT INTO tasks_fts (task_id, title, body, comments)
-		 SELECT t.id, t.title, CASE WHEN t.summary = '' THEN t.body ELSE t.summary || char(10) || COALESCE(t.body, '') END,
+		`INSERT INTO tasks_fts (rowid, task_id, title, body, comments)
+		 SELECT r.fts_rowid, t.id, t.title, CASE WHEN t.summary = '' THEN t.body ELSE t.summary || char(10) || COALESCE(t.body, '') END,
 		        COALESCE((SELECT group_concat(body, char(10))
 		                    FROM (SELECT body FROM comments WHERE task_id = t.id ORDER BY created_at, id)), '')
-		   FROM tasks t WHERE t.id = ?`, taskID)
+		   FROM tasks t JOIN task_fts_rows r ON r.task_id = t.id WHERE t.id = ?`, taskID)
 	if err != nil {
 		return fmt.Errorf("update search index: %w", err)
 	}
 	return nil
 }
 
-// deleteFTS removes the tasks_fts row of a task.
+// deleteFTSQuery goes through task_fts_rows because a condition on
+// tasks_fts.task_id reads the whole index.
+const deleteFTSQuery = `DELETE FROM tasks_fts WHERE rowid = (SELECT fts_rowid FROM task_fts_rows WHERE task_id = ?)`
+
+// deleteFTS removes the tasks_fts row of a task and its mapping.
 func deleteFTS(tx *sql.Tx, taskID string) error {
-	if _, err := tx.Exec(`DELETE FROM tasks_fts WHERE task_id = ?`, taskID); err != nil {
+	if _, err := tx.Exec(deleteFTSQuery, taskID); err != nil {
 		return fmt.Errorf("delete search index row: %w", err)
+	}
+	if _, err := tx.Exec(`DELETE FROM task_fts_rows WHERE task_id = ?`, taskID); err != nil {
+		return fmt.Errorf("delete search index mapping: %w", err)
 	}
 	return nil
 }
