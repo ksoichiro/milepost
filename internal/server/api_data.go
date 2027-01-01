@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"reflect"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -15,12 +16,6 @@ type healthOutput struct {
 		Status  string `json:"status"`
 		Version string `json:"version"`
 	}
-}
-
-type exportOutput struct{ Body *model.Snapshot }
-
-type importInput struct {
-	Body model.Snapshot
 }
 
 type backupOutput struct {
@@ -44,35 +39,29 @@ func (s *server) registerData(api huma.API, version string) {
 	})
 
 	tags := []string{"data"}
+	// Both bodies are streams, so Huma cannot derive their schema.
+	registry := api.OpenAPI().Components.Schemas
+	document := func() map[string]*huma.MediaType {
+		return map[string]*huma.MediaType{"application/json": {Schema: registry.Schema(reflect.TypeOf(model.Snapshot{}), true, "")}}
+	}
 	huma.Register(api, huma.Operation{OperationID: "export-data", Method: http.MethodGet,
-		Path: "/api/v1/data/export", Summary: "Export the whole database as a snapshot", Tags: tags},
-		func(ctx context.Context, _ *struct{}) (*exportOutput, error) {
-			snap, err := s.st.Export(ctx)
-			if err != nil {
-				return nil, mapErr(err)
-			}
-			s.attachImageData(snap)
-			return &exportOutput{Body: snap}, nil
+		Path: "/api/v1/data/export", Summary: "Export the whole database as a snapshot", Tags: tags,
+		Responses: map[string]*huma.Response{"200": {Description: "OK", Content: document()}}},
+		func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
+			return s.exportSnapshot(ctx)
 		})
 	huma.Register(api, huma.Operation{OperationID: "import-data", Method: http.MethodPost,
 		Path: "/api/v1/data/import", Summary: "Import a snapshot into an empty database", Tags: tags,
-		DefaultStatus: http.StatusNoContent,
-		// A snapshot holds every task, comment and activity row, far beyond
-		// Huma's 1 MiB default body limit. Task images travel inside it as
-		// base64, so an export of many images must still fit.
-		MaxBodyBytes: 2 << 30},
+		DefaultStatus: http.StatusNoContent},
 		func(ctx context.Context, in *importInput) (*noContent, error) {
-			if err := checkImageData(&in.Body); err != nil {
+			if err := s.importSnapshot(ctx, registry, in.ctx); err != nil {
 				return nil, err
-			}
-			if err := s.st.Import(ctx, &in.Body); err != nil {
-				return nil, mapErr(err)
-			}
-			if err := s.writeImageData(&in.Body); err != nil {
-				return nil, mapErr(err)
 			}
 			return &noContent{}, nil
 		})
+	// Set after the registration: Huma reads and validates the body of an
+	// operation that has a request schema then.
+	api.OpenAPI().Paths["/api/v1/data/import"].Post.RequestBody = &huma.RequestBody{Required: true, Content: document()}
 	huma.Register(api, huma.Operation{OperationID: "backup-data", Method: http.MethodPost,
 		Path: "/api/v1/data/backup", Summary: "Write a consistent copy of the database to the backup directory", Tags: tags},
 		func(ctx context.Context, _ *struct{}) (*backupOutput, error) {

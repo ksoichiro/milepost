@@ -215,7 +215,7 @@ OpenAPI document and `web/src/api` types are regenerated.
 ### 4.5 Markdown export
 
 `fuda data export --format markdown --out DIR` fetches the JSON snapshot
-and writes:
+([in pieces](2027-01-01-milepost-streaming-snapshot-design.md)) and writes:
 
 ```
 DIR/

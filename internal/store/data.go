@@ -12,112 +12,195 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/cron"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/snapshot"
 )
 
 // Export returns every project (archived included) with its types, statuses,
 // milestones, tasks, comments and activity, plus all relations. Events are an
-// outbox and are not part of the snapshot.
+// outbox and are not part of the snapshot. All of it is in memory at once, so
+// the server uses ExportStream.
 func (s *Store) Export(ctx context.Context) (*model.Snapshot, error) {
+	var snap *model.Snapshot
+	err := s.ExportStream(ctx, func(src snapshot.Source) error {
+		var err error
+		snap, err = snapshot.Collect(src)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return snap, nil
+}
+
+// ExportStream calls fn with a source that reads the tasks from the database
+// one at a time. The source sees one state of the database and is only valid
+// until fn returns. The WAL cannot shrink until then, so fn must not wait for
+// a client.
+func (s *Store) ExportStream(ctx context.Context, fn func(snapshot.Source) error) error {
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		head, err := exportHead(tx)
+		if err != nil {
+			return err
+		}
+		return fn(&dbSource{tx: tx, head: head})
+	})
+	if err != nil {
+		return fmt.Errorf("export: %w", err)
+	}
+	return nil
+}
+
+// dbSource reads each result set completely before the next query so that
+// only one is open on the transaction at a time.
+type dbSource struct {
+	tx   *sql.Tx
+	head *model.Snapshot
+}
+
+func (d *dbSource) Head() *model.Snapshot { return d.head }
+
+func (d *dbSource) EachTask(fn func(project int, t *model.TaskSnapshot) error) error {
+	for i, p := range d.head.Projects {
+		ids, err := queryAll(d.tx, `SELECT id FROM tasks WHERE project_id = ? ORDER BY number`, func(r rowScanner) (*string, error) {
+			var id string
+			return &id, r.Scan(&id)
+		}, p.ID)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			t, err := exportTask(d.tx, id)
+			if err != nil {
+				return fmt.Errorf("task %s: %w", id, err)
+			}
+			if err := fn(i, t); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// exportTask reads a task with everything that belongs to it.
+func exportTask(tx *sql.Tx, id string) (*model.TaskSnapshot, error) {
+	task, err := scanTask(tx.QueryRow(taskSelect+` WHERE t.id = ?`, id))
+	if err != nil {
+		return nil, err
+	}
+	labels, err := loadTaskLabels(tx, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	task.Labels = orEmpty(labels[id])
+	t := &model.TaskSnapshot{Task: *task, Images: []model.Image{}}
+	if t.Comments, err = queryAll(tx, commentSelect+` WHERE task_id = ? ORDER BY created_at, id`, scanComment, id); err != nil {
+		return nil, err
+	}
+	if t.Activity, err = queryAll(tx, activitySelect+` WHERE task_id = ? ORDER BY created_at, id`, scanActivity, id); err != nil {
+		return nil, err
+	}
+	if t.PullRequests, err = queryAll(tx, `SELECT `+prCols+` FROM pull_requests WHERE task_id = ? ORDER BY created_at, id`, scanPullRequest, id); err != nil {
+		return nil, err
+	}
+	if t.Branches, err = queryAll(tx, `SELECT `+branchCols+` FROM task_branches WHERE task_id = ? ORDER BY created_at, id`, scanBranchSnapshot, id); err != nil {
+		return nil, err
+	}
+	imgs, err := queryAll(tx, `SELECT task_id, comment_id, image_id FROM task_images WHERE task_id = ? ORDER BY position`, scanImageRow, id)
+	if err != nil {
+		return nil, err
+	}
+	ofComment := map[string][]model.Image{}
+	for _, r := range imgs {
+		if r.commentID == "" {
+			t.Images = append(t.Images, newImage(r.imageID))
+		} else {
+			ofComment[r.commentID] = append(ofComment[r.commentID], newImage(r.imageID))
+		}
+	}
+	for i := range t.Comments {
+		if imgs, ok := ofComment[t.Comments[i].ID]; ok {
+			t.Comments[i].Images = imgs
+		}
+	}
+	t.Comments, t.Activity = orEmpty(t.Comments), orEmpty(t.Activity)
+	t.PullRequests, t.Branches = orEmpty(t.PullRequests), orEmpty(t.Branches)
+	return t, nil
+}
+
+// orEmpty makes a missing list an empty one, which is [] in JSON and not null.
+func orEmpty[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// exportHead reads everything but the tasks.
+func exportHead(tx *sql.Tx) (*model.Snapshot, error) {
 	snap := &model.Snapshot{
 		Version:    model.SnapshotVersion,
 		ExportedAt: time.Now().UTC(),
 		Projects:   []model.ProjectSnapshot{},
 		Relations:  []model.Relation{},
 	}
-	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		return exportAll(tx, snap)
-	})
-	if err != nil {
-		return nil, fmt.Errorf("export: %w", err)
-	}
-	return snap, nil
-}
-
-// exportAll reads each table completely before the next query so that only
-// one result set is open on the transaction at a time.
-func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	projects, err := queryAll(tx, `SELECT `+projectCols+` FROM projects ORDER BY prefix`, scanProject)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	types, err := queryAll(tx, `SELECT `+typeCols+` FROM task_types ORDER BY rank, id`, scanType)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	statuses, err := queryAll(tx, `SELECT `+statusCols+` FROM statuses ORDER BY rank, id`, scanStatus)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	milestones, err := queryAll(tx, `SELECT `+milestoneCols+` FROM milestones ORDER BY rank, id`, scanMilestone)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	labels, err := queryAll(tx, `SELECT `+labelCols+` FROM labels ORDER BY lower(name), id`, scanLabel)
 	if err != nil {
-		return err
-	}
-	tasks, err := queryAll(tx, taskSelect+` ORDER BY p.prefix, t.number`, scanTask)
-	if err != nil {
-		return err
-	}
-	comments, err := queryAll(tx, commentSelect+` ORDER BY created_at, id`, scanComment)
-	if err != nil {
-		return err
-	}
-	activity, err := queryAll(tx, activitySelect+` ORDER BY created_at, id`, scanActivity)
-	if err != nil {
-		return err
-	}
-	prs, err := queryAll(tx, `SELECT `+prCols+` FROM pull_requests ORDER BY created_at, id`, scanPullRequest)
-	if err != nil {
-		return err
-	}
-	branches, err := queryAll(tx, `SELECT `+branchCols+` FROM task_branches ORDER BY created_at, id`, scanBranchSnapshot)
-	if err != nil {
-		return err
-	}
-	imgRows, err := queryAll(tx, `SELECT task_id, comment_id, image_id FROM task_images ORDER BY position`, scanImageRow)
-	if err != nil {
-		return err
+		return nil, err
 	}
 	relations, err := queryAll(tx,
 		`SELECT task_a_id, task_b_id, kind, created_at FROM relations ORDER BY task_a_id, task_b_id, kind`, scanRelation)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	aliases, err := queryAll(tx,
 		`SELECT project_id, number, task_id, created_at FROM task_aliases ORDER BY project_id, number`, scanAliasRow)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	reviews, err := queryAll(tx,
 		`SELECT project_id, merge_commit, verdict, note, actor, created_at, updated_at FROM merge_reviews
 		 ORDER BY project_id, merge_commit`, scanMergeReviewRow)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	autoMerges, err := queryAll(tx,
 		`SELECT project_id, merge_commit, created_at FROM auto_merges ORDER BY project_id, merge_commit`, scanAutoMergeRow)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	ownerMerges, err := queryAll(tx,
 		`SELECT project_id, merge_commit, created_at FROM owner_merges ORDER BY project_id, merge_commit`, scanAutoMergeRow)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	schedules, err := queryAll(tx, `SELECT `+scheduleCols+` FROM schedules ORDER BY created_at, id`, scanSchedule)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	scheduleRuns, err := queryAll(tx,
 		`SELECT task_id, schedule_id, slot_at, created_at FROM schedule_runs ORDER BY schedule_id, slot_at, task_id`, scanScheduleRun)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	byProject := map[string]*model.ProjectSnapshot{}
@@ -152,53 +235,6 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 		p := byProject[x.ProjectID]
 		p.Labels = append(p.Labels, x)
 	}
-	taskLabels, err := loadAllTaskLabels(tx)
-	if err != nil {
-		return err
-	}
-	byTask := map[string]*model.TaskSnapshot{}
-	for _, t := range tasks {
-		t.Labels = taskLabels[t.ID]
-		if t.Labels == nil {
-			t.Labels = []model.TaskLabel{}
-		}
-		p := byProject[t.ProjectID]
-		p.Tasks = append(p.Tasks, model.TaskSnapshot{Task: t, Images: []model.Image{}, Comments: []model.Comment{}, Activity: []model.Activity{},
-			PullRequests: []model.PullRequestSnapshot{}, Branches: []model.TaskBranchSnapshot{}})
-	}
-	for _, p := range byProject {
-		for i := range p.Tasks {
-			byTask[p.Tasks[i].ID] = &p.Tasks[i]
-		}
-	}
-	commentImages := map[string][]model.Image{}
-	for _, r := range imgRows {
-		if r.commentID == "" {
-			t := byTask[r.taskID]
-			t.Images = append(t.Images, newImage(r.imageID))
-		} else {
-			commentImages[r.commentID] = append(commentImages[r.commentID], newImage(r.imageID))
-		}
-	}
-	for _, c := range comments {
-		t := byTask[c.TaskID]
-		if imgs, ok := commentImages[c.ID]; ok {
-			c.Images = imgs
-		}
-		t.Comments = append(t.Comments, c)
-	}
-	for _, a := range activity {
-		t := byTask[a.TaskID]
-		t.Activity = append(t.Activity, a)
-	}
-	for _, pr := range prs {
-		t := byTask[pr.TaskID]
-		t.PullRequests = append(t.PullRequests, pr)
-	}
-	for _, b := range branches {
-		t := byTask[b.TaskID]
-		t.Branches = append(t.Branches, b)
-	}
 	scheduleProject := map[string]string{}
 	for _, x := range schedules {
 		p := byProject[x.ProjectID]
@@ -227,12 +263,12 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	}
 	snap.Relations = append(snap.Relations, relations...)
 	if snap.WorkKinds, err = listWorkKindsTx(tx); err != nil {
-		return err
+		return nil, err
 	}
 	if snap.SavedFilters, err = listSavedFiltersTx(tx); err != nil {
-		return err
+		return nil, err
 	}
-	return nil
+	return snap, nil
 }
 
 // aliasRow is a task_aliases row with the project it belongs to.
@@ -383,14 +419,23 @@ func scanRelation(r rowScanner) (*model.Relation, error) {
 	return &rel, nil
 }
 
-// Import loads a snapshot into an empty database in one transaction,
-// preserving IDs, numbers, ranks, actors and timestamps, then rebuilds the
-// search index. It returns ErrConflict when any project already exists.
+// Import loads a snapshot that is in memory. See ImportSource.
 func (s *Store) Import(ctx context.Context, snap *model.Snapshot) error {
-	if snap == nil || (snap.Version < 1 || snap.Version > model.SnapshotVersion) {
+	if snap == nil {
 		return fmt.Errorf("%w: unsupported snapshot version", ErrInvalid)
 	}
-	if err := validateSnapshot(snap); err != nil {
+	return s.ImportSource(ctx, snapshot.FromModel(snap))
+}
+
+// ImportSource loads a snapshot into an empty database in one transaction,
+// preserving IDs, numbers, ranks, actors and timestamps, then rebuilds the
+// search index. It returns ErrConflict when any project already exists. It
+// reads the tasks of src twice: to check all of them, then to insert them.
+func (s *Store) ImportSource(ctx context.Context, src snapshot.Source) error {
+	if v := src.Head().Version; v < 1 || v > model.SnapshotVersion {
+		return fmt.Errorf("%w: unsupported snapshot version", ErrInvalid)
+	}
+	if err := validateSnapshot(ctx, src); err != nil {
 		return err
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
@@ -405,25 +450,27 @@ func (s *Store) Import(ctx context.Context, snap *model.Snapshot) error {
 		if _, err := tx.Exec(`PRAGMA defer_foreign_keys = ON`); err != nil {
 			return fmt.Errorf("defer foreign keys: %w", err)
 		}
-		if err := insertSnapshot(tx, snap); err != nil {
+		if err := insertSnapshot(tx, src); err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: %v", ErrInvalid, err)
 			}
 			return fmt.Errorf("import: %w", err)
 		}
-		for _, p := range snap.Projects {
-			for _, t := range p.Tasks {
-				if err := upsertFTS(tx, t.ID); err != nil {
-					return err
-				}
-			}
-		}
 		return nil
 	})
 }
 
-// validateSnapshot checks referential integrity before anything is written.
-func validateSnapshot(snap *model.Snapshot) error {
+// snapshotTasks is what validateSnapshot keeps of the tasks of a project.
+type snapshotTasks struct {
+	types, statuses, milestones, labels map[string]bool
+	ids                                 map[string]bool
+	numbers                             map[int64]bool
+}
+
+// validateSnapshot checks referential integrity before anything is written. Of
+// the tasks it keeps the IDs and the numbers only.
+func validateSnapshot(ctx context.Context, src snapshot.Source) error {
+	snap := src.Head()
 	invalid := func(format string, args ...any) error {
 		return fmt.Errorf("%w: "+format, append([]any{ErrInvalid}, args...)...)
 	}
@@ -462,7 +509,8 @@ func validateSnapshot(snap *model.Snapshot) error {
 	prefixes := map[string]bool{}
 	taskIDs := map[string]bool{}
 	inbox := ""
-	for _, p := range snap.Projects {
+	projects := make([]snapshotTasks, len(snap.Projects))
+	for i, p := range snap.Projects {
 		if err := claim("project", p.ID); err != nil {
 			return err
 		}
@@ -551,100 +599,110 @@ func validateSnapshot(snap *model.Snapshot) error {
 			}
 			labelIDs[x.ID] = true
 		}
-		for _, t := range p.Tasks {
-			if err := claim("task", t.ID); err != nil {
+		projects[i] = snapshotTasks{types: types, statuses: statuses, milestones: milestones, labels: labelIDs,
+			ids: map[string]bool{}, numbers: map[int64]bool{}}
+	}
+	parents := map[string]string{}
+	if err := src.EachTask(func(i int, t *model.TaskSnapshot) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		p, own := &snap.Projects[i], projects[i]
+		if err := claim("task", t.ID); err != nil {
+			return err
+		}
+		taskIDs[t.ID] = true
+		own.ids[t.ID] = true
+		own.numbers[t.Number] = true
+		if t.ParentID != nil {
+			parents[t.ID] = *t.ParentID
+		}
+		switch {
+		case t.ProjectID != p.ID:
+			return invalid("task %s belongs to another project", t.ID)
+		case t.Number >= p.NextTaskNumber:
+			return invalid("task %s number %d is not below next_task_number %d", t.ID, t.Number, p.NextTaskNumber)
+		case !own.types[t.TypeID]:
+			return invalid("task %s has unknown type %s", t.ID, t.TypeID)
+		case !own.statuses[t.StatusID]:
+			return invalid("task %s has unknown status %s", t.ID, t.StatusID)
+		case t.MilestoneID != nil && !own.milestones[*t.MilestoneID]:
+			return invalid("task %s has unknown milestone %s", t.ID, *t.MilestoneID)
+		}
+		for _, l := range t.Labels {
+			if !own.labels[l.ID] {
+				return invalid("task %s has unknown label %s", t.ID, l.ID)
+			}
+		}
+		if t.Priority != nil {
+			if _, err := model.ParsePriority(string(*t.Priority)); err != nil {
+				return invalid("task %s: %v", t.ID, err)
+			}
+		}
+		for _, c := range t.Comments {
+			if err := claim("comment", c.ID); err != nil {
 				return err
 			}
-			taskIDs[t.ID] = true
-		}
-		for _, t := range p.Tasks {
-			switch {
-			case t.ProjectID != p.ID:
-				return invalid("task %s belongs to another project", t.ID)
-			case t.Number >= p.NextTaskNumber:
-				return invalid("task %s number %d is not below next_task_number %d", t.ID, t.Number, p.NextTaskNumber)
-			case !types[t.TypeID]:
-				return invalid("task %s has unknown type %s", t.ID, t.TypeID)
-			case !statuses[t.StatusID]:
-				return invalid("task %s has unknown status %s", t.ID, t.StatusID)
-			case t.MilestoneID != nil && !milestones[*t.MilestoneID]:
-				return invalid("task %s has unknown milestone %s", t.ID, *t.MilestoneID)
-			}
-			for _, l := range t.Labels {
-				if !labelIDs[l.ID] {
-					return invalid("task %s has unknown label %s", t.ID, l.ID)
-				}
-			}
-			if t.Priority != nil {
-				if _, err := model.ParsePriority(string(*t.Priority)); err != nil {
-					return invalid("task %s: %v", t.ID, err)
-				}
-			}
-			for _, c := range t.Comments {
-				if err := claim("comment", c.ID); err != nil {
-					return err
-				}
-				if c.TaskID != t.ID {
-					return invalid("comment %s belongs to another task", c.ID)
-				}
-			}
-			prURLs := map[string]bool{}
-			for _, pr := range t.PullRequests {
-				if err := claim("pull request", pr.ID); err != nil {
-					return err
-				}
-				if pr.TaskID != t.ID {
-					return invalid("pull request %s belongs to another task", pr.ID)
-				}
-				// Imported rows bypass LinkPullRequest, so enforce its invariants here.
-				u, n, err := NormalizePRURL(pr.URL)
-				if err != nil || u != pr.URL || n != pr.Number {
-					return invalid("pull request %s has a malformed url or number", pr.ID)
-				}
-				if prURLs[pr.URL] {
-					return invalid("pull request %s duplicates url %s on task %s", pr.ID, pr.URL, t.ID)
-				}
-				prURLs[pr.URL] = true
-			}
-			branchNames := map[string]bool{}
-			for _, b := range t.Branches {
-				if err := claim("branch", b.ID); err != nil {
-					return err
-				}
-				if b.TaskID != t.ID {
-					return invalid("branch %s belongs to another task", b.ID)
-				}
-				// Imported rows bypass RecordBranch, so enforce its invariants here.
-				name, nameErr := normalizeBranch(b.Branch)
-				sha, shaErr := normalizeHeadSHA(b.HeadSHA)
-				if nameErr != nil || shaErr != nil || name != b.Branch || sha != b.HeadSHA {
-					return invalid("branch %s has a malformed name or head_sha", b.ID)
-				}
-				if b.MergeCommit != "" && !shaPattern.MatchString(b.MergeCommit) {
-					return invalid("branch %s has a malformed merge_commit", b.ID)
-				}
-				if branchNames[b.Branch] {
-					return invalid("branch %s duplicates name %s on task %s", b.ID, b.Branch, t.ID)
-				}
-				branchNames[b.Branch] = true
-			}
-			for _, a := range t.Activity {
-				if err := claim("activity", a.ID); err != nil {
-					return err
-				}
-				if a.TaskID != t.ID {
-					return invalid("activity %s belongs to another task", a.ID)
-				}
+			if c.TaskID != t.ID {
+				return invalid("comment %s belongs to another task", c.ID)
 			}
 		}
+		prURLs := map[string]bool{}
+		for _, pr := range t.PullRequests {
+			if err := claim("pull request", pr.ID); err != nil {
+				return err
+			}
+			if pr.TaskID != t.ID {
+				return invalid("pull request %s belongs to another task", pr.ID)
+			}
+			// Imported rows bypass LinkPullRequest, so enforce its invariants here.
+			u, n, err := NormalizePRURL(pr.URL)
+			if err != nil || u != pr.URL || n != pr.Number {
+				return invalid("pull request %s has a malformed url or number", pr.ID)
+			}
+			if prURLs[pr.URL] {
+				return invalid("pull request %s duplicates url %s on task %s", pr.ID, pr.URL, t.ID)
+			}
+			prURLs[pr.URL] = true
+		}
+		branchNames := map[string]bool{}
+		for _, b := range t.Branches {
+			if err := claim("branch", b.ID); err != nil {
+				return err
+			}
+			if b.TaskID != t.ID {
+				return invalid("branch %s belongs to another task", b.ID)
+			}
+			// Imported rows bypass RecordBranch, so enforce its invariants here.
+			name, nameErr := normalizeBranch(b.Branch)
+			sha, shaErr := normalizeHeadSHA(b.HeadSHA)
+			if nameErr != nil || shaErr != nil || name != b.Branch || sha != b.HeadSHA {
+				return invalid("branch %s has a malformed name or head_sha", b.ID)
+			}
+			if b.MergeCommit != "" && !shaPattern.MatchString(b.MergeCommit) {
+				return invalid("branch %s has a malformed merge_commit", b.ID)
+			}
+			if branchNames[b.Branch] {
+				return invalid("branch %s duplicates name %s on task %s", b.ID, b.Branch, t.ID)
+			}
+			branchNames[b.Branch] = true
+		}
+		for _, a := range t.Activity {
+			if err := claim("activity", a.ID); err != nil {
+				return err
+			}
+			if a.TaskID != t.ID {
+				return invalid("activity %s belongs to another task", a.ID)
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
 	}
 	// Aliases are checked once every task ID is known: an alias points at a
 	// task that now lives in another project.
-	for _, p := range snap.Projects {
-		numbers := map[int64]bool{}
-		for _, t := range p.Tasks {
-			numbers[t.Number] = true
-		}
+	for i, p := range snap.Projects {
+		numbers := projects[i].numbers
 		for _, a := range p.TaskAliases {
 			switch {
 			case a.Number <= 0 || a.Number >= p.NextTaskNumber:
@@ -697,15 +755,8 @@ func validateSnapshot(snap *model.Snapshot) error {
 	// may be in another project than its schedule.
 	scheduleIDs := map[string]bool{}
 	templates := map[string]bool{}
-	for _, p := range snap.Projects {
-		statusIDs := map[string]bool{}
-		for _, x := range p.Statuses {
-			statusIDs[x.ID] = true
-		}
-		inProject := map[string]bool{}
-		for _, t := range p.Tasks {
-			inProject[t.ID] = true
-		}
+	for i, p := range snap.Projects {
+		statusIDs, inProject := projects[i].statuses, projects[i].ids
 		for _, x := range p.Schedules {
 			if err := claim("schedule", x.ID); err != nil {
 				return err
@@ -742,11 +793,9 @@ func validateSnapshot(snap *model.Snapshot) error {
 		}
 	}
 	// After every project: a parent may be a task of any project.
-	for _, p := range snap.Projects {
-		for _, t := range p.Tasks {
-			if t.ParentID != nil && !taskIDs[*t.ParentID] {
-				return invalid("task %s has unknown parent %s", t.ID, *t.ParentID)
-			}
+	for id, parent := range parents {
+		if !taskIDs[parent] {
+			return invalid("task %s has unknown parent %s", id, parent)
 		}
 	}
 	for _, r := range snap.Relations {
@@ -760,7 +809,8 @@ func validateSnapshot(snap *model.Snapshot) error {
 	return nil
 }
 
-func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
+func insertSnapshot(tx *sql.Tx, src snapshot.Source) error {
+	snap := src.Head()
 	for _, f := range snap.SavedFilters {
 		if _, err := tx.Exec(`INSERT INTO saved_filters (`+savedFilterCols+`) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			f.ID, f.Name, f.Query, f.Text, f.Judge, formatTime(f.CreatedAt), formatTime(f.UpdatedAt)); err != nil {
@@ -837,11 +887,14 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 				return fmt.Errorf("insert label %s: %w", x.ID, err)
 			}
 		}
-		for _, t := range p.Tasks {
-			if err := insertTask(tx, t); err != nil {
-				return err
-			}
+	}
+	if err := src.EachTask(func(_ int, t *model.TaskSnapshot) error {
+		if err := insertTask(tx, t); err != nil {
+			return err
 		}
+		return insertFTS(tx, t.ID)
+	}); err != nil {
+		return err
 	}
 	// After every project's tasks, since an alias points into another project.
 	for _, p := range snap.Projects {
@@ -902,7 +955,7 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 	return nil
 }
 
-func insertTask(tx *sql.Tx, t model.TaskSnapshot) error {
+func insertTask(tx *sql.Tx, t *model.TaskSnapshot) error {
 	var priority string
 	if t.Priority != nil {
 		priority = string(*t.Priority)

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/snapshot"
 )
 
 // dataFixture builds two projects with milestones, nested tasks, comments,
@@ -102,6 +103,83 @@ func TestExportImportRoundTrip(t *testing.T) {
 	nt, err := dst.CreateTask(t.Context(), "me", "AAA", model.CreateTaskInput{Title: "next"})
 	if err != nil || nt.Number != 3 {
 		t.Errorf("CreateTask after import = %+v, %v", nt, err)
+	}
+}
+
+// The source reads the tasks while it is used, can be read again, and does not
+// see what is written meanwhile.
+func TestExportStreamReadsOneState(t *testing.T) {
+	t.Parallel()
+	s := dataFixture(t)
+	want, err := s.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.ExportStream(t.Context(), func(src snapshot.Source) error {
+		for _, p := range src.Head().Projects {
+			if len(p.Tasks) != 0 {
+				t.Errorf("head of %s has %d tasks", p.Prefix, len(p.Tasks))
+			}
+		}
+		for range 2 {
+			tasks := make([][]model.TaskSnapshot, len(want.Projects))
+			if err := src.EachTask(func(i int, task *model.TaskSnapshot) error {
+				tasks[i] = append(tasks[i], *task)
+				return nil
+			}); err != nil {
+				return err
+			}
+			for i, p := range want.Projects {
+				if !reflect.DeepEqual(tasks[i], p.Tasks) {
+					t.Errorf("tasks of %s = %+v, want %+v", p.Prefix, tasks[i], p.Tasks)
+				}
+			}
+			mustTask(t, s, "AAA", model.CreateTaskInput{Title: "written meanwhile"})
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// failingSource fails in the given pass over the tasks, after the first one.
+type failingSource struct {
+	snapshot.Source
+	pass, failIn int
+}
+
+var errSource = errors.New("read failed")
+
+func (f *failingSource) EachTask(fn func(int, *model.TaskSnapshot) error) error {
+	f.pass++
+	n := 0
+	return f.Source.EachTask(func(i int, t *model.TaskSnapshot) error {
+		if n++; n == 2 && f.pass == f.failIn {
+			return errSource
+		}
+		return fn(i, t)
+	})
+}
+
+func TestImportSourceFailureWritesNothing(t *testing.T) {
+	t.Parallel()
+	snap, err := dataFixture(t).Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pass := range []int{1, 2} {
+		dst := newTestStore(t)
+		err := dst.ImportSource(t.Context(), &failingSource{Source: snapshot.FromModel(snap), failIn: pass})
+		if !errors.Is(err, errSource) {
+			t.Errorf("pass %d: err = %v", pass, err)
+		}
+		for _, table := range []string{"projects", "tasks", "comments", "tasks_fts"} {
+			var n int
+			if err := dst.DB().QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != 0 {
+				t.Errorf("pass %d: %s has %d rows, %v", pass, table, n, err)
+			}
+		}
 	}
 }
 
