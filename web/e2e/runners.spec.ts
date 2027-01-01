@@ -36,6 +36,11 @@ test("runners: add one, start an agent on it, wait while it is away, finish", as
     .getByRole("list", { name: "Runners", exact: true })
     .getByRole("listitem", { name: "studio" });
   await expect(row).toContainText("claude 2.0.0", slow);
+  await expect(row).toContainText(/CPU \d+%.*Memory [\d.]+ of [\d.]+ GB/, slow);
+  const limit = row.getByRole("spinbutton", { name: "Most agents working at once on studio" });
+  await limit.fill("1");
+  await limit.press("Enter");
+  await expect(row).toContainText("0 of 1 agents working");
 
   await page.goto(`${machine.url}/p/ABC/settings`);
   await page.getByRole("combobox", { name: "Add a runner to this project" }).click();

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { runner } from "../../test/runners";
-import { isFull, loadTexts, runnerSlots, workingText } from "./capacity";
+import { isFull, loadMeters, runnerSlots, workingText } from "./capacity";
 
 const gib = 1024 ** 3;
 
@@ -24,10 +24,10 @@ test("aRunnerIsFullAtItsLimitAndAbove", () => {
 });
 
 test("loadShowsOnlyWhatWasRead", () => {
-  expect(loadTexts(undefined)).toEqual([]);
-  expect(loadTexts({ cpu_percent: 0 })).toEqual(["CPU 0%"]);
-  expect(loadTexts({ memory_used: 11.24 * gib, memory_total: 16 * gib })).toEqual([
-    "Memory 11.2 of 16 GB",
+  expect(loadMeters(undefined)).toEqual([]);
+  expect(loadMeters({ cpu_percent: 0 })).toEqual([{ text: "CPU 0%", percent: 0 }]);
+  expect(loadMeters({ memory_used: 11.24 * gib, memory_total: 16 * gib })).toEqual([
+    { text: "Memory 11.2 of 16 GB", percent: 70 },
   ]);
 });
 

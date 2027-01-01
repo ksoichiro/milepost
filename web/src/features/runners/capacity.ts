@@ -25,14 +25,22 @@ function gigabytes(bytes: number): string {
   return String(Math.round((bytes / gib) * 10) / 10);
 }
 
-// What could be read, as short texts. A machine may report one and not the other.
-export function loadTexts(load: Runner["load"]): string[] {
-  const texts: string[] = [];
-  if (load?.cpu_percent !== undefined) texts.push(`CPU ${load.cpu_percent}%`);
-  if (load?.memory_total !== undefined && load.memory_total > 0) {
-    texts.push(`Memory ${gigabytes(load.memory_used ?? 0)} of ${gigabytes(load.memory_total)} GB`);
+export type LoadMeter = { text: string; percent: number };
+
+// What could be read. A machine may report one and not the other.
+export function loadMeters(load: Runner["load"]): LoadMeter[] {
+  const meters: LoadMeter[] = [];
+  if (load?.cpu_percent !== undefined) {
+    meters.push({ text: `CPU ${load.cpu_percent}%`, percent: load.cpu_percent });
   }
-  return texts;
+  if (load?.memory_total !== undefined && load.memory_total > 0) {
+    const used = load.memory_used ?? 0;
+    meters.push({
+      text: `Memory ${gigabytes(used)} of ${gigabytes(load.memory_total)} GB`,
+      percent: Math.round((used / load.memory_total) * 100),
+    });
+  }
+  return meters;
 }
 
 export function workingText(runner: Pick<Runner, "working_sessions" | "max_sessions">): string {

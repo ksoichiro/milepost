@@ -10,7 +10,7 @@ import {
 import { useRunnerDefaults, useRunnerJobs, useRunners } from "../../api/queries";
 import type { Runner, RunnerJob } from "../../api/types";
 import { Select } from "../../components/Select";
-import { isFull, loadTexts, runnerSlots, workingText } from "../runners/capacity";
+import { isFull, loadMeters, runnerSlots, workingText } from "../runners/capacity";
 import { RunnerOrderList } from "../runners/RunnerOrderList";
 import {
   LOCAL_RUNNER,
@@ -145,7 +145,7 @@ function LimitField({ runner, label }: { runner: Runner; label: string }) {
           }}
           onBlur={commit}
         />{" "}
-        agents working at once
+        at once
       </label>
       {invalid && (
         <span className={styles.error} role="alert">
@@ -172,6 +172,7 @@ function RunnerRow({
   const label = runnerLabel(runner.name);
   const sessions = runner.sessions ?? [];
   const connected = runner.status !== "not_connected";
+  const meters = loadMeters(runner.load);
   return (
     <li className={own.runner} aria-label={label}>
       <div className={own.head}>
@@ -227,15 +228,26 @@ function RunnerRow({
           ))}
         </ul>
       )}
-      <ul className={own.load} aria-label={`Load of ${label}`}>
-        {loadTexts(runner.load).map((text) => (
-          <li key={text}>{text}</li>
-        ))}
-        <li data-full={isFull(runnerSlots([runner], runner.name)) || undefined}>
+      {meters.length > 0 && (
+        <ul className={own.load} aria-label={`Load of ${label}`}>
+          {meters.map(({ text, percent }) => (
+            <li key={text.slice(0, text.indexOf(" "))}>
+              <span>{text}</span>
+              {/* The text says the same. One color for any value, since a high
+                  load stops nothing. */}
+              <span className={own.track} aria-hidden>
+                <span className={own.fill} style={{ width: `${Math.min(percent, 100)}%` }} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className={own.slots}>
+        <span data-full={isFull(runnerSlots([runner], runner.name)) || undefined}>
           {workingText(runner)}
-        </li>
-      </ul>
-      <LimitField runner={runner} label={label} />
+        </span>
+        <LimitField runner={runner} label={label} />
+      </div>
       {(sessions.length > 0 || jobs.length > 0) && (
         <ul className={own.jobs} aria-label={`Running on ${label}`}>
           {sessions.map((session) => (

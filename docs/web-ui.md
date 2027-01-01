@@ -138,7 +138,9 @@ not in the list.
   its work kinds, and every agent starts from the default branch. The limit is
   "At most N agents working at once" in Preferences (Agent auto start): the
   dialog starts as many tasks as there are free slots (N minus the sessions
-  starting or running), in list order, and strikes out the others. There is no
+  starting or running), in list order, and strikes out the others. When the
+  runner in the "Runner" field has a limit of its own ("Runners" in Preferences)
+  with fewer free slots, that one decides. There is no
   queue: a message names the tasks that did not start, and auto start picks them
   up later only when they are in a todo status in a project with auto start on,
   inside a window. A task that fails (for example one that already has a live
@@ -363,6 +365,12 @@ used as before. These things differ:
   field when the project lists more than one. It shows the first online machine.
   Choose another one to keep the session there. If that one is offline, the
   dialog says that the start waits.
+- **Limit of a machine.** A machine can have a limit on the agents working at
+  once ([Runners](#runners)). At the limit Start agent shows a warning, and
+  Start asks before it adds one more. Auto start waits for a free slot on that
+  machine and does not go to the next one in the list. A session that stopped on
+  the usage limit waits too, and its Agent tab says "Waiting for a free slot on
+  studio (2 of 2 working)."
 - **Waiting.** While no machine can take the work, the task says so in place:
   "Waiting for a runner. studio is offline since 14:02." It goes on by itself.
   "Cancel" takes it back, and a canceled start leaves no session.
@@ -527,8 +535,9 @@ touched. milepost checks when the server starts and every hour.
 
 The machines that run Refine, Ask and agents for this server. "This server"
 comes first and cannot be removed. Open the section once per machine to register
-it, and later to see why something waits. With one machine there is nothing to
-do here.
+it, and later to see why something waits or how busy a machine is. With one
+machine the only thing to set here is its limit, when it gets slow with many
+agents.
 
 **Register a machine.**
 
@@ -548,9 +557,20 @@ do here.
 
 **Read a row.** It shows whether the machine is online or since when it is
 offline, and the version of `claude`, `codex`, `git` and `gh` it found. A tool
-that is missing or not signed in is highlighted. Fix it on that machine. Below
+that is missing or not signed in is highlighted. Fix it on that machine. Two
+bars show the CPU and memory in use, also for "This server". They are for you to
+judge by: a high value stops nothing. They are missing while a machine is
+offline, and when it runs an older milepost or neither macOS nor Linux. The next
+line has the number of agents working and the limit. Below
 is what runs there: a session links to its Agent tab, where Finish is, and other
 work has "Cancel" unless it already changes something.
+
+**Limit the agents of a machine.** Enter a number in "At most ... at once" and
+press Enter or leave the field. It is saved at once. Empty the field for no
+limit, which is how every machine begins. Agents that wait for you and Ask chats
+do not count. At the limit automatic starts wait, you can still start one after
+a confirmation, and agents that work already go on. "At most N agents working at
+once" under Agent auto start applies as well, to all machines together.
 
 **What waits.** "Waiting for a runner" lists the work no machine has taken, with
 the reason, such as "studio is offline since 14:02". Nothing has to be pressed

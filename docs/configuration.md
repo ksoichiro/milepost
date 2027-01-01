@@ -220,6 +220,11 @@ comment names the worktree that is left.
 | `max_ai` | 2. AI jobs at a time. |
 | `max_ops` | 4. Other jobs at a time, such as path checks. |
 
+Agent sessions have no key here. The limit on the agents working at once on a
+machine, `local` included, is stored by the server and set in Preferences
+([Runners](web-ui.md#runners)). A runner also reports its CPU and memory use, on
+macOS and Linux. They are shown there and do not stop a start.
+
 ### Repositories milepost creates
 
 A project without a local repository path can get one from "Create

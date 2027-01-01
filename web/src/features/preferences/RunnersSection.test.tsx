@@ -251,12 +251,14 @@ test("aRowShowsTheLoadAndTheWorkingAgents", async () => {
     within(within(await row(name)).getByRole("list", { name: `Load of ${name}` }))
       .getAllByRole("listitem")
       .map((item) => item.textContent);
-  expect(await texts("This server")).toEqual([
-    "CPU 42%",
-    "Memory 11.2 of 16 GB",
-    "1 agent working",
-  ]);
-  expect(await texts("studio")).toEqual(["2 of 2 agents working"]);
+  expect(await texts("This server")).toEqual(["CPU 42%", "Memory 11.2 of 16 GB"]);
+  const bars = (await row("This server")).querySelectorAll<HTMLElement>("[style]");
+  expect([...bars].map((bar) => bar.style.width)).toEqual(["42%", "70%"]);
+  expect(await row("This server")).toHaveTextContent("1 agent working");
+  // Nothing was reported, so there is no bar that would read as 0%.
+  const studio = await row("studio");
+  expect(within(studio).queryByRole("list", { name: "Load of studio" })).toBeNull();
+  expect(studio).toHaveTextContent("2 of 2 agents working");
 });
 
 test("theLimitIsSavedOnEnterAndOnLeavingTheField", async () => {

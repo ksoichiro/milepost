@@ -18,10 +18,12 @@ is needed. The order of a project's runner list still decides (5.2).
 on it, or a small machine is added next to a large one.
 
 **Where.** Preferences, "Runners". Every row, also "This server", shows the CPU
-and memory in use and how many sessions are working. It is updated while the
-screen is open.
+and memory in use, each with a bar, and how many sessions are working. It is
+updated while the screen is open. The number of working sessions is highlighted
+at the limit. The bars keep one color, because a high load stops nothing. A
+machine that reports no load has no bars.
 
-**Set the limit.** Enter a number in "At most ... agents working at once" of the
+**Set the limit.** Enter a number in "At most ... at once" of the
 row and leave the field or press Enter. It is saved at once and applies to the
 next start. Sessions that work already go on. Empty the field to remove the
 limit, which is how every runner begins.
