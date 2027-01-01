@@ -42,8 +42,12 @@ Start agent and automatic starts add the kind's agent instructions after the
 Launch template for tasks with that label.
 
 Preferences, under "Claude Code and Codex", lists where the server found each
-CLI and its version. "Detect again" looks once more, for a CLI installed after
-the server started, and new Refine runs and agent sessions use what it finds.
+CLI on its own machine, and its version. "Detect again" looks once more on that
+machine only, for a CLI installed after the server started, and new Refine runs
+and agent sessions that run there use what it finds. Work on another runner uses
+the CLIs of that machine, so "Not found" here does not stop it: the Runners
+section of Preferences shows what each runner has
+([Runners on other machines](#runners-on-other-machines)).
 
 The language that Refine, agent sessions, chat and the MCP instructions use
 when a project sets none is the top-level `language` key (`MILEPOST_LANGUAGE`),
