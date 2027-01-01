@@ -1,5 +1,10 @@
 BINARY := bin/milepost
-VERSION ?= $(shell git describe --tags --always --dirty)
+# Only version tags count: the tag `builds` holds the published binaries.
+VERSION ?= $(shell git describe --tags --match 'v*' --always --dirty)
+# The commit of the build, and whether it had local changes. Untracked files
+# count, because Go compiles them too.
+BUILD_COMMIT := $(shell git rev-parse HEAD)
+BUILD_TREE := $(if $(shell git status --porcelain),dirty,clean)
 # Where `install` puts milepost. The remote updater stages a build elsewhere first.
 INSTALL_DIR ?= $(HOME)/.local/bin
 export INSTALL_DIR
@@ -7,9 +12,11 @@ export INSTALL_DIR
 # added for the others.
 LAUNCHD_LABEL ?= com.ksoichiro.milepost
 export LAUNCHD_LABEL
-LDFLAGS := -X github.com/ksoichiro/milepost/internal/cli.Version=$(VERSION)
+LDFLAGS := -X github.com/ksoichiro/milepost/internal/cli.Version=$(VERSION) \
+	-X github.com/ksoichiro/milepost/internal/cli.Commit=$(BUILD_COMMIT) \
+	-X github.com/ksoichiro/milepost/internal/cli.Tree=$(BUILD_TREE)
 
-.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists install-runner-plist install-vps install-vps-units install-vps-offsite deploy-vps deploy-vps-nobackup rollback-vps rollback-vps-db load-test-vps build-linux
+.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size tla extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists install-runner-plist install-vps install-vps-units install-vps-offsite deploy-vps deploy-vps-nobackup rollback-vps rollback-vps-db load-test-vps build-linux build-darwin
 
 MILEPOST_URL ?= http://127.0.0.1:3832
 MILEPOST_TEST_MAX_RUNS ?= 2
@@ -94,6 +101,11 @@ load-test-vps:
 LINUX_ARCH ?= amd64
 build-linux: web
 	CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) go build -ldflags "$(LDFLAGS)" -o bin/milepost-linux-$(LINUX_ARCH) ./cmd/milepost
+
+# The other binary that CI publishes. The Go linker signs it ad hoc, so it also
+# starts on a Mac when Linux built it.
+build-darwin: web
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o bin/milepost-darwin-arm64 ./cmd/milepost
 
 test-load-check:
 	@python3 scripts/check-test-load.py

@@ -921,6 +921,85 @@ header can be set by any client, so this keeps out accidents and the agents'
 usual path, not a determined local process, which could run `make deploy`
 anyway.
 
+## Signed builds
+
+When all jobs of a push to `main` pass, the `publish` job in
+`.github/workflows/ci.yml` signs the binaries and adds them to the release
+[`builds`](https://github.com/ksoichiro/milepost/releases/tag/builds):
+`linux-amd64`, the file that the e2e flows tested, and `darwin-arm64`. A
+documentation-only push starts no jobs and gets no build. The newest 150 builds
+are kept. Nothing installs them yet, `make deploy` and `make deploy-vps` still
+build on your machine.
+
+To check a build as a machine would, without a login:
+
+```sh
+go run ./internal/cmd/publish check            # the newest build
+go run ./internal/cmd/publish check <commit>   # the full commit
+go run ./internal/cmd/publish check -out DIR   # also unpack the binaries there
+```
+
+It verifies the signature, the commit, the size and the SHA-256, and prints what
+the build is.
+
+### Create the signing key
+
+Once per repository, before the first build is published. You need admin access
+to the repository and a signed-in `gh`.
+
+1. On GitHub, open Settings, Environments, and create the environment `builds`.
+   Under "Deployment branches and tags" choose "Selected branches and tags" and
+   add the branch `main`. Without this limit a workflow on any branch could sign.
+2. Create the key and store it. The private key goes through the pipe straight
+   into the secret, so it is never shown or written to a file:
+
+   ```sh
+   go run ./internal/cmd/publish key | gh secret set BUILDS_SIGNING_KEY --env builds
+   ```
+
+3. Add the line it prints after `Public key:` to `publicKeys` in
+   `internal/updater/release/keys.go`, and merge that. The public key is not a
+   secret. The publish job fails when a signing key has no match there.
+
+GitHub never shows a secret again, so there is no copy of the private key. That
+is fine: a lost key is replaced as described below.
+
+### Change the key
+
+There are two secrets, `BUILDS_SIGNING_KEY` and `BUILDS_SIGNING_KEY_NEXT`. Every
+one that is set signs, and a machine needs one signature that it knows. So the
+new key goes into the free secret, and both sign until every machine knows the
+new one:
+
+1. Create the new key in the secret that is not set (`gh secret list --env builds`
+   shows which one is), for example:
+
+   ```sh
+   go run ./internal/cmd/publish key | gh secret set BUILDS_SIGNING_KEY_NEXT --env builds
+   ```
+
+2. Add its public key to `publicKeys` **next to** the old one and merge. Do this
+   right away, because publishing fails until the source knows the key.
+3. Update the server and every runner to that commit or a newer one.
+4. Delete the old secret (`gh secret delete BUILDS_SIGNING_KEY --env builds`) and
+   remove its public key from the source. The new key stays where it is, and the
+   next change uses the other secret.
+
+### When the key is lost or leaked
+
+Replace it at once and update each machine by hand one time, because the
+binaries in use do not know the new key:
+
+1. Create a new key with the command of "Create the signing key". It overwrites
+   `BUILDS_SIGNING_KEY`. When `BUILDS_SIGNING_KEY_NEXT` holds the lost key, delete
+   that secret.
+2. Replace the lost public key in `publicKeys` with the new one and merge.
+3. Update the server with `make deploy-vps VPS=my-vps` (or `make deploy` on a
+   Mac) and each runner with `make install` and a restart of its agent.
+
+After a leak, a binary that still has the old public key accepts files signed
+with the leaked key until step 3 is done.
+
 ## Connect Claude Code
 
 Install the plugin:
