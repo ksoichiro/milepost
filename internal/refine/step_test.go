@@ -124,6 +124,30 @@ func TestExecutorInputsSurvive(t *testing.T) {
 	}
 }
 
+// JobTypes is written by hand, so what step really reads and returns is
+// compared with it: internal/compat would otherwise guard the wrong types.
+func TestJobTypesAreWhatStepUses(t *testing.T) {
+	c := model.PackRefineContext(model.RefineContext{})
+	e := stepExecutor(&stepRunner{})
+	for kind, types := range JobTypes() {
+		p := model.RunnerAIPayload{Backend: "claude", Context: &c, Input: json.RawMessage(`{}`)}
+		out, err := e.step(t.Context(), &stepRunner{}, model.RunnerClaimedJob{Kind: kind, RepoPath: "/repo"}, p, io.Discard, nil)
+		if err != nil || reflect.TypeOf(out) != types.Output {
+			t.Errorf("%s: output is %T, %v, JobTypes says %v", kind, out, err, types.Output)
+		}
+		// JSON of the wrong type makes the decoder name the type it wanted.
+		p.Input = json.RawMessage(`"x"`)
+		_, err = e.step(t.Context(), &stepRunner{}, model.RunnerClaimedJob{Kind: kind, RepoPath: "/repo"}, p, io.Discard, nil)
+		var input reflect.Type
+		if te := (*json.UnmarshalTypeError)(nil); errors.As(err, &te) {
+			input = te.Type
+		}
+		if input != types.Input {
+			t.Errorf("%s: input is %v, JobTypes says %v", kind, input, types.Input)
+		}
+	}
+}
+
 func TestExecutorRefine(t *testing.T) {
 	r := &stepRunner{}
 	rc := model.RefineContext{TaskID: "tid", DisplayID: "A-1", Title: "t", RepoPath: "/server", Attached: map[string]model.RefineImage{"i1": {}, "i2": {}}}

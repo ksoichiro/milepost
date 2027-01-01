@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"reflect"
 	"time"
 
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/runner"
 )
 
 // This file is the runner's side of the ai.* jobs: each job is one call of a
@@ -55,6 +57,29 @@ type sortReadStep struct {
 	Unavailable bool   `json:"unavailable,omitempty"`
 	Opened      bool   `json:"opened,omitempty"`
 	Text        string `json:"text,omitempty"`
+}
+
+// JobTypes returns the types of every ai.* job. Input and Output are what step
+// reads and returns for the kind.
+func JobTypes() map[string]runner.JobTypes {
+	out := map[string]runner.JobTypes{}
+	add := func(kind string, input, output reflect.Type) {
+		out[kind] = runner.JobTypes{
+			Payload: reflect.TypeFor[model.RunnerAIPayload](), Input: input,
+			Result: reflect.TypeFor[stepReply](), Output: output,
+		}
+	}
+	add(model.RunnerJobAIRefine, nil, reflect.TypeFor[refineStep]())
+	add(model.RunnerJobAIDifficulty, nil, reflect.TypeFor[string]())
+	add(model.RunnerJobAIBlanks, reflect.TypeFor[CheckInput](), reflect.TypeFor[map[int]string]())
+	add(model.RunnerJobAIModel, nil, reflect.TypeFor[struct{}]())
+	add(model.RunnerJobAIAnalyze, reflect.TypeFor[AnalyzeInput](), reflect.TypeFor[[]Suggestion]())
+	add(model.RunnerJobAIRelate, reflect.TypeFor[RelateInput](), reflect.TypeFor[[]RelatedCandidate]())
+	add(model.RunnerJobAITranslate, reflect.TypeFor[TranslateInput](), reflect.TypeFor[*Translation]())
+	add(model.RunnerJobAIJudge, reflect.TypeFor[JudgeInput](), reflect.TypeFor[[]JudgeMatch]())
+	add(model.RunnerJobAISortRead, reflect.TypeFor[sortStep](), reflect.TypeFor[sortReadStep]())
+	add(model.RunnerJobAISort, reflect.TypeFor[sortStep](), reflect.TypeFor[SortOutput]())
+	return out
 }
 
 // ImageSource reads an attached image of the job.

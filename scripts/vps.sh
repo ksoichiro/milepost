@@ -98,7 +98,7 @@ offsite)
 update | update-nobackup)
 	stage update
 	remote "$action" "$VERSION"
-	echo "Runners must run the same commit as the server. On each one: make install, then restart its agent."
+	echo "Runners keep working if their protocol is at most one behind the server. Update each one soon all the same: make install, then restart its agent."
 	;;
 load-test)
 	load_test

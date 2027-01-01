@@ -130,6 +130,11 @@ openapi:
 	go run ./internal/cmd/openapi -out web/openapi.json
 	pnpm --dir web openapi
 
+# What programs of the current runner protocol exchange with the server. A Go
+# test fails when the file is out of date.
+compat:
+	go run ./internal/cmd/compat
+
 openapi-check: openapi
 	git diff --exit-code -- web/openapi.json web/src/api/schema.d.ts
 

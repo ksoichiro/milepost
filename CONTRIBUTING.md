@@ -60,6 +60,68 @@ The jobs run on every pull request. A change that touches only documentation
 templates, or the pull request template) starts no jobs and does not need the
 local checks either. See "Pull requests and checks" in [AGENTS.md](AGENTS.md).
 
+## Compatibility with older runners
+
+The server is updated first. Runners, agent hosts, the CLI and the MCP server
+follow later, so the server has to work with programs of its own runner protocol
+(`RunnerProtocol` in `internal/model/runner.go`, N below) and of the one before.
+
+`internal/compat/snapshots/` holds the schemas of what these programs exchange
+with the server, one file per protocol: the API operations that `internal/client`
+calls, and the payload and result of every kind of runner job. `go test
+./internal/compat` compares today's definitions with both files. It fails for a
+removed operation, field or accepted value, a new required request field, and a
+changed type. It cannot see a changed meaning, so look for that in review.
+
+When the test says that the snapshot is out of date, run `make compat` and commit
+the file. When it reports a break, `make compat` refuses to write. Do not edit
+the file by hand to get past it.
+
+### When to raise the protocol
+
+| Change | Raise it |
+| --- | --- |
+| New optional field in an answer or a job's payload, and the old behavior is fine without it | No |
+| New field in a request | No, but the server must first say that it accepts it (as `accepts_load` does), because an older server refuses unknown fields |
+| New header | No |
+| New kind of job | Yes, with its `MinProtocol` |
+| New value of an enum in a job's payload | Yes, and send it only to runners of the new protocol |
+| New field the runner must understand to do the job right | Yes |
+| Field removed or renamed, or its meaning changed | Yes, in two steps |
+
+To raise it, add one to `RunnerProtocol` and run `make compat`. It writes the
+file of the new protocol and deletes the one that is no longer supported.
+
+Several changes can share one raise as long as no build with the new number has
+been published. Until then you may delete the file of the new protocol and write
+it again. After that the file only grows.
+
+A new kind of job also needs its Go types in `JobTypes` of the package that runs
+it. The test fails until it has them.
+
+### Removing or renaming a field
+
+This takes two protocols:
+
+1. In the change that raises the protocol to N, add the new form and keep serving
+   the old one. Mark the old field with the struct tag `deprecated:"true"`, and
+   make sure programs of protocol N no longer use it. `make compat` leaves it
+   out of the snapshot of N. The mark has to come with the raise: programs of a
+   protocol that is already in use rely on the field.
+2. When the protocol is raised to N+1, remove the old form.
+
+An operation needs no mark. Stop calling it from `internal/client` in the change
+that raises to N, and remove it with N+1. A single value of an enum cannot be
+marked. Replace the field that holds it.
+
+### What never changes
+
+Runners of any age update themselves through the heartbeat. Its address, method,
+login and required fields, and the address of a job's result, stay as they are in
+protocol 4 even when the protocol is raised. The heartbeat never gets another
+required field. `internal/server/update_contract_test.go` holds this. If it ever
+has to change, serve the old form beside the new one.
+
 ## Dependency updates
 
 Dependabot opens weekly update pull requests for Go modules, GitHub Actions and
