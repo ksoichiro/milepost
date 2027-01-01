@@ -129,9 +129,11 @@ to get green: ask the owner instead.
   implement, see them pass, commit. Never disable or weaken a failing
   test to get green; stop and report instead.
 - Only `milepost server run` opens the SQLite file for normal work. Everything
-  else talks HTTP. The one exception is `milepost data restore`, an offline
-  maintenance command that replaces the file while the server is stopped.
-  Do not add a second code path to the database.
+  else talks HTTP. There are two exceptions. `milepost data restore` is an
+  offline maintenance command that replaces the file while the server is
+  stopped. The off-site backup of the VPS (`scripts/offsite.py`, which runs
+  Litestream) opens the file next to the running server to copy it, and never
+  changes milepost's data. Do not add a second code path to the database.
 - Business rules live in `internal/store` inside transactions; HTTP
   handlers only map requests and errors. `store.ErrNotFound`,
   `ErrConflict`, `ErrInvalid` map to 404, 409, 422.
