@@ -112,7 +112,9 @@ function LimitField({ runner, label }: { runner: Runner; label: string }) {
       setDraft(null);
       return;
     }
-    save.mutate({ name: runner.name, max }, { onSettled: () => setDraft(null) });
+    // A number entered since then stays.
+    const settled = () => setDraft((now) => (now === draft ? null : now));
+    save.mutate({ name: runner.name, max }, { onSettled: settled });
   }
 
   return (

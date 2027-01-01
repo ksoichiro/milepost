@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test } from "vitest";
@@ -283,6 +283,23 @@ test("theLimitIsSavedOnEnterAndOnLeavingTheField", async () => {
   await user.tab();
   await waitFor(() => expect(calls.at(-1)?.body).toEqual({ max_sessions: 0 }));
   expect(calls).toHaveLength(2);
+});
+
+test("aNumberEnteredWhileTheLastOneIsSavedStays", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+  const local = await row("This server");
+  const field = within(local).getByRole("spinbutton");
+  await user.type(field, "4");
+  fireEvent.submit(field);
+  // Before the field is locked.
+  fireEvent.change(field, { target: { value: "5" } });
+  await within(local).findByText("0 of 4 agents working");
+  await waitFor(() => expect(field).not.toHaveAttribute("readonly"));
+  expect(field).toHaveValue(5);
+  await user.click(field);
+  await user.tab();
+  await waitFor(() => expect(calls.at(-1)?.body).toEqual({ max_sessions: 5 }));
 });
 
 test("aLimitOutOfRangeIsNotSent", async () => {
