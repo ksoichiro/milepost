@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"os"
+	"runtime"
 	"testing"
 
 	"github.com/ksoichiro/milepost/internal/config"
@@ -38,14 +39,16 @@ func TestUpdaterOptions(t *testing.T) {
 		t.Errorf("off: %+v, want nil", o)
 	}
 	cfg.Updater.Enabled = true
-	// Nothing is installed in an empty home, so nothing can have changed.
 	t.Setenv("HOME", t.TempDir())
 	o := updaterOptions(cfg)
 	if o == nil || o.Dir != cfg.UpdaterDir() || o.Source.URL != updater.PublishedBuilds().URL || o.ServiceManager == "" {
 		t.Fatalf("on: %+v", o)
 	}
-	if changed, err := o.ServiceFilesChanged(); changed || err != nil {
-		t.Errorf("service files changed = %v, %v", changed, err)
+	// Nothing is installed in an empty home. The server needs every systemd unit,
+	// so a missing one counts as changed. A launchd agent can be left out on purpose.
+	want := runtime.GOOS != "darwin"
+	if changed, err := o.ServiceFilesChanged(); changed != want || err != nil {
+		t.Errorf("service files changed = %v, %v; want %v", changed, err, want)
 	}
 }
 
