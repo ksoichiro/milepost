@@ -71,7 +71,10 @@ export function svgImageUrl(svg: string): string | null {
   if (box.length === 4 && box.every(Number.isFinite) && box[2]! > 0 && box[3]! > 0) {
     root.setAttribute("width", String(Math.ceil(box[2]!)));
     root.setAttribute("height", String(Math.ceil(box[3]!)));
-    root.removeAttribute("style");
+    // Only the width limit goes. The rest of the style holds the custom
+    // properties that the shapes take their colors, lines and font from.
+    root.style.removeProperty("max-width");
+    if (root.style.length === 0) root.removeAttribute("style");
   }
   const text = new XMLSerializer().serializeToString(root);
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`;

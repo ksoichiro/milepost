@@ -1,4 +1,4 @@
-import { devices, type APIRequestContext, type Page } from "@playwright/test";
+import { devices, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "./fixtures";
@@ -49,6 +49,29 @@ async function taskWithComments(request: APIRequestContext, bodies: string[]): P
   return id;
 }
 
+// The share of the drawn pixels that have a color. A diagram that lost its
+// styles still decodes and has a size, but it is black.
+async function colorShare(diagram: Locator): Promise<number> {
+  return diagram.evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(img, 0, 0);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    let drawn = 0;
+    let colored = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3]! < 128) continue;
+      drawn++;
+      const rgb = [data[i]!, data[i + 1]!, data[i + 2]!];
+      if (Math.max(...rgb) - Math.min(...rgb) > 8) colored++;
+    }
+    return drawn === 0 ? 0 : colored / drawn;
+  });
+}
+
 async function expectDiagrams(page: Page, id: string) {
   await page.addInitScript(() => {
     (window as unknown as { pwn: () => void }).pwn = () => {
@@ -68,6 +91,7 @@ async function expectDiagrams(page: Page, id: string) {
     const box = (await diagram.boundingBox())!;
     expect(box.width).toBeGreaterThan(20);
     expect(box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(await colorShare(diagram)).toBeGreaterThan(0.5);
   }
 
   // The broken fence stays a code block and the text after it still renders.
