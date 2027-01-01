@@ -185,7 +185,7 @@ export function StartAgentDialog({
   const limitNotice = limitMessage(backend, resets, runner.tools, now);
   const fullNotice = fullRunnerNotice(runner.slots);
 
-  const openQuestions = findBlanks(task.body ?? "").length;
+  const openQuestions = findBlanks(task.body ?? "").filter((blank) => !blank.duringWork).length;
 
   return (
     <Dialog.Root

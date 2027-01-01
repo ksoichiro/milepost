@@ -2,7 +2,14 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { remarkOriginalFold } from "../task-detail/remarkOriginalFold";
 
 // A blank refine left in a body: the label to show and where its marker sits.
-export type Blank = { label: string; start: number; end: number };
+// duringWork marks a question that only a result of the work can answer, so it
+// does not have to be answered before the work starts.
+export type Blank = { label: string; start: number; end: number; duringWork: boolean };
+
+// The texts before the colon that mark a question to ask during the work. They
+// are fixed, not translated like "TBD": a prefix that is not listed here is an
+// open question. Keep in step with internal/refine/blanks.go.
+const duringWorkPrefixes = ["ask during work", "実行中に確認"];
 
 // Node shapes are declared here because mdast types are not a direct
 // dependency.
@@ -16,10 +23,14 @@ type MdNode = {
 // "TBD: version" and "要確認：バージョン" both label as the part after the
 // colon, since the prefix is only the translated word for "to be decided".
 // The prefix never contains code, so a colon inside a code span is content.
-function labelOf(inner: string): string {
+function parseInner(inner: string): { label: string; duringWork: boolean } {
   const tick = inner.indexOf("`");
   const colon = (tick === -1 ? inner : inner.slice(0, tick)).search(/[:：]/);
-  return (colon === -1 ? inner : inner.slice(colon + 1)).trim();
+  if (colon === -1) return { label: inner.trim(), duringWork: false };
+  return {
+    label: inner.slice(colon + 1).trim(),
+    duringWork: duringWorkPrefixes.includes(inner.slice(0, colon).trim().toLowerCase()),
+  };
 }
 
 // Same rule as the proposal card: strong text in square brackets. Parsing
@@ -52,8 +63,8 @@ export function findBlanks(body: string): Blank[] {
         from !== undefined &&
         to !== undefined
       ) {
-        const label = labelOf(body.slice(from + 1, to - 1));
-        if (label !== "") blanks.push({ label, start, end });
+        const { label, duringWork } = parseInner(body.slice(from + 1, to - 1));
+        if (label !== "") blanks.push({ label, start, end, duringWork });
       }
       return;
     }

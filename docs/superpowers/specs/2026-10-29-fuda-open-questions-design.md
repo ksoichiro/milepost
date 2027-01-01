@@ -45,6 +45,26 @@ started on a task that still has open blanks.
 - A server-side "ready" flag. This is a reading aid, not a record, so a
   value that could drift from the body is not stored.
 
+### How the owner uses it
+
+Some questions have no answer before the work starts, for example "which of
+the two layouts, after seeing the screenshots". They are listed apart from the
+questions to answer first (3.5).
+
+1. Open the refined task. "Open questions (N)" above the description holds
+   what to answer before the work starts. Answer those as usual.
+2. "Ask during work (N)" below it holds what the agent asks later. Nothing has
+   to be done there. Answering early is possible with the same input, and the
+   agent then does not ask.
+3. Press "Mark reviewed". It is available once "Open questions" is empty,
+   whatever "Ask during work" still holds, and moves a Backlog task to Todo as
+   always. Start the agent, or let the automatic start pick the task up.
+4. The agent works up to the point where it can show something, asks with the
+   material (screenshots, a comparison), and waits. Answer in the Agent tab.
+   It writes the answer into the description, and the row goes away.
+5. A merged task with such a question left is not closed on its own. Answer
+   the row, or remove the marker, and close the task.
+
 ## 3. Decisions
 
 ### 3.1 What counts as a blank
@@ -112,6 +132,44 @@ The start dialog counts the blanks in the task's saved body (the list
 rows carry the body too, so Shift+S from the list works the same) and,
 when there are any, shows "N open questions remain in the description."
 above the actions. `startBlockReason` is unchanged.
+
+### 3.5 Questions to ask during the work
+
+A question that only the finished or half-finished work can answer is written
+with its own marker:
+
+- `**[Ask during work: which layout, after seeing the screenshots]**`
+- `**[実行中に確認: スクリーンショットを見て、どちらの配置にするか]**`
+
+The text before the first colon decides the kind. It has to be one of these two
+phrases (case and surrounding spaces do not matter). The Japanese one is for
+Japanese text and the English one for every other language. Unlike `TBD`, the
+phrase is never translated: every blank with another prefix, or none, is an
+open question, so a free translation would silently block Mark reviewed again.
+The same rule lives in `web/src/features/refine/blanks.ts` and
+`internal/refine/blanks.go`.
+
+Label, answer form, "Accept" and "Ask" are those of 3.2. What differs:
+
+| Place | Open question | Ask during work |
+| --- | --- | --- |
+| Task detail | "Open questions (N)", warning color | "Ask during work (N)", neutral color, below it |
+| Mark reviewed | disabled while one is left | not affected |
+| Start dialog | counted in the warning | not counted |
+| Automatic start | not looked at | not looked at: the agent works up to the question and waits |
+| Automatic close after the merge | kept open | kept open, with its own reason |
+| Label check of refine and agent writes | checked | checked, and the marker is kept |
+| Analysis of past blanks | counted | left out: asking is intended, and an earlier answer does not predict the next one |
+
+The agent prepares the material, asks the owner, does not settle the point
+itself, and then replaces the marker with `**<label>:** <answer>`. Refine uses
+the marker only when the answer needs a result of the work. It keeps an
+unanswered one on the next run. An older server, runner or page reads the
+marker as an open question, which is the safe side.
+
+Rejected: a button that defers a question (the owner would have to press it
+every time, and the deferral needs its own record), and a plain step in the
+body (nothing counts it, and the task could be closed without the answer).
 
 ## 4. Left to the builder
 

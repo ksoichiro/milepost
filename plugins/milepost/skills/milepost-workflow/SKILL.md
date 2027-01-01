@@ -75,6 +75,19 @@ answer to a question or feedback from a user.
   the recommended one with "(recommended)" right after its name, and never
   ask about what the implementer can decide while building it. Tell the
   owner which you chose and why.
+- When the owner can only decide after looking at a result of the work, such
+  as screenshots of two layouts, write the point as
+  `**[Ask during work: question]**`, in Japanese as
+  `**[実行中に確認: question]**`. Use one of these two phrases and no other
+  translation. The same rules for the question hold. It does not have to be
+  answered before the work starts, so it alone does not keep a task in
+  Backlog.
+- When the task you work on has such a marker, do the work up to the point
+  where there is something to look at, prepare the material (screenshots, a
+  comparison) and ask the owner. Do not settle it yourself, also when the
+  question marks a recommendation. Then replace the marker in the body with
+  `**question:** answer` through `update_task`. While one is left, the
+  completion record is `needs-owner`, never `done`.
 - Use `update_task` for title, body, priority, or status changes the
   user asked for.
 - Labels: `list_labels` shows a project's labels. Add or remove labels with

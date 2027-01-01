@@ -26,7 +26,7 @@ func TestChatSystemPrompt(t *testing.T) {
 	p := &model.Project{Prefix: "MOD", Name: "Module", RefineLanguage: &lang}
 	got := agent.ChatSystemPrompt(p, "English", nil)
 	for _, want := range []string{"Module", "MOD", "Japanese", "do not implement", "task IDs", "list_tasks",
-		"search_tasks", "get_task", "list_milestones", "milepost task list -p MOD", "category todo", "TBD"} {
+		"search_tasks", "get_task", "list_milestones", "milepost task list -p MOD", "category todo", "TBD", "Ask during work"} {
 		if !strings.Contains(strings.ToLower(got), strings.ToLower(want)) {
 			t.Errorf("prompt lacks %q:\n%s", want, got)
 		}

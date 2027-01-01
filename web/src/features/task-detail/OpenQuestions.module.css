@@ -26,6 +26,16 @@
   color: var(--ok);
 }
 
+/* Nothing has to be done about these before the work starts, so the box
+   stays neutral next to the warning one. */
+.during {
+  border-color: var(--border);
+}
+
+.during .title {
+  color: var(--fg);
+}
+
 .hint {
   margin: 0;
   color: var(--fg-muted);

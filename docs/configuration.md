@@ -18,7 +18,12 @@ settings. The previous body is kept under an "Original text" fold.
 Pressing "Mark reviewed" also moves a Backlog task to the first Todo status,
 unless the project turns off "Move to Todo when a refinement is marked
 reviewed" (`milepost project update --refine-review-to-todo=false`).
-Anything Claude could not know is marked `**[TBD: ...]**`. When the project
+Anything Claude could not know is marked `**[TBD: ...]**`. A choice you can only
+make after seeing a result of the work, such as screenshots, is marked
+`**[Ask during work: ...]**` (`**[実行中に確認: ...]**` in Japanese). These are
+listed apart under "Ask during work", do not hold back "Mark reviewed", and the
+agent asks you about them while it works. You can write either marker in a
+description yourself. When the project
 has a local repository path (project settings), Claude may read that
 directory, read-only. In that case Claude also checks whether the task still
 fits the repository. When it finds evidence that the task is already resolved,
@@ -348,7 +353,8 @@ You can also ask about one task: open the Ask tab in the task detail (press
 `q`, or use the button on a Refine objection). The chat
 knows the task, can comment on and update it, and does not start work. It
 cannot move the task to In Progress or overwrite a title or body while a Refine
-proposal is running or waiting to be applied. Each row of "Open questions" has
+proposal is running or waiting to be applied. Each row of "Open questions" and
+"Ask during work" has
 an "Ask" button that opens the tab with that question filled in, so the agent
 explains what it asks, compares the options and recommends one. Once you decide, it replaces the
 blank in the description with your answer. It does not fill the blank before that. The chat appears in the project's Ask list

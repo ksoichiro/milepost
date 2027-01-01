@@ -127,3 +127,36 @@ func TestReplaceLabelsDropsColonInPrefixlessBlank(t *testing.T) {
 		}
 	}
 }
+
+func TestFindBlanksDuringWork(t *testing.T) {
+	tests := []struct {
+		body string
+		want bool
+	}{
+		{"**[Ask during work: which layout]**", true},
+		{"**[ask During Work : which layout]**", true},
+		{"**[実行中に確認: どちらの配置にするか]**", true},
+		{"**[実行中に確認：どちらの配置にするか]**", true},
+		{"**[TBD: which layout]**", false},
+		{"**[要確認: 実行中に確認: どちらにするか]**", false},
+		{"**[実行中に確認]**", false},
+		{"**[which layout to ask during work]**", false},
+	}
+	for _, tt := range tests {
+		bs := FindBlanks(tt.body)
+		if len(bs) != 1 {
+			t.Fatalf("FindBlanks(%q) = %d blanks, want 1", tt.body, len(bs))
+		}
+		if bs[0].DuringWork != tt.want {
+			t.Errorf("FindBlanks(%q) DuringWork = %v, want %v", tt.body, bs[0].DuringWork, tt.want)
+		}
+	}
+}
+
+func TestReplaceLabelsKeepsDuringWorkMarker(t *testing.T) {
+	body := "**[実行中に確認: どちらにするか]**"
+	got := ReplaceLabels(body, FindBlanks(body), map[int]string{1: "一覧の配置を縦と横のどちらにするか"})
+	if want := "**[実行中に確認: 一覧の配置を縦と横のどちらにするか]**"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

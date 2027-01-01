@@ -365,6 +365,10 @@ The prompt (kept in one Go template file, English) gives the AI:
     question that hides such a choice is rewritten as a question about
     the choice. The check call also rewrites such labels (refine blank
     check design 4.8).
+  - A choice that changes what the user sees but can only be made after
+    looking at a result of the work (screenshots of two layouts) gets the
+    marker for questions to ask during the work, with the same rules for its
+    label (open questions design 3.5).
   - If the text contains unrelated topics, keep the main one and list
     the others under a "Possible separate tasks" heading. Do not drop
     them.

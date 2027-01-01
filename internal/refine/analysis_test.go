@@ -43,7 +43,7 @@ func manualApplied(t *testing.T, s *store.Store, prefix string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SucceedRefinement(t.Context(), rc.RefinementID, "T", "**[TBD: which port]**", nil, "c"); err != nil {
+	if err := s.SucceedRefinement(t.Context(), rc.RefinementID, "T", "**[TBD: which port]**\n**[Ask during work: which layout]**", nil, "c"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ApplyRefinement(t.Context(), "owner", id, rc.RefinementID); err != nil {
