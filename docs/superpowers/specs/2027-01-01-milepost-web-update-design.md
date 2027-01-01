@@ -437,7 +437,13 @@ the new units on the VPS. `deploy/README.md` gets the commands.
 
 - **Commit.** The binary gets the full commit and whether the tree was clean
   through `-ldflags`, next to the version. Go's own stamp was missing in a build
-  from a worktree.
+  from a worktree. `milepost version --json` prints them with the protocol
+  number, and the publish job refuses a binary that is not a clean build of its
+  commit.
+- **Signature file.** `.sig` holds one base64 signature per signing key, one on
+  each line. A machine accepts the manifest when one of them fits a key it knows.
+- **Subject.** For a merge of a pull request, `subject` is the title of the pull
+  request, not "Merge pull request ...".
 - **Version text.** `git describe` has to ignore the tag `builds`
   (`--match 'v*'`), or versions change their form in every clone that fetched
   it.
@@ -447,7 +453,8 @@ the new units on the VPS. `deploy/README.md` gets the commands.
 - **Config.** `[updater] enabled = true` replaces `repo_path`. The old key warns.
 - **States.** `downloading` and `checking` replace `testing` and `building`.
 - **Release job.** It needs `contents: write` and the environment with the key,
-  for this job only.
+  for this job only. It takes the binaries from the e2e job and does not run npm,
+  whose packages could read the key.
 
 Tests name the failure they stand for: wrong signature, signed manifest of
 another commit, wrong checksum, cut download, missing build, no disk space, new

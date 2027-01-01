@@ -221,7 +221,7 @@ func (r *run) prepare(ctx context.Context, worktree string) (string, error) {
 		return "", err
 	}
 	var desc bytes.Buffer
-	if err := r.sh(ctx, worktree, &desc, "git", "describe", "--tags", "--always"); err != nil {
+	if err := r.sh(ctx, worktree, &desc, "git", "describe", "--tags", "--match", "v*", "--always"); err != nil {
 		return "", err
 	}
 	version := strings.TrimSpace(desc.String())

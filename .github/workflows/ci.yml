@@ -26,7 +26,7 @@ on:
 # The jobs together run what `make ci` runs locally, plus the bundle size check
 # and the e2e flows. They run in parallel with no `needs`: the wall time is the
 # slowest job instead of the sum, and an e2e run next to a failing lint is
-# accepted as the cost of that.
+# accepted as the cost of that. Only `publish` waits for the others.
 jobs:
   go-lint:
     runs-on: ubuntu-latest
@@ -72,7 +72,10 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     steps:
+      # The whole history, for the version in the binary.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -84,7 +87,12 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
-      - run: make build
+      # `publish` ships these files, so the flows below test what is delivered.
+      # Without cgo, because the server may have an older glibc than the runner.
+      # One make call, so that both binaries are stamped before anything is built.
+      - run: make build build-darwin
+        env:
+          CGO_ENABLED: "0"
       - run: ./scripts/check-bundle-size.sh
       # Here because this is the one job with both Go and pnpm set up. After
       # the build, whose pnpm install the openapi-typescript step needs.
@@ -110,3 +118,50 @@ jobs:
           path: |
             web/playwright-report
             web/test-results
+      - run: cp bin/milepost bin/milepost-linux-amd64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binaries
+          path: |
+            bin/milepost-linux-amd64
+            bin/milepost-darwin-arm64
+          if-no-files-found: error
+          retention-days: 7
+
+  # Signs the binaries of the e2e job and adds them to the release `builds`
+  # (deploy/README.md, "Signed builds"). It builds nothing from npm: the signing
+  # key must not be in a job that runs the scripts of packages.
+  publish:
+    needs: [go-lint, go-test, web, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ksoichiro/milepost'
+    runs-on: ubuntu-latest
+    # The environment holds the key and accepts only `main`.
+    environment: builds
+    permissions:
+      contents: write
+    # One at a time, because each run reads and replaces `latest.json`. `max`
+    # keeps every waiting run: the default drops all but the newest, and their
+    # commits would never be published.
+    concurrency:
+      group: publish-builds
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # No cache: other jobs can write to it, and this one holds the key.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: binaries
+          path: bin
+      - run: go build -o "$RUNNER_TEMP/publish" ./internal/cmd/publish
+      - run: '"$RUNNER_TEMP/publish" run -dir bin'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILDS_SIGNING_KEY: ${{ secrets.BUILDS_SIGNING_KEY }}
+          BUILDS_SIGNING_KEY_NEXT: ${{ secrets.BUILDS_SIGNING_KEY_NEXT }}
