@@ -252,7 +252,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	sched.SetDefaultLanguage(cfg.Language)
 	sched.SetSwitchNotifier(notifier.EnqueueSwitch)
 	if agentMgr != nil {
-		sched.SetRemote(agentMgr.StartPlace, agentMgr.ResumeWaits)
+		sched.SetRemote(agentMgr.StartPlace, agentMgr.ResumePlace)
 	}
 	go sched.Run(sigCtx, time.Minute)
 	// A nil *Manager in the interface would not be nil, so pass a nil interface.
@@ -266,7 +266,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	resumer := autoresume.New(st, resumeSender, agentUnavailable, time.Now)
 	if agentMgr != nil {
 		resumer.SetStarter(agentMgr)
-		resumer.SetAway(agentMgr.ResumeWaits)
+		resumer.SetPlace(agentMgr.ResumePlace)
 	}
 	resumer.SetSlotMutex(&agentSlots)
 	go resumer.Run(sigCtx, resumeStartDelay, time.Minute)

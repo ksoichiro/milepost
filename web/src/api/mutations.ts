@@ -20,6 +20,7 @@ import type {
   DiskWorktree,
   MergeMethod,
   ProjectRunnerInput,
+  Runner,
 } from "./types";
 
 export * from "./mutations.tasks";
@@ -1048,6 +1049,26 @@ export function useSetRunnerEnabled() {
       ),
     settleRunners,
   );
+}
+
+// 0 removes the limit.
+export function useSetRunnerLimit() {
+  const qc = useQueryClient();
+  return useReportedMutation(async ({ name, max }: { name: string; max: number }) => {
+    const updated = expectData(
+      await api.PATCH("/api/v1/runners/{name}", {
+        params: { path: { name } },
+        body: { max_sessions: max },
+      }),
+    );
+    // Without this the field shows the old number until the list is read again.
+    qc.setQueryData<Runner[]>(queryKeys.runners, (list) =>
+      list?.map((runner) =>
+        runner.name === name ? { ...runner, max_sessions: updated.max_sessions } : runner,
+      ),
+    );
+    return updated;
+  }, settleRunners);
 }
 
 export function useRevokeRunner() {

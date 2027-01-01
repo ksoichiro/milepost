@@ -641,6 +641,66 @@ func TestHeartbeatNamesThePreviews(t *testing.T) {
 	}
 }
 
+type loaded struct{ stub }
+
+func (loaded) Load() *model.RunnerLoad { return &model.RunnerLoad{MemoryUsed: 1, MemoryTotal: 2} }
+
+// strict answers like a server of some version: it refuses a load unless it
+// accepts one, as the schema of an older server does.
+type strict struct {
+	worker.API
+	accepts *atomic.Bool
+	in      chan model.RunnerHeartbeat
+}
+
+func (s strict) Heartbeat(ctx context.Context, in model.RunnerHeartbeat) (*model.RunnerHeartbeatReply, error) {
+	select {
+	case s.in <- in:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	accepts := s.accepts.Load()
+	if in.Load != nil && !accepts {
+		return nil, errors.New("422: unexpected property load")
+	}
+	out, err := s.API.Heartbeat(ctx, in)
+	if out != nil {
+		out.AcceptsLoad = accepts
+	}
+	return out, err
+}
+
+func TestHeartbeatSendsTheLoadOnlyToAServerThatTakesIt(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	s := strict{e.api(), new(atomic.Bool), make(chan model.RunnerHeartbeat)}
+	e.run(worker.Options{API: s, Exec: loaded{done}})
+	next := func() *model.RunnerLoad { return receive(t, s.in, "heartbeat").Load }
+	for range 3 {
+		if l := next(); l != nil {
+			t.Fatalf("an older server was sent %+v", l)
+		}
+	}
+	s.accepts.Store(true)
+	// until waits for the heartbeat that has a load or has none.
+	until := func(want bool) {
+		t.Helper()
+		for range 4 {
+			if (next() != nil) == want {
+				return
+			}
+		}
+		t.Fatalf("no heartbeat with load = %v", want)
+	}
+	until(true)
+	// The server was replaced by the older one again.
+	s.accepts.Store(false)
+	until(false)
+	if l := next(); l != nil {
+		t.Fatalf("the older server was sent %+v again", l)
+	}
+}
+
 type keeper struct {
 	stub
 	in chan time.Duration

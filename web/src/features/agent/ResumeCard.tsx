@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useCancelAgentResume } from "../../api/mutations";
-import { useSettings } from "../../api/queries";
+import { useRunners, useSettings } from "../../api/queries";
 import type { AgentSession } from "../../api/types";
 import { formatResumeTime, formatUntil } from "../../lib/resumeTime";
+import { isFull, runnerSlots } from "../runners/capacity";
+import { runnerLabel } from "../runners/runnerText";
 import styles from "./ResumeCard.module.css";
 
 // A minute is the finest the text shows, so a finer tick would only re-render.
@@ -20,18 +22,21 @@ export function ResumeCard({ session, now: fixedNow }: { session: AgentSession; 
   const now = useNow(fixedNow);
   const cancel = useCancelAgentResume(session.id);
   const status = useSettings().data?.agent_auto_start_status;
-  if (session.resume_at == null) return null;
-  const at = new Date(session.resume_at);
+  const at = new Date(session.resume_at ?? Number.NaN);
   const waiting = at.getTime() <= now.getTime();
+  const slots = runnerSlots(useRunners(waiting).data, session.runner ?? "");
+  if (session.resume_at == null) return null;
   const signIn = session.resume_kind === "sign_in";
   return (
     <div className={styles.card} role="group" aria-label={signIn ? "Not signed in" : "Usage limit"}>
       <div className={styles.title}>{signIn ? "Not signed in" : "Usage limit reached"}</div>
       {waiting ? (
         <div>
-          {status
-            ? `Waiting for a free slot (${status.working} of ${status.max_working} working).`
-            : "Waiting for a free slot."}
+          {isFull(slots)
+            ? `Waiting for a free slot on ${runnerLabel(slots.name)} (${slots.working} of ${slots.max} working).`
+            : status
+              ? `Waiting for a free slot (${status.working} of ${status.max_working} working).`
+              : "Waiting for a free slot."}
         </div>
       ) : (
         <div>

@@ -20,6 +20,7 @@ import { useImageAttachments } from "./useImageAttachments";
 import { limitResetsAt, resetLabel } from "./usage";
 import { BACKENDS, backendLabel, choiceLabel, type Backend } from "./choices";
 import { useAgentChoices } from "./useAgentChoices";
+import { confirmFullRunner, fullRunnerNotice } from "./startability";
 import { RunnerField } from "../runners/RunnerField";
 import { useRunnerChoice } from "../runners/useRunnerChoice";
 import { ButtonIcon } from "../../components/ButtonIcon";
@@ -134,7 +135,7 @@ export function StartAgentDialog({
   const canStart = prompt.trim() !== "" && !pending && !attached.uploading && !attached.failed;
 
   function submit() {
-    if (!canStart) return;
+    if (!canStart || !confirmFullRunner(runner.slots)) return;
     // Empty values are left out so the CLI uses its own defaults. The backend
     // is left out for Claude Code, which is what a request without one means.
     const input: AgentStartInput = {
@@ -182,6 +183,7 @@ export function StartAgentDialog({
     codex: limitResetsAt(codexLimit, now),
   };
   const limitNotice = limitMessage(backend, resets, now);
+  const fullNotice = fullRunnerNotice(runner.slots);
 
   const openQuestions = findBlanks(task.body ?? "").length;
 
@@ -225,6 +227,11 @@ export function StartAgentDialog({
             <AttachmentList attached={attached} />
             <AttachmentErrors attached={attached} />
             <RunnerField choice={runner} disabled={pending} />
+            {fullNotice !== null && (
+              <p role="status" className={styles.warning}>
+                {fullNotice} Start asks before it adds one more.
+              </p>
+            )}
             <div className={styles.selects}>
               <label className={styles.field}>
                 Backend

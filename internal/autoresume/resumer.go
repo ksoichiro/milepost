@@ -37,6 +37,7 @@ const MaxInARow = 3
 type Store interface {
 	AutoStartSettings(ctx context.Context) (model.AutoStartSettings, error)
 	WorkingAgentSessions(ctx context.Context) (int, error)
+	RunnerSlots(ctx context.Context) (map[string]model.RunnerSlots, error)
 	DueAgentResumes(ctx context.Context, now time.Time) ([]model.AgentResumeCandidate, error)
 	TakeAgentResume(ctx context.Context, sessionID string, now time.Time, maxCount int) (store.ResumeOutcome, error)
 	RestoreAgentResume(ctx context.Context, sessionID string, at time.Time, kind string) error
@@ -70,8 +71,8 @@ type Resumer struct {
 	starter     Starter
 	unavailable func() string
 	now         func() time.Time
-	// away is nil without Remote Runners.
-	away func(ctx context.Context, c model.AgentResumeCandidate) bool
+	// place is nil when everything is on the server's machine.
+	place func(ctx context.Context, c model.AgentResumeCandidate) agent.StartPlace
 
 	// tick serializes Tick; mu guards waiting.
 	tick  sync.Mutex
@@ -93,9 +94,11 @@ func New(st Store, sender Sender, unavailable func() string, now func() time.Tim
 // Without one such a session is left alone.
 func (r *Resumer) SetStarter(s Starter) { r.starter = s }
 
-// SetAway sets what tells that the machine a session is on cannot be reached.
-// Its resume waits until it can.
-func (r *Resumer) SetAway(f func(ctx context.Context, c model.AgentResumeCandidate) bool) { r.away = f }
+// SetPlace sets what tells on which machine a session goes on. Its resume waits
+// while that one cannot be reached or has no free slot.
+func (r *Resumer) SetPlace(f func(ctx context.Context, c model.AgentResumeCandidate) agent.StartPlace) {
+	r.place = f
+}
 
 // SetSlotMutex coordinates slot allocation with auto start.
 func (r *Resumer) SetSlotMutex(mu *sync.Mutex) { r.slots = mu }
@@ -125,8 +128,9 @@ func (r *Resumer) Run(ctx context.Context, delay, every time.Duration) {
 }
 
 // Tick resumes the due sessions in order while fewer than MaxWorking are
-// working. Auto start being off or outside its windows does not matter
-// (design 4.3). Sessions that do not fit keep their resume time.
+// working and their runner has a free slot. Auto start being off or outside its
+// windows does not matter (design 4.3). Sessions that do not fit keep their
+// resume time and do not hold up those on other runners.
 func (r *Resumer) Tick(ctx context.Context) {
 	r.tick.Lock()
 	defer r.tick.Unlock()
@@ -157,19 +161,37 @@ func (r *Resumer) Tick(ctx context.Context) {
 		slog.Error("auto resume: count working sessions", "err", err)
 		return
 	}
+	slots, err := r.st.RunnerSlots(ctx)
+	if err != nil {
+		slog.Error("auto resume: read runner limits", "err", err)
+		return
+	}
 	for _, c := range due {
 		if ctx.Err() != nil {
 			return
 		}
-		if r.away != nil && r.away(ctx, c) {
+		at := agent.StartPlace{RunnerID: model.LocalRunnerID}
+		if r.place != nil {
+			at = r.place(ctx, c)
+		}
+		on, known := slots[at.RunnerID]
+		if at.Away != "" {
 			continue
 		}
 		if working >= cfg.MaxWorking {
-			r.logWaiting(c, working, cfg.MaxWorking)
+			r.logWaiting(c, "", working, cfg.MaxWorking)
+			continue
+		}
+		if on.Full() {
+			r.logWaiting(c, on.Name, on.Working, on.Max)
 			continue
 		}
 		if r.resume(ctx, c, now) {
 			working++
+			if known {
+				on.Working++
+				slots[at.RunnerID] = on
+			}
 		}
 	}
 }
@@ -191,6 +213,10 @@ func (r *Resumer) resume(ctx context.Context, c model.AgentResumeCandidate, now 
 		slog.Info("auto resume: stopped, the sign-in was not restored in time",
 			"task", c.Task.String(), "session", c.SessionID)
 		r.comment(ctx, c.Task, "Auto resume stopped: the sign-in was not restored within 24 hours.")
+		return false
+	case store.ResumeFull:
+		// The owner took the slot after it was looked at.
+		slog.Info("auto resume: wait for a slot on the runner", "task", c.Task.String(), "session", c.SessionID)
 		return false
 	case store.ResumeSend:
 	default:
@@ -247,13 +273,19 @@ func (r *Resumer) restart(ctx context.Context, c model.AgentResumeCandidate) boo
 	}
 	a, err := r.starter.Start(ctx, in.Actor, c.Task, agent.StartInput{
 		Prompt: in.Prompt, Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode,
-		Backend: in.Backend, Trigger: in.Trigger, Runner: in.Runner})
+		Backend: in.Backend, Trigger: in.Trigger, Runner: in.Runner, WithinRunnerLimit: true})
 	switch {
 	case err == nil:
 	case ctx.Err() != nil:
 		// The server is shutting down. Start wraps the cancel in ErrStartFailed
 		// text, so errors.Is would not see it. Put the retry back when no new
 		// session exists yet, and do not tell the owner about a shutdown.
+		if rerr := r.st.RestoreAgentResume(context.WithoutCancel(ctx), c.SessionID, c.ResumeAt, c.Kind); rerr != nil {
+			slog.Error("auto resume: restore resume", "session", c.SessionID, "err", rerr)
+		}
+		return false
+	case errors.Is(err, store.ErrRunnerFull):
+		slog.Info("auto resume: wait for a slot on the runner", "task", c.Task.String(), "session", c.SessionID, "reason", err)
 		if rerr := r.st.RestoreAgentResume(context.WithoutCancel(ctx), c.SessionID, c.ResumeAt, c.Kind); rerr != nil {
 			slog.Error("auto resume: restore resume", "session", c.SessionID, "err", rerr)
 		}
@@ -286,7 +318,9 @@ func (r *Resumer) comment(ctx context.Context, id model.DisplayID, body string) 
 	}
 }
 
-func (r *Resumer) logWaiting(c model.AgentResumeCandidate, working, max int) {
+// logWaiting names the runner that has no slot, or none when max_working is
+// reached.
+func (r *Resumer) logWaiting(c model.AgentResumeCandidate, runner string, working, max int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if at, ok := r.waiting[c.SessionID]; ok && at.Equal(c.ResumeAt) {
@@ -294,7 +328,7 @@ func (r *Resumer) logWaiting(c model.AgentResumeCandidate, working, max int) {
 	}
 	r.waiting[c.SessionID] = c.ResumeAt
 	slog.Info("auto resume: waiting for a slot", "task", c.Task.String(), "session", c.SessionID,
-		"working", working, "max_working", max)
+		"runner", runner, "working", working, "max", max)
 }
 
 // forget drops the sessions that are no longer due, so the map stays small

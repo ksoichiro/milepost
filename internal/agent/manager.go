@@ -80,6 +80,9 @@ type StartInput struct {
 	// Runner names a runner of the project's list to start on. Empty means the
 	// first one that is there.
 	Runner string
+	// WithinRunnerLimit makes Start return store.ErrRunnerFull when the runner
+	// has no free slot. Starts the owner did not ask for just now set it.
+	WithinRunnerLimit bool
 }
 
 // startBase is where a new session's branch is cut from another task's

@@ -502,7 +502,7 @@ func acceptedPreviews(in []model.RunnerPreview) []model.RunnerPreview {
 // jobs it still holds.
 func (s *Store) HeartbeatRunner(ctx context.Context, runnerID string, in model.RunnerHeartbeat) (*model.RunnerHeartbeatReply, error) {
 	out := &model.RunnerHeartbeatReply{Lost: []string{}, Canceled: []string{}, Supported: model.RunnerProtocolSupported(in.Protocol),
-		ServerProtocol: model.RunnerProtocol, LeaseMS: s.runnerLease().Milliseconds(), HeartbeatMS: s.runnerHeartbeat().Milliseconds()}
+		ServerProtocol: model.RunnerProtocol, LeaseMS: s.runnerLease().Milliseconds(), HeartbeatMS: s.runnerHeartbeat().Milliseconds(), AcceptsLoad: true}
 	caps, err := json.Marshal(in.Capabilities)
 	if err != nil {
 		return nil, err
@@ -510,6 +510,14 @@ func (s *Store) HeartbeatRunner(ctx context.Context, runnerID string, in model.R
 	previews, err := json.Marshal(acceptedPreviews(in.Previews))
 	if err != nil {
 		return nil, err
+	}
+	load := ""
+	if in.Load != nil {
+		raw, err := json.Marshal(in.Load)
+		if err != nil {
+			return nil, err
+		}
+		load = string(raw)
 	}
 	changed := false
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
@@ -538,8 +546,8 @@ func (s *Store) HeartbeatRunner(ctx context.Context, runnerID string, in model.R
 		}
 		changed = changed || string(was) != string(caps) || r.Protocol != in.Protocol
 		now := s.runnerNow()
-		if _, err := tx.Exec(`UPDATE runners SET instance_id = ?, protocol = ?, version = ?, os = ?, arch = ?, capabilities = ?, previews = ?, last_seen_at = ? WHERE id = ?`,
-			in.InstanceID, in.Protocol, in.Version, in.OS, in.Arch, string(caps), string(previews), formatTime(now), r.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE runners SET instance_id = ?, protocol = ?, version = ?, os = ?, arch = ?, capabilities = ?, previews = ?, last_seen_at = ?, load = ? WHERE id = ?`,
+			in.InstanceID, in.Protocol, in.Version, in.OS, in.Arch, string(caps), string(previews), formatTime(now), load, r.ID); err != nil {
 			return fmt.Errorf("record heartbeat: %w", err)
 		}
 		if err := countMissedHostsTx(tx, r.ID, in.Sessions); err != nil {

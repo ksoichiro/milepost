@@ -27,6 +27,9 @@ type place struct {
 	q *remoteCalls
 	// chosen is the ID of the runner the owner named for a start.
 	chosen string
+	// planned is the ID of the runner a start is expected on, which another one
+	// of the list may still take.
+	planned string
 }
 
 func (p *place) remote() bool { return p.q != nil }
@@ -69,7 +72,7 @@ func (m *Manager) projectPlace(ctx context.Context, p *model.Project, tool strin
 				return nil, fmt.Errorf("%w: %s", store.ErrInvalid, c.Reason)
 			}
 			pl := m.there(p.ID, "", "")
-			pl.q.tool = tool
+			pl.q.tool, pl.planned = tool, c.RunnerID
 			return pl, nil
 		}
 	}
@@ -100,7 +103,7 @@ func (m *Manager) startPlace(ctx context.Context, p *model.Project, tool, runner
 		return pl, err
 	}
 	pl := m.there(p.ID, c.RunnerID, "")
-	pl.q.tool, pl.chosen = tool, c.RunnerID
+	pl.q.tool, pl.chosen, pl.planned = tool, c.RunnerID, c.RunnerID
 	return pl, nil
 }
 

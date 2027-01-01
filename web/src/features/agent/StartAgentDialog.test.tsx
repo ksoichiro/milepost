@@ -13,7 +13,7 @@ import {
   workKinds,
 } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
-import { projectRunner, serveProjectRunners } from "../../test/runners";
+import { projectRunner, runner, serveProjectRunners, serveRunners } from "../../test/runners";
 import { server } from "../../test/server";
 import { StartAgentDialog } from "./StartAgentDialog";
 import { selectOption } from "../../test/select";
@@ -545,4 +545,38 @@ test("theFirstOnlineRunnerIsShownAndAnotherOneIsSentOnlyWhenChosen", async () =>
   await user.click(start());
   await waitFor(() => expect(bodies).toHaveLength(2));
   expect(bodies[1]).toMatchObject({ runner: "studio" });
+});
+
+test("aFullRunnerWarnsAndStartsOnlyAfterAConfirmation", async () => {
+  const user = userEvent.setup();
+  serveRunners([runner("local", { max_sessions: 1, working_sessions: 1 })]);
+  const bodies = capture();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  renderDialog();
+  expect(await screen.findByText(/This server is at its limit: 1 of 1/)).toBeVisible();
+  const start = screen.getByRole("button", { name: "Start" });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  expect(confirm).toHaveBeenCalledWith(
+    "This server is at its limit: 1 of 1 agents are working. Start one more anyway?",
+  );
+  expect(bodies).toHaveLength(0);
+  confirm.mockReturnValue(true);
+  await user.click(start);
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  confirm.mockRestore();
+});
+
+test("aRunnerBelowItsLimitStartsWithoutAQuestion", async () => {
+  const user = userEvent.setup();
+  serveRunners([runner("local", { max_sessions: 2, working_sessions: 1 })]);
+  const bodies = capture();
+  const confirm = vi.spyOn(window, "confirm");
+  renderDialog();
+  const start = await screen.findByRole("button", { name: "Start" });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(confirm).not.toHaveBeenCalled();
+  confirm.mockRestore();
 });

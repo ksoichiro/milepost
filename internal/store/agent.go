@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -138,6 +139,15 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		if live > 0 {
 			return fmt.Errorf("%w: task %s already has a live agent session", ErrConflict, id)
 		}
+		runnerID := model.LocalRunnerID
+		if in.WaitsForRunner {
+			runnerID = ""
+		}
+		if in.WithinRunnerLimit {
+			if err := checkRunnerSlotTx(tx, cmp.Or(runnerID, in.PlannedRunnerID)); err != nil {
+				return err
+			}
+		}
 		// The owner moved on to a new session, so an older one must not be
 		// resumed next to it.
 		if _, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = 0, sign_in_since = '' WHERE task_id = ?`, t.ID); err != nil {
@@ -147,19 +157,15 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		if trigger == "" {
 			trigger = model.AgentTriggerManual
 		}
-		runnerID := model.LocalRunnerID
-		if in.WaitsForRunner {
-			runnerID = ""
-		}
 		sid := ulid.Make().String()
 		now := nowString()
 		if _, err := tx.Exec(
 			`INSERT INTO agent_sessions (id, task_id, project_id, conversation_id, worktree_path, branch, base_commit, model, effort,
-			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, backend, prompt_images, runner_id, chosen_runner_id)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, backend, prompt_images, runner_id, chosen_runner_id, planned_runner_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			sid, t.ID, t.ProjectID, in.ConversationID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
 			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, trigger, now, now, backendOrClaude(in.Backend),
-			strings.Join(in.PromptImages, ","), runnerID, in.ChosenRunnerID); err != nil {
+			strings.Join(in.PromptImages, ","), runnerID, in.ChosenRunnerID, in.PlannedRunnerID); err != nil {
 			return fmt.Errorf("insert agent session: %w", err)
 		}
 		// The scheduler's start gets its own field so the activity can say so.

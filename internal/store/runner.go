@@ -142,13 +142,13 @@ type runnerRow struct {
 	instanceID string
 }
 
-const runnerCols = `id, name, enabled, protocol, version, os, arch, instance_id, capabilities, previews, last_seen_at, created_at, revoked_at`
+const runnerCols = `id, name, enabled, protocol, version, os, arch, instance_id, capabilities, previews, last_seen_at, created_at, revoked_at, max_sessions, load`
 
 func scanRunner(r rowScanner) (*runnerRow, error) {
 	var v runnerRow
-	var caps, previews, created string
+	var caps, previews, created, load string
 	var seen, revoked sql.NullString
-	if err := r.Scan(&v.ID, &v.Name, &v.Enabled, &v.Protocol, &v.Version, &v.OS, &v.Arch, &v.instanceID, &caps, &previews, &seen, &created, &revoked); err != nil {
+	if err := r.Scan(&v.ID, &v.Name, &v.Enabled, &v.Protocol, &v.Version, &v.OS, &v.Arch, &v.instanceID, &caps, &previews, &seen, &created, &revoked, &v.MaxSessions, &load); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(caps), &v.Capabilities); err != nil {
@@ -156,6 +156,11 @@ func scanRunner(r rowScanner) (*runnerRow, error) {
 	}
 	if err := json.Unmarshal([]byte(previews), &v.Previews); err != nil {
 		return nil, fmt.Errorf("runner %s previews: %w", v.Name, err)
+	}
+	if load != "" {
+		if err := json.Unmarshal([]byte(load), &v.Load); err != nil {
+			return nil, fmt.Errorf("runner %s load: %w", v.Name, err)
+		}
 	}
 	var err error
 	if v.CreatedAt, err = parseTime(created); err != nil {
@@ -182,6 +187,9 @@ func nullTime(v sql.NullString) (*time.Time, error) {
 // fillStatus computes the fields that depend on the present time.
 func (s *Store) fillStatus(r *runnerRow) {
 	r.Online = r.RevokedAt == nil && r.LastSeenAt != nil && s.runnerNow().Sub(*r.LastSeenAt) < s.runnerOnlineLimit()
+	if !r.Online {
+		r.Load = nil
+	}
 	switch {
 	case r.RevokedAt != nil:
 		r.Status = model.RunnerRevoked
@@ -250,8 +258,13 @@ func (s *Store) ListRunners(ctx context.Context) ([]model.Runner, error) {
 		if err != nil {
 			return err
 		}
+		working, err := workingByRunnerTx(tx)
+		if err != nil {
+			return err
+		}
 		for i := range rows {
 			s.fillStatus(&rows[i])
+			rows[i].WorkingSessions = working[rows[i].ID]
 			rows[i].Sessions = sessions[rows[i].ID]
 			out = append(out, rows[i].Runner)
 		}
@@ -352,7 +365,7 @@ func (s *Store) RunnerIDByToken(ctx context.Context, token string) (string, erro
 	return id, err
 }
 
-// UpdateRunner renames, enables or disables a runner.
+// UpdateRunner renames, enables, disables or limits a runner.
 func (s *Store) UpdateRunner(ctx context.Context, name string, in model.UpdateRunnerInput) (*model.Runner, error) {
 	var out *model.Runner
 	err := s.withRunnerTx(ctx, func(tx *sql.Tx) error {
@@ -370,12 +383,21 @@ func (s *Store) UpdateRunner(ctx context.Context, name string, in model.UpdateRu
 			r.Name = *in.Name
 		}
 		patch(&r.Enabled, in.Enabled)
-		if _, err := tx.Exec(`UPDATE runners SET name = ?, enabled = ? WHERE id = ?`, r.Name, r.Enabled, r.ID); err != nil {
+		if n := in.MaxSessions; n != nil && (*n < 0 || *n > model.MaxRunnerSessions) {
+			return fmt.Errorf("%w: max_sessions must be between 0 and %d", ErrInvalid, model.MaxRunnerSessions)
+		}
+		patch(&r.MaxSessions, in.MaxSessions)
+		if _, err := tx.Exec(`UPDATE runners SET name = ?, enabled = ?, max_sessions = ? WHERE id = ?`, r.Name, r.Enabled, r.MaxSessions, r.ID); err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: a runner named %s already exists", ErrConflict, r.Name)
 			}
 			return fmt.Errorf("update runner: %w", err)
 		}
+		working, err := workingByRunnerTx(tx)
+		if err != nil {
+			return err
+		}
+		r.WorkingSessions = working[r.ID]
 		s.fillStatus(r)
 		out = &r.Runner
 		return nil
