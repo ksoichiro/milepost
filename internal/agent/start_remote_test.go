@@ -399,6 +399,62 @@ func TestRemoteHelpChat(t *testing.T) {
 	r.away(stop)
 }
 
+// A project without a runner list and without a repository, such as the inbox,
+// has nothing that ties its chats to the server, so the default list decides.
+func TestRemoteChatWithoutARepository(t *testing.T) {
+	t.Parallel()
+	r, m, h := sessionRig(t)
+	_, err := r.st.SetDefaultRunners(t.Context(), "test", []string{"studio"})
+	r.must(err)
+	_, err = r.st.CreateProject(t.Context(), "test", model.CreateProjectInput{Prefix: "INB", Name: "Inbox"})
+	r.must(err)
+	in := ChatInput{Prompt: "an idea"}
+	if _, err := m.StartChat(t.Context(), "test", "INB", in); !errors.Is(err, store.ErrUnavailable) {
+		t.Fatalf("a chat without a runner: %v", err)
+	}
+	stop := r.start()
+	a, err := m.StartChat(t.Context(), "test", "INB", in)
+	r.must(err)
+	if a.RunnerID != r.runnerID || a.RunnerRepoPath != "" || h.running() != 1 {
+		t.Fatalf("chat = %+v, %d hosts", a, h.running())
+	}
+	// The host makes the directory on its own machine, and the chat is told
+	// that it has no repository.
+	info, err := m.HostInfo(t.Context(), a.ID)
+	r.must(err)
+	p, err := r.st.GetProject(t.Context(), "INB")
+	r.must(err)
+	if info.Worktree != "" || !info.ReadOnly || !strings.HasPrefix(info.AppendSystemPrompt, strings.TrimRight(RepolessChatSystemPrompt(p, "", nil, ""), "\n")) {
+		t.Fatalf("host info = %+v", info)
+	}
+
+	stopped := model.AgentStopped
+	zero := 0
+	r.must(r.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &stopped, HostPID: &zero}))
+	a, err = r.st.GetAgentSession(t.Context(), a.ID)
+	r.must(err)
+	r.must(m.resume(t.Context(), a, false))
+	eventually(t, "a second host", func() bool { return r.count(model.RunnerJobSessionLaunch) == 2 })
+	r.away(stop)
+}
+
+// Its repository is on the server, so the default list has no say.
+func TestChatOfAServerRepositoryStaysThere(t *testing.T) {
+	t.Parallel()
+	r, m, _ := sessionRig(t)
+	_, err := r.st.SetDefaultRunners(t.Context(), "test", []string{"studio"})
+	r.must(err)
+	_, err = r.st.CreateProject(t.Context(), "test", model.CreateProjectInput{Prefix: "HERE", Name: "Here", RepoPath: &r.repo})
+	r.must(err)
+	p, err := r.st.GetProject(t.Context(), "HERE")
+	r.must(err)
+	id, err := m.chatRunner(t.Context(), p, model.AgentBackendClaude)
+	r.must(err)
+	if id != model.LocalRunnerID {
+		t.Fatalf("runner = %s", id)
+	}
+}
+
 // A server without claude or git still starts what goes to a runner.
 func TestServerWithoutTools(t *testing.T) {
 	t.Parallel()

@@ -323,7 +323,9 @@ recognition service.
 
 A project without a repository path, such as the inbox, can use Ask too. Its
 chats run in an empty directory of their own (`ask-chat/<project ID>` in the
-data directory) and work with the project's tasks only. This is how an idea
+data directory) and work with the project's tasks only. When the project lists no
+runner either, its chats run on the machines of "Default runners", if any are set.
+This is how an idea
 filed in the inbox is worked out in its Ask tab. While a chat about an inbox
 task is open (not stopped, failed or marked done), the server does not sort
 that task on its own; "Sort" still works. When a task moves to another

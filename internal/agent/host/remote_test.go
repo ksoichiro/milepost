@@ -166,26 +166,36 @@ func TestRemoteHostTakesAMessageOnce(t *testing.T) {
 	}
 }
 
-func TestRemoteHostGivesAChatWithoutAProjectAnEmptyDirectory(t *testing.T) {
+func TestRemoteHostGivesAChatWithoutARepositoryAnEmptyDirectory(t *testing.T) {
 	t.Parallel()
-	info := newInfo("hello")
-	info.Worktree = ""
-	_, c := newFakeServer(t, info)
-	spool, out := t.TempDir(), filepath.Join(t.TempDir(), "pwd")
-	r := startHost(t, c, func(cfg *Config) {
-		cfg.Token, cfg.URL, cfg.SpoolDir, cfg.Binary = testSessionToken, "https://example.test", spool, "/b/milepost"
-		cfg.ClaudeArgv = []string{"/bin/sh", "-c", "pwd -P > '" + out + "'"}
-	})
-	_ = r.wait(t, 15*time.Second)
-	b, err := os.ReadFile(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, err := filepath.EvalSymlinks(filepath.Join(spool, "help-chat"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.TrimSpace(string(b)); got != want {
-		t.Errorf("the agent runs in %s, want %s", got, want)
+	for _, help := range []bool{true, false} {
+		info := newInfo("hello")
+		info.Worktree = ""
+		if !help {
+			info.ProjectPrefix = "INB"
+		}
+		_, c := newFakeServer(t, info)
+		spool, out, session := t.TempDir(), filepath.Join(t.TempDir(), "pwd"), ""
+		r := startHost(t, c, func(cfg *Config) {
+			cfg.Token, cfg.URL, cfg.SpoolDir, cfg.Binary = testSessionToken, "https://example.test", spool, "/b/milepost"
+			cfg.ClaudeArgv = []string{"/bin/sh", "-c", "pwd -P > '" + out + "'"}
+			session = cfg.SessionID
+		})
+		_ = r.wait(t, 15*time.Second)
+		b, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(spool, "ask-chat", session)
+		if help {
+			dir = filepath.Join(spool, "help-chat")
+		}
+		want, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(string(b)); got != want {
+			t.Errorf("help %v: the agent runs in %s, want %s", help, got, want)
+		}
 	}
 }

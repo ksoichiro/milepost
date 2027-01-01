@@ -280,15 +280,17 @@ func TestHostSetRemovesOldFiles(t *testing.T) {
 	if err := h.RemoveOldFiles(time.Now()); err != nil {
 		t.Fatalf("without a directory: %v", err)
 	}
-	if err := os.MkdirAll(filepath.Join(h.Files, "plugin"), 0o700); err != nil {
-		t.Fatal(err)
+	for _, dir := range []string{"plugin", "ask-chat"} {
+		if err := os.MkdirAll(filepath.Join(h.Files, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	old := time.Now().Add(-48 * time.Hour)
 	put := func(at time.Time, names ...string) {
 		for _, n := range names {
 			p := filepath.Join(h.Files, n)
 			var err error
-			if filepath.Dir(n) == "plugin" {
+			if filepath.Dir(n) != "." {
 				err = os.Mkdir(p, 0o700)
 			} else {
 				err = os.WriteFile(p, []byte("x"), 0o600)
@@ -299,8 +301,8 @@ func TestHostSetRemovesOldFiles(t *testing.T) {
 		}
 	}
 	// A is old, B has a host, C wrote its log lately, D left only its plugin.
-	put(old, sessionA+".jsonl", sessionA+".taken", sessionA+".log", "plugin/"+sessionA)
-	put(old, sessionB+".jsonl", "plugin/"+sessionB)
+	put(old, sessionA+".jsonl", sessionA+".taken", sessionA+".log", "plugin/"+sessionA, "ask-chat/"+sessionA)
+	put(old, sessionB+".jsonl", "plugin/"+sessionB, "ask-chat/"+sessionB)
 	put(old, sessionC+".jsonl", "plugin/"+sessionC)
 	put(time.Now(), sessionC+".log")
 	put(old, "plugin/"+sessionD)
@@ -310,7 +312,7 @@ func TestHostSetRemovesOldFiles(t *testing.T) {
 	}
 	left := func() []string {
 		var out []string
-		for _, g := range []string{"*.*", "plugin/*"} {
+		for _, g := range []string{"*.*", "plugin/*", "ask-chat/*"} {
 			m, _ := filepath.Glob(filepath.Join(h.Files, g))
 			for _, p := range m {
 				rel, _ := filepath.Rel(h.Files, p)
@@ -320,7 +322,7 @@ func TestHostSetRemovesOldFiles(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	want := []string{sessionA + ".txt", sessionB + ".jsonl", sessionC + ".jsonl", sessionC + ".log", "notes.log",
+	want := []string{sessionA + ".txt", sessionB + ".jsonl", sessionC + ".jsonl", sessionC + ".log", "ask-chat/" + sessionB, "notes.log",
 		"plugin/" + sessionB, "plugin/" + sessionC, "plugin/other"}
 	(&RemoteExecutor{Hosts: h}).KeepFiles(24 * time.Hour)
 	for deadline := time.Now().Add(5 * time.Second); !slices.Equal(left(), want); time.Sleep(5 * time.Millisecond) {

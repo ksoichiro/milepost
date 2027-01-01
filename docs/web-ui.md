@@ -564,8 +564,9 @@ when the machine comes back. "Cancel" takes the work back: the task stays as it
 was before a Refine, and a waiting start is removed.
 
 **Default runners** is the list for work that belongs to no repository, such as
-AI search. New repositories ("Create repository" in a project's settings) are
-made there too. It shows once another machine is registered. The first one online is
+AI search and the Ask chats of a project with neither a repository nor runners,
+such as the Inbox. New repositories ("Create repository" in a project's settings)
+are made there too. It shows once another machine is registered. The first one online is
 used, and with an empty list this server does the work.
 
 **Stop using a machine.** "Disable" gives it no new work and keeps the

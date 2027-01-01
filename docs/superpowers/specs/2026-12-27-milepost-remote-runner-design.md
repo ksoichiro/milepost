@@ -624,7 +624,11 @@ and cannot resolve links on another machine. The server uses these for the previ
 - Merged checks, merge reviews and the branch graph read the repository of the
   runner that has the work. When it is away they say so and show no state.
 - A chat without a project (help) follows the default runner list. The runner
-  gives it an empty directory.
+  gives it an empty directory. So does an Ask chat of a project that has
+  neither a runner list nor a repository path, such as the Inbox: nothing ties
+  it to the server, and on a server without agents it could not start at all.
+  Each of these Ask chats has a directory of its own, and it stays there when
+  its task moves to a project with a repository.
 - A server without `claude` and `git` still starts sessions of projects that
   list a runner with them. A project that runs on the server itself gets the
   reason, and auto start passes it over.
