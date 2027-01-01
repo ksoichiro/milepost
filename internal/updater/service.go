@@ -14,7 +14,6 @@ import (
 // Shell runs the commands of one update.
 type Shell struct {
 	Runner Runner
-	Env    []string
 	Log    io.Writer
 }
 
@@ -26,7 +25,7 @@ func (s Shell) Run(ctx context.Context, out io.Writer, name string, args ...stri
 	if out != nil {
 		w = io.MultiWriter(out, s.Log)
 	}
-	err := s.Runner.Run(ctx, "", w, s.Env, name, args...)
+	err := s.Runner.Run(ctx, w, name, args...)
 	if err != nil {
 		_, _ = fmt.Fprintf(s.Log, "-> %v\n", err)
 	}
@@ -35,7 +34,7 @@ func (s Shell) Run(ctx context.Context, out io.Writer, name string, args ...stri
 
 // Quiet is Run without the log, for commands that are repeated.
 func (s Shell) Quiet(ctx context.Context, out io.Writer, name string, args ...string) error {
-	return s.Runner.Run(ctx, "", out, s.Env, name, args...)
+	return s.Runner.Run(ctx, out, name, args...)
 }
 
 // Service controls the process of the production server.

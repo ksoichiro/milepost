@@ -1,14 +1,19 @@
 # fuda: remote update from the Web UI
 
-Status: implemented (`internal/updater/`, `internal/cli/updater.go`, the
-Settings section in `web/`). The decisions in section 2 were made by the owner
-in the design conversation on the task. Section 2.9 was added after the first
-deploy of the updater broke the production server.
+Status: superseded by the
+[web update design](2027-01-01-milepost-web-update-design.md), and kept for the
+reasons behind the decisions.
 
-The [web update design](2027-01-01-milepost-web-update-design.md), decided but
-not built yet, replaces the build on the machine with signed binaries built by
-CI, adds the VPS, and lets runners follow the server. Where the two differ, that
-document wins once it is built.
+What was replaced is how a new version is made and delivered: the worktree, the
+tests and the build on the Mac, `updater.repo_path` and `updater.path`. An update
+now installs a signed binary that CI built. The rest was kept: a separate updater
+process, `config check` and the smoke test before the swap, the backup, the swap
+by rename, the health check, and the automatic rollback with the database. Where
+the two documents differ, the newer one wins.
+
+The decisions in section 2 were made by the owner in the design conversation on
+the task. Section 2.9 was added after the first deploy of the updater broke the
+production server.
 
 ## 1. Goal
 

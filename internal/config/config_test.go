@@ -748,12 +748,11 @@ func TestUpdaterEnv(t *testing.T) {
 	t.Setenv("MILEPOST_DATA_DIR", "/data/x")
 	t.Setenv("MILEPOST_UPDATER_ENABLED", "true")
 	t.Setenv("MILEPOST_UPDATER_PLIST", "/p/fuda.plist")
-	t.Setenv("MILEPOST_UPDATER_PATH", "/opt/bin:/usr/bin")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.Updater.Enabled || c.Updater.Plist != "/p/fuda.plist" || c.Updater.Path != "/opt/bin:/usr/bin" {
+	if !c.Updater.Enabled || c.Updater.Plist != "/p/fuda.plist" {
 		t.Errorf("Updater = %+v", c.Updater)
 	}
 	if c.UpdaterDir() != "/data/x/updater" {
@@ -771,7 +770,7 @@ func TestUpdaterEnabledMustBeABool(t *testing.T) {
 
 // A config from the time updates were built on the machine keeps loading, and
 // says what to change. It does not turn the update on by itself.
-func TestUpdaterRepoPathWarns(t *testing.T) {
+func TestUpdaterBuildKeysWarn(t *testing.T) {
 	home := isolate(t)
 	dir := filepath.Join(home, "cfg", "milepost")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -781,6 +780,7 @@ func TestUpdaterRepoPathWarns(t *testing.T) {
 	for body, want := range map[string]string{
 		"[updater]\nrepo_path = \"/x\"\n":                 "updater.enabled = true",
 		"[updater]\nrepo_path = \"/x\"\nenabled = true\n": "updater.repo_path is not used",
+		"[updater]\npath = \"/bin\"\nenabled = true\n":    "updater.path is not used",
 	} {
 		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
@@ -795,6 +795,11 @@ func TestUpdaterRepoPathWarns(t *testing.T) {
 	}
 	if _, _, warnings, err := Check(); err != nil || len(warnings) != 0 {
 		t.Errorf("warnings = %v, %v; want none", warnings, err)
+	}
+	t.Setenv("MILEPOST_UPDATER_REPO_PATH", "/x")
+	t.Setenv("MILEPOST_UPDATER_PATH", "/bin")
+	if _, _, warnings, err := Check(); err != nil || len(warnings) != 2 {
+		t.Errorf("warnings = %v, %v; want one for each variable", warnings, err)
 	}
 }
 

@@ -110,9 +110,6 @@ const DefaultLaunchdLabel = "com.ksoichiro.milepost"
 // server offers it, and the updater serves it, only with Enabled.
 type Updater struct {
 	Enabled bool `toml:"enabled"`
-	// RepoPath was the checkout an update built from. Updates install the
-	// published binaries now, so it is only read to say that it has no effect.
-	RepoPath string `toml:"repo_path"`
 	// Label is the launchd label of the production agent. The updater agent
 	// is Label+"-updater". It follows the label the plists were installed with
 	// (LAUNCHD_LABEL of make install-plists).
@@ -120,9 +117,12 @@ type Updater struct {
 	// Plist is the production agent's plist, loaded again after the swap.
 	// Empty means ~/Library/LaunchAgents/<Label>.plist.
 	Plist string `toml:"plist"`
-	// Path is the PATH for the commands an update runs, because launchd gives
-	// agents almost none.
-	Path string `toml:"path"`
+	// RepoPath and Path were the checkout an update built from and the PATH of
+	// the build. Updates install the published binaries now, so both are only
+	// read to say that they have no effect. They stay defined because an unknown
+	// key fails `milepost config check`, and with it every update.
+	RepoPath string `toml:"repo_path"`
+	Path     string `toml:"path"`
 }
 
 // UpdaterDir is where the server and the updater agent exchange requests and
@@ -441,14 +441,17 @@ func loadInto(n *loadNotes, token bool) (Config, error) {
 		}
 		n.warnings = append(n.warnings, w)
 	}
+	if v := os.Getenv("MILEPOST_UPDATER_PATH"); v != "" {
+		c.Updater.Path = v
+	}
+	if c.Updater.Path != "" {
+		n.warnings = append(n.warnings, "updater.path is not used any more, because updates build nothing: remove it")
+	}
 	if v := os.Getenv("MILEPOST_UPDATER_LABEL"); v != "" {
 		c.Updater.Label = v
 	}
 	if v := os.Getenv("MILEPOST_UPDATER_PLIST"); v != "" {
 		c.Updater.Plist = v
-	}
-	if v := os.Getenv("MILEPOST_UPDATER_PATH"); v != "" {
-		c.Updater.Path = v
 	}
 	if v := os.Getenv("MILEPOST_AGENT_HOST_URL"); v != "" {
 		c.Agent.HostURL = v

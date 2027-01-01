@@ -8,7 +8,7 @@ BUILD_TREE := $(if $(shell git status --porcelain),dirty,clean)
 # The place of the commit in the history of main, as in the published manifests.
 # An update never goes to a lower one.
 BUILD_SEQUENCE := $(shell git rev-list --count --first-parent HEAD)
-# Where `install` puts milepost. The remote updater stages a build elsewhere first.
+# Where `install` puts milepost.
 INSTALL_DIR ?= $(HOME)/.local/bin
 export INSTALL_DIR
 # The launchd label of the server agent; -backup, -preview, -updater and -runner are

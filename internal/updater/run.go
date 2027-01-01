@@ -21,17 +21,15 @@ import (
 // Runner runs one external command. Output goes to out, so a caller can
 // capture it (the version, the backup path) as well as log it.
 type Runner interface {
-	Run(ctx context.Context, dir string, out io.Writer, env []string, name string, args ...string) error
+	Run(ctx context.Context, out io.Writer, name string, args ...string) error
 }
 
 // ExecRunner runs commands with os/exec.
 type ExecRunner struct{}
 
 // Run implements Runner.
-func (ExecRunner) Run(ctx context.Context, dir string, out io.Writer, env []string, name string, args ...string) error {
+func (ExecRunner) Run(ctx context.Context, out io.Writer, name string, args ...string) error {
 	c := exec.CommandContext(ctx, name, args...)
-	c.Dir = dir
-	c.Env = append(os.Environ(), env...)
 	c.Stdout = out
 	c.Stderr = out
 	return c.Run()
@@ -71,8 +69,6 @@ type Config struct {
 	Now           func() time.Time
 	HealthTimeout time.Duration
 	PollInterval  time.Duration
-	// PATH is set for every command: launchd's own PATH is almost empty.
-	PATH string
 }
 
 // Updater runs updates.
@@ -85,9 +81,6 @@ func New(cfg Config) *Updater {
 	}
 	if cfg.Platform == "" {
 		cfg.Platform = runtime.GOOS + "-" + runtime.GOARCH
-	}
-	if cfg.PATH == "" {
-		cfg.PATH = os.Getenv("PATH")
 	}
 	if cfg.Runner == nil {
 		cfg.Runner = ExecRunner{}
@@ -176,7 +169,7 @@ func (u *Updater) Run(ctx context.Context, req Request) error {
 }
 
 func (u *Updater) shell(log io.Writer) Shell {
-	return Shell{Runner: u.cfg.Runner, Env: []string{"PATH=" + u.cfg.PATH}, Log: log}
+	return Shell{Runner: u.cfg.Runner, Log: log}
 }
 
 func (r *run) logf(format string, args ...any) { _, _ = fmt.Fprintf(r.sh.Log, format+"\n", args...) }

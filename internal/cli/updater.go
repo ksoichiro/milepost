@@ -141,7 +141,7 @@ func newUpdaterRunCmd(use, short string, serve func(context.Context, *updater.Up
 				PreUpdateDB: filepath.Join(state, "pre-update.db"), LockPath: filepath.Join(state, "update.lock"),
 				Source: updater.PublishedBuilds(), Service: updateService(runtime.GOOS, home, cfg.Updater),
 				MigrationPID: func() int { return store.MigrationPID(cfg.DBPath()) },
-				Health:       health, SmokeStart: updater.Smoke, PATH: cfg.Updater.Path,
+				Health:       health, SmokeStart: updater.Smoke,
 			})
 			sigCtx, stop := notifyContext(ctx(cmd), os.Interrupt, syscall.SIGTERM)
 			defer stop()

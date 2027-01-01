@@ -35,7 +35,7 @@ type fakeRunner struct {
 	pids []string
 }
 
-func (f *fakeRunner) Run(_ context.Context, _ string, out io.Writer, _ []string, name string, args ...string) error {
+func (f *fakeRunner) Run(_ context.Context, out io.Writer, name string, args ...string) error {
 	line := name + " " + strings.Join(args, " ")
 	launchctl := ""
 	if name == "launchctl" && len(args) > 0 {
