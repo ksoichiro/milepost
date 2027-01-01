@@ -224,6 +224,14 @@ comment names the worktree that is left.
 | `max_ai` | 2. AI jobs at a time. |
 | `max_ops` | 4. Other jobs at a time, such as path checks. |
 
+A runner follows the version of the server by itself
+([Update a runner](../deploy/README.md#update-a-runner)). This is set in the
+`config.toml` of the runner:
+
+| Key | Environment | Default |
+| --- | --- | --- |
+| `[runner] auto_update` | `MILEPOST_RUNNER_AUTO_UPDATE` | on. Off, the runner stays on its version until you update it by hand, and Preferences says so. |
+
 Agent sessions have no key here. The limit on the agents working at once on a
 machine, `local` included, is stored by the server and set in Preferences
 ([Runners](web-ui.md#runners)). A runner also reports its CPU and memory use, on

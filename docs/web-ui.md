@@ -592,6 +592,27 @@ line has the number of agents working and the limit. Below
 is what runs there: a session links to its Agent tab, where Finish is, and other
 work has "Cancel" unless it already changes something.
 
+**Follow an update.** Other machines move to the version of the server by
+themselves, also to an older one. You only look here when you want to know how far
+they are or why one stayed behind. The line under the name has the commit the
+machine runs and one of these:
+
+| Text | Meaning |
+| --- | --- |
+| Same as the server | Nothing to do. |
+| Updating: downloading | It gets and checks the new version, and still takes work. |
+| Waiting for the build | The version of the server is not published yet. It looks again every 5 minutes. |
+| Updating: waiting for 2 jobs | It takes no new jobs and lets these end, without a time limit. They are listed in the row. "Cancel" on one ends the wait for it. |
+| Updating: restarting | It starts the new version. |
+| Update failed: did not start. Still on the old version | It went back to the old version and works as before. "Retry" tries once more. Without it, the next version of the server is tried. |
+| Not updating: local build | It stays on its version. The text names the reason, such as `auto_update` being off or a folder it cannot write to. |
+
+Agents that work on the machine go on during all of this. New jobs go to the next
+machine of the project, or wait with "Runner studio is updating". A machine without
+this line has a version that cannot update itself yet: update it by hand once
+([deploy guide](../deploy/README.md#update-a-runner)). "This server" has no line
+either, since it is updated with the server.
+
 **Limit the agents of a machine.** Enter a number in "At most ... at once" and
 press Enter or leave the field. It is saved at once. Empty the field for no
 limit, which is how every machine begins. Agents that wait for you and Ask chats

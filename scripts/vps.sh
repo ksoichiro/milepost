@@ -98,7 +98,7 @@ offsite)
 update | update-nobackup)
 	stage update
 	remote "$action" "$VERSION"
-	echo "Runners keep working if their protocol is at most one behind the server. Update each one soon all the same: make install, then restart its agent."
+	echo "Runners follow this version by themselves. Preferences, Runners shows their progress and any that do not."
 	;;
 load-test)
 	load_test
