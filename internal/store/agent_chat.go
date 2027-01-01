@@ -210,6 +210,11 @@ const chatMatch = ` WHERE instr(lower(chats.title), ?) > 0 OR instr(lower(chats.
 			WHERE c.type = 'object' AND json_extract(c.value, '$.type') = 'text'
 			AND instr(lower(json_extract(c.value, '$.text')), ?) > 0) END))`
 
+// chatActiveAt is the time of a chat's last event. created_at is stored after
+// the payload, so without idx_agent_events_session_created every event of the
+// session would be read with its payload.
+const chatActiveAt = `(SELECT MAX(e.created_at) FROM agent_events e WHERE e.session_id = a.id)`
+
 // listChats runs the chat list query; where selects the chats and is joined to
 // "kind = 'chat'" with AND. A non-blank q keeps only the chats that match it.
 func listChats(tx *sql.Tx, q, where string, args ...any) ([]model.AgentChat, error) {
@@ -230,7 +235,7 @@ func listChats(tx *sql.Tx, q, where string, args ...any) ([]model.AgentChat, err
 				ELSE `+agentBadge+` END AS badge,
 			a.done_at <> '' AS done,
 			a.created_at,
-			COALESCE((SELECT MAX(e.created_at) FROM agent_events e WHERE e.session_id = a.id), a.created_at) AS active_at
+			COALESCE(`+chatActiveAt+`, a.created_at) AS active_at
 		FROM agent_sessions a WHERE a.kind = 'chat' AND `+where+`) AS chats`+match+`
 		ORDER BY active_at DESC, id DESC`, args...)
 	if err != nil {
