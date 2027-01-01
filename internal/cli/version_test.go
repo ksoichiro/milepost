@@ -56,6 +56,21 @@ func TestVersionJSON(t *testing.T) {
 	if _, ok := got["clean"].(bool); !ok {
 		t.Errorf("clean is missing: %v", got)
 	}
+	if got["sequence"] != float64(sequence()) {
+		t.Errorf("sequence = %v, want %d", got["sequence"], sequence())
+	}
+}
+
+// A plain go build has no sequence. It must not look like a newer build.
+func TestSequence(t *testing.T) {
+	old := Sequence
+	t.Cleanup(func() { Sequence = old })
+	for in, want := range map[string]int{"": 0, "x": 0, "-3": 0, "1234": 1234} {
+		Sequence = in
+		if got := sequence(); got != want {
+			t.Errorf("sequence of %q = %d, want %d", in, got, want)
+		}
+	}
 }
 
 func TestResolveVersion(t *testing.T) {

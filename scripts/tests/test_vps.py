@@ -1,6 +1,7 @@
 """scripts/vps.sh against a fake VPS: a temporary home, with stand-ins for ssh,
 scp, systemctl and the milepost binary. Nothing leaves this machine."""
 
+import fcntl
 import os
 import pathlib
 import shutil
@@ -91,6 +92,17 @@ build) echo "$GOOS/$GOARCH" > "$3" ;;
 esac
 """
 
+# macOS has no flock command. This one locks the same way, on the descriptor
+# that it shares with the calling shell.
+FLOCK = """#!/usr/bin/env python3
+import fcntl, sys
+assert sys.argv[1] == "-n"
+try:
+    fcntl.flock(int(sys.argv[2]), fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(1)
+"""
+
 # Stands in for scripts/load-test.py on the host.
 LOAD_TEST = """import os, sys
 files = sorted(os.listdir("milepost-loadtest-bin"))
@@ -131,6 +143,7 @@ class VPSTest(unittest.TestCase):
         script(self.fake / "remote-bin/systemctl", SYSTEMCTL)
         script(self.fake / "remote-bin/loginctl", '#!/bin/sh\ncat "$FAKE/linger"\n')
         script(self.fake / "remote-bin/journalctl", "#!/bin/sh\necho the server log\n")
+        script(self.fake / "remote-bin/flock", FLOCK)
         script(self.fake / "remote-bin/sleep", "#!/bin/sh\n")
         script(self.fake / "remote-bin/uname", '#!/bin/sh\ncat "$FAKE/platform"\n')
         (self.fake / "branch").write_text("main\n")
@@ -170,9 +183,19 @@ class VPSTest(unittest.TestCase):
         self.assertIn("milepost v1 is running", out)
         self.assertEqual(self.version(), "milepost v1")
         units = sorted(p.name for p in (self.home / ".config/systemd/user").iterdir())
-        self.assertEqual(units, ["milepost-backup.service", "milepost-backup.timer", "milepost.service"])
+        self.assertEqual(
+            units,
+            [
+                "milepost-backup.service",
+                "milepost-backup.timer",
+                "milepost-updater.path",
+                "milepost-updater.service",
+                "milepost.service",
+            ],
+        )
         log = (self.fake / "systemctl.log").read_text()
         self.assertIn("--user daemon-reload\n--user enable --now milepost.service milepost-backup.timer", log)
+        self.assertIn("--user enable milepost-updater.service milepost-updater.path\n--user restart milepost-updater.path", log)
         self.assertEqual(set((self.fake / "ssh-hosts").read_text().split()), {"my-vps"})
         self.assertIn("LINUX_ARCH=arm64 VERSION=v1", (self.fake / "make.log").read_text())
 
@@ -316,7 +339,27 @@ class VPSTest(unittest.TestCase):
         log = (self.fake / "systemctl.log").read_text()
         self.assertIn("daemon-reload", log)
         self.assertNotIn("milepost.service", log)
+        self.assertIn("--user enable milepost-updater.service milepost-updater.path\n--user restart milepost-updater.path", log)
 
+    def test_nothing_runs_next_to_an_update_from_the_web_ui(self):
+        self.installed()
+        self.vps("update", "v2")
+        (self.fake / "systemctl.log").unlink()
+        (self.fake / "make.log").unlink()
+        before = self.db.read_text()
+        # The path of internal/cli/updater.go.
+        with (self.home / ".local/state/milepost/update.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for action in ("update", "update-nobackup", "rollback", "rollback-db"):
+                with self.subTest(action):
+                    self.assertIn("another update", self.vps(action, "v3", ok=False))
+                    self.assertFalse((self.fake / "systemctl.log").exists())
+                    self.assertEqual(self.version(), "milepost v2")
+            # The check comes before the build, which takes minutes.
+            self.assertFalse((self.fake / "make.log").exists())
+        self.assertEqual(self.db.read_text(), before)
+        self.vps("rollback")
+        self.assertEqual(self.version(), "milepost v1")
 
     def offsite_ready(self):
         self.installed()

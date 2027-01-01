@@ -11,7 +11,8 @@ import (
 // inside the server process. Agent sessions are not in it: their host
 // processes are detached and outlive a restart (agent sessions design, goal
 // "keep agents running when the milepost server restarts"). Only a session that
-// is still starting is, because its background start dies with the server.
+// is still starting is, because its background start dies with the server. AI
+// work on a runner is not in it either: the restarted server goes on with it.
 // The update dialog shows the list so the owner can decide.
 func (s *Store) RunningWork(ctx context.Context) ([]model.RunningWork, error) {
 	out := []model.RunningWork{}
@@ -30,16 +31,16 @@ func (s *Store) RunningWork(ctx context.Context) ([]model.RunningWork, error) {
 				WHERE j.state = 'running' ORDER BY j.created_at, j.id`},
 			{model.WorkRefine, `SELECT p.prefix || '-' || t.number, t.title
 				FROM refinements r JOIN tasks t ON t.id = r.task_id JOIN projects p ON p.id = t.project_id
-				WHERE r.state = 'running' ORDER BY r.started_at, r.id`},
+				WHERE r.state = 'running' AND ` + noRunnerWork(model.RunnerWorkRefinement, "r.id") + ` ORDER BY r.started_at, r.id`},
 			{model.WorkRelationScan, `SELECT p.prefix || '-' || t.number, t.title
 				FROM relation_scans r JOIN tasks t ON t.id = r.task_id JOIN projects p ON p.id = t.project_id
-				WHERE r.state = 'running' ORDER BY r.created_at, r.id`},
+				WHERE r.state = 'running' AND ` + noRunnerWork(model.RunnerWorkScan, "r.id") + ` ORDER BY r.created_at, r.id`},
 			{model.WorkInboxSort, `SELECT p.prefix || '-' || t.number, t.title
 				FROM inbox_sorts x JOIN tasks t ON t.id = x.task_id JOIN projects p ON p.id = t.project_id
-				WHERE x.state = 'running' ORDER BY x.created_at, x.id`},
+				WHERE x.state = 'running' AND ` + noRunnerWork(model.RunnerWorkSort, "x.id") + ` ORDER BY x.created_at, x.id`},
 			{model.WorkRefineAnalysis, `SELECT '', p.prefix
 				FROM refine_analyses r JOIN projects p ON p.id = r.project_id
-				WHERE r.state = 'running' ORDER BY r.created_at, r.id`},
+				WHERE r.state = 'running' AND ` + noRunnerWork(model.RunnerWorkAnalysis, "r.id") + ` ORDER BY r.created_at, r.id`},
 		}
 		for _, q := range queries {
 			rows, err := tx.Query(q.sql)

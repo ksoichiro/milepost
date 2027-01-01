@@ -2261,7 +2261,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Fetch origin and bring the local main branch up to origin/main */
+        /** Look for a newer published build now */
         post: operations["check-updates"];
         delete?: never;
         options?: never;
@@ -2295,7 +2295,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask the updater to update the server to a commit of main */
+        /** Ask the updater to update the server to a published build of main */
         post: operations["request-update"];
         delete?: never;
         options?: never;
@@ -5599,6 +5599,20 @@ export interface components {
             refine_instructions?: string;
             skip_auto_start?: boolean;
         };
+        UpdaterBuild: {
+            /** @description Whether an update to it is possible: false for the running build and for an older one */
+            available: boolean;
+            /** @description Page with the commits in between, empty when there is none */
+            compare_url: string;
+            /**
+             * Format: int64
+             * @description How many commits of main it is ahead of the running build; negative when that one is newer, and 0 also when the running build does not know its place
+             */
+            newer: number;
+            sha: string;
+            subject: string;
+            version: string;
+        };
         UpdaterCheck: {
             /**
              * Format: uri
@@ -5606,11 +5620,9 @@ export interface components {
              * @example https://example.com/schemas/UpdaterCheck.json
              */
             readonly $schema?: string;
-            /** @description True when local main moved to origin/main */
-            advanced: boolean;
-            /** @description Why main did not move, or that it is current; empty when it moved */
-            message: string;
-            /** @description Local main after the check */
+            /** @description True when it is another one than before the check */
+            changed: boolean;
+            /** @description Commit of the newest published build */
             sha: string;
             subject: string;
         };
@@ -5621,19 +5633,36 @@ export interface components {
              * @example https://example.com/schemas/UpdaterInfo.json
              */
             readonly $schema?: string;
-            /** @description false when the server has no [updater] repo_path, and nothing else is filled */
+            /** @description false when the server has no [updater] enabled = true, and nothing else is filled */
             configured: boolean;
+            /** @description Absent when the published builds cannot be read */
+            latest?: components["schemas"]["UpdaterBuild"];
+            /** @description Why the last look at the published builds failed */
+            latest_error: string;
             /** @description Log names, newest first */
             logs: string[] | null;
-            /** @description Absent when main cannot be resolved in the repository */
-            main?: components["schemas"]["UpdaterMain"];
-            /** @description Present while a request waits for the updater agent */
+            /** @description Present while a request waits for the updater */
             requested?: components["schemas"]["UpdaterRequested"];
+            /** @description Live sessions to restart after an update to the latest build */
+            restart_sessions: components["schemas"]["UpdaterSession"][] | null;
             /** @description What a restart would interrupt */
             running_work: components["schemas"]["RunningWork"][] | null;
+            /** @description Command that installs the service files of this build, empty when they are installed */
+            service_files_command: string;
+            /**
+             * @description What starts the server and the updater
+             * @enum {string}
+             */
+            service_manager: "launchd" | "systemd" | "";
+            /** @description The commit it was built from, empty when not known */
+            sha: string;
             status: components["schemas"]["UpdaterStatus"];
+            /** @description Title of that commit, empty when it has no published build */
+            subject: string;
             /** @description The version this server is running */
             version: string;
+            /** @description Runners that get no jobs after an update to the latest build until they are updated too */
+            waiting_runners: string[] | null;
         };
         UpdaterLogOutputBody: {
             /**
@@ -5645,10 +5674,6 @@ export interface components {
             name: string;
             text: string;
         };
-        UpdaterMain: {
-            sha: string;
-            subject: string;
-        };
         UpdaterRequestInputBody: {
             /**
              * Format: uri
@@ -5656,7 +5681,7 @@ export interface components {
              * @example https://example.com/schemas/UpdaterRequestInputBody.json
              */
             readonly $schema?: string;
-            /** @description A commit on main, as shown by GET /api/v1/updater */
+            /** @description A commit of main with a published build, as shown by GET /api/v1/updater */
             sha: string;
         };
         UpdaterRequested: {
@@ -5664,6 +5689,13 @@ export interface components {
             requested_at: string;
             requested_by: string;
             sha: string;
+        };
+        UpdaterSession: {
+            /** @description Empty for a chat about no task */
+            display_id: string;
+            runner: string;
+            session_id: string;
+            title: string;
         };
         UpdaterStatus: {
             /** Format: date-time */
@@ -5674,7 +5706,7 @@ export interface components {
             /** Format: date-time */
             started_at?: string;
             /** @enum {string} */
-            state: "idle" | "testing" | "building" | "backing_up" | "swapping" | "verifying" | "rolling_back" | "succeeded" | "failed" | "rolled_back";
+            state: "idle" | "downloading" | "checking" | "backing_up" | "swapping" | "verifying" | "rolling_back" | "succeeded" | "failed" | "rolled_back";
             to_version?: string;
         };
         WorkKind: {

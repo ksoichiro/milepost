@@ -488,7 +488,8 @@ export function useRequestUpdate() {
   });
 }
 
-// Fetches origin and moves the local main branch. Online only, like the update.
+// Looks for a newer published build and changes nothing. Online only, like the
+// update.
 export function useCheckUpdates() {
   const qc = useQueryClient();
   return useMutation({

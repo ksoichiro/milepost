@@ -107,13 +107,10 @@ type Repos struct {
 // of LAUNCHD_LABEL in the Makefile.
 const DefaultLaunchdLabel = "com.ksoichiro.milepost"
 
-// Updater configures the remote update (design: fuda-remote-update). The
-// server needs RepoPath to offer an update at all, and the updater agent needs
-// all three.
+// Updater configures the remote update (design: milepost-web-update). The
+// server offers it, and the updater serves it, only with Enabled.
 type Updater struct {
-	// RepoPath is the main checkout of the milepost repository. Empty means the
-	// remote update is not set up.
-	RepoPath string `toml:"repo_path"`
+	Enabled bool `toml:"enabled"`
 	// Label is the launchd label of the production agent. The updater agent
 	// is Label+"-updater". It follows the label the plists were installed with
 	// (LAUNCHD_LABEL of make install-plists).
@@ -121,9 +118,12 @@ type Updater struct {
 	// Plist is the production agent's plist, loaded again after the swap.
 	// Empty means ~/Library/LaunchAgents/<Label>.plist.
 	Plist string `toml:"plist"`
-	// Path is the PATH for build commands (go, pnpm, node), because launchd
-	// gives agents almost none.
-	Path string `toml:"path"`
+	// RepoPath and Path were the checkout an update built from and the PATH of
+	// the build. Updates install the published binaries now, so both are only
+	// read to say that they have no effect. They stay defined because an unknown
+	// key fails `milepost config check`, and with it every update.
+	RepoPath string `toml:"repo_path"`
+	Path     string `toml:"path"`
 }
 
 // RunnerOptions configures this machine as a runner. What it is registered with
@@ -434,17 +434,34 @@ func loadInto(n *loadNotes, token bool) (Config, error) {
 		}
 		c.Agent.Stub = b
 	}
+	if v := os.Getenv("MILEPOST_UPDATER_ENABLED"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("MILEPOST_UPDATER_ENABLED=%q: want 1, true, 0 or false", v)
+		}
+		c.Updater.Enabled = b
+	}
 	if v := os.Getenv("MILEPOST_UPDATER_REPO_PATH"); v != "" {
 		c.Updater.RepoPath = v
+	}
+	if c.Updater.RepoPath != "" {
+		w := "updater.repo_path is not used any more, because updates install the published binaries: remove it"
+		if !c.Updater.Enabled {
+			w += " and set updater.enabled = true to keep the update from the web UI"
+		}
+		n.warnings = append(n.warnings, w)
+	}
+	if v := os.Getenv("MILEPOST_UPDATER_PATH"); v != "" {
+		c.Updater.Path = v
+	}
+	if c.Updater.Path != "" {
+		n.warnings = append(n.warnings, "updater.path is not used any more, because updates build nothing: remove it")
 	}
 	if v := os.Getenv("MILEPOST_UPDATER_LABEL"); v != "" {
 		c.Updater.Label = v
 	}
 	if v := os.Getenv("MILEPOST_UPDATER_PLIST"); v != "" {
 		c.Updater.Plist = v
-	}
-	if v := os.Getenv("MILEPOST_UPDATER_PATH"); v != "" {
-		c.Updater.Path = v
 	}
 	if v := os.Getenv("MILEPOST_AGENT_HOST_URL"); v != "" {
 		c.Agent.HostURL = v

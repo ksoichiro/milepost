@@ -77,8 +77,8 @@ export default defineConfig({
         runtimeCaching: [
           {
             // API reads, but not the agent event stream (Server-Sent Events,
-            // a response that never ends) and not agent images. See
-            // src/sw/apiCacheRoute.ts.
+            // a response that never ends), not agent images and not the
+            // updater. See src/sw/apiCacheRoute.ts.
             urlPattern: cachedApiRequest,
             handler: "NetworkFirst",
             options: {

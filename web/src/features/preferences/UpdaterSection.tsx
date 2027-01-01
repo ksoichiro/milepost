@@ -1,14 +1,16 @@
 import * as Dialog from "@radix-ui/react-dialog";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import type { components } from "../../api/schema";
 import { errorMessage, useCheckUpdates, useRequestUpdate } from "../../api/mutations";
-import { updaterFinal, useUpdater, useUpdaterLog } from "../../api/queries";
+import { queryKeys, updaterFinal, useUpdater, useUpdaterLog } from "../../api/queries";
 import dialogStyles from "../agent/StartDialog.module.css";
 import styles from "./PreferencesScreen.module.css";
 import panel from "./UpdaterSection.module.css";
 
 const stateLabels: Record<string, string> = {
-  testing: "Running the migration test",
-  building: "Building",
+  downloading: "Downloading",
+  checking: "Checking",
   backing_up: "Backing up the database",
   swapping: "Replacing the binary",
   verifying: "Waiting for the new server",
@@ -24,10 +26,53 @@ const workLabels: Record<string, string> = {
   inbox_sort: "Inbox sort",
 };
 
-// The agent polls every 2 seconds, so a request older than this means it is
-// not running.
-function waitedLong(requestedAt: string): boolean {
-  return Date.now() - new Date(requestedAt).getTime() > 20_000;
+// Both service managers start the updater within seconds, so a request older
+// than this means that nothing looks for it.
+const pickUpMs = 20_000;
+
+const pickUpHints: Record<string, string> = {
+  launchd: "Check that its launchd agent is running (launchctl list | grep updater).",
+  systemd:
+    "Check on the server that systemctl --user status milepost-updater.path says active, and read journalctl --user -u milepost-updater.",
+};
+
+// Polls that bring the same answer do not render the page again, so the hint
+// needs a timer of its own to appear.
+function PickUpHint({ requestedAt, manager }: { requestedAt: string; manager: string }) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const left = new Date(requestedAt).getTime() + pickUpMs - Date.now();
+    const timer = setTimeout(() => setLate(true), Math.max(0, left));
+    return () => clearTimeout(timer);
+  }, [requestedAt]);
+  if (!late) return null;
+  return (
+    <span className={styles.hint}>
+      The updater has not picked it up yet. {pickUpHints[manager]}
+    </span>
+  );
+}
+
+type Build = components["schemas"]["UpdaterBuild"];
+
+// What the latest build is to the running one.
+function Distance({ build, current }: { build: Build; current: boolean }) {
+  let text = "";
+  if (current) text = "Up to date";
+  else if (build.newer > 0)
+    text = `${build.newer} ${build.newer === 1 ? "commit" : "commits"} newer`;
+  else if (build.newer < 0) text = "Older than the running build";
+  return (
+    <>
+      {text}
+      {text !== "" && build.compare_url !== "" && ", "}
+      {build.compare_url !== "" && (
+        <a href={build.compare_url} target="_blank" rel="noreferrer">
+          {text === "" ? "See changes" : "see changes"}
+        </a>
+      )}
+    </>
+  );
 }
 
 function shortSha(sha: string): string {
@@ -56,28 +101,33 @@ function LogBox({ name, live }: { name: string | null; live: boolean }) {
   );
 }
 
-// "Server update": starts the updater agent (milepost updater run), which builds a
-// commit of main and swaps the binary. Hidden when the server has no
-// [updater] repo_path.
+// "Server update": asks the updater, a process of its own, to install a build of
+// main that CI published. Hidden when the server has no [updater] enabled = true.
 export function UpdaterSection() {
   const updater = useUpdater();
   const request = useRequestUpdate();
   const check = useCheckUpdates();
   const [confirming, setConfirming] = useState(false);
+  const queryClient = useQueryClient();
   const info = updater.data;
+  const version = info?.version;
+  // The notice that offers a reload follows the version of the health endpoint,
+  // which is otherwise read only every 30 seconds.
+  useEffect(() => {
+    if (version) void queryClient.invalidateQueries({ queryKey: queryKeys.serverVersion });
+  }, [version, queryClient]);
   if (info === undefined || !info.configured) return null;
 
-  const { status, main } = info;
+  const { status, latest } = info;
   const work = info.running_work ?? [];
+  const waitingRunners = info.waiting_runners ?? [];
+  const restartSessions = info.restart_sessions ?? [];
   const requested = info.requested;
   const stateRunning = !updaterFinal(status.state);
-  // A request the updater agent has not picked up yet is also "in progress".
+  // A request the updater has not picked up yet is also "in progress".
   const running = stateRunning || requested !== undefined;
   // A failed fetch while an update runs is the restart, not an error.
   const reconnecting = updater.isError && running;
-  // `git describe` ends in an abbreviation of the commit, so the running
-  // version contains the first 7 characters of main's SHA when it is current.
-  const upToDate = main !== undefined && info.version.includes(shortSha(main.sha));
   const latestLog = (info.logs ?? [])[0] ?? null;
   const failedState = !running && (status.state === "failed" || status.state === "rolled_back");
   let statusText = "";
@@ -97,18 +147,40 @@ export function UpdaterSection() {
         Server update
       </h2>
       <span className={styles.hint}>
-        Builds a commit of main and replaces the running server. It rolls back by itself if the new
-        server does not start.
+        Installs the newest build of main that passed CI. Just after a merge it can take about 10
+        minutes to appear. If the new server does not start, the old one comes back by itself.
       </span>
       <div className={styles.field}>
         <span>Running</span>
-        <span data-testid="update-running-version">{info.version}</span>
+        <span data-testid="update-running-version" className={styles.binary}>
+          {info.version} {info.subject}
+        </span>
       </div>
-      {main !== undefined && (
-        <div className={styles.field}>
-          <span>Latest on main</span>
-          <span data-testid="update-main">
-            {shortSha(main.sha)} {main.subject}
+      <div className={styles.field}>
+        <span>Latest build</span>
+        {latest !== undefined && (
+          <>
+            <span data-testid="update-latest" className={styles.binary}>
+              {latest.version} {latest.subject}
+            </span>
+            <span className={styles.hint} data-testid="update-distance">
+              <Distance build={latest} current={latest.sha === info.sha} />
+            </span>
+          </>
+        )}
+        {info.latest_error !== "" && (
+          <span className={styles.hint}>The last look for builds failed: {info.latest_error}</span>
+        )}
+        {latest === undefined && info.latest_error === "" && (
+          <span className={styles.hint}>Not known yet</span>
+        )}
+      </div>
+      {info.service_files_command !== "" && (
+        <div className={styles.field} role="note">
+          <span>The service files changed</span>
+          <span className={styles.hint}>
+            An update does not replace them. From a checkout of main on a Mac, run{" "}
+            <code>{info.service_files_command}</code>.
           </span>
         </div>
       )}
@@ -124,7 +196,7 @@ export function UpdaterSection() {
         <button
           type="button"
           className={styles.saveButton}
-          disabled={running || main === undefined || upToDate}
+          disabled={running || latest === undefined || !latest.available}
           onClick={() => setConfirming(true)}
         >
           Update
@@ -132,7 +204,7 @@ export function UpdaterSection() {
       </div>
       <div className={panel.panel}>
         <div
-          className={panel.statusRow}
+          className={failedState ? `${panel.statusRow} ${panel.statusFailed}` : panel.statusRow}
           role={failedState ? "alert" : "status"}
           aria-busy={running}
         >
@@ -147,33 +219,38 @@ export function UpdaterSection() {
             <span role="alert" className={styles.error}>
               {errorMessage(check.error)}
             </span>
-          ) : !stateRunning && requested !== undefined && waitedLong(requested.requested_at) ? (
-            <span className={styles.hint}>
-              The updater has not picked it up yet. Check that its launchd agent is running
-              (launchctl list | grep updater).
-            </span>
+          ) : !stateRunning && requested !== undefined ? (
+            <PickUpHint
+              key={requested.requested_at}
+              requestedAt={requested.requested_at}
+              manager={info.service_manager}
+            />
           ) : check.isSuccess && !running ? (
             <span data-testid="update-check-result">
-              {check.data.advanced
-                ? `main moved to ${shortSha(check.data.sha)}.`
-                : check.data.message}
+              {check.data.changed
+                ? `Found a new build: ${shortSha(check.data.sha)} ${check.data.subject}`
+                : `No new build. The latest is ${shortSha(check.data.sha)}.`}
             </span>
           ) : null}
         </div>
       </div>
-      {confirming && main !== undefined && (
+      {confirming && latest !== undefined && (
         <Dialog.Root
           open
           onOpenChange={(open) => !open && !request.isPending && setConfirming(false)}
         >
           <Dialog.Portal>
             <Dialog.Overlay className={dialogStyles.overlay} />
-            <Dialog.Content className={dialogStyles.dialog} aria-describedby={undefined}>
+            <Dialog.Content
+              className={`${dialogStyles.dialog} ${dialogStyles.reviewDialog}`}
+              aria-describedby={undefined}
+            >
               <Dialog.Title className={dialogStyles.title}>Update the server?</Dialog.Title>
               <div className={dialogStyles.form}>
                 <p>
-                  Build <code>{shortSha(main.sha)}</code> {main.subject} and restart the server.
-                  Open pages reconnect by themselves.
+                  Install <code>{shortSha(latest.sha)}</code> {latest.subject} and restart the
+                  server. Open pages reconnect by themselves. Agent sessions and jobs on runners go
+                  on.
                 </p>
                 {work.length > 0 && (
                   <div>
@@ -183,6 +260,28 @@ export function UpdaterSection() {
                         <li key={`${w.kind}-${w.task_id}-${i}`}>
                           {workLabels[w.kind] ?? w.kind}
                           {w.task_id !== "" ? ` ${w.task_id}` : ""}: {w.detail}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {waitingRunners.length > 0 && (
+                  <div>
+                    <p>These runners get no jobs until they are updated too:</p>
+                    <ul aria-label="Runners to update">
+                      {waitingRunners.map((name) => (
+                        <li key={name}>{name}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {restartSessions.length > 0 && (
+                  <div>
+                    <p>Restart these sessions after the update:</p>
+                    <ul aria-label="Sessions to restart">
+                      {restartSessions.map((s) => (
+                        <li key={s.session_id}>
+                          {[s.display_id, s.title].filter(Boolean).join(" ") || "Chat"} ({s.runner})
                         </li>
                       ))}
                     </ul>
@@ -206,7 +305,7 @@ export function UpdaterSection() {
                     className={dialogStyles.primary}
                     disabled={request.isPending}
                     onClick={() =>
-                      request.mutate(main.sha, { onSuccess: () => setConfirming(false) })
+                      request.mutate(latest.sha, { onSuccess: () => setConfirming(false) })
                     }
                   >
                     {work.length > 0 ? "Update anyway" : "Update"}

@@ -5,15 +5,13 @@
 	<key>Label</key>
 	<string>@LABEL@-updater</string>
 	<!-- Same /bin/sh -c form as milepost.plist, see the comment there.
-	     launchd gives agents almost no PATH, and the updater builds milepost, so the
-	     shell sets one with go, pnpm and node (mise shims, Homebrew). Edit it if
-	     your tools live elsewhere. The repository and plist locations come from
-	     the [updater] table of config.toml (see deploy/README.md). -->
+	     The updater runs only with enabled = true in the [updater] table of
+	     config.toml (see deploy/README.md). -->
 	<key>ProgramArguments</key>
 	<array>
 		<string>/bin/sh</string>
 		<string>-c</string>
-		<string>export PATH="$HOME/.local/share/mise/shims":@INSTALL_DIR@:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin; exec @INSTALL_DIR@/milepost updater run &gt;&gt; "$HOME/Library/Logs/milepost-updater.log" 2&gt;&amp;1</string>
+		<string>exec @INSTALL_DIR@/milepost updater run &gt;&gt; "$HOME/Library/Logs/milepost-updater.log" 2&gt;&amp;1</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>

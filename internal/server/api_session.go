@@ -36,9 +36,10 @@ const (
 	scopeTask
 	scopeComment
 	scopeMilestone
-	// scopeMoveTask is scopeTask, and open for the task an Ask chat is about
-	// wherever that is: an idea leaves the Inbox, which lists no runner.
-	scopeMoveTask
+	// scopeChatTask is scopeTask, and open for the task an Ask chat is about
+	// wherever that is: an idea is worked out in the Inbox, which lists no
+	// runner, and leaves it from there.
+	scopeChatTask
 	// scopeProjectChat opens the route for an Ask chat of a project.
 	scopeProjectChat
 	// scopeRefused is a route an MCP tool calls, refused with its own reason.
@@ -89,14 +90,15 @@ var sessionRoutes = []sessionRoute{
 	{"PATCH", "/api/v1/milestones/{id}", scopeMilestone, ""},
 	{"DELETE", "/api/v1/milestones/{id}", scopeMilestone, ""},
 	{"POST", "/api/v1/milestones/{id}/move", scopeMilestone, ""},
-	{"PATCH", "/api/v1/tasks/{id}", scopeTask, ""},
+	{"PATCH", "/api/v1/tasks/{id}", scopeChatTask, ""},
 	{"POST", "/api/v1/tasks/{id}/move", scopeTask, ""},
 	// The handler checks the target project, which is in the body.
-	{"POST", "/api/v1/tasks/{id}/project", scopeMoveTask, ""},
-	{"POST", "/api/v1/tasks/{id}/comments", scopeTask, ""},
+	{"POST", "/api/v1/tasks/{id}/project", scopeChatTask, ""},
+	{"POST", "/api/v1/tasks/{id}/comments", scopeChatTask, ""},
 	{"PATCH", "/api/v1/comments/{id}", scopeComment, ""},
 	{"DELETE", "/api/v1/comments/{id}", scopeComment, ""},
-	{"POST", "/api/v1/tasks/{id}/images", scopeTask, ""},
+	// An image shows only once an update or a comment names it.
+	{"POST", "/api/v1/tasks/{id}/images", scopeChatTask, ""},
 	{"POST", "/api/v1/tasks/{id}/relations", scopeTask, ""},
 	{"DELETE", "/api/v1/tasks/{id}/relations/{other}", scopeTask, ""},
 	{"POST", "/api/v1/tasks/{id}/pull-requests", scopeTask, ""},
@@ -219,7 +221,7 @@ func checkSessionScope(st *store.Store, r *http.Request, sess store.RunnerSessio
 		err = st.CheckRunnerWrite(r.Context(), sess.RunnerID, store.TargetComment, param)
 	case scopeMilestone:
 		err = st.CheckRunnerWrite(r.Context(), sess.RunnerID, store.TargetMilestone, param)
-	case scopeMoveTask:
+	case scopeChatTask:
 		err = st.CheckRunnerWrite(r.Context(), sess.RunnerID, store.TargetTask, param)
 		if errors.Is(err, store.ErrForbidden) {
 			if own, aerr := st.IsChatAbout(r.Context(), sess.SessionID, param); aerr != nil || own {

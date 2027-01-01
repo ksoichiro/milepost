@@ -746,18 +746,60 @@ func TestLoadRefineBackend(t *testing.T) {
 func TestUpdaterEnv(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("MILEPOST_DATA_DIR", "/data/x")
-	t.Setenv("MILEPOST_UPDATER_REPO_PATH", "/src/milepost")
+	t.Setenv("MILEPOST_UPDATER_ENABLED", "true")
 	t.Setenv("MILEPOST_UPDATER_PLIST", "/p/fuda.plist")
-	t.Setenv("MILEPOST_UPDATER_PATH", "/opt/bin:/usr/bin")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Updater.RepoPath != "/src/milepost" || c.Updater.Plist != "/p/fuda.plist" || c.Updater.Path != "/opt/bin:/usr/bin" {
+	if !c.Updater.Enabled || c.Updater.Plist != "/p/fuda.plist" {
 		t.Errorf("Updater = %+v", c.Updater)
 	}
 	if c.UpdaterDir() != "/data/x/updater" {
 		t.Errorf("UpdaterDir = %q", c.UpdaterDir())
+	}
+}
+
+func TestUpdaterEnabledMustBeABool(t *testing.T) {
+	isolate(t)
+	t.Setenv("MILEPOST_UPDATER_ENABLED", "maybe")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "MILEPOST_UPDATER_ENABLED") {
+		t.Errorf("err = %v, want one that names the variable", err)
+	}
+}
+
+// A config from the time updates were built on the machine keeps loading, and
+// says what to change. It does not turn the update on by itself.
+func TestUpdaterBuildKeysWarn(t *testing.T) {
+	home := isolate(t)
+	dir := filepath.Join(home, "cfg", "milepost")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "config.toml")
+	for body, want := range map[string]string{
+		"[updater]\nrepo_path = \"/x\"\n":                 "updater.enabled = true",
+		"[updater]\nrepo_path = \"/x\"\nenabled = true\n": "updater.repo_path is not used",
+		"[updater]\npath = \"/bin\"\nenabled = true\n":    "updater.path is not used",
+	} {
+		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, unknown, warnings, err := Check()
+		if err != nil || len(unknown) != 0 || len(warnings) != 1 || !strings.Contains(warnings[0], want) {
+			t.Errorf("%q: unknown %v, warnings %v, err %v; want a warning with %q", body, unknown, warnings, err, want)
+		}
+	}
+	if err := os.WriteFile(file, []byte("[updater]\nenabled = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, warnings, err := Check(); err != nil || len(warnings) != 0 {
+		t.Errorf("warnings = %v, %v; want none", warnings, err)
+	}
+	t.Setenv("MILEPOST_UPDATER_REPO_PATH", "/x")
+	t.Setenv("MILEPOST_UPDATER_PATH", "/bin")
+	if _, _, warnings, err := Check(); err != nil || len(warnings) != 2 {
+		t.Errorf("warnings = %v, %v; want one for each variable", warnings, err)
 	}
 }
 

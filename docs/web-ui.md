@@ -637,6 +637,45 @@ once and then ends the machine's access. It cannot be undone, but the machine ca
 be added again as a new runner. Files there are not deleted, so commits that were
 not pushed stay on it.
 
+### Server update
+
+Installs a newer milepost on the server, without a Mac and without a terminal. Use it
+in the morning or after a merge you want to use. It works from a phone. Open
+Preferences, "Server update", or "Preferences: Server update" in the palette. The
+section is there only when the server has `enabled = true` under `[updater]`, see
+[Remote update](../deploy/README.md#remote-update).
+
+1. Compare "Running" with "Latest build". The latest build is the newest commit of
+   `main` that passed CI, so it can appear about 10 minutes after a merge. A change of
+   documentation only gets no build. "See changes" opens the comparison on GitHub.
+   "Check for updates" looks again now and changes nothing.
+2. Press "Update". The dialog names the commit and the work on the server that the
+   restart interrupts. When runners have to be updated before they get jobs again, or
+   sessions have to be restarted later, it lists them. Agent sessions and jobs on
+   runners go on.
+3. Press "Update" in the dialog ("Update anyway" when work is interrupted). The
+   steps are Downloading, Checking, Backing up the database, Replacing the binary and
+   Waiting for the new server. "Reconnecting" in between is the restart. You can close
+   the page, the update goes on.
+4. It ends with "Updated to ...", and the page offers a reload. Press it to get the
+   new screens.
+
+**When it fails.** "Failed: ..." says why, and the log is below it. Before "Replacing
+the binary" nothing was changed. "Rolled back: ..." means that the new server did not
+start. The old version runs again with the database from before, and there is nothing
+to repair before the next try. If the machine restarted during the update, the message says that it was
+interrupted. Look at "Running" before you try again.
+
+**What happens to runners.** They follow the new version by themselves after the server
+restarted, see [Update a runner](../deploy/README.md#update-a-runner). Preferences,
+Runners shows their progress and any that do not.
+
+**What it does not do.** It does not replace the service files. When "The service files changed" is shown, run the
+command it names on a Mac. It does not go back to an older version.
+
+**When the web UI does not open**, use `make rollback-vps` or `make deploy-vps` from a
+Mac.
+
 ### Sections
 
 A row of links under the title lists the sections (Help, This browser, Server,

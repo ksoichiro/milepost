@@ -96,9 +96,10 @@ on the Mac is changed.
 - **Skipping the backup and restoring the database are targets of their own**
   (`deploy-vps-nobackup`, `rollback-vps-db`), for the reason `deploy-nobackup` is
   one: neither should be a flag that is left on by mistake.
-- **No `[updater]` on the VPS.** "Server update" in the web UI builds from a checkout
-  and restarts with `launchctl`. Without `repo_path` the section is hidden. The
-  [web update design](2027-01-01-milepost-web-update-design.md) changes this.
+- **No `[updater]` on the VPS.** When this was written, "Server update" in the web
+  UI built from a checkout and restarted with `launchctl`. The
+  [web update design](2027-01-01-milepost-web-update-design.md) changed this, and
+  the VPS can have an updater now.
 
 ## 4. Tests
 

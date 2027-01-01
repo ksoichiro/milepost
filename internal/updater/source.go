@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/ksoichiro/milepost/internal/updater/release"
@@ -182,4 +183,6 @@ func writeFile(path string, mode os.FileMode, from io.Reader) error {
 
 // FullSHA reports whether s is a full commit SHA, the only form that names a
 // build.
-func FullSHA(s string) bool { return len(s) == 40 && validSHA(s) }
+func FullSHA(s string) bool {
+	return len(s) == 40 && strings.Trim(s, "0123456789abcdef") == ""
+}

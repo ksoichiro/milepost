@@ -310,8 +310,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		RepoReader:    runner.Local{},
 		RunnerLogDir:  runLogDir,
 		SessionFiles:  time.Duration(cfg.Agent.LogRetention),
-		UpdaterDir:    cfg.UpdaterDir(),
-		UpdaterRepo:   cfg.Updater.RepoPath,
+		Updater:       updaterOptions(cfg),
 	}
 	if f, ok := webui.FS(); ok {
 		opts.Static = f

@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"runtime/debug"
+	"strconv"
 
 	"github.com/spf13/cobra"
 
@@ -22,9 +23,24 @@ var Version = "dev"
 var (
 	Commit = ""
 	Tree   = ""
+	// Sequence is the number of first-parent commits up to Commit, which
+	// orders the builds of main. Empty in a plain go build.
+	Sequence = ""
 )
 
 const treeClean = "clean"
+
+// isClean reports whether the build is the same as any other one of its commit.
+func isClean() bool { return Commit != "" && Tree == treeClean }
+
+// sequence returns Sequence as a number, 0 when the build does not know it.
+func sequence() int {
+	n, err := strconv.Atoi(Sequence)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
 
 func init() {
 	info, _ := debug.ReadBuildInfo()
@@ -50,10 +66,6 @@ func resolveCommit(commit, tree string, info *debug.BuildInfo) (string, string) 
 	return commit, tree
 }
 
-// isClean reports whether this is a clean build of Commit, the same as any other
-// one.
-func isClean() bool { return Commit != "" && Tree == treeClean }
-
 // cleanCommit is the commit of a clean build and empty for a local one.
 func cleanCommit() string {
 	if !isClean() {
@@ -69,6 +81,7 @@ type buildInfo struct {
 	Commit   string `json:"commit"`
 	Clean    bool   `json:"clean"`
 	Protocol int    `json:"protocol"`
+	Sequence int    `json:"sequence"`
 }
 
 func resolveVersion(ldflags string, info *debug.BuildInfo) string {
@@ -110,7 +123,7 @@ func newVersionCmd() *cobra.Command {
 			if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
 				return printJSON(cmd.OutOrStdout(), buildInfo{
 					Version: Version, Commit: Commit, Clean: isClean(),
-					Protocol: model.RunnerProtocol,
+					Protocol: model.RunnerProtocol, Sequence: sequence(),
 				})
 			}
 			_, err := fmt.Fprintf(cmd.OutOrStdout(), "milepost %s\n", Version)
