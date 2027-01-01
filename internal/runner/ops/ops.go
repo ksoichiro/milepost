@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os/exec"
+	"reflect"
 	"strings"
 	"sync"
 	"syscall"
@@ -266,6 +268,20 @@ func (r *Runner) Run(ctx context.Context, job model.RunnerClaimedJob, log io.Wri
 		return r.Usage(ctx, in.Backend)
 	}
 	return nil, fmt.Errorf("this runner does not know the operation %q, update milepost on it", job.Kind)
+}
+
+// JobTypes returns the types of every kind of job that Run does.
+func JobTypes() map[string]runner.JobTypes {
+	out := map[string]runner.JobTypes{
+		model.RunnerJobRepoCheck:        {Payload: reflect.TypeFor[model.RunnerRepoCheckPayload](), Result: reflect.TypeFor[model.RunnerPathCheck]()},
+		model.RunnerJobProbeVersions:    {Result: reflect.TypeFor[model.RunnerCapabilities]()},
+		model.RunnerJobProbeCodexModels: {Result: reflect.TypeFor[model.RunnerCodexModels]()},
+		// The usage is passed on as the CLI of the backend wrote it.
+		model.RunnerJobProbeUsage: {Payload: reflect.TypeFor[model.RunnerProbeUsagePayload](), Result: reflect.TypeFor[json.RawMessage]()},
+	}
+	maps.Copy(out, refine.JobTypes())
+	maps.Copy(out, agent.RemoteJobTypes())
+	return out
 }
 
 func decode(payload json.RawMessage, v any) error {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"time"
 
 	"github.com/ksoichiro/milepost/internal/gitstate"
@@ -69,7 +70,9 @@ type (
 		Runs   []int64 `json:"runs,omitempty"`
 	}
 	worktreeInput struct {
-		Step string `json:"step"`
+		// The enum is for internal/compat: an older runner refuses a step it
+		// does not know, so a new one is a break like a new kind of job.
+		Step string `json:"step" enum:"initial_commit,create,recreate,restore,copy_files,remove,pr_merged,merged,force,empty,under_root,resolve,measure,free_space"`
 		// Repo is empty for a job any runner of the project may take: each has
 		// the repository at its own path, which comes with the claim.
 		Repo string `json:"repo,omitempty"`
@@ -158,7 +161,7 @@ type remoteReply struct {
 }
 
 type remoteError struct {
-	Code    string `json:"code,omitempty"`
+	Code    string `json:"code,omitempty" enum:"dirty,tip_moved,base_missing,not_found,conflict,invalid"`
 	Message string `json:"message"`
 }
 
@@ -205,20 +208,43 @@ func (e *remoteError) decode() error {
 	return errors.New(e.Message)
 }
 
-type remoteOp func(ctx context.Context, e *RemoteExecutor, job model.RunnerClaimedJob) (any, error)
+// remoteOp is an operation with the types of its payload and its output.
+type remoteOp struct {
+	in, out reflect.Type
+	run     func(ctx context.Context, e *RemoteExecutor, job model.RunnerClaimedJob) (any, error)
+}
 
-func op[In, Out any](fn func(e *RemoteExecutor, ctx context.Context, in In) (Out, error)) remoteOp {
-	return func(ctx context.Context, e *RemoteExecutor, job model.RunnerClaimedJob) (any, error) {
-		var in In
-		if err := json.Unmarshal(job.Payload, &in); err != nil {
-			return nil, fmt.Errorf("read the job's payload: %w", err)
-		}
+func op[In, Out any](fn func(e *RemoteExecutor, ctx context.Context, in In) (Out, error)) *remoteOp {
+	return opWithJob(func(e *RemoteExecutor, ctx context.Context, _ model.RunnerClaimedJob, in In) (Out, error) {
 		return fn(e, ctx, in)
+	})
+}
+
+// opWithJob is op for an operation that needs more of the job than its payload.
+func opWithJob[In, Out any](fn func(e *RemoteExecutor, ctx context.Context, job model.RunnerClaimedJob, in In) (Out, error)) *remoteOp {
+	return &remoteOp{
+		in: reflect.TypeFor[In](), out: reflect.TypeFor[Out](),
+		run: func(ctx context.Context, e *RemoteExecutor, job model.RunnerClaimedJob) (any, error) {
+			var in In
+			if err := json.Unmarshal(job.Payload, &in); err != nil {
+				return nil, fmt.Errorf("read the job's payload: %w", err)
+			}
+			return fn(e, ctx, job, in)
+		},
 	}
 }
 
+// RemoteJobTypes returns the types of every kind of job in remoteOps.
+func RemoteJobTypes() map[string]runner.JobTypes {
+	out := make(map[string]runner.JobTypes, len(remoteOps))
+	for kind, o := range remoteOps {
+		out[kind] = runner.JobTypes{Payload: o.in, Result: reflect.TypeFor[remoteReply](), Output: o.out}
+	}
+	return out
+}
+
 // remoteOps is what a runner can be asked to do for agent sessions.
-var remoteOps = map[string]remoteOp{
+var remoteOps = map[string]*remoteOp{
 	model.RunnerJobGitFetch: op(func(e *RemoteExecutor, ctx context.Context, in gitInput) (none, error) {
 		e.Worktrees.Fetch(ctx, in.Repo)
 		return none{}, nil
@@ -359,14 +385,12 @@ var remoteOps = map[string]remoteOp{
 		return e.CreateRepo(ctx, in)
 	}),
 	model.RunnerJobDiskReport: op((*RemoteExecutor).disk),
-	model.RunnerJobWorktreeCreate: func(ctx context.Context, e *RemoteExecutor, job model.RunnerClaimedJob) (any, error) {
-		return op(func(e *RemoteExecutor, ctx context.Context, in worktreeInput) (worktreeOutput, error) {
-			if in.Repo = cmp.Or(in.Repo, job.RepoPath); in.Repo == "" {
-				return worktreeOutput{}, errors.New("this runner has no path to the project's repository")
-			}
-			return e.create(ctx, in)
-		})(ctx, e, job)
-	},
+	model.RunnerJobWorktreeCreate: opWithJob(func(e *RemoteExecutor, ctx context.Context, job model.RunnerClaimedJob, in worktreeInput) (worktreeOutput, error) {
+		if in.Repo = cmp.Or(in.Repo, job.RepoPath); in.Repo == "" {
+			return worktreeOutput{}, errors.New("this runner has no path to the project's repository")
+		}
+		return e.create(ctx, in)
+	}),
 	model.RunnerJobWorktreeClean: op(func(e *RemoteExecutor, ctx context.Context, in worktreeInput) (out worktreeOutput, err error) {
 		out.Freed, out.Found, err = e.Worktrees.CleanIgnored(ctx, in.Path, in.Files)
 		return out, err
@@ -434,7 +458,7 @@ func (e *RemoteExecutor) Do(ctx context.Context, job model.RunnerClaimedJob) (js
 	if do == nil {
 		return nil, fmt.Errorf("unknown operation %q", job.Kind)
 	}
-	out, err := do(ctx, e, job)
+	out, err := do.run(ctx, e, job)
 	if cerr := ctx.Err(); cerr != nil && err != nil {
 		// What was cut off says nothing about the repository.
 		return nil, cerr
