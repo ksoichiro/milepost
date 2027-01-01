@@ -5852,6 +5852,9 @@
           "reason": {
             "type": "string"
           },
+          "runner_list": {
+            "type": "boolean"
+          },
           "running": {
             "items": {
               "$ref": "#/components/schemas/RunningRefinement"
@@ -14986,6 +14989,18 @@
     "/api/v1/refine/status": {
       "get": {
         "operationId": "get-refine-status",
+        "parameters": [
+          {
+            "description": "Project prefix. With it, available and backends say whether a refine of this project can start (it may wait for a runner that is offline). Without it, whether the refine models in Preferences can be checked now",
+            "explode": false,
+            "in": "query",
+            "name": "project",
+            "schema": {
+              "description": "Project prefix. With it, available and backends say whether a refine of this project can start (it may wait for a runner that is offline). Without it, whether the refine models in Preferences can be checked now",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

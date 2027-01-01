@@ -190,19 +190,28 @@ func (m *Manager) pickOn(ctx context.Context, projectID, name, kind string, onli
 	if err != nil {
 		return nil, "", err
 	}
-	switch {
-	case !c.Queued:
+	if !c.Queued {
 		b, name, err := m.pick(name)
 		if errors.Is(err, ErrUnavailable) {
 			err = noCLIError{err}
 		}
 		return b, name, err
-	case c.RunnerID == "":
-		return nil, "", noRunnerError(c.Reason + ".")
-	case online && !c.Online:
-		return nil, "", noRunnerError("The runner " + c.Name + " is offline.")
+	}
+	if reason := refusal(c, online); reason != "" {
+		return nil, "", noRunnerError(reason)
 	}
 	return &backend{path: "queue", queued: true, runnerID: c.RunnerID}, name, nil
+}
+
+// refusal says why work cannot go where the runner list sends it, or "".
+func refusal(c model.RunnerChoice, online bool) string {
+	switch {
+	case c.RunnerID == "":
+		return c.Reason + "."
+	case online && !c.Online:
+		return "The runner " + c.Name + " is offline."
+	}
+	return ""
 }
 
 // pickNext is pickOn for a run that switches to another backend. The run stays

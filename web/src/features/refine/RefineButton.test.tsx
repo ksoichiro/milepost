@@ -371,3 +371,38 @@ test("aRefineThatWaitsForARunnerSaysWhyAndCanBeCanceled", async () => {
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(stopped).toBe(1));
 });
+
+test("refineButtonFollowsTheProjectNotTheServer", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  const answer = (claude: boolean, codex: boolean): Schemas["RefineStatus"] => ({
+    available: claude || codex,
+    reason: "claude not found.",
+    default_language: "Japanese",
+    default_backend: "claude",
+    backends: [
+      { name: "claude", available: claude },
+      { name: "codex", available: codex },
+    ],
+    model: null,
+    running: [],
+  });
+  server.use(
+    http.get("*/api/v1/refine/status", ({ request }) =>
+      HttpResponse.json(
+        new URL(request.url).searchParams.get("project") === "MOD"
+          ? answer(false, true)
+          : answer(false, false),
+      ),
+    ),
+    http.get("*/api/v1/tasks/MOD-1", () => HttpResponse.json(detailWith([]))),
+    http.post("*/api/v1/tasks/MOD-1/refinements", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json(refinement({ state: "running" }), { status: 202 });
+    }),
+  );
+  renderWithProviders(<Harness />);
+
+  await user.click(await screen.findByTitle("Refine with Codex"));
+  await waitFor(() => expect(bodies).toEqual([{ backend: "codex" }]));
+});
