@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -29,6 +30,7 @@ type fakeStore struct {
 	mu         sync.Mutex
 	settings   model.AutoStartSettings
 	working    int
+	slots      map[string]model.RunnerSlots
 	resumes    []model.AgentResumeCandidate
 	candidates []model.AutoStartCandidate
 	// released are the candidates outside the windows, dropped the display IDs
@@ -124,6 +126,14 @@ func (f *fakeStore) WorkingAgentSessions(context.Context) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.working, nil
+}
+
+func (f *fakeStore) RunnerSlots(context.Context) (map[string]model.RunnerSlots, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]model.RunnerSlots{}
+	maps.Copy(out, f.slots)
+	return out, nil
 }
 
 func (f *fakeStore) DueAgentResumes(_ context.Context, now time.Time) ([]model.AgentResumeCandidate, error) {
@@ -340,7 +350,7 @@ func TestTickStartsUpToMax(t *testing.T) {
 	f.wantStarts("FUDA-1")
 	c := f.starter.calls[0]
 	want := agent.StartInput{Prompt: "Work on " + firstTask + ". Reply in Japanese.", Backend: "claude", Model: "sonnet", Effort: "high",
-		PermissionMode: "acceptEdits", Trigger: model.AgentTriggerSchedule}
+		PermissionMode: "acceptEdits", Trigger: model.AgentTriggerSchedule, WithinRunnerLimit: true}
 	if c.actor != "milepost-auto-start" || !reflect.DeepEqual(c.in, want) {
 		t.Errorf("call = %+v, want actor milepost-auto-start and %+v", c, want)
 	}

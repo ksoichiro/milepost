@@ -211,7 +211,7 @@ func (s *Store) DueAgentResumes(ctx context.Context, now time.Time) ([]model.Age
 			return err
 		}
 		rows, err := tx.Query(`SELECT a.id, p.prefix, t.number, a.resume_at, a.resume_kind,
-				a.state = 'failed' AND NOT EXISTS (SELECT 1 FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude' AND e.type = 'system/init')
+				`+restartSQL+`
 			FROM agent_sessions a
 			JOIN tasks t ON t.id = a.task_id
 			JOIN projects p ON p.id = t.project_id
@@ -257,7 +257,14 @@ const (
 	// ResumeExpired: a sign-in retry was cleared because the sign-in kept
 	// failing for SignInGiveUp.
 	ResumeExpired
+	// ResumeFull: the session's runner has no free slot. The resume stays
+	// pending.
+	ResumeFull
 )
+
+// restartSQL says that a session a failed to sign in before it had a
+// conversation, so that its resume is a new session.
+const restartSQL = `(a.state = 'failed' AND NOT EXISTS (SELECT 1 FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude' AND e.type = 'system/init'))`
 
 // TakeAgentResume claims a due resume in one transaction, so a second caller
 // finds nothing left. On ResumeSend the resume time is cleared and the count
@@ -266,11 +273,12 @@ const (
 func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.Time, maxCount int) (ResumeOutcome, error) {
 	out := ResumeGone
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		var at, state, kind, since string
+		var at, state, kind, since, runnerID string
+		var restart bool
 		var taskID sql.NullString
 		var count int
-		err := tx.QueryRow(`SELECT resume_at, state, resume_count, task_id, resume_kind, sign_in_since FROM agent_sessions WHERE id = ?`, sessionID).
-			Scan(&at, &state, &count, &taskID, &kind, &since)
+		err := tx.QueryRow(`SELECT resume_at, state, resume_count, task_id, resume_kind, sign_in_since, runner_id, `+restartSQL+` FROM agent_sessions a WHERE id = ?`, sessionID).
+			Scan(&at, &state, &count, &taskID, &kind, &since, &runnerID, &restart)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -288,6 +296,19 @@ func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.
 		// a stray resume time on one is dropped.
 		if !taskID.Valid {
 			return clearResume()
+		}
+		// full keeps the resume for a later try. A restart is a new session, whose
+		// runner CreateAgentSession checks.
+		full := func() (bool, error) {
+			if restart && kind == model.ResumeKindSignIn {
+				return false, nil
+			}
+			err := checkRunnerSlotTx(tx, runnerID)
+			if errors.Is(err, ErrRunnerFull) {
+				out = ResumeFull
+				return true, nil
+			}
+			return false, err
 		}
 		// An older stopped or failed session must not come back to life next
 		// to the session the owner started after it.
@@ -309,6 +330,9 @@ func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.
 				_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '', sign_in_since = '' WHERE id = ?`, sessionID)
 				return err
 			}
+			if wait, err := full(); wait || err != nil {
+				return err
+			}
 			out = ResumeSend
 			_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '' WHERE id = ?`, sessionID)
 			return err
@@ -317,6 +341,9 @@ func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.
 			// The owner is told by the caller. Starting over keeps a later limit
 			// hit after the owner's own message from stopping at once.
 			_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = 0 WHERE id = ?`, sessionID)
+			return err
+		}
+		if wait, err := full(); wait || err != nil {
 			return err
 		}
 		out = ResumeSend

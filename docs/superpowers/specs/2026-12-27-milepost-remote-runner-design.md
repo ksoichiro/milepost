@@ -268,8 +268,10 @@ through the present path for an abandoned start, with the cleanup on the runner.
 
 A runner takes work in two classes with separate limits, so a long Refine run
 does not delay a merge: `ai` (2 at a time by default) and `ops` (4). Agent
-sessions are not limited by the runner. The auto start setting `max_working`
-keeps counting across all runners.
+sessions are limited by neither. The auto start setting `max_working` keeps
+counting across all runners, and the owner can set a limit per runner on the
+server ([session limit and load](2027-01-01-milepost-runner-capacity-design.md)).
+`runner.toml` has no key for it.
 
 ### 5.7 Settled while building the queue
 

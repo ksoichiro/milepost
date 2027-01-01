@@ -8,6 +8,7 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/agent"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/store"
 )
 
 // remote puts the tasks with these numbers on a Remote Runner. away holds the
@@ -32,7 +33,16 @@ func (f *fixture) remote(numbers ...int64) (away map[int64]bool) {
 			p.Away = "Runner studio is offline"
 		}
 		return p, nil
-	}, func(_ context.Context, c model.AgentResumeCandidate) bool { return away[c.Task.Number] })
+	}, func(_ context.Context, c model.AgentResumeCandidate) agent.StartPlace {
+		p := agent.StartPlace{RunnerID: model.LocalRunnerID}
+		if on[c.Task.Number] {
+			p = agent.StartPlace{Remote: true, RunnerID: "studio"}
+		}
+		if away[c.Task.Number] {
+			p.Away = "offline"
+		}
+		return p
+	})
 	return away
 }
 
@@ -88,9 +98,99 @@ func TestTickSkipsTheProjectsOfAServerWithoutTools(t *testing.T) {
 			return agent.StartPlace{Away: "claude not found"}, nil
 		}
 		return agent.StartPlace{Remote: true, RunnerID: "studio"}, nil
-	}, func(context.Context, model.AgentResumeCandidate) bool { return false })
+	}, func(context.Context, model.AgentResumeCandidate) agent.StartPlace { return agent.StartPlace{} })
 	f.tick(1)
 	f.wantStarts("FUDA-2")
+}
+
+func (f *fixture) slots(runner string, working, max int) {
+	f.st.mu.Lock()
+	defer f.st.mu.Unlock()
+	if f.st.slots == nil {
+		f.st.slots = map[string]model.RunnerSlots{}
+	}
+	f.st.slots[runner] = model.RunnerSlots{Name: runner, Working: working, Max: max}
+}
+
+func TestTickWaitsForASlotOnTheRunner(t *testing.T) {
+	for runner, remote := range map[string]int64{"studio": 1, model.LocalRunnerID: 2} {
+		t.Run(runner, func(t *testing.T) {
+			f := newFixture(t)
+			f.st.settings.MaxWorking = 5
+			f.add(1, 2)
+			f.remote(remote)
+			f.slots("studio", 0, 0)
+			f.slots(model.LocalRunnerID, 0, 0)
+			f.slots(runner, 2, 2)
+			f.tick(2)
+			// The task of the other runner is not held up.
+			f.wantStarts("FUDA-2")
+			f.slots(runner, 1, 2)
+			f.tick(1)
+			f.wantStarts("FUDA-2", "FUDA-1")
+			if len(f.st.comments) != 0 {
+				t.Fatalf("comments = %v", f.st.comments)
+			}
+		})
+	}
+}
+
+func TestReleasedTaskWaitsForASlotOutsideTheWindows(t *testing.T) {
+	f := newFixture(t)
+	f.add(1)
+	f.st.released, f.st.candidates = f.st.candidates, nil
+	f.now = f.now.Add(12 * time.Hour)
+	f.slots(model.LocalRunnerID, 1, 1)
+	f.tick(2)
+	f.wantStarts()
+	if len(f.st.released) != 1 {
+		t.Fatal("the release was given up")
+	}
+	f.slots(model.LocalRunnerID, 0, 1)
+	f.tick(1)
+	f.wantStarts("FUDA-1")
+}
+
+// The owner started a session between the look at the slots and the start.
+func TestStartRefusedByAFullRunnerIsTriedAgain(t *testing.T) {
+	f := newFixture(t)
+	f.add(1)
+	f.starter.fail = map[string]error{"FUDA-1": fmt.Errorf("%w: 1 of 1", store.ErrRunnerFull)}
+	f.tick(1)
+	f.wantStarts("FUDA-1")
+	if len(f.st.comments) != 0 || len(f.st.dropped) != 0 {
+		t.Fatalf("comments = %v, dropped = %v", f.st.comments, f.st.dropped)
+	}
+	f.starter.fail = nil
+	f.tick(1)
+	f.wantStarts("FUDA-1", "FUDA-1")
+}
+
+func TestDueResumesKeepASlotOnTheirRunner(t *testing.T) {
+	due := func(f *fixture) {
+		f.st.resumes = []model.AgentResumeCandidate{{SessionID: "s", Task: model.DisplayID{Prefix: "FUDA", Number: 9}, ResumeAt: f.now}}
+	}
+	t.Run("free", func(t *testing.T) {
+		f := newFixture(t)
+		f.st.settings.MaxWorking = 5
+		f.add(1, 2)
+		f.remote(1, 9)
+		due(f)
+		f.slots("studio", 1, 2)
+		f.tick(1)
+		f.wantStarts("FUDA-2")
+	})
+	// It cannot go on, so it must not keep the last slot of max_working.
+	t.Run("full", func(t *testing.T) {
+		f := newFixture(t)
+		f.st.settings.MaxWorking, f.st.working = 2, 1
+		f.add(1, 2)
+		f.remote(1, 9)
+		due(f)
+		f.slots("studio", 1, 1)
+		f.tick(1)
+		f.wantStarts("FUDA-2")
+	})
 }
 
 // The status names the backend of the machine whose usage the screens show.

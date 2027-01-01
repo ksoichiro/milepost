@@ -200,6 +200,12 @@ type NewAgentSession struct {
 	// ChosenRunnerID is the runner the owner chose, empty when the project's
 	// list decides.
 	ChosenRunnerID string
+	// PlannedRunnerID is the runner a session that waits for one is expected on.
+	// It counts there until a runner has taken it.
+	PlannedRunnerID string
+	// WithinRunnerLimit refuses the start when its runner has no free slot. Set
+	// for the starts nobody asked for at this moment.
+	WithinRunnerLimit bool
 }
 
 // NewAgentChat holds the values chosen when a chat is created.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,7 @@ type fakeStore struct {
 	mu       sync.Mutex
 	settings model.AutoStartSettings
 	working  int
+	slots    map[string]model.RunnerSlots
 	due      []model.AgentResumeCandidate
 	outcomes map[string]store.ResumeOutcome
 	comments []string
@@ -57,6 +59,14 @@ func (f *fakeStore) WorkingAgentSessions(context.Context) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.working, nil
+}
+
+func (f *fakeStore) RunnerSlots(context.Context) (map[string]model.RunnerSlots, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]model.RunnerSlots{}
+	maps.Copy(out, f.slots)
+	return out, nil
 }
 
 func (f *fakeStore) DueAgentResumes(context.Context, time.Time) ([]model.AgentResumeCandidate, error) {
@@ -362,7 +372,7 @@ func TestTickRestartsFailedStartInsteadOfSending(t *testing.T) {
 	st, snd, starter, r := restartFixture(nil)
 	r.Tick(t.Context())
 	want(t, snd.ids())
-	exp := "milepost-auto-start FUD-1 {Prompt:do it Model:opus Effort:high PermissionMode:auto Backend:claude ImageIDs:[] Trigger:schedule BaseBranch: ReleasedBy: Runner:attic}"
+	exp := "milepost-auto-start FUD-1 {Prompt:do it Model:opus Effort:high PermissionMode:auto Backend:claude ImageIDs:[] Trigger:schedule BaseBranch: ReleasedBy: Runner:attic WithinRunnerLimit:true}"
 	if fmt.Sprint(starter.calls) != fmt.Sprint([]string{exp}) {
 		t.Fatalf("starts = %v, want %q", starter.calls, exp)
 	}
@@ -418,7 +428,12 @@ func TestTickRestartCanceledRestoresWithoutComment(t *testing.T) {
 func TestTickWaitsForTheRunner(t *testing.T) {
 	st, snd, r, _ := newFixture(1, "a", "b")
 	away := map[string]bool{"a": true}
-	r.SetAway(func(_ context.Context, c model.AgentResumeCandidate) bool { return away[c.SessionID] })
+	r.SetPlace(func(_ context.Context, c model.AgentResumeCandidate) agent.StartPlace {
+		if away[c.SessionID] {
+			return agent.StartPlace{Remote: true, RunnerID: "studio", Away: "offline"}
+		}
+		return agent.StartPlace{Remote: true, RunnerID: "studio"}
+	})
 	r.Tick(t.Context())
 	want(t, snd.ids(), "b")
 	if len(st.due) != 1 || len(st.takes) != 1 {
@@ -427,4 +442,48 @@ func TestTickWaitsForTheRunner(t *testing.T) {
 	st.working, away["a"] = 0, false
 	r.Tick(t.Context())
 	want(t, snd.ids(), "b", "a")
+}
+
+func TestTickWaitsForASlotOnTheRunner(t *testing.T) {
+	st, snd, r, _ := newFixture(5, "a", "b", "c")
+	on := map[string]string{"a": "studio", "b": "air", "c": "air"}
+	r.SetPlace(func(_ context.Context, c model.AgentResumeCandidate) agent.StartPlace {
+		return agent.StartPlace{Remote: true, RunnerID: on[c.SessionID]}
+	})
+	st.slots = map[string]model.RunnerSlots{"studio": {Name: "studio", Working: 1, Max: 1}, "air": {Name: "air", Max: 1}}
+	r.Tick(t.Context())
+	// a does not hold up b, and b takes the slot c would need.
+	want(t, snd.ids(), "b")
+	if len(st.takes) != 1 || len(st.due) != 2 {
+		t.Fatalf("takes = %v, due = %v", st.takes, st.due)
+	}
+	st.slots["studio"] = model.RunnerSlots{Name: "studio", Max: 1}
+	st.slots["air"] = model.RunnerSlots{Name: "air", Working: 1, Max: 1}
+	r.Tick(t.Context())
+	want(t, snd.ids(), "b", "a")
+}
+
+func TestTickWaitsForASlotOnTheServer(t *testing.T) {
+	st, snd, r, _ := newFixture(5, "a")
+	st.slots = map[string]model.RunnerSlots{model.LocalRunnerID: {Name: "local", Working: 2, Max: 2}}
+	r.Tick(t.Context())
+	want(t, snd.ids())
+}
+
+func TestTickLeavesAResumeTheStoreFoundNoSlotFor(t *testing.T) {
+	st, snd, r, _ := newFixture(5, "a")
+	st.outcomes["a"] = store.ResumeFull
+	r.Tick(t.Context())
+	want(t, snd.ids())
+	if len(st.comments) != 0 {
+		t.Fatalf("comments = %v", st.comments)
+	}
+}
+
+func TestTickRestartOnAFullRunnerIsPutBack(t *testing.T) {
+	st, _, _, r := restartFixture(fmt.Errorf("%w: 1 of 1", store.ErrRunnerFull))
+	r.Tick(t.Context())
+	if len(st.comments) != 0 || len(st.restored) != 1 {
+		t.Fatalf("comments = %v, restored = %v", st.comments, st.restored)
+	}
 }

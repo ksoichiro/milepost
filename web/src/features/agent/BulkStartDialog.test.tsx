@@ -6,7 +6,7 @@ import type { components } from "../../api/schema";
 import { toast } from "../../components/Toast";
 import { agentJob, autoStartFixture, tasks } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
-import { projectRunner, serveProjectRunners } from "../../test/runners";
+import { projectRunner, runner, serveProjectRunners, serveRunners } from "../../test/runners";
 import { server } from "../../test/server";
 import { BulkStartDialog } from "./BulkStartDialog";
 import { selectOption } from "../../test/select";
@@ -163,4 +163,19 @@ test("aChosenRunnerIsSentForEveryTask", async () => {
   await selectOption(user, await screen.findByRole("combobox", { name: "Runner" }), "studio");
   await user.click(await startButton(/^Start 2/));
   await waitFor(() => expect(bodies.map((b) => b.body.runner)).toEqual(["studio", "studio"]));
+});
+
+test("theLimitOfTheChosenRunnerCountsToo", async () => {
+  const user = userEvent.setup();
+  serveProjectRunners([projectRunner("local"), projectRunner("studio")]);
+  serveRunners([runner("local"), runner("studio", { max_sessions: 2, working_sessions: 1 })]);
+  const bodies = captureStarts();
+  renderDialog();
+  await startButton(/^Start 3/);
+  await selectOption(user, await screen.findByRole("combobox", { name: "Runner" }), "studio");
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "1 of 3 tasks will start: the limit on studio is 2 agents",
+  );
+  await user.click(await startButton(/^Start 1 agent/));
+  await waitFor(() => expect(bodies.map((b) => b.id)).toEqual([one.display_id]));
 });

@@ -16,6 +16,8 @@ export function runner(name: string, over: Partial<Runner> = {}): Runner {
     os: "darwin",
     protocol: 1,
     version: "1.0.0",
+    max_sessions: 0,
+    working_sessions: 0,
     created_at: "2026-12-01T00:00:00Z",
     ...over,
   };
@@ -52,6 +54,11 @@ export const offlineWait: RunnerWait = {
   reason: "studio is offline",
   since: "2026-12-01T05:02:00Z",
 };
+
+// The runners of Preferences, which also tell how full one is.
+export function serveRunners(list: Runner[]) {
+  server.use(http.get("*/api/v1/runners", () => HttpResponse.json(list)));
+}
 
 // The runners a project has. Without it a project has none.
 export function serveProjectRunners(list: ProjectRunner[]) {

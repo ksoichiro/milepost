@@ -4,9 +4,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +38,7 @@ type Store interface {
 	AutoStartOverride(ctx context.Context) (*model.AutoStartOverride, error)
 	ExpireAutoStartOverride(ctx context.Context, until time.Time) error
 	WorkingAgentSessions(ctx context.Context) (int, error)
+	RunnerSlots(ctx context.Context) (map[string]model.RunnerSlots, error)
 	DueAgentResumes(ctx context.Context, now time.Time) ([]model.AgentResumeCandidate, error)
 	AutoStartCandidates(ctx context.Context, triedSince time.Time) ([]model.AutoStartCandidate, error)
 	ReleasedAutoStartCandidates(ctx context.Context) ([]model.AutoStartCandidate, error)
@@ -71,10 +72,10 @@ type Scheduler struct {
 	unavailable func() string
 	now         func() time.Time
 	repos       runner.RepoReader
-	// place and away are nil without Remote Runners.
-	place func(ctx context.Context, id model.DisplayID, backend string) (agent.StartPlace, error)
-	away  func(ctx context.Context, c model.AgentResumeCandidate) bool
-	wake  chan struct{}
+	// place and resumePlace are nil when everything is on the server's machine.
+	place       func(ctx context.Context, id model.DisplayID, backend string) (agent.StartPlace, error)
+	resumePlace func(ctx context.Context, c model.AgentResumeCandidate) agent.StartPlace
+	wake        chan struct{}
 	// onSwitch is told about each start on a backend other than the first.
 	onSwitch func(model.AutoStartSwitch)
 	// defaultLanguage fills {language} for a project without a refine language.
@@ -141,11 +142,11 @@ func (s *Scheduler) SetSlotMutex(mu *sync.Mutex) { s.slots = mu }
 // there; the default is the server's own machine. Call it before Run.
 func (s *Scheduler) SetRepoReader(r runner.RepoReader) { s.repos = r }
 
-// SetRemote sets what tells on which machine a task would start, and whether a
-// session that is due for a resume waits for its machine. Without it everything
-// is on the server's own. Call it before Run.
-func (s *Scheduler) SetRemote(place func(ctx context.Context, id model.DisplayID, backend string) (agent.StartPlace, error), away func(ctx context.Context, c model.AgentResumeCandidate) bool) {
-	s.place, s.away = place, away
+// SetRemote sets what tells on which machine a task would start, and on which a
+// session that is due for a resume goes on. Without it everything is on the
+// server's own. Call it before Run.
+func (s *Scheduler) SetRemote(place func(ctx context.Context, id model.DisplayID, backend string) (agent.StartPlace, error), resumePlace func(ctx context.Context, c model.AgentResumeCandidate) agent.StartPlace) {
+	s.place, s.resumePlace = place, resumePlace
 }
 
 // SetSwitchNotifier sets the function called when a session starts on a
@@ -292,12 +293,17 @@ func (s *Scheduler) Tick(ctx context.Context) {
 			slog.Error("auto start: count working sessions", "err", err)
 			return
 		}
-		pending, err := s.pendingResumes(ctx)
+		slots, err := s.st.RunnerSlots(ctx)
+		if err != nil {
+			slog.Error("auto start: read runner limits", "err", err)
+			return
+		}
+		pending, err := s.pendingResumes(ctx, slots)
 		if err != nil {
 			slog.Error("auto start: count pending resumes", "err", err)
 			return
 		}
-		if working+len(pending) >= cfg.MaxWorking {
+		if working+pending >= cfg.MaxWorking {
 			return
 		}
 		if !s.checkLast(ctx, chain, start, end) {
@@ -308,7 +314,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 			slog.Error("auto start: read rate limit", "err", err)
 			return
 		}
-		c, ok := s.next(ctx, chain, lim, start, end, outside)
+		c, ok := s.next(ctx, chain, lim, slots, start, end, outside)
 		if !ok {
 			return
 		}
@@ -318,14 +324,31 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	}
 }
 
-// pendingResumes returns the sessions a slot is kept for. One whose machine is
-// away cannot use it yet.
-func (s *Scheduler) pendingResumes(ctx context.Context) ([]model.AgentResumeCandidate, error) {
+// pendingResumes counts the sessions a slot is kept for and takes their slots
+// from those of their runners. One whose machine is away or full cannot use a
+// slot yet.
+func (s *Scheduler) pendingResumes(ctx context.Context, slots map[string]model.RunnerSlots) (int, error) {
 	due, err := s.st.DueAgentResumes(ctx, s.now().Add(store.AgentResumeMargin))
-	if err != nil || s.away == nil {
-		return due, err
+	if err != nil {
+		return 0, err
 	}
-	return slices.DeleteFunc(due, func(c model.AgentResumeCandidate) bool { return s.away(ctx, c) }), nil
+	n := 0
+	for _, c := range due {
+		at := agent.StartPlace{RunnerID: model.LocalRunnerID}
+		if s.resumePlace != nil {
+			at = s.resumePlace(ctx, c)
+		}
+		r, known := slots[at.RunnerID]
+		if at.Away != "" || r.Full() {
+			continue
+		}
+		if known {
+			r.Working++
+			slots[at.RunnerID] = r
+		}
+		n++
+	}
+	return n, nil
 }
 
 // checkLast settles the session started last: a first turn that ended in an
@@ -602,9 +625,10 @@ type candidate struct {
 }
 
 // next returns the first candidate not tried in this period that can start now.
-// lim holds the backends at their limit on the server's own machine. Outside
-// the windows only released tasks are candidates.
-func (s *Scheduler) next(ctx context.Context, chain []model.AutoStartBackend, lim map[string]time.Time, start, end time.Time, outside bool) (candidate, bool) {
+// lim holds the backends at their limit on the server's own machine, slots the
+// sessions of every runner. Outside the windows only released tasks are
+// candidates.
+func (s *Scheduler) next(ctx context.Context, chain []model.AutoStartBackend, lim map[string]time.Time, slots map[string]model.RunnerSlots, start, end time.Time, outside bool) (candidate, bool) {
 	var cands []model.AutoStartCandidate
 	var err error
 	if outside {
@@ -623,15 +647,15 @@ func (s *Scheduler) next(ctx context.Context, chain []model.AutoStartBackend, li
 		if tried {
 			continue
 		}
-		pick, runnerID, why := s.placeFor(ctx, chain, lim, start, end, c)
+		pick, runnerID, why := s.placeFor(ctx, chain, lim, slots, start, end, c)
 		s.mu.Lock()
 		if why == "" && pick >= 0 {
 			s.tried[c.DisplayID] = true
 			s.mu.Unlock()
 			return candidate{AutoStartCandidate: c, pick: pick, runnerID: runnerID}, true
 		}
-		// Not marked tried: the directory or the machine may come back within
-		// the period.
+		// Not marked tried: the directory or the machine may come back, or a
+		// slot become free, within the period.
 		first := why != "" && !s.missing[c.DisplayID]
 		if first {
 			// Logged once per period, not on every tick.
@@ -648,7 +672,13 @@ func (s *Scheduler) next(ctx context.Context, chain []model.AutoStartBackend, li
 // placeFor returns the first backend of the chain that is free on the machine
 // the task would start on, and that machine. A pick below 0 means that they are
 // all at their limit, and why is set when the task cannot start there now.
-func (s *Scheduler) placeFor(ctx context.Context, chain []model.AutoStartBackend, lim map[string]time.Time, start, end time.Time, c model.AutoStartCandidate) (pick int, runnerID, why string) {
+func (s *Scheduler) placeFor(ctx context.Context, chain []model.AutoStartBackend, lim map[string]time.Time, slots map[string]model.RunnerSlots, start, end time.Time, c model.AutoStartCandidate) (pick int, runnerID, why string) {
+	full := func(id string) string {
+		if r := slots[id]; r.Full() {
+			return fmt.Sprintf("runner %s is full: %d of %d sessions are working", r.Name, r.Working, r.Max)
+		}
+		return ""
+	}
 	for i := range chain {
 		if s.place == nil {
 			break
@@ -663,6 +693,9 @@ func (s *Scheduler) placeFor(ctx context.Context, chain []model.AutoStartBackend
 		if !p.Remote {
 			break
 		}
+		if why := full(p.RunnerID); why != "" {
+			return -1, "", why
+		}
 		over, err := s.limits(ctx, p.RunnerID, chain[i:i+1], start, end)
 		if err != nil {
 			return -1, "", err.Error()
@@ -674,6 +707,9 @@ func (s *Scheduler) placeFor(ctx context.Context, chain []model.AutoStartBackend
 			return -1, "", ""
 		}
 	}
+	if why := full(model.LocalRunnerID); why != "" {
+		return -1, "", why
+	}
 	if pick = firstFree(chain, lim); pick < 0 {
 		return pick, "", ""
 	}
@@ -683,7 +719,8 @@ func (s *Scheduler) placeFor(ctx context.Context, chain []model.AutoStartBackend
 	return pick, model.LocalRunnerID, ""
 }
 
-// startOne starts the candidate and reports whether a session was started.
+// startOne starts the candidate and reports whether that ends the tick: a
+// session was started, or its runner turned out to be full.
 func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, chain []model.AutoStartBackend, start, end time.Time, c candidate) bool {
 	b := chain[c.pick]
 	// The same order as the Start agent dialog: the project's template, the
@@ -706,6 +743,8 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 		PermissionMode: b.PermissionMode,
 		Trigger:        model.AgentTriggerSchedule,
 		ReleasedBy:     c.ReleasedBy,
+
+		WithinRunnerLimit: true,
 	}
 	sess, err := s.starter.Start(ctx, Actor, c.DisplayID, in)
 	switch {
@@ -724,6 +763,14 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 	case ctx.Err() != nil:
 		// The server is shutting down; the task did nothing wrong.
 		slog.Info("auto start: start cut short by shutdown", "task", c.DisplayID.String(), "err", err)
+	case errors.Is(err, store.ErrRunnerFull):
+		// The owner took the slot after it was looked at. The task keeps its
+		// release and waits for the next one.
+		slog.Info("auto start: wait for a slot", "task", c.DisplayID.String(), "reason", err)
+		s.mu.Lock()
+		delete(s.tried, c.DisplayID)
+		s.mu.Unlock()
+		return true
 	case errors.Is(err, agent.ErrStartCanceled):
 		// The owner did not want it any more. It stays marked tried.
 		slog.Info("auto start: the start was canceled", "task", c.DisplayID.String())
@@ -824,11 +871,15 @@ func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error) {
 	if err != nil {
 		return model.AutoStartStatus{}, err
 	}
-	pending, err := s.pendingResumes(ctx)
+	slots, err := s.st.RunnerSlots(ctx)
 	if err != nil {
 		return model.AutoStartStatus{}, err
 	}
-	reserved := min(len(pending), max(0, cfg.MaxWorking-working))
+	pending, err := s.pendingResumes(ctx, slots)
+	if err != nil {
+		return model.AutoStartStatus{}, err
+	}
+	reserved := min(pending, max(0, cfg.MaxWorking-working))
 	out := model.AutoStartStatus{State: model.AutoStartOff, Working: working, Reserved: reserved, MaxWorking: cfg.MaxWorking}
 	out.TimeZone, out.UTCOffsetMinutes = model.ZoneOf(s.now())
 	now := s.now()

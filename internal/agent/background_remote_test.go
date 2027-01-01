@@ -34,14 +34,14 @@ func TestBackgroundWorkKnowsWhenTheRunnerIsAway(t *testing.T) {
 	}
 
 	r.wantPlace(m, true)
-	if m.ResumeWaits(t.Context(), due) || m.ResumeWaits(t.Context(), restart) {
+	if m.ResumePlace(t.Context(), due).Away != "" || m.ResumePlace(t.Context(), restart).Away != "" {
 		t.Fatal("a resume waits for a runner that is there")
 	}
 	r.must(pr())
 
 	r.away(stop)
 	r.wantPlace(m, false)
-	if !m.ResumeWaits(t.Context(), due) || !m.ResumeWaits(t.Context(), restart) {
+	if m.ResumePlace(t.Context(), due).Away == "" || m.ResumePlace(t.Context(), restart).Away == "" {
 		t.Fatal("a resume does not wait for the runner")
 	}
 	if err := pr(); !errors.Is(err, store.ErrUnavailable) {
@@ -50,7 +50,7 @@ func TestBackgroundWorkKnowsWhenTheRunnerIsAway(t *testing.T) {
 
 	// Until sessions may be on runners, all of it is the server's own work.
 	m.cfg.RemoteSessions = false
-	if pl, err := m.StartPlace(t.Context(), run1(), model.AgentBackendClaude); err != nil || pl.Remote || m.ResumeWaits(t.Context(), due) {
+	if pl, err := m.StartPlace(t.Context(), run1(), model.AgentBackendClaude); err != nil || pl.Remote || m.ResumePlace(t.Context(), due).Away != "" {
 		t.Fatalf("place = %+v, %v", pl, err)
 	}
 	if c, err := m.TaskPRClient(t.Context(), r.task().ID); c != nil || err != nil {

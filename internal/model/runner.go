@@ -246,9 +246,33 @@ type Runner struct {
 	LastSeenAt   *time.Time         `json:"last_seen_at,omitempty" required:"false"`
 	CreatedAt    time.Time          `json:"created_at"`
 	RevokedAt    *time.Time         `json:"revoked_at,omitempty" required:"false"`
+	// MaxSessions limits automatic starts only, the owner may go over it.
+	MaxSessions     int         `json:"max_sessions" doc:"How many task sessions may work on it at once; 0 means no limit"`
+	WorkingSessions int         `json:"working_sessions" doc:"Task sessions that are starting or running on it"`
+	Load            *RunnerLoad `json:"load,omitempty" required:"false" doc:"CPU and memory of the last heartbeat, while it is online"`
 	// Sessions are its live agent sessions. Only the list of runners has them.
 	Sessions []RunnerSession `json:"sessions,omitempty" required:"false" doc:"Live agent sessions on it, in the list of runners only"`
 }
+
+// RunnerLoad is how busy a runner's machine is. What could not be read is left
+// out.
+type RunnerLoad struct {
+	CPUPercent  *int  `json:"cpu_percent,omitempty" required:"false" minimum:"0" maximum:"100" doc:"Of all cores together"`
+	MemoryUsed  int64 `json:"memory_used,omitempty" required:"false" minimum:"0" doc:"Bytes"`
+	MemoryTotal int64 `json:"memory_total,omitempty" required:"false" minimum:"0" doc:"Bytes; 0 when the memory could not be read"`
+}
+
+// MaxRunnerSessions is the highest limit a runner can be given.
+const MaxRunnerSessions = 100
+
+// RunnerSlots is how many task sessions work on a runner and how many may.
+type RunnerSlots struct {
+	Name         string
+	Working, Max int
+}
+
+// Full reports whether an automatic start has to wait.
+func (r RunnerSlots) Full() bool { return r.Max > 0 && r.Working >= r.Max }
 
 // RunnerSession is a live agent session on a runner.
 type RunnerSession struct {
@@ -282,10 +306,11 @@ type CreateRunnerInput struct {
 	Name string `json:"name" doc:"Letters, digits, dot, dash and underscore, at most 40"`
 }
 
-// UpdateRunnerInput renames, enables or disables a runner.
+// UpdateRunnerInput renames, enables, disables or limits a runner.
 type UpdateRunnerInput struct {
-	Name    *string `json:"name,omitempty" required:"false"`
-	Enabled *bool   `json:"enabled,omitempty" required:"false" doc:"False stops new work and keeps the registration"`
+	Name        *string `json:"name,omitempty" required:"false"`
+	Enabled     *bool   `json:"enabled,omitempty" required:"false" doc:"False stops new work and keeps the registration"`
+	MaxSessions *int    `json:"max_sessions,omitempty" required:"false" minimum:"0" maximum:"100" doc:"How many task sessions may work on it at once; 0 removes the limit"`
 }
 
 // RunnerProbeInput starts a probe on a runner.
@@ -426,6 +451,9 @@ type RunnerHeartbeat struct {
 	// Sessions are the agent sessions whose host runs on the machine. Without
 	// it the runner does not know, and no session is judged by the heartbeat.
 	Sessions *[]string `json:"sessions,omitempty" required:"false" maxItems:"1000"`
+	// Load may only be sent to a server whose reply had AcceptsLoad: an older
+	// one refuses the whole heartbeat because of a field it does not know.
+	Load *RunnerLoad `json:"load,omitempty" required:"false"`
 }
 
 // RunnerHeartbeatReply tells a runner which of its jobs are no longer its own
@@ -442,6 +470,7 @@ type RunnerHeartbeatReply struct {
 	// SessionFilesMS is 0 when the server does not say, and then no file is
 	// removed.
 	SessionFilesMS int64 `json:"session_files_ms,omitempty" required:"false" doc:"How long the files of an agent session that no longer runs stay on the runner"`
+	AcceptsLoad    bool  `json:"accepts_load,omitempty" required:"false" doc:"Whether a heartbeat may carry load"`
 }
 
 // RunnerClaimRequest asks for jobs of one class.

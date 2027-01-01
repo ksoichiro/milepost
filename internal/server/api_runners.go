@@ -75,9 +75,13 @@ func (s *server) registerRunners(api huma.API) {
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "update-runner", Method: http.MethodPatch,
-		Path: "/api/v1/runners/{name}", Summary: "Rename, enable or disable a runner", Tags: tags},
+		Path: "/api/v1/runners/{name}", Summary: "Rename, enable, disable or limit a runner", Tags: tags},
 		func(ctx context.Context, in *updateRunnerInput) (*runnerOutput, error) {
 			out, err := s.st.UpdateRunner(ctx, in.Name, in.Body)
+			// A task may have waited for the room a higher limit gives.
+			if err == nil && in.Body.MaxSessions != nil && s.autoStart != nil {
+				s.autoStart.Wake()
+			}
 			return &runnerOutput{Body: out}, mapErr(err)
 		})
 

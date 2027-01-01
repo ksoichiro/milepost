@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import type { components } from "../../api/schema";
 import { autoStartFixture, noAgentDefaults } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
+import { runner, serveRunners } from "../../test/runners";
 import { server } from "../../test/server";
 import { ResumeCard } from "./ResumeCard";
 
@@ -100,4 +101,17 @@ test("cancelSendsTheDelete", async () => {
   renderWithProviders(<ResumeCard session={session(new Date(2026, 10, 1, 15, 3))} now={now} />);
   await userEvent.click(screen.getByRole("button", { name: "Cancel auto-resume" }));
   await waitFor(() => expect(called).toBe(true));
+});
+
+test("aFullRunnerIsNamedAsWhatIsWaitedFor", async () => {
+  serveRunners([runner("local"), runner("studio", { max_sessions: 2, working_sessions: 2 })]);
+  renderWithProviders(
+    <ResumeCard
+      session={{ ...session(new Date(2026, 10, 1, 13, 0)), runner: "studio" }}
+      now={now}
+    />,
+  );
+  expect(
+    await screen.findByText("Waiting for a free slot on studio (2 of 2 working)."),
+  ).toBeInTheDocument();
 });
