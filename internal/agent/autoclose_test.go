@@ -213,6 +213,13 @@ func TestAutoCloseKeeps(t *testing.T) {
 			}
 			done(t, e)
 		}},
+		{"question to ask during the work", pr, "the description has questions to ask during the work", func(t *testing.T, e *finishEnv) {
+			body := "**[Ask during work: which layout?]**"
+			if _, err := e.st.UpdateTask(t.Context(), "tester", e.id, model.UpdateTaskInput{Body: &body}); err != nil {
+				t.Fatal(err)
+			}
+			done(t, e)
+		}},
 		{"device check", pr, "label needs-device-check", func(t *testing.T, e *finishEnv) {
 			e.label(t, "needs-device-check")
 			done(t, e)

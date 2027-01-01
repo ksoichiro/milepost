@@ -78,7 +78,7 @@ All of them must hold.
 | 3 | Its sessions are at rest | One is not idle, stopped or ended, has an attention mark, waits for a planned resume, or has a message that was not delivered. No session at all also keeps the task |
 | 4 | The work was not merged by the owner | The owner pressed Merge for one of the changes |
 | 5 | Nothing is unmerged | An open pull request, a pull request closed without merging, a branch with commits that are not merged, or a worktree with changes |
-| 6 | Nothing is open in the task | The description has an unanswered blank (`refine.FindBlanks`), or the task has the label `needs-device-check` |
+| 6 | Nothing is open in the task | The description has an unanswered blank (`refine.FindBlanks`), one to ask during the work included, or the task has the label `needs-device-check` |
 | 7 | Every merged change qualifies | See section 5 |
 | 8 | The agent recorded completion | See section 6 |
 

@@ -1,6 +1,7 @@
 package refine
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -13,7 +14,16 @@ import (
 type Blank struct {
 	Label                string
 	LabelStart, LabelEnd int
+	// DuringWork marks a question that only a result of the work can answer. It
+	// does not have to be answered before the work starts.
+	DuringWork bool
 }
+
+// duringWorkPrefixes are the texts before the colon that mark a question to ask
+// during the work. They are fixed, not translated like "TBD": a prefix that is
+// not listed here is an open question. Keep in step with
+// web/src/features/refine/blanks.ts.
+var duringWorkPrefixes = []string{"ask during work", "実行中に確認"}
 
 // FindBlanks returns the blanks in body, in body order, with the same labels
 // the web UI shows (web/src/features/refine/blanks.ts). It scans the text
@@ -115,9 +125,11 @@ func labelOf(line string, start, end int) (Blank, bool) {
 		head = inner[:tick]
 	}
 	from := start
+	duringWork := false
 	if c := strings.IndexAny(head, ":："); c >= 0 {
 		_, size := utf8.DecodeRuneInString(head[c:])
 		from = start + c + size
+		duringWork = slices.Contains(duringWorkPrefixes, strings.ToLower(strings.TrimSpace(head[:c])))
 	}
 	// One trim function on both sides keeps the offsets on rune boundaries
 	// when the label is padded with Unicode spaces such as U+3000.
@@ -126,7 +138,7 @@ func labelOf(line string, start, end int) (Blank, bool) {
 	if label == "" {
 		return Blank{}, false
 	}
-	return Blank{Label: label, LabelStart: from + lead, LabelEnd: from + lead + len(label)}, true
+	return Blank{Label: label, LabelStart: from + lead, LabelEnd: from + lead + len(label), DuringWork: duringWork}, true
 }
 
 // ReplaceLabels returns body with the labels of blanks replaced. Keys of

@@ -20,7 +20,8 @@ Nothing reaches the prompt without the owner's approval.
 ### 2.1 What is analysed
 
 - The unit is a refinement: succeeded, applied (`applied_at` set), whose
-  `proposed_body` has at least one blank (`FindBlanks`).
+  `proposed_body` has at least one blank (`FindBlanks`). Questions to ask
+  during the work are left out (open questions design 3.5).
 - The window is the newest `max_runs` such refinements of the project that
   started within the last `period_days`. Defaults 7 days and 100 runs. Limits
   1 to 90 days and 1 to 500 runs, else `ErrInvalid` (422).

@@ -71,7 +71,10 @@ func (m *Manager) runAnalysis(a model.RefineAnalysis, p model.Project, b *backen
 	labels := func(body string) []string {
 		var out []string
 		for _, bl := range FindBlanks(body) {
-			out = append(out, bl.Label)
+			// Asking these is intended, so they are no sign of a missing rule.
+			if !bl.DuringWork {
+				out = append(out, bl.Label)
+			}
 		}
 		return out
 	}

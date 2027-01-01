@@ -189,6 +189,9 @@ refinement, applied (automatically or by hand), without `reviewed_at`.
   "Refine applied", hint "Read the refined description, then mark it
   reviewed." (or "All open questions are answered." when the last one
   was answered here), and an enabled **Mark reviewed** button.
+- Questions to ask during the work (open questions design 3.5) are not blanks
+  in this sense: they have their own box below and never disable
+  **Mark reviewed**.
 - Blanks are counted on the text being edited, the same text the rows
   use, so the button follows answers before autosave.
 - Mark reviewed is disabled while the body has unsaved changes or a

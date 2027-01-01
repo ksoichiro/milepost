@@ -57,6 +57,21 @@ function capture() {
   return bodies;
 }
 
+test("questionsForTheWorkAreNotCountedAsOpen", async () => {
+  const body = "**[TBD: version]**\n\n**[Ask during work: which layout]**";
+  renderWithProviders(
+    <StartAgentDialog
+      task={{ ...base, prefix: "MOD", body }}
+      repoPath="/repo/mod"
+      onClose={vi.fn()}
+      onStarted={vi.fn()}
+    />,
+  );
+  expect(
+    await screen.findByText("1 open question remains in the description."),
+  ).toBeInTheDocument();
+});
+
 test("promptComesFromTheProjectLaunchTemplate", async () => {
   renderDialog(vi.fn(), vi.fn(), "Work on {id}: {title}");
   await waitFor(() =>

@@ -100,24 +100,15 @@ function Row({
   );
 }
 
-// The blanks refine left in the body, listed above it so they are seen
-// first. It works on the text being edited, so an answer is an ordinary
-// edit that autosave picks up and an unsaved edit is never lost.
-export function OpenQuestions({ text, onChange, review, onAsk }: Props) {
-  const blanks = findBlanks(text);
-  // Once the last blank is answered here, the box says so instead of
-  // vanishing under the cursor.
-  const [answered, setAnswered] = useState(false);
-  // Marking reviewed removes `review`; the box must go with it even though
-  // a blank was answered here, so the confirmation is not left without a button.
-  const [hadReview, setHadReview] = useState(false);
-  if (review && !hadReview) setHadReview(true);
-  if (!review && hadReview) {
-    setHadReview(false);
-    setAnswered(false);
-  }
-  if (blanks.length === 0 && !answered && !review) return null;
-
+function QuestionList({
+  blanks,
+  onAnswer,
+  onAsk,
+}: {
+  blanks: Blank[];
+  onAnswer(blank: Blank, answer: string): void;
+  onAsk?(question: string): void;
+}) {
   // Rows are keyed by label and occurrence, not offset, so answering one
   // keeps the half-typed answers of the rows after it.
   const seen = new Map<string, number>();
@@ -126,6 +117,35 @@ export function OpenQuestions({ text, onChange, review, onAsk }: Props) {
     seen.set(blank.label, count + 1);
     return { blank, key: `${blank.label}#${count}` };
   });
+  return (
+    <ul className={styles.list}>
+      {keyed.map(({ blank, key }) => (
+        <Row key={key} blank={blank} onAsk={onAsk} onAnswer={(answer) => onAnswer(blank, answer)} />
+      ))}
+    </ul>
+  );
+}
+
+// The blanks refine left in the body, listed above it so they are seen
+// first. It works on the text being edited, so an answer is an ordinary
+// edit that autosave picks up and an unsaved edit is never lost.
+export function OpenQuestions({ text, onChange, review, onAsk }: Props) {
+  const all = findBlanks(text);
+  const blanks = all.filter((blank) => !blank.duringWork);
+  const during = all.filter((blank) => blank.duringWork);
+  // Once the last blank is answered here, the box says so instead of
+  // vanishing under the cursor.
+  const [answered, setAnswered] = useState(false);
+  const [duringAnswered, setDuringAnswered] = useState(false);
+  // Marking reviewed removes `review`; the box must go with it even though
+  // a blank was answered here, so the confirmation is not left without a button.
+  const [hadReview, setHadReview] = useState(false);
+  if (review && !hadReview) setHadReview(true);
+  if (!review && hadReview) {
+    setHadReview(false);
+    setAnswered(false);
+    setDuringAnswered(false);
+  }
 
   // With nothing answered here, a review-only box is about the applied refine,
   // not about questions.
@@ -135,51 +155,74 @@ export function OpenQuestions({ text, onChange, review, onAsk }: Props) {
       : answered
         ? "Open questions"
         : "Refine applied";
+  const duringTitle = during.length > 0 ? `Ask during work (${during.length})` : "Ask during work";
   return (
-    <section
-      className={blanks.length === 0 ? `${styles.box} ${styles.answered}` : styles.box}
-      aria-label={title}
-    >
-      <h4 className={styles.title}>{title}</h4>
-      {blanks.length === 0 ? (
-        <p className={styles.hint}>
-          {answered
-            ? "All open questions are answered."
-            : "Read the refined description, then mark it reviewed."}
-        </p>
-      ) : (
-        <>
-          <p className={styles.hint}>Answer these before starting work.</p>
-          {review && (
+    <>
+      {(blanks.length > 0 || answered || review) && (
+        <section
+          className={blanks.length === 0 ? `${styles.box} ${styles.answered}` : styles.box}
+          aria-label={title}
+        >
+          <h4 className={styles.title}>{title}</h4>
+          {blanks.length === 0 ? (
             <p className={styles.hint}>
-              Mark reviewed becomes available once every question is answered.
+              {answered
+                ? "All open questions are answered."
+                : "Read the refined description, then mark it reviewed."}
             </p>
-          )}
-          <ul className={styles.list}>
-            {keyed.map(({ blank, key }) => (
-              <Row
-                key={key}
-                blank={blank}
+          ) : (
+            <>
+              <p className={styles.hint}>Answer these before starting work.</p>
+              {review && (
+                <p className={styles.hint}>
+                  Mark reviewed becomes available once every question is answered.
+                </p>
+              )}
+              <QuestionList
+                blanks={blanks}
                 onAsk={onAsk}
-                onAnswer={(answer) => {
+                onAnswer={(blank, answer) => {
                   setAnswered(true);
                   onChange(answerBlank(text, blank, answer));
                 }}
               />
-            ))}
-          </ul>
-        </>
+            </>
+          )}
+          {review && (
+            <button
+              type="button"
+              className={styles.button}
+              disabled={blanks.length > 0 || !review.saved || review.busy}
+              onClick={review.onReview}
+            >
+              Mark reviewed
+            </button>
+          )}
+        </section>
       )}
-      {review && (
-        <button
-          type="button"
-          className={styles.button}
-          disabled={blanks.length > 0 || !review.saved || review.busy}
-          onClick={review.onReview}
-        >
-          Mark reviewed
-        </button>
+      {(during.length > 0 || duringAnswered) && (
+        <section className={`${styles.box} ${styles.during}`} aria-label={duringTitle}>
+          <h4 className={styles.title}>{duringTitle}</h4>
+          {during.length === 0 ? (
+            <p className={styles.hint}>All of these are answered.</p>
+          ) : (
+            <>
+              <p className={styles.hint}>
+                The agent asks you about these once there is something to look at. You can also
+                answer now.
+              </p>
+              <QuestionList
+                blanks={during}
+                onAsk={onAsk}
+                onAnswer={(blank, answer) => {
+                  setDuringAnswered(true);
+                  onChange(answerBlank(text, blank, answer));
+                }}
+              />
+            </>
+          )}
+        </section>
       )}
-    </section>
+    </>
   );
 }

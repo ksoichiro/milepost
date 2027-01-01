@@ -63,8 +63,12 @@ func (m *Manager) evaluateAutoClose(ctx context.Context, id model.DisplayID, qui
 		return nil, err
 	}
 	res.Reasons = append(res.Reasons, reasons...)
-	if len(refine.FindBlanks(bodyOf(d))) > 0 {
+	blanks := refine.FindBlanks(bodyOf(d))
+	if slices.ContainsFunc(blanks, func(b refine.Blank) bool { return !b.DuringWork }) {
 		res.Reasons = append(res.Reasons, "the description has open questions")
+	}
+	if slices.ContainsFunc(blanks, func(b refine.Blank) bool { return b.DuringWork }) {
+		res.Reasons = append(res.Reasons, "the description has questions to ask during the work")
 	}
 	if slices.ContainsFunc(d.Labels, func(l model.TaskLabel) bool { return l.Name == LabelNeedsDeviceCheck }) {
 		res.Reasons = append(res.Reasons, "the task has the label "+LabelNeedsDeviceCheck)

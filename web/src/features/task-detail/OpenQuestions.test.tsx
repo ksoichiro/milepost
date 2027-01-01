@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { expect, test, vi } from "vitest";
 import type { TaskDetail } from "../../api/types";
 import { tasks } from "../../test/handlers";
@@ -216,4 +217,43 @@ test.each([
   render(<OpenQuestions text={marker} onChange={onChange} />);
   await userEvent.click(screen.getByRole("button", { name: "Accept" }));
   expect(onChange).toHaveBeenCalledWith(expected);
+});
+
+// Modelled on a real task whose only blank could be answered from screenshots
+// of the running implementation.
+const during =
+  "**[実行中に確認: 利用量ボタンに出す値を、スクリーンショットを見て、案 A の先頭の Runner の値（推奨）と案 B の最も高い値のどちらにするか]**";
+
+test("questionsForTheWorkDoNotBlockMarkReviewed", async () => {
+  const props = review();
+  render(<OpenQuestions text={during} onChange={() => {}} review={props} />);
+  expect(screen.getByRole("heading", { name: "Ask during work (1)" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Refine applied" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: /^Open questions/ })).not.toBeInTheDocument();
+  await userEvent.click(button());
+  expect(props.onReview).toHaveBeenCalledTimes(1);
+});
+
+test("openQuestionsStillBlockMarkReviewedNextToQuestionsForTheWork", () => {
+  render(<OpenQuestions text={`${blank}\n\n${during}`} onChange={() => {}} review={review()} />);
+  expect(screen.getByRole("heading", { name: "Open questions (1)" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Ask during work (1)" })).toBeInTheDocument();
+  expect(button()).toBeDisabled();
+});
+
+test("aQuestionForTheWorkCanBeAnsweredEarly", async () => {
+  function Harness() {
+    const [text, setText] = useState(during);
+    return (
+      <>
+        <OpenQuestions text={text} onChange={setText} />
+        <pre>{text}</pre>
+      </>
+    );
+  }
+  render(<Harness />);
+  await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+  expect(screen.getByText(/どちらにするか:\*\* 推奨案で$/)).toBeInTheDocument();
+  expect(screen.getByText("All of these are answered.")).toBeInTheDocument();
+  expect(screen.queryByText("All open questions are answered.")).not.toBeInTheDocument();
 });

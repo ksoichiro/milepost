@@ -333,7 +333,7 @@ approval in a card. In every conversation (chats, a task's Agent and Ask
 tabs), an answer you gave to an agent's question stays as your own message
 bubble with the question's header above it, so you can find what you said. An
 approval stays a quiet line next to the tool call. The Ask tab of a task detail (`q`) is a chat about that
-one task. Each row of Open questions has an "Ask" button that opens it with
+one task. Each row of Open questions and Ask during work has an "Ask" button that opens it with
 that question: the agent explains, compares options and recommends, and writes
 your answer into the blank once you decide. A task with the `decision` work kind
 (Preferences, Work kinds) gets the same behavior from Start agent: no code or pull
@@ -415,6 +415,22 @@ and keeps its last value. The Rail and the badge show one machine, the first one
 online in "Default runners" ([Preferences](#runners)), or this server when that
 list is empty. Hover the numbers to see its name. If they stay a dash although
 your agents run on another machine, add that machine to "Default runners".
+
+## Questions in a task
+
+Two boxes above the description list what is still undecided in it:
+
+- "Open questions" holds the `**[TBD: ...]**` blanks. Answer them before the
+  work starts. "Mark reviewed" stays disabled while one is left.
+- "Ask during work" holds the `**[Ask during work: ...]**` markers
+  (`**[実行中に確認: ...]**` in Japanese), for choices you make after seeing
+  something, such as screenshots. Nothing has to be done there: press "Mark
+  reviewed" and start the agent (an automatic start takes such a task too). The
+  agent prepares the material, asks you in the Agent tab and writes your answer
+  into the description. You can also answer early in the box, and the agent
+  then does not ask.
+
+A merged task is not closed automatically while either box has a row.
 
 ## Refine
 

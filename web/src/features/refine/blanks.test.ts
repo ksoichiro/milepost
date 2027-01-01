@@ -97,3 +97,21 @@ test("labelPartsSplitCodeSpans", () => {
   ]);
   expect(labelParts("plain")).toEqual([{ code: false, text: "plain" }]);
 });
+
+test("onlyTheTwoFixedPrefixesAreAskedDuringTheWork", () => {
+  const during = (body: string) => findBlanks(body).map((blank) => blank.duringWork);
+  expect(during("**[Ask during work: which layout]**")).toEqual([true]);
+  expect(during("**[ask During Work : which layout]**")).toEqual([true]);
+  expect(during("**[実行中に確認: どちらの配置にするか]**")).toEqual([true]);
+  expect(during("**[実行中に確認：どちらの配置にするか]**")).toEqual([true]);
+  expect(during("**[TBD: which layout]**")).toEqual([false]);
+  expect(during("**[要確認: 実行中に確認: どちらにするか]**")).toEqual([false]);
+  expect(during("**[実行中に確認]**")).toEqual([false]);
+});
+
+test("answeringAQuestionForTheWorkDropsItsMarker", () => {
+  const body = "**[Ask during work: which layout]**";
+  const [blank] = findBlanks(body);
+  if (!blank) throw new Error("no blank");
+  expect(answerBlank(body, blank, "rows")).toBe("**which layout:** rows");
+});
