@@ -16,6 +16,7 @@ import (
 
 	"github.com/ksoichiro/milepost/internal/agent/images"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/snapshot"
 	"github.com/ksoichiro/milepost/internal/store"
 )
 
@@ -163,33 +164,28 @@ func (s *server) registerTaskImages(api huma.API) {
 		})
 }
 
-// attachImageData fills Data of every image in the snapshot from the files.
+// attachImageData fills Data of every image of the task from the files.
 // An image whose file is gone keeps no data and imports as a row only.
-func (s *server) attachImageData(snap *model.Snapshot) {
+func (s *server) attachImageData(t *model.TaskSnapshot) {
 	if s.taskImages == nil {
 		return
 	}
-	fill := func(taskID string, imgs []model.Image) {
+	fill := func(imgs []model.Image) {
 		for i := range imgs {
-			if data, _, err := s.taskImages.Open(taskID, imgs[i].ID); err == nil {
+			if data, _, err := s.taskImages.Open(t.ID, imgs[i].ID); err == nil {
 				imgs[i].Data = data
 			}
 		}
 	}
-	for pi := range snap.Projects {
-		for ti := range snap.Projects[pi].Tasks {
-			t := &snap.Projects[pi].Tasks[ti]
-			fill(t.ID, t.Images)
-			for ci := range t.Comments {
-				fill(t.ID, t.Comments[ci].Images)
-			}
-		}
+	fill(t.Images)
+	for ci := range t.Comments {
+		fill(t.Comments[ci].Images)
 	}
 }
 
-// checkImageData rejects snapshot image data that does not match its id, so
+// checkImageData rejects image data of a task that does not match its id, so
 // nothing is written for a damaged or hand-edited snapshot.
-func checkImageData(snap *model.Snapshot) error {
+func checkImageData(t *model.TaskSnapshot) error {
 	check := func(imgs []model.Image) error {
 		for _, im := range imgs {
 			if len(im.Data) == 0 {
@@ -203,16 +199,12 @@ func checkImageData(snap *model.Snapshot) error {
 		}
 		return nil
 	}
-	for _, p := range snap.Projects {
-		for _, t := range p.Tasks {
-			if err := check(t.Images); err != nil {
-				return err
-			}
-			for _, c := range t.Comments {
-				if err := check(c.Images); err != nil {
-					return err
-				}
-			}
+	if err := check(t.Images); err != nil {
+		return err
+	}
+	for _, c := range t.Comments {
+		if err := check(c.Images); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -222,7 +214,7 @@ func checkImageData(snap *model.Snapshot) error {
 // runs on an empty database, so any image directory already on disk belongs
 // to a task that is gone or replaced by one of the snapshot. They are removed
 // first, or they would stay for good.
-func (s *server) writeImageData(snap *model.Snapshot) error {
+func (s *server) writeImageData(src snapshot.Source) error {
 	if s.taskImages == nil {
 		return nil
 	}
@@ -246,17 +238,15 @@ func (s *server) writeImageData(snap *model.Snapshot) error {
 		}
 		return nil
 	}
-	for _, p := range snap.Projects {
-		for _, t := range p.Tasks {
-			if err := save(t.ID, t.Images); err != nil {
+	return src.EachTask(func(_ int, t *model.TaskSnapshot) error {
+		if err := save(t.ID, t.Images); err != nil {
+			return err
+		}
+		for _, c := range t.Comments {
+			if err := save(t.ID, c.Images); err != nil {
 				return err
 			}
-			for _, c := range t.Comments {
-				if err := save(t.ID, c.Images); err != nil {
-					return err
-				}
-			}
 		}
-	}
-	return nil
+		return nil
+	})
 }

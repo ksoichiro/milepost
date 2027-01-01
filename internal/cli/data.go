@@ -1,8 +1,11 @@
 package cli
 
 import (
-	"encoding/json"
+	"context"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +18,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/datarestore"
 	"github.com/ksoichiro/milepost/internal/export/markdown"
 	"github.com/ksoichiro/milepost/internal/model"
+	"github.com/ksoichiro/milepost/internal/snapshot"
 )
 
 func newDataCmd(a *app) *cobra.Command {
@@ -43,31 +47,19 @@ func newDataExportCmd(a *app) *cobra.Command {
 			default:
 				return fmt.Errorf("unsupported format %q: accepted values are json and markdown", format)
 			}
-			snap, err := a.client.Export(ctx(cmd))
-			if err != nil {
-				return err
-			}
 			if format == "markdown" {
-				return writeMarkdownExport(cmd, a, snap, projects, out)
+				return writeMarkdownExport(cmd, a, projects, out)
 			}
 			if out == "-" {
-				return printJSON(cmd.OutOrStdout(), snap)
+				return a.client.ExportTo(ctx(cmd), cmd.OutOrStdout())
 			}
-			f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-			if err != nil {
-				return err
-			}
-			if err := printJSON(f, snap); err != nil {
-				_ = f.Close()
-				return err
-			}
-			if err := f.Close(); err != nil {
+			if err := writeJSONExport(ctx(cmd), a, out); err != nil {
 				return err
 			}
 			if a.json {
 				return printJSON(cmd.OutOrStdout(), map[string]string{"exported": out})
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "exported to %s\n", out)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "exported to %s\n", out)
 			return err
 		},
 	}
@@ -79,23 +71,103 @@ func newDataExportCmd(a *app) *cobra.Command {
 	return cmd
 }
 
-// writeMarkdownExport overwrites files it renders and never deletes anything
-// else in dir, so a hand-written note next to the export survives a re-run.
-func writeMarkdownExport(cmd *cobra.Command, a *app, snap *model.Snapshot, projects []string, dir string) error {
-	files, err := markdown.Render(snap, projects)
+// writeJSONExport replaces the file at path once the whole snapshot has arrived,
+// so a transfer that breaks off leaves an older export as it was.
+func writeJSONExport(ctx context.Context, a *app, path string) error {
+	mode := os.FileMode(0o600)
+	if info, err := os.Stat(path); err == nil {
+		if !info.Mode().IsRegular() {
+			// Something like /dev/stdout cannot be replaced.
+			f, err := os.OpenFile(path, os.O_WRONLY, 0)
+			if err != nil {
+				return err
+			}
+			return errors.Join(a.client.ExportTo(ctx, f), f.Close())
+		}
+		mode = info.Mode().Perm()
+		// The rename must replace the file, not a link to it.
+		if path, err = filepath.EvalSymlinks(path); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".milepost-export-*")
 	if err != nil {
 		return err
 	}
-	for _, f := range files {
+	err = a.client.ExportTo(ctx, f)
+	if err == nil {
+		err = f.Chmod(mode)
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+	}
+	return err
+}
+
+// tempFile returns an empty file in dir that has no name any more, so it is gone
+// when it is closed or when the command dies.
+func tempFile(dir string) (*os.File, error) {
+	f, err := os.CreateTemp(dir, ".milepost-*")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Remove(f.Name()); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// existingDir returns dir or the closest directory above it that exists.
+func existingDir(dir string) string {
+	for {
+		if _, err := os.Stat(dir); err == nil || filepath.Dir(dir) == dir {
+			return dir
+		}
+		dir = filepath.Dir(dir)
+	}
+}
+
+// writeMarkdownExport overwrites files it renders and never deletes anything
+// else in dir, so a hand-written note next to the export survives a re-run.
+func writeMarkdownExport(cmd *cobra.Command, a *app, projects []string, dir string) error {
+	// The snapshot is read more than once. The copy is on the disk of the export,
+	// because the directory for temporary files may be in memory.
+	tmp, err := tempFile(existingDir(dir))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tmp.Close() }()
+	if err := a.client.ExportTo(ctx(cmd), tmp); err != nil {
+		return err
+	}
+	src, err := snapshot.Open(tmp)
+	if err != nil {
+		return fmt.Errorf("read the server's snapshot: %w", err)
+	}
+	r, err := markdown.NewRenderer(src, projects)
+	if err != nil {
+		return err
+	}
+	n := 0
+	if err := r.Each(func(f markdown.File) error {
 		path := filepath.Join(dir, filepath.FromSlash(f.Path))
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return err
 		}
-		if err := os.WriteFile(path, f.Content, 0o600); err != nil {
-			return err
-		}
+		n += markdown.TaskCount([]markdown.File{f})
+		return os.WriteFile(path, f.Content, 0o600)
+	}); err != nil {
+		return err
 	}
-	n := markdown.TaskCount(files)
 	if a.json {
 		return printJSON(cmd.OutOrStdout(), map[string]any{"exported": dir, "tasks": n})
 	}
@@ -109,15 +181,12 @@ func newDataImportCmd(a *app) *cobra.Command {
 		Short: "Import a JSON snapshot into an empty database ('-' for stdin)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			text, err := readFileOrStdin(cmd, args[0])
+			f, err := openSnapshotFile(cmd, args[0])
 			if err != nil {
 				return err
 			}
-			var snap model.Snapshot
-			if err := json.Unmarshal([]byte(text), &snap); err != nil {
-				return fmt.Errorf("%s is not a valid snapshot: %w", args[0], err)
-			}
-			if err := a.client.Import(ctx(cmd), &snap); err != nil {
+			defer func() { _ = f.Close() }()
+			if err := importSnapshot(ctx(cmd), a, args[0], f); err != nil {
 				return err
 			}
 			if a.json {
@@ -127,6 +196,60 @@ func newDataImportCmd(a *app) *cobra.Command {
 			return err
 		},
 	}
+}
+
+// openSnapshotFile opens path, or stdin for "-", for reading it more than once.
+func openSnapshotFile(cmd *cobra.Command, path string) (*os.File, error) {
+	if path != "-" {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := f.Seek(0, io.SeekStart); err == nil {
+			return f, nil
+		}
+		// A pipe, such as the one of a process substitution.
+		defer func() { _ = f.Close() }()
+		return copyToTemp(f)
+	}
+	return copyToTemp(cmd.InOrStdin())
+}
+
+func copyToTemp(r io.Reader) (*os.File, error) {
+	tmp, err := tempFile("")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := io.Copy(tmp, r); err != nil {
+		_ = tmp.Close()
+		return nil, err
+	}
+	return tmp, nil
+}
+
+// importSnapshot checks all of f and sends it on task by task. It goes through
+// the model and not as it is: that fills in the keys an older file does not have
+// and drops those this version does not know, and the server refuses both.
+func importSnapshot(ctx context.Context, a *app, name string, f io.ReadSeeker) error {
+	src, err := snapshot.Open(f)
+	if err == nil {
+		err = src.EachTask(func(int, *model.TaskSnapshot) error { return nil })
+	}
+	if err != nil {
+		return fmt.Errorf("%s is not a valid snapshot: %w", name, err)
+	}
+	pr, pw := io.Pipe()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// Without an error this is the end of the request body.
+		_ = pw.CloseWithError(snapshot.Write(pw, src))
+	}()
+	err = a.client.ImportFrom(ctx, pr)
+	// An answer before the end of the body leaves the writer waiting.
+	_ = pr.Close()
+	<-done
+	return err
 }
 
 func newDataBackupCmd(a *app) *cobra.Command {

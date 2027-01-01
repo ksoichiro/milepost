@@ -776,6 +776,21 @@ func (c *Client) Import(ctx context.Context, s *model.Snapshot) error {
 	return c.do(ctx, http.MethodPost, "/api/v1/data/import", nil, s, nil)
 }
 
+// ExportTo copies the snapshot of the whole database to w as the server sends it,
+// without holding it in memory. After an error w may have got a part of it.
+func (c *Client) ExportTo(ctx context.Context, w io.Writer) error {
+	return c.doRaw(ctx, http.MethodGet, "/api/v1/data/export", "", nil, func(resp *http.Response) error {
+		_, err := io.Copy(w, resp.Body)
+		return err
+	})
+}
+
+// ImportFrom is Import for a snapshot that r gives as JSON. It is sent while it
+// is read.
+func (c *Client) ImportFrom(ctx context.Context, r io.Reader) error {
+	return c.doRaw(ctx, http.MethodPost, "/api/v1/data/import", "application/json", r, func(*http.Response) error { return nil })
+}
+
 // Backup asks the server to write a database copy and returns its path on the server.
 func (c *Client) Backup(ctx context.Context) (string, error) {
 	var out struct {
@@ -897,7 +912,7 @@ type ImageInfo struct {
 // detects the type from the bytes.
 func (c *Client) UploadAgentImage(ctx context.Context, sessionID string, data []byte) (ImageInfo, error) {
 	var out ImageInfo
-	err := c.doRaw(ctx, http.MethodPost, agentSessionPath(sessionID)+"/images", "application/octet-stream", data, func(resp *http.Response) error {
+	err := c.doRaw(ctx, http.MethodPost, agentSessionPath(sessionID)+"/images", "application/octet-stream", bytes.NewReader(data), func(resp *http.Response) error {
 		return json.NewDecoder(resp.Body).Decode(&out)
 	})
 	return out, err
@@ -918,12 +933,8 @@ func (c *Client) FetchAgentImage(ctx context.Context, sessionID, id string) ([]b
 
 // doRaw is do for bodies and responses that are not JSON. read gets a 2xx
 // response.
-func (c *Client) doRaw(ctx context.Context, method, path, contentType string, body []byte, read func(*http.Response) error) error {
-	var r io.Reader
-	if body != nil {
-		r = bytes.NewReader(body)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, r)
+func (c *Client) doRaw(ctx context.Context, method, path, contentType string, body io.Reader, read func(*http.Response) error) error {
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
 		return err
 	}
@@ -958,7 +969,7 @@ func taskImagesPath(id string) string { return "/api/v1/tasks/" + url.PathEscape
 // The image belongs to nothing until image_ids of a write names it.
 func (c *Client) UploadTaskImage(ctx context.Context, id string, data []byte) (ImageInfo, error) {
 	var out ImageInfo
-	err := c.doRaw(ctx, http.MethodPost, taskImagesPath(id), "application/octet-stream", data, func(resp *http.Response) error {
+	err := c.doRaw(ctx, http.MethodPost, taskImagesPath(id), "application/octet-stream", bytes.NewReader(data), func(resp *http.Response) error {
 		return json.NewDecoder(resp.Body).Decode(&out)
 	})
 	return out, err

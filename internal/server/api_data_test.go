@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -368,5 +369,107 @@ func TestImportSnapshotWithoutAgentLocalFiles(t *testing.T) {
 	}
 	if !slices.Equal(ps[0].AgentLocalFiles, model.DefaultAgentLocalFiles) {
 		t.Fatalf("agent_local_files = %v, want %v", ps[0].AgentLocalFiles, model.DefaultAgentLocalFiles)
+	}
+}
+
+func postImport(t *testing.T, url, contentType, body string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url+"/api/v1/data/import", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", contentType)
+	resp, err := testHTTPClient(t).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, string(b)
+}
+
+func TestImportRejectsBadBodies(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	_, src := newTestServer(t)
+	setupProject(t, src)
+	mkTask(t, src, "one")
+	mkTask(t, src, "two")
+	snap, err := src.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := string(b)
+	replace := func(old, repl string) string {
+		if !strings.Contains(good, old) {
+			t.Fatalf("snapshot has no %s", old)
+		}
+		return strings.Replace(good, old, repl, 1)
+	}
+	for name, tc := range map[string]struct {
+		contentType, body string
+		status            int
+		says              string
+	}{
+		"empty":             {"application/json", "", 400, "request body is required"},
+		"cut off":           {"application/json", good[:len(good)-10], 400, `"location":"body"`},
+		"more after it":     {"application/json", good + "{}", 400, `"location":"body"`},
+		"another type":      {"text/plain", good, 415, ""},
+		"project of a type": {"application/json", replace(`"prefix":"MOD"`, `"prefix":5`), 422, `"location":"body.projects[0].prefix"`},
+		"task of a type":    {"application/json", replace(`"title":"two"`, `"title":5`), 422, `"location":"body.projects[0].tasks[1].title"`},
+		"unknown task key":  {"application/json", replace(`"title":"two"`, `"title":"two","nope":1`), 422, "body.projects[0].tasks[1]"},
+		"cut off after a bad task": {"application/json", strings.TrimSuffix(replace(`"title":"one"`, `"title":5`), "}"), 400,
+			`"location":"body"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ts, dst := newTestServer(t)
+			status, body := postImport(t, ts.URL, tc.contentType, tc.body)
+			if status != tc.status || !strings.Contains(body, tc.says) {
+				t.Errorf("status = %d, body = %s; want %d with %s", status, body, tc.status, tc.says)
+			}
+			if len(body) > 2000 {
+				t.Errorf("the error repeats the request: %d bytes", len(body))
+			}
+			if ps, err := dst.ListProjects(ctx, true); err != nil || len(ps) != 0 {
+				t.Errorf("projects = %+v, %v; want none", ps, err)
+			}
+		})
+	}
+}
+
+// The snapshot goes through a file in SpoolDir, which is gone when the request
+// has ended.
+func TestExportImportUseSpoolDir(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir := t.TempDir()
+	_, src := newTestServer(t, func(o *server.Options) { o.SpoolDir = dir })
+	setupProject(t, src)
+	mkTask(t, src, "one")
+	snap, err := src.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, dst := newTestServer(t, func(o *server.Options) { o.SpoolDir = dir })
+	if err := dst.Import(ctx, snap); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+		t.Errorf("left in the directory: %v, %v", left, err)
+	}
+
+	_, broken := newTestServer(t, func(o *server.Options) { o.SpoolDir = filepath.Join(dir, "missing") })
+	if _, err := broken.Export(ctx); apiStatus(t, err) != http.StatusInternalServerError {
+		t.Errorf("export without the directory: %v", err)
+	}
+	if err := broken.Import(ctx, snap); apiStatus(t, err) != http.StatusInternalServerError {
+		t.Errorf("import without the directory: %v", err)
 	}
 }

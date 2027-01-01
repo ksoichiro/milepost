@@ -304,6 +304,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		BasePath:      cfg.BasePath,
 		InstanceLabel: cfg.InstanceLabel,
 		TaskImages:    images.NewTaskStore(cfg.DataDir),
+		SpoolDir:      cfg.DataDir, // /tmp can be a file system in memory
 		Repos:         repoMgr,
 		RepoReader:    runner.Local{},
 		RunnerLogDir:  runLogDir,

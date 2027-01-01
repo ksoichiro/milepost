@@ -23,6 +23,13 @@ func upsertFTS(tx *sql.Tx, taskID string) error {
 	if err := deleteFTS(tx, taskID); err != nil {
 		return err
 	}
+	return insertFTS(tx, taskID)
+}
+
+// insertFTS adds the tasks_fts row of a task that has none yet. An import calls
+// it directly: the delete reads the whole index, which adds up when it is done
+// once for every task.
+func insertFTS(tx *sql.Tx, taskID string) error {
 	_, err := tx.Exec(
 		`INSERT INTO tasks_fts (task_id, title, body, comments)
 		 SELECT t.id, t.title, CASE WHEN t.summary = '' THEN t.body ELSE t.summary || char(10) || COALESCE(t.body, '') END,

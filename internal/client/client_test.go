@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/ksoichiro/milepost/internal/client"
 )
@@ -163,5 +165,58 @@ func TestListProjectBranchesFollowsCursors(t *testing.T) {
 	}
 	if len(cursors) != 2 || cursors[0] != "" || cursors[1] != "c1" {
 		t.Fatalf("cursors = %v", cursors)
+	}
+}
+
+func TestExportToCopiesTheBytes(t *testing.T) {
+	doc := "{\n  \"version\": 3\n}\n"
+	cut := false
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/data/export" {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
+		_, _ = io.WriteString(w, doc)
+		if cut {
+			_ = http.NewResponseController(w).Flush()
+			panic(http.ErrAbortHandler)
+		}
+	}))
+	defer ts.Close()
+	c := client.New(ts.URL, "me", "")
+	var got strings.Builder
+	if err := c.ExportTo(context.Background(), &got); err != nil || got.String() != doc {
+		t.Errorf("got %q, %v", got.String(), err)
+	}
+	cut = true
+	if err := c.ExportTo(context.Background(), io.Discard); err == nil {
+		t.Error("a response that breaks off gave no error")
+	}
+}
+
+func TestImportFromStreamsTheBody(t *testing.T) {
+	var got string
+	status := http.StatusNoContent
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/data/import" || r.Header.Get("Content-Type") != "application/json" {
+			t.Errorf("%s %s %s", r.Method, r.URL.Path, r.Header.Get("Content-Type"))
+		}
+		b, _ := io.ReadAll(r.Body)
+		got = string(b)
+		w.WriteHeader(status)
+	}))
+	defer ts.Close()
+	c := client.New(ts.URL, "me", "")
+	if err := c.ImportFrom(context.Background(), strings.NewReader(`{"version":3}`)); err != nil || got != `{"version":3}` {
+		t.Errorf("got %q, %v", got, err)
+	}
+	status = http.StatusConflict
+	var apiErr *client.APIError
+	if err := c.ImportFrom(context.Background(), strings.NewReader(`{}`)); !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict {
+		t.Errorf("err = %v, want a 409", err)
+	}
+	// An error of the reader must not look like the end of the document.
+	broken := errors.New("broken")
+	if err := c.ImportFrom(context.Background(), io.MultiReader(strings.NewReader(`{`), iotest.ErrReader(broken))); !errors.Is(err, broken) {
+		t.Errorf("err = %v, want the reader's", err)
 	}
 }
