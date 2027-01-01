@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
+import { DialogContent } from "./DialogContent";
 import { authEvents } from "../api/client";
 import { setPreferences } from "../lib/preferences";
 import styles from "./TokenPrompt.module.css";
@@ -30,7 +31,7 @@ export function TokenPrompt() {
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content className={styles.dialog}>
+        <DialogContent className={styles.dialog}>
           <Dialog.Title className={styles.title}>Access token required</Dialog.Title>
           <Dialog.Description className={styles.description}>
             This server requires a bearer token. It is stored in this browser only.
@@ -52,7 +53,7 @@ export function TokenPrompt() {
               </button>
             </div>
           </form>
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );

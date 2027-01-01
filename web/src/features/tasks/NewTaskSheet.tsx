@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type FormEvent } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import styles from "./NewTaskSheet.module.css";
 
 type Props = {
@@ -29,7 +30,7 @@ export function NewTaskSheet({ groupLabel, onSubmit, onCancel }: Props) {
     <Dialog.Root open onOpenChange={(open) => !open && onCancel()}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content className={styles.sheet} aria-describedby={undefined}>
+        <DialogContent className={styles.sheet} aria-describedby={undefined}>
           <Dialog.Title className={styles.title}>New task in {groupLabel}</Dialog.Title>
           <form onSubmit={submit}>
             <input
@@ -40,7 +41,7 @@ export function NewTaskSheet({ groupLabel, onSubmit, onCancel }: Props) {
               autoFocus
             />
           </form>
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );

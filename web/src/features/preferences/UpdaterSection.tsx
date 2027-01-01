@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import type { components } from "../../api/schema";
 import { errorMessage, useCheckUpdates, useRequestUpdate } from "../../api/mutations";
 import { queryKeys, updaterFinal, useUpdater, useUpdaterLog } from "../../api/queries";
@@ -241,7 +242,7 @@ export function UpdaterSection() {
         >
           <Dialog.Portal>
             <Dialog.Overlay className={dialogStyles.overlay} />
-            <Dialog.Content
+            <DialogContent
               className={`${dialogStyles.dialog} ${dialogStyles.reviewDialog}`}
               aria-describedby={undefined}
             >
@@ -312,7 +313,7 @@ export function UpdaterSection() {
                   </button>
                 </div>
               </div>
-            </Dialog.Content>
+            </DialogContent>
           </Dialog.Portal>
         </Dialog.Root>
       )}

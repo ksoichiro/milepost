@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
 import { Palette, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import { useDeleteLabel, useUpdateLabel } from "../../api/mutations";
 import type { Label, UpdateLabelInput } from "../../api/types";
 import { useAutosave } from "../../lib/useAutosave";
@@ -113,7 +114,7 @@ export function LabelRow({ prefix, label }: Props) {
       <Dialog.Root open={confirming} onOpenChange={setConfirming}>
         <Dialog.Portal>
           <Dialog.Overlay className={styles.overlay} />
-          <Dialog.Content className={styles.dialog} role="alertdialog">
+          <DialogContent className={styles.dialog} role="alertdialog">
             <Dialog.Title className={styles.dialogTitle}>Delete label</Dialog.Title>
             <Dialog.Description className={styles.dialogText}>
               {label.name} is removed from its tasks. The tasks are kept.
@@ -131,7 +132,7 @@ export function LabelRow({ prefix, label }: Props) {
                 Delete label
               </button>
             </div>
-          </Dialog.Content>
+          </DialogContent>
         </Dialog.Portal>
       </Dialog.Root>
     </li>

@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import { api, ApiError, expectData } from "../../api/client";
 import { queryKeys } from "../../api/queries";
 import styles from "./NewProjectDialog.module.css";
@@ -46,7 +47,7 @@ export function NewProjectDialog({ open, onOpenChange }: Props) {
     <Dialog.Root open={open} {...(onOpenChange && { onOpenChange })}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content
+        <DialogContent
           className={styles.dialog}
           {...(!onOpenChange && {
             onEscapeKeyDown: (event: KeyboardEvent) => event.preventDefault(),
@@ -91,7 +92,7 @@ export function NewProjectDialog({ open, onOpenChange }: Props) {
               </button>
             </div>
           </form>
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );

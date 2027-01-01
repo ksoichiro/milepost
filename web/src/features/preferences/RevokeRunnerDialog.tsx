@@ -1,4 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
+import { DialogContent } from "../../components/DialogContent";
 import { errorMessage, useRevokeRunner } from "../../api/mutations";
 import type { Runner } from "../../api/types";
 import { useViewport } from "../../lib/useViewport";
@@ -12,7 +13,7 @@ export function RevokeRunnerDialog({ runner, onClose }: { runner: Runner; onClos
     <Dialog.Root open onOpenChange={(open) => !open && !revoke.isPending && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className={dialog.overlay} />
-        <Dialog.Content className={phone ? dialog.sheet : dialog.dialog}>
+        <DialogContent className={phone ? dialog.sheet : dialog.dialog}>
           <Dialog.Title className={dialog.title}>Revoke {runner.name}?</Dialog.Title>
           <Dialog.Description className={dialog.muted}>
             It can no longer connect and leaves every project. To use the machine again, add it as a
@@ -56,7 +57,7 @@ export function RevokeRunnerDialog({ runner, onClose }: { runner: Runner; onClos
               Revoke
             </button>
           </div>
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );

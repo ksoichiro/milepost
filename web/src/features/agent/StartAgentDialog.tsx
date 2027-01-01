@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { DialogContent } from "../../components/DialogContent";
 import { errorMessage, useStartAgent, useUploadPendingImage } from "../../api/mutations";
 import { taskQueryOptions, useAgentRateLimit, useWorkKinds } from "../../api/queries";
 import type { AgentSession, AgentStartInput, Runner } from "../../api/types";
@@ -197,7 +198,7 @@ export function StartAgentDialog({
     >
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content
+        <DialogContent
           ref={contentRef}
           className={phone ? styles.sheet : styles.dialog}
           aria-describedby={undefined}
@@ -333,7 +334,7 @@ export function StartAgentDialog({
               </button>
             </div>
           </form>
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );
