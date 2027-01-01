@@ -692,6 +692,11 @@ token. It opens:
 - creating and editing tasks, comments, links, milestones, pull request links
   and branch records in projects that list this runner,
 - creating tasks in the Inbox,
+- for an Ask chat about a task, updating that task (its status included),
+  commenting on it and uploading the images of both, also in a project that does
+  not list this runner, such as the Inbox. The owner chose the task by opening
+  the chat on it, and the chat is told to keep it up to date. The other tasks of
+  that project, links, and changing or deleting a comment stay closed,
 - for an Ask chat of a project, launching a project (below), and moving the task
   the chat is about to a project that lists this runner, also from a project
   that does not, such as the Inbox.
