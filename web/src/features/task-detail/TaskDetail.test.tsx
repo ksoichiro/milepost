@@ -1286,3 +1286,18 @@ test("changingLabelsInTheDetailOffersUndo", async () => {
     body: { labels: [], expected_updated_at: expect.any(String) },
   });
 });
+
+test("selectorsShowLoadingUntilTheLookupsArrive", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  // Returns nothing, so the default handler answers once released.
+  server.use(http.get("*/api/v1/projects/:prefix/statuses", () => held));
+  const { detail } = await openDetail();
+
+  expect(within(detail).getByLabelText("Loading")).toBeInTheDocument();
+  expect(within(detail).queryByRole("button", { name: /^Status:/ })).toBeNull();
+
+  release();
+  expect(await within(detail).findByRole("button", { name: /^Status:/ })).toBeInTheDocument();
+  expect(within(detail).queryByLabelText("Loading")).toBeNull();
+});

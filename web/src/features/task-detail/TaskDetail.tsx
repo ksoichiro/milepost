@@ -289,6 +289,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
             </button>
           ))}
         </div>
+        {activeTab === "detail" && lookups.isPending && <Skeleton rows={1} />}
         {activeTab === "detail" && !lookups.isPending && (
           <TaskSelectors
             task={task}

@@ -39,6 +39,8 @@ export function useAgentStream(sessionId: string): {
   session: AgentSession | undefined;
   connected: boolean;
   loaded: boolean;
+  // The stream gave up for good: the session is gone or the token is wrong.
+  failed: boolean;
   hasOlder: boolean;
   loadingOlder: boolean;
   olderFailed: boolean;
@@ -48,6 +50,7 @@ export function useAgentStream(sessionId: string): {
   const [session, setSession] = useState<AgentSession | undefined>(undefined);
   const [connected, setConnected] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   // Set when the last older page failed. Callers that load in the background
@@ -75,6 +78,7 @@ export function useAgentStream(sessionId: string): {
     setSession(undefined);
     setConnected(false);
     setLoaded(false);
+    setFailed(false);
     setHasOlder(false);
     setLoadingOlder(false);
     setOlderFailed(false);
@@ -166,6 +170,8 @@ export function useAgentStream(sessionId: string): {
     async function run() {
       // The request an aborted effect left behind no longer owns the flag.
       setLoadingOlder(false);
+      // A new token starts over after a 401.
+      setFailed(false);
       let backoff = minBackoffMs;
       let firstPageLoaded = resumed && lastSeqRef.current > 0;
       while (!signal.aborted) {
@@ -183,7 +189,9 @@ export function useAgentStream(sessionId: string): {
           // The session is gone, or the token is wrong (the prompt was already
           // asked via authRequired; a new token re-runs this effect).
           if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
+            if (signal.aborted) return;
             setConnected(false);
+            setFailed(true);
             return;
           }
           // Otherwise aborted or unreachable; fall through to the retry.
@@ -242,5 +250,15 @@ export function useAgentStream(sessionId: string): {
     })();
   }, [sessionId]);
 
-  return { events, session, connected, loaded, hasOlder, loadingOlder, olderFailed, loadOlder };
+  return {
+    events,
+    session,
+    connected,
+    loaded,
+    failed,
+    hasOlder,
+    loadingOlder,
+    olderFailed,
+    loadOlder,
+  };
 }

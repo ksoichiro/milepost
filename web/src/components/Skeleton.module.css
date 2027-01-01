@@ -4,15 +4,40 @@
 }
 
 .row {
+  display: flex;
+  align-items: center;
   height: 32px;
+  padding: 0 var(--space-5);
   border-bottom: 1px solid var(--border);
-  background: linear-gradient(var(--bg-raised), var(--bg-raised)) 12px 50% / 40% 10px no-repeat;
 }
 
-.row:nth-child(3n + 2) {
-  background-size: 55% 10px;
+/* Mixed from the text color: --bg-raised is so close to --bg in both themes
+   that the bars looked like an empty screen. */
+.row::before {
+  content: "";
+  width: 40%;
+  height: 10px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--fg) 18%, var(--bg));
+  animation: skeleton-pulse 1.4s ease-in-out infinite alternate;
 }
 
-.row:nth-child(3n) {
-  background-size: 30% 10px;
+.row:nth-child(3n + 2)::before {
+  width: 55%;
+}
+
+.row:nth-child(3n)::before {
+  width: 30%;
+}
+
+@keyframes skeleton-pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row::before {
+    animation: none;
+  }
 }

@@ -945,3 +945,12 @@ test("githubCIAndLocalMergeCannotBeChosenTogether", async () => {
     .find((option) => option.getAttribute("data-value") === "local-merge");
   expect(local).toHaveAttribute("aria-disabled", "true");
 });
+
+test("aFailedLoadSaysSoInsteadOfLoading", async () => {
+  server.use(
+    http.get("*/api/v1/projects/:prefix/statuses", () => new HttpResponse(null, { status: 500 })),
+  );
+  renderApp("/p/MOD/settings");
+  expect(await screen.findByText("Could not load settings.")).toHaveAttribute("role", "alert");
+  expect(screen.queryByLabelText("Loading")).toBeNull();
+});

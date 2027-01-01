@@ -48,10 +48,17 @@ async function section() {
   return screen.findByRole("region", { name: "Runners" });
 }
 
+// The section shows up before its runners do.
+async function loadedSection() {
+  const runners = await section();
+  await within(runners).findByRole("combobox");
+  return runners;
+}
+
 test("anOfflineRunnerIsAddedWithItsPath", async () => {
   const user = userEvent.setup();
   renderApp("/p/MOD/settings");
-  const runners = await section();
+  const runners = await loadedSection();
   expect(within(runners).queryByRole("list")).toBeNull();
   await selectOption(user, within(runners).getByRole("combobox"), "studio");
   await user.type(await within(runners).findByLabelText("Repository path on studio"), "/src/mod");
@@ -66,7 +73,7 @@ test("theServerIsAddedAtOnceAndTheOrderIsSavedWithThePaths", async () => {
   const user = userEvent.setup();
   chosen = [projectRunner("studio")];
   renderApp("/p/MOD/settings");
-  const runners = await section();
+  const runners = await loadedSection();
   await selectOption(user, within(runners).getByRole("combobox"), "local");
   const studio = { runner: "studio", repo_path: "/on/studio" };
   await waitFor(() => expect(saved).toEqual([[studio, { runner: "local" }]]));
@@ -94,7 +101,7 @@ test("theResultOfThePathCheckIsShown", async () => {
     }),
   ];
   renderApp("/p/MOD/settings");
-  const runners = await section();
+  const runners = await loadedSection();
   expect(await within(runners).findByText("not a git repository")).toBeInTheDocument();
   expect(within(runners).getByText("Repository found")).toBeInTheDocument();
 });
@@ -104,7 +111,32 @@ test("aRefusedChangeIsExplainedInTheSection", async () => {
   chosen = [projectRunner("studio")];
   refusal = "local merge needs a project with one runner";
   renderApp("/p/MOD/settings");
-  const runners = await section();
+  const runners = await loadedSection();
   await selectOption(user, within(runners).getByRole("combobox"), "local");
   expect(await within(runners).findByRole("alert")).toHaveTextContent(refusal);
+});
+
+test("loadingShowsUntilTheRunnersArrive", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  // Returns nothing, so the next handler answers once released.
+  server.use(http.get("*/api/v1/projects/:prefix/runners", () => held));
+  renderApp("/p/MOD/settings");
+  const runners = await section();
+  expect(within(runners).getByLabelText("Loading")).toBeInTheDocument();
+  expect(within(runners).queryByRole("alert")).toBeNull();
+
+  release();
+  expect(await within(runners).findByRole("combobox")).toBeInTheDocument();
+  expect(within(runners).queryByLabelText("Loading")).toBeNull();
+});
+
+test("aFailedLoadSaysSoInsteadOfLoading", async () => {
+  server.use(
+    http.get("*/api/v1/projects/:prefix/runners", () => new HttpResponse(null, { status: 500 })),
+  );
+  renderApp("/p/MOD/settings");
+  const runners = await section();
+  expect(await within(runners).findByRole("alert")).toHaveTextContent("Could not load runners");
+  expect(within(runners).queryByLabelText("Loading")).toBeNull();
 });

@@ -11,6 +11,7 @@ import {
 import { useRunnerDefaults, useRunnerJobs, useRunners } from "../../api/queries";
 import type { Runner, RunnerJob } from "../../api/types";
 import { Select } from "../../components/Select";
+import { Skeleton } from "../../components/Skeleton";
 import { isFull, loadMeters, runnerSlots, workingText } from "../runners/capacity";
 import { RunnerOrderList } from "../runners/RunnerOrderList";
 import {
@@ -312,7 +313,20 @@ function RunnerRow({
 function DefaultRunners({ runners }: { runners: Runner[] }) {
   const defaults = useRunnerDefaults();
   const save = useSetRunnerDefaults();
-  if (defaults.data === undefined) return null;
+  if (defaults.data === undefined) {
+    return (
+      <div className={styles.field}>
+        <h3 className={styles.minorHeading}>Default runners</h3>
+        {defaults.isError ? (
+          <span className={styles.error} role="alert">
+            Could not load the default runners: {errorMessage(defaults.error)}
+          </span>
+        ) : (
+          <Skeleton rows={1} />
+        )}
+      </div>
+    );
+  }
   const names = defaults.data.map((runner) => runner.name);
   const rest = runners.filter((runner) => !names.includes(runner.name));
   return (
@@ -369,6 +383,7 @@ export function RunnersSection() {
           {errorMessage(runners.error)}
         </span>
       )}
+      {runners.isPending && <Skeleton rows={2} />}
       <ul className={own.list} aria-label="Runners">
         {list.map((runner) => (
           <RunnerRow
