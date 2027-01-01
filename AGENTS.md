@@ -72,6 +72,7 @@ internal/push/ Web Push: VAPID, payload, quiet hours and sender
 internal/binaries/ claude and codex detection (path, version) shared by Refine and agents
 internal/datarestore/ database restore from a backup (offline, used by milepost data restore)
 internal/updater/ remote update: state files, update steps, rollback, smoke test
+internal/compat/ schemas of each runner protocol and the test that finds breaking changes
 plugins/         Claude Code plugin (MCP server, hook, skill)
 .claude-plugin/  plugin marketplace manifest
 deploy/          launchd plist, tailscale serve notes
@@ -90,6 +91,7 @@ make lint    # golangci-lint run
 make seed    # demo data into an empty server (MILEPOST_URL, default :3832)
 make web-e2e # build, then Playwright flows against a seeded throwaway server
 make web-size # gzipped entry bundle budget (200000 bytes)
+make compat  # update the schema snapshot of the current runner protocol
 make preview # start or refresh this worktree's preview server, print its URL
 make preview-stop # stop this worktree's preview server
 make ci      # Go lint + test, web lint + test, openapi-check; same as GitHub Actions
@@ -142,6 +144,11 @@ to get green: ask the owner instead.
   the kind of work come from work kinds: server-wide label definitions that a
   project opts into (`docs/superpowers/specs/2026-11-13-fuda-work-kinds-design.md`),
   never from the task type.
+- Runners, agent hosts, the CLI and the MCP server may be one runner protocol
+  behind the server. Before you change something they exchange with it, read
+  "Compatibility with older runners" in `CONTRIBUTING.md`. It says when to raise
+  `RunnerProtocol` and how to remove a field. Never edit a file in
+  `internal/compat/snapshots/` by hand to make the test pass.
 - Every write carries an actor (`X-Milepost-Actor`). When you call the API as
   an agent, send your own name (for example `claude-code`).
 - Commits: English, Conventional Commits (`feat(store): ...`,
