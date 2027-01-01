@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { FolderInput } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import { api, ApiError, expectData } from "../../api/client";
 import { queryKeys, useProjects } from "../../api/queries";
 import type { TaskDetail } from "../../api/types";
@@ -69,7 +70,7 @@ export function MoveProjectDialog({ task, open, onOpenChange }: Props) {
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content className={styles.dialog}>
+        <DialogContent className={styles.dialog}>
           <Dialog.Title className={styles.title}>
             Move {task.display_id} to another project
           </Dialog.Title>
@@ -117,7 +118,7 @@ export function MoveProjectDialog({ task, open, onOpenChange }: Props) {
               </button>
             </div>
           </form>
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );

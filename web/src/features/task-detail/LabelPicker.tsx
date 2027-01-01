@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Popover from "@radix-ui/react-popover";
 import { Check, Tag } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import { useCreateLabel } from "../../api/mutations";
 import type { Label, TaskDetail, UpdateTaskInput } from "../../api/types";
 import { useViewport } from "../../lib/useViewport";
@@ -56,7 +57,7 @@ export function LabelPicker({ task, labels, open, onOpenChange, onPatch }: Props
         <Dialog.Root open={open} onOpenChange={onOpenChange}>
           <Dialog.Portal>
             <Dialog.Overlay className={fieldStyles.overlay} />
-            <Dialog.Content
+            <DialogContent
               className={fieldStyles.sheet}
               data-sheet=""
               aria-describedby={undefined}
@@ -67,7 +68,7 @@ export function LabelPicker({ task, labels, open, onOpenChange, onPatch }: Props
             >
               <Dialog.Title className={fieldStyles.sheetTitle}>Labels</Dialog.Title>
               {body}
-            </Dialog.Content>
+            </DialogContent>
           </Dialog.Portal>
         </Dialog.Root>
       </>

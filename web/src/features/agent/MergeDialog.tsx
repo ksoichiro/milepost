@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import { ApiError } from "../../api/client";
 import { errorMessage, useMergeTask } from "../../api/mutations";
 import { useFinishCandidates } from "../../api/queries";
@@ -66,7 +67,7 @@ export function MergeDialog({ taskId, onClose }: Props) {
     >
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content
+        <DialogContent
           className={phone ? styles.sheet : styles.dialog}
           aria-describedby={undefined}
         >
@@ -151,7 +152,7 @@ export function MergeDialog({ taskId, onClose }: Props) {
               </div>
             </div>
           )}
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );

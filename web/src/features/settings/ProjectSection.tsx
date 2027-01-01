@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import {
   errorMessage,
   useCancelRunnerJob,
@@ -628,7 +629,7 @@ export function ProjectSection({ project }: { project: Project }) {
       <Dialog.Root open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
         <Dialog.Portal>
           <Dialog.Overlay className={styles.overlay} />
-          <Dialog.Content className={styles.dialog} role="alertdialog">
+          <DialogContent className={styles.dialog} role="alertdialog">
             <Dialog.Title className={styles.dialogTitle}>
               {confirm === "archive" ? "Archive project" : "Change prefix"}
             </Dialog.Title>
@@ -652,7 +653,7 @@ export function ProjectSection({ project }: { project: Project }) {
                 {confirm === "archive" ? "Archive" : "Change prefix and IDs"}
               </button>
             </div>
-          </Dialog.Content>
+          </DialogContent>
         </Dialog.Portal>
       </Dialog.Root>
     </section>
