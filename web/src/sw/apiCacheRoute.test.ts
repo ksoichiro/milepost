@@ -26,3 +26,8 @@ test("agentImagesAreNotCached", () => {
   expect(matches("api/v1/agent-sessions/s1/images/abc123")).toBe(false);
   expect(matches("api/v1/agent-sessions/01JABCDEF/images/0f3a")).toBe(false);
 });
+
+test("theStateOfAServerUpdateIsNotCached", () => {
+  expect(matches("api/v1/updater")).toBe(false);
+  expect(matches("api/v1/updater/logs/20270101T000000Z.log")).toBe(false);
+});

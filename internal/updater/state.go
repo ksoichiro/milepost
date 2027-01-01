@@ -1,7 +1,8 @@
 // Package updater updates the production milepost binary from the Web UI. The
 // server only writes a request and reads a status in a shared directory; a
-// separate launchd agent (milepost updater run) does the work, because the restart
-// kills the server and nothing in it could judge the health check afterward.
+// separate process does the work (milepost updater, started by launchd or
+// systemd), because the restart kills the server and nothing in it could judge
+// the health check afterward.
 package updater
 
 import (
@@ -19,8 +20,8 @@ type State string
 
 const (
 	StateIdle        State = "idle"
-	StateTesting     State = "testing"
-	StateBuilding    State = "building"
+	StateDownloading State = "downloading"
+	StateChecking    State = "checking"
 	StateBackingUp   State = "backing_up"
 	StateSwapping    State = "swapping"
 	StateVerifying   State = "verifying"

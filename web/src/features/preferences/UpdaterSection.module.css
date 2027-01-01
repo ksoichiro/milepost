@@ -1,6 +1,7 @@
 /* The section sits at the bottom of Preferences, so anything that grows or
    disappears while an update runs shifts the whole page. Every block below
-   therefore has a fixed size and is always rendered. */
+   therefore has a fixed size and is always rendered. Only the reason of a
+   failed update, shown once it has ended, takes the height it needs. */
 .panel {
   display: flex;
   flex-direction: column;
@@ -14,6 +15,11 @@
   height: 4.2em;
   overflow: auto;
   overflow-wrap: anywhere;
+}
+
+.statusFailed {
+  height: auto;
+  min-height: 4.2em;
 }
 
 .spinnerSlot {
