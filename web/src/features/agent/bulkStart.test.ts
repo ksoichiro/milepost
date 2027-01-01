@@ -1,6 +1,13 @@
 import { expect, test } from "vitest";
 import type { StatusCategory } from "../../api/types";
-import { failedMessage, freeSlots, leftOutMessage, planBulkStart } from "./bulkStart";
+import {
+  failedMessage,
+  freeSlots,
+  leftOutMessage,
+  limitNotice,
+  planBulkStart,
+  tightLimit,
+} from "./bulkStart";
 
 const task = (display_id: string, status_category: StatusCategory = "todo") => ({
   display_id,
@@ -12,6 +19,28 @@ test("freeSlotsIsTheLimitMinusTheWorkingSessionsAndNeverNegative", () => {
   expect(freeSlots({ working: 4, max_working: 3 })).toBe(0);
   // Unknown until the settings arrive: nothing may start on a guess.
   expect(freeSlots(undefined)).toBe(0);
+});
+
+test("theTighterOfTheTwoLimitsCounts", () => {
+  const status = { working: 1, max_working: 4 };
+  expect(tightLimit(status, undefined)).toEqual({ working: 1, max: 4, free: 3 });
+  const studio = { name: "studio", working: 1, max: 2 };
+  expect(tightLimit(status, studio)).toEqual({ working: 1, max: 2, free: 1, runner: "studio" });
+  expect(tightLimit(status, { ...studio, max: 9 }).runner).toBeUndefined();
+  // Nothing may start on a guess before the settings arrive.
+  expect(tightLimit(undefined, studio).free).toBe(0);
+});
+
+test("theNoticeNamesTheRunnerWhoseLimitItIs", () => {
+  expect(limitNotice({ working: 2, max: 2, free: 0 }, 0, 3)).toBe(
+    "No free slot: 2 of 2 agents are working. Nothing will start.",
+  );
+  expect(limitNotice({ working: 1, max: 2, free: 1, runner: "studio" }, 1, 3)).toMatch(
+    /^1 of 3 tasks will start: the limit on studio is 2 agents working at once\./,
+  );
+  expect(limitNotice({ working: 1, max: 1, free: 0, runner: "local" }, 0, 3)).toMatch(
+    /^No free slot on This server: 1 of 1/,
+  );
 });
 
 test("planStartsTheFirstTasksOfTheListAndLeavesTheRest", () => {

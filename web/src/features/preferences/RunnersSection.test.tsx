@@ -58,7 +58,9 @@ beforeEach(() => {
     }),
     http.patch("*/api/v1/runners/:name", async ({ request, params }) => {
       await record(request);
-      return HttpResponse.json(runner(String(params.name)));
+      const body = calls.at(-1)?.body as { max_sessions?: number };
+      list = list.map((entry) => (entry.name === params.name ? { ...entry, ...body } : entry));
+      return HttpResponse.json(list.find((entry) => entry.name === params.name));
     }),
     http.post("*/api/v1/runner-jobs/:id/cancel", async ({ request, params }) => {
       await record(request);
@@ -233,4 +235,64 @@ test("defaultRunnersAreAnOrderedList", async () => {
   );
   await waitFor(() => expect(calls.at(-1)?.path).toBe("PUT /runner-defaults"));
   expect(JSON.stringify(calls.at(-1)?.body)).toContain('["studio","local"]');
+});
+
+test("aRowShowsTheLoadAndTheWorkingAgents", async () => {
+  const gib = 1024 ** 3;
+  list = [
+    runner("local", {
+      load: { cpu_percent: 42, memory_used: 11.2 * gib, memory_total: 16 * gib },
+      working_sessions: 1,
+    }),
+    runner("studio", { max_sessions: 2, working_sessions: 2 }),
+  ];
+  renderApp("/preferences");
+  const texts = async (name: string) =>
+    within(within(await row(name)).getByRole("list", { name: `Load of ${name}` }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+  expect(await texts("This server")).toEqual([
+    "CPU 42%",
+    "Memory 11.2 of 16 GB",
+    "1 agent working",
+  ]);
+  expect(await texts("studio")).toEqual(["2 of 2 agents working"]);
+});
+
+test("theLimitIsSavedOnEnterAndOnLeavingTheField", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+  const field = within(await row("This server")).getByRole("spinbutton", {
+    name: "Most agents working at once on This server",
+  });
+  expect(field).toHaveValue(null);
+  await user.type(field, "3{Enter}");
+  await waitFor(() =>
+    expect(calls).toEqual([{ path: "PATCH /runners/local", body: { max_sessions: 3 } }]),
+  );
+  await within(await row("This server")).findByText("0 of 3 agents working");
+  expect(field).toHaveValue(3);
+
+  // Leaving it unchanged saves nothing.
+  await user.tab();
+  expect(calls).toHaveLength(1);
+
+  await user.clear(field);
+  await user.tab();
+  await waitFor(() => expect(calls.at(-1)?.body).toEqual({ max_sessions: 0 }));
+  expect(calls).toHaveLength(2);
+});
+
+test("aLimitOutOfRangeIsNotSent", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+  const studio = await row("studio");
+  const field = within(studio).getByRole("spinbutton");
+  await user.type(field, "101{Enter}");
+  expect(await within(studio).findByRole("alert")).toHaveTextContent(
+    "Enter a number from 1 to 100",
+  );
+  expect(calls).toEqual([]);
+  await user.clear(field);
+  expect(within(studio).queryByRole("alert")).toBeNull();
 });

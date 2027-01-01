@@ -1,5 +1,6 @@
 .list,
 .jobs,
+.load,
 .tools {
   margin: 0;
   padding: 0;
@@ -83,6 +84,30 @@
 
 .tools > li[data-missing] {
   color: var(--warn);
+}
+
+.load {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.load > li[data-full] {
+  color: var(--warn);
+}
+
+.limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.limitInput {
+  width: 5.5em;
 }
 
 .jobs {

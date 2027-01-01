@@ -16,7 +16,7 @@ import {
 import { useLaunchDefaults } from "../../lib/useLaunchDefaults";
 import { useViewport } from "../../lib/useViewport";
 import { BACKENDS, backendLabel, choiceLabel, type Backend } from "./choices";
-import { failedMessage, freeSlots, leftOutMessage, planBulkStart } from "./bulkStart";
+import { failedMessage, leftOutMessage, limitNotice, planBulkStart, tightLimit } from "./bulkStart";
 import { useAgentChoices } from "./useAgentChoices";
 import { RunnerField } from "../runners/RunnerField";
 import { useRunnerChoice } from "../runners/useRunnerChoice";
@@ -62,7 +62,8 @@ export function BulkStartDialog({
   useEffect(() => {
     void refetchSettings();
   }, [refetchSettings]);
-  const plan = planBulkStart(tasks, freeSlots(settings.data?.agent_auto_start_status));
+  const limit = tightLimit(settings.data?.agent_auto_start_status, runner.slots);
+  const plan = planBulkStart(tasks, limit.free);
   const [running, setRunning] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   // The focused control is disabled while sending, which drops focus to the
@@ -218,9 +219,7 @@ export function BulkStartDialog({
             </p>
             {settings.data !== undefined && plan.left.length > 0 && (
               <p role="status" className={styles.warning}>
-                {count === 0
-                  ? `No free slot: ${settings.data.agent_auto_start_status.working} of ${settings.data.agent_auto_start_status.max_working} agents are working. Nothing will start.`
-                  : `${count} of ${tasks.length} tasks will start: the limit is ${settings.data.agent_auto_start_status.max_working} agents working at once. The struck out tasks will not start.`}
+                {limitNotice(limit, count, tasks.length)}
               </p>
             )}
             {plan.waiting > 0 && (

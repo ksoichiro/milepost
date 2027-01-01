@@ -1,14 +1,16 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   errorMessage,
   useCancelRunnerJob,
   useSetRunnerDefaults,
   useSetRunnerEnabled,
+  useSetRunnerLimit,
 } from "../../api/mutations";
 import { useRunnerDefaults, useRunnerJobs, useRunners } from "../../api/queries";
 import type { Runner, RunnerJob } from "../../api/types";
 import { Select } from "../../components/Select";
+import { isFull, loadTexts, runnerSlots, workingText } from "../runners/capacity";
 import { RunnerOrderList } from "../runners/RunnerOrderList";
 import {
   LOCAL_RUNNER,
@@ -85,6 +87,75 @@ function JobRow({ job }: { job: RunnerJob }) {
   );
 }
 
+const MAX_LIMIT = 100;
+
+// Saves by itself, since a row has no Save button: on Enter and when the owner
+// leaves the field. Empty is no limit.
+function LimitField({ runner, label }: { runner: Runner; label: string }) {
+  const save = useSetRunnerLimit();
+  const input = useRef<HTMLInputElement>(null);
+  const stored = runner.max_sessions === 0 ? "" : String(runner.max_sessions);
+  // null follows the server, which another window may have changed.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+
+  function commit() {
+    if (draft === null || save.isPending) return;
+    const max = draft === "" ? 0 : Number(draft);
+    // A text that is no number reads as empty, which must not remove the limit.
+    const unreadable = input.current?.validity.badInput === true;
+    if (unreadable || !Number.isInteger(max) || max < 0 || max > MAX_LIMIT) {
+      setInvalid(true);
+      return;
+    }
+    if (max === runner.max_sessions) {
+      setDraft(null);
+      return;
+    }
+    save.mutate({ name: runner.name, max }, { onSettled: () => setDraft(null) });
+  }
+
+  return (
+    // noValidate: the message below says what may be entered.
+    <form
+      className={own.limit}
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        commit();
+      }}
+    >
+      <label>
+        At most{" "}
+        <input
+          ref={input}
+          className={`${styles.input} ${own.limitInput}`}
+          type="number"
+          min={1}
+          max={MAX_LIMIT}
+          step={1}
+          placeholder="any"
+          aria-label={`Most agents working at once on ${label}`}
+          aria-invalid={invalid || undefined}
+          value={draft ?? stored}
+          readOnly={save.isPending}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setInvalid(false);
+          }}
+          onBlur={commit}
+        />{" "}
+        agents working at once
+      </label>
+      {invalid && (
+        <span className={styles.error} role="alert">
+          Enter a number from 1 to {MAX_LIMIT}, or leave it empty for no limit.
+        </span>
+      )}
+    </form>
+  );
+}
+
 function RunnerRow({
   runner,
   jobs,
@@ -156,6 +227,15 @@ function RunnerRow({
           ))}
         </ul>
       )}
+      <ul className={own.load} aria-label={`Load of ${label}`}>
+        {loadTexts(runner.load).map((text) => (
+          <li key={text}>{text}</li>
+        ))}
+        <li data-full={isFull(runnerSlots([runner], runner.name)) || undefined}>
+          {workingText(runner)}
+        </li>
+      </ul>
+      <LimitField runner={runner} label={label} />
       {(sessions.length > 0 || jobs.length > 0) && (
         <ul className={own.jobs} aria-label={`Running on ${label}`}>
           {sessions.map((session) => (
