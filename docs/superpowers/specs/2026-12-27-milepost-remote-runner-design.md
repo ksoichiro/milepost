@@ -464,8 +464,10 @@ machine that will work on the project, not always on the server's disk.
 - Cloning again when the directory is missing covers only a repository on the
   server's own machine. On a runner the path check reports the missing directory
   and the owner clones it there.
-- An agent session on a runner still cannot create projects or repositories
-  (section 8.2).
+- An Ask chat on a runner gets the repository on its own runner, whatever
+  Default runners say (section 8.2). The job is pinned to that runner, and the
+  new project lists it and nothing else.
+- Any other agent session on a runner cannot create projects or repositories.
 
 ## 7. Agent sessions
 
@@ -679,14 +681,41 @@ token. It opens:
   and search,
 - creating and editing tasks, comments, links, milestones, pull request links
   and branch records in projects that list this runner,
-- creating tasks in the Inbox.
+- creating tasks in the Inbox,
+- for an Ask chat of a project, launching a project (below), and moving the task
+  the chat is about to a project that lists this runner, also from a project
+  that does not, such as the Inbox.
 
-Everything else is closed: creating or changing projects, settings, tokens,
-runners, updates, backups, session starts, merges. Projects are closed because
-their settings hold the merge check command, which is run by a shell, and the
-switches for auto start. The list is written as method and path in the server,
-so a new endpoint is closed until someone adds it. The MCP tools that create
-projects or delete tasks answer with the reason on a runner.
+Everything else is closed: changing projects, settings, tokens, runners,
+updates, backups, session starts, merges. Project settings are closed because
+they hold the merge check command, which is run by a shell, and the switches for
+auto start. The list is written as method and path in the server, so a new
+endpoint is closed until someone adds it. The MCP tools that are refused on a
+runner, such as the one that deletes tasks, answer with the reason.
+
+**Launching a project.** An idea is often talked through in an Ask chat, and
+with a server that has no agents every such chat is on a runner. So that it can
+end in a project, `POST /api/v1/project-launches` does what `create_project`
+needs and nothing more: it creates the project, makes a new local repository and
+turns on the two auto starts. The MCP tool calls it on every machine.
+
+- The request has the prefix, the name, the description and the refine language.
+  No other setting can be given, so the merge check command and the existing
+  projects stay out of reach. The general endpoints to create a project, change
+  one or make a repository remain refused.
+- Only an Ask chat of a project may call it. A task session and a help chat are
+  refused, because creating a project is something the owner agrees to in a
+  conversation.
+- The repository is made on the runner of the chat. The project has to list that
+  runner for the chat to move the idea task there and to create the launch task.
+  `local` is never added, so an agent on a runner does not start work on the
+  server's machine this way. What starts on its own in the new project runs
+  where the chat already runs.
+- The steps are not one transaction. When the project exists but a later step
+  failed, the answer is still 201 and names the step and the reason in
+  `incomplete`. With `repo_creation` in the project the repository is not there
+  yet and the auto starts stay off. The project does not list the runner until
+  then, so the idea task cannot move before that.
 
 - The session comes from the token. A different `X-Milepost-Agent` or
   `X-Milepost-Host-Token` session is refused.
@@ -840,9 +869,11 @@ path as above.
 5. On a failure the reason stays under the button, and nothing else has changed.
    Fix what it names and press the button again.
 
-In an Ask chat on the server's own machine the agent does the same with
-`create_project`, and says on which runner the repository is or for which one it
-waits.
+In an Ask chat the agent does the same with `create_project` once you have
+confirmed the name, and says on which runner the repository is or for which one
+it waits. A chat that runs on a runner makes the repository on that machine. In
+a task session on a runner the agent is refused and tells you so: open the Ask
+tab and ask there.
 
 **Daily use.** Refine, Ask and Start agent are pressed as before. When the
 project lists several runners, the Start agent dialog has a "Runner" field set

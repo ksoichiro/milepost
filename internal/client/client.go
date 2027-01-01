@@ -231,6 +231,17 @@ func (c *Client) CreateProjectRepository(ctx context.Context, prefix string, in 
 	return &out, nil
 }
 
+// LaunchProject creates a project with a new local repository and turns on its
+// auto starts. A launch that stopped after the project was created is not an
+// error: Incomplete says where.
+func (c *Client) LaunchProject(ctx context.Context, in model.LaunchProjectInput) (*model.ProjectLaunch, error) {
+	var out model.ProjectLaunch
+	if err := c.do(ctx, http.MethodPost, "/api/v1/project-launches", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ListMovedOut lists the tasks moved out of the project in the last days
 // and not moved back.
 func (c *Client) ListMovedOut(ctx context.Context, prefix string, days int) ([]model.MovedOutTask, error) {

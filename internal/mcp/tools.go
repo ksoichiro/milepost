@@ -547,46 +547,45 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			return result{items(ms), orNone(b.String())}, nil
 		})
 
-	// The launch flow of an Ask chat (project launch design 4): the three calls
-	// are not one transaction, and a project left without a repository is
-	// reported, not deleted, because deleting is the owner's call.
+	// The launch flow of an Ask chat (project launch design 4): a project left
+	// without a repository is reported, not deleted, because deleting is the
+	// owner's call.
 	add(s, c, "create_project", "Create a project with a new local git repository (git init, no remote, local merge) "+
 		"and turn on Refine auto start and Agent auto start. The repository is made on the server's machine, or, when Default runners "+
-		"names other machines, on the first of those that is online; the result says where. With none online the project is created, "+
+		"names other machines, on the first of those that is online. An Ask chat on a runner gets it on that runner, and a task session on a runner "+
+		"cannot create projects. The result says where. With none online the project is created, "+
 		"its repository waits for the runner and the auto starts stay off. "+
 		"Call it only when the owner asked for a new project, and confirm the prefix and name with them first.",
 		func(ctx context.Context, c *client.Client, in createProjectIn) (result, error) {
-			p, err := c.CreateProject(ctx, model.CreateProjectInput{
-				Prefix: in.Prefix, Name: in.Name, Description: in.Description, RefineLanguage: opt(in.RefineLanguage),
+			made, err := c.LaunchProject(ctx, model.LaunchProjectInput{
+				Prefix: in.Prefix, Name: in.Name, Description: in.Description, RefineLanguage: in.RefineLanguage,
 			})
 			if err != nil {
 				return result{}, err
 			}
-			prefix := p.Prefix
-			made, err := c.CreateProjectRepository(ctx, prefix, model.CreateRepositoryInput{})
-			if err != nil {
-				// Not wrapped: errorText would print the API error alone and drop
-				// that the project exists.
+			p := made.Project
+			if f := made.Incomplete; f != nil {
+				if f.Step == model.LaunchStepAutoStart {
+					return result{}, fmt.Errorf("project %s and its repository were created, but turning on the auto starts failed (%s). "+
+						"The owner can turn on Refine and Agent auto start in the project's Settings", p.Prefix, f.Reason)
+				}
 				return result{}, fmt.Errorf("project %s was created without a repository (%s). "+
-					"The owner can create it in the project's Settings with Create repository, then turn on Refine and Agent auto start there", prefix, errorText(err))
+					"The owner can create it in the project's Settings with Create repository, then turn on Refine and Agent auto start there", p.Prefix, f.Reason)
 			}
-			if made.RepoCreation != nil {
-				return result{made, fmt.Sprintf("Created project %s: %s. Its repository is not there yet: %s. "+
+			if p.RepoCreation != nil {
+				return result{p, fmt.Sprintf("Created project %s: %s. Its repository is not there yet: %s. "+
 					"Do not create it again. It is added to the project on its own when the runner has made it. "+
 					"Refine auto start and Agent auto start are off, because they need the repository: "+
 					"the owner can turn them on in the project's Settings then.",
-					prefix, made.Name, repoCreationText(made.RepoCreation))}, nil
+					p.Prefix, p.Name, repoCreationText(p.RepoCreation))}, nil
 			}
-			on := true
-			if p, err = c.UpdateProject(ctx, prefix, model.UpdateProjectInput{RefineAutoStart: &on, AgentAutoStart: &on}); err != nil {
-				return result{}, fmt.Errorf("project %s and its repository were created, but turning on the auto starts failed (%s)", prefix, errorText(err))
-			}
+			// The paths on runners first: for a session on a runner repo_path is one
+			// of them.
 			repo := ""
-			if p.RepoPath != nil {
+			if len(p.RunnerPaths) > 0 {
+				repo = p.RunnerPaths[0].RepoPath + " on the runner " + p.RunnerPaths[0].Runner
+			} else if p.RepoPath != nil {
 				repo = *p.RepoPath
-			} else if len(made.RunnerPaths) > 0 {
-				p.RunnerPaths = made.RunnerPaths
-				repo = made.RunnerPaths[0].RepoPath + " on the runner " + made.RunnerPaths[0].Runner
 			}
 			return result{p, fmt.Sprintf("Created project %s: %s with a local repository at %s. Refine auto start and Agent auto start are on.",
 				p.Prefix, p.Name, repo)}, nil

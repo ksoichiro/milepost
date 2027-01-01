@@ -731,6 +731,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/project-launches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a project with a new local repository and its auto starts on
+         * @description Creates the project, makes its repository as create-project-repository does without a URL, and turns on refine_auto_start and agent_auto_start. An Ask chat on a runner may call it, and gets the repository on that runner. The project is kept when a later step fails: incomplete names the step and the reason. With repo_creation in the project the repository is not there yet, and the auto starts are off.
+         */
+        post: operations["launch-project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects": {
         parameters: {
             query?: never;
@@ -3645,6 +3665,23 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        LaunchIncomplete: {
+            reason: string;
+            /** @enum {string} */
+            step: "repository" | "auto_start";
+        };
+        LaunchProjectInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/LaunchProjectInput.json
+             */
+            readonly $schema?: string;
+            description?: string;
+            name: string;
+            prefix: string;
+            refine_language?: string;
+        };
         LinkPullRequestInput: {
             /**
              * Format: uri
@@ -4006,6 +4043,17 @@ export interface components {
             error?: string;
             next_cursor: string;
             repo_path: string;
+        };
+        ProjectLaunch: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ProjectLaunch.json
+             */
+            readonly $schema?: string;
+            /** @description The step that failed after the project was created */
+            incomplete?: components["schemas"]["LaunchIncomplete"];
+            project: components["schemas"]["Project"];
         };
         ProjectRunner: {
             check?: components["schemas"]["RunnerPathCheck"];
@@ -7497,6 +7545,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Milestone"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "launch-project": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Milepost-Actor"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaunchProjectInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectLaunch"];
                 };
             };
             /** @description Error */

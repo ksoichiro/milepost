@@ -299,6 +299,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 		version: opts.Version, updaterDir: opts.UpdaterDir, updaterRepo: opts.UpdaterRepo}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)
+	s.registerProjectLaunch(api)
 	s.registerTasks(api)
 	s.registerTaskImages(api)
 	s.registerMilestones(api)

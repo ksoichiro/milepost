@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/danielgtaylor/huma/v2"
-
 	"github.com/ksoichiro/milepost/internal/model"
 	"github.com/ksoichiro/milepost/internal/store"
 )
@@ -38,6 +36,11 @@ const (
 	scopeTask
 	scopeComment
 	scopeMilestone
+	// scopeMoveTask is scopeTask, and open for the task an Ask chat is about
+	// wherever that is: an idea leaves the Inbox, which lists no runner.
+	scopeMoveTask
+	// scopeProjectChat opens the route for an Ask chat of a project.
+	scopeProjectChat
 	// scopeRefused is a route an MCP tool calls, refused with its own reason.
 	scopeRefused
 )
@@ -45,7 +48,7 @@ const (
 type sessionRoute struct {
 	method, pattern string
 	scope           sessionScope
-	// reason is the answer of scopeRefused.
+	// reason is the answer of scopeRefused and of scopeProjectChat to others.
 	reason string
 }
 
@@ -89,7 +92,7 @@ var sessionRoutes = []sessionRoute{
 	{"PATCH", "/api/v1/tasks/{id}", scopeTask, ""},
 	{"POST", "/api/v1/tasks/{id}/move", scopeTask, ""},
 	// The handler checks the target project, which is in the body.
-	{"POST", "/api/v1/tasks/{id}/project", scopeTask, ""},
+	{"POST", "/api/v1/tasks/{id}/project", scopeMoveTask, ""},
 	{"POST", "/api/v1/tasks/{id}/comments", scopeTask, ""},
 	{"PATCH", "/api/v1/comments/{id}", scopeComment, ""},
 	{"DELETE", "/api/v1/comments/{id}", scopeComment, ""},
@@ -100,6 +103,10 @@ var sessionRoutes = []sessionRoute{
 	{"DELETE", "/api/v1/tasks/{id}/pull-requests/{pr_id}", scopeTask, ""},
 	{"POST", "/api/v1/tasks/{id}/branches", scopeTask, ""},
 	{"DELETE", "/api/v1/tasks/{id}/branches/{branch_id}", scopeTask, ""},
+
+	// Only what it takes to turn an idea into a project, on this runner. The
+	// general ones below stay refused for every session.
+	{"POST", "/api/v1/project-launches", scopeProjectChat, "On a runner only an Ask chat can do this, other agent sessions cannot create projects. Ask the owner to do it."},
 
 	{"POST", "/api/v1/projects", scopeRefused, "An agent session on a runner cannot create projects. Ask the owner to do it."},
 	{"PATCH", "/api/v1/projects/{prefix}", scopeRefused, "An agent session on a runner cannot change project settings. Ask the owner to do it."},
@@ -212,18 +219,25 @@ func checkSessionScope(st *store.Store, r *http.Request, sess store.RunnerSessio
 		err = st.CheckRunnerWrite(r.Context(), sess.RunnerID, store.TargetComment, param)
 	case scopeMilestone:
 		err = st.CheckRunnerWrite(r.Context(), sess.RunnerID, store.TargetMilestone, param)
+	case scopeMoveTask:
+		err = st.CheckRunnerWrite(r.Context(), sess.RunnerID, store.TargetTask, param)
+		if errors.Is(err, store.ErrForbidden) {
+			if own, aerr := st.IsChatAbout(r.Context(), sess.SessionID, param); aerr != nil || own {
+				err = aerr
+			}
+		}
+	case scopeProjectChat:
+		var is bool
+		if is, err = st.IsProjectChat(r.Context(), sess.SessionID); err == nil && !is {
+			return http.StatusForbidden, route.reason
+		}
 	case scopeRefused:
 		return http.StatusForbidden, route.reason
 	default:
 		return http.StatusForbidden, sessionClosed
 	}
-	var se huma.StatusError
-	if err != nil && errors.As(mapErr(err), &se) {
-		reason := se.Error()
-		if em, ok := se.(*huma.ErrorModel); ok {
-			reason = em.Detail
-		}
-		return se.GetStatus(), reason
+	if err != nil {
+		return problemOf(mapErr(err))
 	}
 	return 0, ""
 }

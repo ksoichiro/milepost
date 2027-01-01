@@ -3709,6 +3709,57 @@
         ],
         "type": "object"
       },
+      "LaunchIncomplete": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "repository",
+              "auto_start"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "LaunchProjectInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/LaunchProjectInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "refine_language": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "prefix",
+          "name"
+        ],
+        "type": "object"
+      },
       "LinkPullRequestInput": {
         "additionalProperties": false,
         "properties": {
@@ -4875,6 +4926,31 @@
           "repo_path",
           "branches",
           "next_cursor"
+        ],
+        "type": "object"
+      },
+      "ProjectLaunch": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ProjectLaunch.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "incomplete": {
+            "$ref": "#/components/schemas/LaunchIncomplete",
+            "description": "The step that failed after the project was created"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Project"
+          }
+        },
+        "required": [
+          "project"
         ],
         "type": "object"
       },
@@ -12755,6 +12831,59 @@
         "summary": "Reposition a milestone",
         "tags": [
           "milestones"
+        ]
+      }
+    },
+    "/api/v1/project-launches": {
+      "post": {
+        "description": "Creates the project, makes its repository as create-project-repository does without a URL, and turns on refine_auto_start and agent_auto_start. An Ask chat on a runner may call it, and gets the repository on that runner. The project is kept when a later step fails: incomplete names the step and the reason. With repo_creation in the project the repository is not there yet, and the auto starts are off.",
+        "operationId": "launch-project",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Milepost-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaunchProjectInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectLaunch"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create a project with a new local repository and its auto starts on",
+        "tags": [
+          "projects"
         ]
       }
     },

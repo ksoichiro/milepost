@@ -72,10 +72,12 @@ A new tool of the milepost MCP server:
 - Input: `prefix` (required, the project key, `[A-Z][A-Z0-9]{1,9}`), `name`
   (required), `description`, `refine_language` (empty means the server
   default).
-- It creates the project, runs Create repository with no URL (git init under the
-  server's repos directory), then sets `refine_auto_start` and
-  `agent_auto_start` to true. These need `repo_path`, so they come last.
-- The three calls are not one transaction. When the repository step fails the
+- It calls `POST /api/v1/project-launches`, which creates the project, runs
+  Create repository with no URL (git init under the repos directory), then sets
+  `refine_auto_start` and `agent_auto_start` to true. These need a repository, so
+  they come last. It is one endpoint so that an Ask chat on a runner can use it
+  without getting the general project settings (remote runner design 8.2).
+- The three steps are not one transaction. When the repository step fails the
   project stays without a repository and the tool returns an error that says
   so and names what to fix (Settings, Create repository). It does not delete
   the project: deleting is left to the owner.

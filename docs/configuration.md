@@ -396,7 +396,8 @@ version (PoC). The form of such a task's Ask tab says so.
    Refine auto start and Agent auto start turned on. The repository is on the
    server's machine or on the first default runner that is online. When none is
    online the project has no repository until one is back, and the auto starts
-   stay off until you turn them on in its settings. It moves the idea task
+   stay off until you turn them on in its settings. When the chat itself runs on
+   a runner, the repository is on that machine. It moves the idea task
    there (the chat moves with it) and creates one launch task in Todo as its
    child. The launch task holds what was learned, the PoC scope and its done
    condition: the scope runs end to end and is merged, and the final comment
@@ -409,7 +410,8 @@ version (PoC). The form of such a task's Ask tab says so.
    build into tasks only when you go on.
 
 No GitHub repository is created: add a remote yourself when you want one. Agents
-call `create_project` only when you ask for a project.
+call `create_project` only when you ask for a project. On a runner it works in Ask
+chats only, and an agent session of a task is refused.
 
 ### Ask about milepost
 

@@ -123,6 +123,7 @@ var ownerRoutes = map[string]bool{
 	"POST /api/v1/data/import":                             true,
 	"POST /api/v1/help-chats":                              true,
 	"POST /api/v1/milestones/{}/move":                      true,
+	"POST /api/v1/project-launches":                        true,
 	"POST /api/v1/projects":                                true,
 	"POST /api/v1/projects/{}/ai-searches":                 true,
 	"POST /api/v1/projects/{}/chat-images":                 true,

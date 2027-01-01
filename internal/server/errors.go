@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"log/slog"
+	"net/http"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -41,4 +42,14 @@ func mapErr(err error) error {
 		slog.Error("internal error", "err", err)
 		return huma.Error500InternalServerError("internal server error")
 	}
+}
+
+// problemOf returns the status and the reason of an error that mapErr or huma
+// made.
+func problemOf(err error) (int, string) {
+	var em *huma.ErrorModel
+	if errors.As(err, &em) {
+		return em.Status, em.Detail
+	}
+	return http.StatusInternalServerError, err.Error()
 }
