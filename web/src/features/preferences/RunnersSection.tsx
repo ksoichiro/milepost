@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import {
   errorMessage,
   useCancelRunnerJob,
+  useRetryRunnerUpdate,
   useSetRunnerDefaults,
   useSetRunnerEnabled,
   useSetRunnerLimit,
@@ -18,6 +19,7 @@ import {
   jobLabel,
   runnerLabel,
   runnerStatusText,
+  updateText,
   waitReason,
 } from "../runners/runnerText";
 import { stateLabel } from "../agent/stateLabel";
@@ -158,6 +160,37 @@ function LimitField({ runner, label }: { runner: Runner; label: string }) {
   );
 }
 
+function UpdateLine({ runner, jobs, label }: { runner: Runner; jobs: number; label: string }) {
+  const retry = useRetryRunnerUpdate();
+  const { update } = runner;
+  if (update === undefined) return null;
+  const text = updateText(runner, jobs);
+  const failed = update.state === "failed";
+  return (
+    <div className={own.update} data-failed={failed || undefined}>
+      {update.commit !== undefined && (
+        <code title={update.commit}>{update.commit.slice(0, 12)}</code>
+      )}
+      {text !== undefined && <span className={own.updateText}>{text}</span>}
+      {failed && (
+        <button
+          type="button"
+          className={own.small}
+          aria-label={`Retry the update of ${label}`}
+          title="Tries the version of the server again"
+          disabled={retry.isPending}
+          onClick={() => retry.mutate(runner.name)}
+        >
+          Retry
+        </button>
+      )}
+      {/* The runner learns it from its next heartbeat. Until then the row still
+          shows the failure. */}
+      {failed && retry.isSuccess && <span role="status">Retry requested</span>}
+    </div>
+  );
+}
+
 function RunnerRow({
   runner,
   jobs,
@@ -214,6 +247,8 @@ function RunnerRow({
           )}
         </span>
       </div>
+      {/* The key forgets a requested retry once the runner reports a new state. */}
+      <UpdateLine key={runner.update?.state} runner={runner} jobs={jobs.length} label={label} />
       {connected && runner.capabilities.tools !== undefined && (
         <ul className={own.tools} aria-label={`Tools of ${label}`}>
           {toolNames.map((name) => (

@@ -22,6 +22,10 @@ func runnerWaitOf(c model.RunnerChoice, runners map[string]*runnerRow) *model.Ru
 	if c.Online || w.Reason != "" {
 		return w
 	}
+	if r.Status == model.RunnerOnline && r.Update.TakesNoJobs() {
+		w.Reason = "Runner " + r.Name + " is updating"
+		return w
+	}
 	switch r.Status {
 	case model.RunnerDisabled:
 		w.Reason = "Runner " + r.Name + " is disabled"

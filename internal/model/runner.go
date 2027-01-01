@@ -248,9 +248,10 @@ type Runner struct {
 	CreatedAt    time.Time          `json:"created_at"`
 	RevokedAt    *time.Time         `json:"revoked_at,omitempty" required:"false"`
 	// MaxSessions limits automatic starts only, the owner may go over it.
-	MaxSessions     int         `json:"max_sessions" doc:"How many task sessions may work on it at once; 0 means no limit"`
-	WorkingSessions int         `json:"working_sessions" doc:"Task sessions that are starting or running on it"`
-	Load            *RunnerLoad `json:"load,omitempty" required:"false" doc:"CPU and memory of the last heartbeat, while it is online"`
+	MaxSessions     int           `json:"max_sessions" doc:"How many task sessions may work on it at once; 0 means no limit"`
+	WorkingSessions int           `json:"working_sessions" doc:"Task sessions that are starting or running on it"`
+	Load            *RunnerLoad   `json:"load,omitempty" required:"false" doc:"CPU and memory of the last heartbeat, while it is online"`
+	Update          *RunnerUpdate `json:"update,omitempty" required:"false" doc:"The last report of a runner that can follow the server's version"`
 	// Sessions are its live agent sessions. Only the list of runners has them.
 	Sessions []RunnerSession `json:"sessions,omitempty" required:"false" doc:"Live agent sessions on it, in the list of runners only"`
 }
@@ -455,6 +456,34 @@ type RunnerHeartbeat struct {
 	// Load may only be sent to a server whose reply had AcceptsLoad: an older
 	// one refuses the whole heartbeat because of a field it does not know.
 	Load *RunnerLoad `json:"load,omitempty" required:"false"`
+	// Update may only be sent to a server whose reply had AcceptsUpdate, for the
+	// same reason.
+	Update *RunnerUpdate `json:"update,omitempty" required:"false"`
+}
+
+// States of a runner that follows the version of the server.
+const (
+	RunnerUpdateCurrent     = "current"
+	RunnerUpdateDownloading = "downloading"
+	RunnerUpdateWaiting     = "waiting_for_build"
+	RunnerUpdateDraining    = "draining"
+	RunnerUpdateRestarting  = "restarting"
+	RunnerUpdateFailed      = "failed"
+	RunnerUpdateOff         = "off"
+)
+
+// RunnerUpdate is what a runner says about following the server's version.
+type RunnerUpdate struct {
+	// State is not limited in the schema: a runner can be newer than the server,
+	// and a refused heartbeat would make it look broken.
+	State   string `json:"state" doc:"current, downloading, waiting_for_build, draining, restarting, failed or off"`
+	Commit  string `json:"commit,omitempty" required:"false" doc:"The full commit the runner runs"`
+	Message string `json:"message,omitempty" required:"false" doc:"Why the update failed, or why the runner does not follow the server"`
+}
+
+// TakesNoJobs reports whether the runner finishes its jobs and gets no new ones.
+func (u *RunnerUpdate) TakesNoJobs() bool {
+	return u != nil && (u.State == RunnerUpdateDraining || u.State == RunnerUpdateRestarting)
 }
 
 // RunnerHeartbeatReply tells a runner which of its jobs are no longer its own
@@ -472,6 +501,13 @@ type RunnerHeartbeatReply struct {
 	// removed.
 	SessionFilesMS int64 `json:"session_files_ms,omitempty" required:"false" doc:"How long the files of an agent session that no longer runs stay on the runner"`
 	AcceptsLoad    bool  `json:"accepts_load,omitempty" required:"false" doc:"Whether a heartbeat may carry load"`
+	// ServerCommit is all a runner is told about an update. Where the build
+	// comes from and which key signs it are in the runner's own binary, so a
+	// server can at most move it to another signed build. Its name and meaning
+	// must not change: a runner that is behind learns about its update here.
+	ServerCommit  string `json:"server_commit,omitempty" required:"false" doc:"The full commit the server runs, empty when it is a local build"`
+	AcceptsUpdate bool   `json:"accepts_update,omitempty" required:"false" doc:"Whether a heartbeat may carry update"`
+	Retry         int    `json:"retry,omitempty" required:"false" doc:"Goes up each time the owner asks to try a failed update again"`
 }
 
 // RunnerClaimRequest asks for jobs of one class.

@@ -66,6 +66,14 @@ func resolveCommit(commit, tree string, info *debug.BuildInfo) (string, string) 
 	return commit, tree
 }
 
+// cleanCommit is the commit of a clean build and empty for a local one.
+func cleanCommit() string {
+	if !isClean() {
+		return ""
+	}
+	return Commit
+}
+
 // buildInfo is what `milepost version --json` prints. The publish job reads it
 // from the binary it signs (internal/cmd/publish).
 type buildInfo struct {

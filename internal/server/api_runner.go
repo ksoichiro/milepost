@@ -181,7 +181,7 @@ type runnerImageInput struct {
 
 // registerRunner mounts what a runner process calls. Every operation here needs
 // the runner token, except the registration that hands it out.
-func (s *server) registerRunner(api huma.API, logDir string, sessionFiles time.Duration) {
+func (s *server) registerRunner(api huma.API, logDir string, sessionFiles time.Duration, commit string) {
 	tags := []string{"runner"}
 	logs := &runnerLogs{dir: logDir}
 
@@ -207,6 +207,7 @@ func (s *server) registerRunner(api huma.API, logDir string, sessionFiles time.D
 			out, err := s.st.HeartbeatRunner(ctx, id, in.Body)
 			if out != nil {
 				out.SessionFilesMS = sessionFiles.Milliseconds()
+				out.ServerCommit = commit
 			}
 			return &runnerHeartbeatOutput{Body: out}, runnerErr(err)
 		})

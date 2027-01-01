@@ -54,15 +54,16 @@ type Config struct {
 	// chat and MCP instructions, used when a project has none of its own.
 	// Load fills it from the deprecated refine.language when unset, then with
 	// defaultLanguage.
-	Language string  `toml:"language"`
-	Refine   Refine  `toml:"refine"`
-	Agent    Agent   `toml:"agent"`
-	GitHub   GitHub  `toml:"github"`
-	Push     Push    `toml:"push"`
-	Updater  Updater `toml:"updater"`
-	Repos    Repos   `toml:"repos"`
-	Sort     Sort    `toml:"sort"`
-	Backup   Backup  `toml:"backup"`
+	Language string        `toml:"language"`
+	Refine   Refine        `toml:"refine"`
+	Agent    Agent         `toml:"agent"`
+	GitHub   GitHub        `toml:"github"`
+	Push     Push          `toml:"push"`
+	Updater  Updater       `toml:"updater"`
+	Runner   RunnerOptions `toml:"runner"`
+	Repos    Repos         `toml:"repos"`
+	Sort     Sort          `toml:"sort"`
+	Backup   Backup        `toml:"backup"`
 }
 
 // Backup is the retention of database backups (backups/milepost-*.db and the
@@ -123,6 +124,14 @@ type Updater struct {
 	// key fails `milepost config check`, and with it every update.
 	RepoPath string `toml:"repo_path"`
 	Path     string `toml:"path"`
+}
+
+// RunnerOptions configures this machine as a runner. What it is registered with
+// is in runner.toml instead, which milepost writes itself.
+type RunnerOptions struct {
+	// AutoUpdate lets the runner replace its binary by the signed build of the
+	// commit its server runs (design: milepost-web-update, section 5).
+	AutoUpdate bool `toml:"auto_update"`
 }
 
 // UpdaterDir is where the server and the updater agent exchange requests and
@@ -229,6 +238,7 @@ func Default() Config {
 	return Config{
 		Listen: defaultListen, DataDir: defaultDataDir(), URL: defaultURL, BasePath: "/",
 		Updater: Updater{Label: DefaultLaunchdLabel},
+		Runner:  RunnerOptions{AutoUpdate: true},
 		Refine:  Refine{LightModel: model.DefaultLightModel, Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, AutoStartDelay: Duration(model.DefaultRefineAutoStartDelay), AutoStartLimit: model.DefaultRefineAutoStartLimit},
 		Push:    Push{Subject: "mailto:milepost@localhost"},
 		Agent:   Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(stateDir(), "worktrees"), AutoResume: true},
@@ -455,6 +465,13 @@ func loadInto(n *loadNotes, token bool) (Config, error) {
 	}
 	if v := os.Getenv("MILEPOST_AGENT_HOST_URL"); v != "" {
 		c.Agent.HostURL = v
+	}
+	if v := os.Getenv("MILEPOST_RUNNER_AUTO_UPDATE"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("MILEPOST_RUNNER_AUTO_UPDATE=%q: want 1, true, 0 or false", v)
+		}
+		c.Runner.AutoUpdate = b
 	}
 	if v := os.Getenv("MILEPOST_AGENT_AUTO_RESUME"); v != "" {
 		b, err := strconv.ParseBool(v)

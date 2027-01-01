@@ -341,10 +341,10 @@ On the runner machine:
 
 1. Install `git`, `gh` and `claude` or `codex`, sign in to them, and clone the
    repositories.
-2. Build and install milepost with `make install`. The commit does not have to be
-   the server's: a runner whose protocol is the same or one behind gets jobs. A
-   newer commit than the server's is not guaranteed to work, so update the
-   server first. The runner does not need the server token, so do not copy it there.
+2. Build and install milepost with `make install` from a clean checkout of `main`.
+   The commit does not have to be the server's: the runner moves to the server's
+   version by itself (see [Update](#update-a-runner)). It does not need the server
+   token, so do not copy it there.
 3. In the web UI open Preferences, "Runners", press "Add runner" and run the
    register command it shows. It asks for the code:
 
@@ -372,14 +372,34 @@ The agent starts at login and again when it exits. It writes to
 as described in [Agent sessions](#agent-sessions). While the Mac sleeps the runner
 is offline and its work waits. milepost does not keep the Mac awake.
 
-To update a runner, pull, run `make install` and restart the agent:
+### Update a runner
+
+A runner follows the version of the server, newer or older. After the server was
+updated it downloads the signed build of the same commit, checks it, lets its
+running jobs end, replaces its binary and exits, and launchd starts the new one.
+Agent sessions go on, because each has a process of its own. A machine that was off
+or asleep does this when it is back. Preferences, "Runners" shows where each one is.
+
+When the new version does not start, or the server refuses it, the runner puts the
+previous binary back and goes on with it. The row then says why, and the runner does
+not try that commit again until you press "Retry" or the server gets another version.
+
+- `milepost runner run` started directly in a terminal does not come back after an
+  update. It exits, and the next start runs the new version. The restart is the work
+  of launchd, which starts the agent again whenever it exits.
+- A runner does not update when it is a local build (changed files, or a build
+  without a commit), when its user cannot write to the folder of the binary, when
+  `auto_update = false` is set under `[runner]` in its `config.toml`, or when the
+  server is a local build itself. The row names the reason.
+- The first version that can do this has to be installed by hand once on each runner.
+
+To update a runner by hand, pull, run `make install` and restart the agent:
 
 ```sh
 launchctl kickstart -k gui/$(id -u)/com.ksoichiro.milepost-runner
 ```
 
-Agent sessions go on during the restart, because each has a process of its own.
-"Server update" in the web UI updates the server only.
+### Stop using a runner
 
 To stop using the machine, press "Revoke" in Preferences and unload the agent.
 Without the second step launchd keeps starting a runner that the server refuses:
@@ -508,10 +528,9 @@ between the backup and the stop is lost in that case.
 If the server is down, the backup cannot be taken. `make deploy-vps-nobackup` does the
 same without it. A failed update then puts back only the binary.
 
-Afterwards, whichever way you used, update each runner
-([Runner on another machine](#runner-on-another-machine)): `make install` and a
-restart of its agent. This is not urgent. A runner keeps working as long as its
-protocol is at most one behind the server's, and only new features may be
+Afterwards, whichever way you used, the runners follow by themselves
+([Update a runner](#update-a-runner)). One that does not update keeps working as long
+as its protocol is at most one behind the server's, and only new features may be
 missing. Further behind, it gets no more jobs until you update it.
 
 `make deploy` is for a server on the same Mac. When `url` (or `MILEPOST_URL`) points to
@@ -1038,7 +1057,8 @@ new one:
 
 2. Add its public key to `publicKeys` **next to** the old one and merge. Do this
    right away, because publishing fails until the source knows the key.
-3. Update the server and every runner to that commit or a newer one.
+3. Update the server to that commit or a newer one and wait until every runner
+   shows "Same as the server" in Preferences.
 4. Delete the old secret (`gh secret delete BUILDS_SIGNING_KEY --env builds`) and
    remove its public key from the source. The new key stays where it is, and the
    next change uses the other secret.

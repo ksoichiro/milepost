@@ -51,6 +51,10 @@ beforeEach(() => {
       await record(request);
       return HttpResponse.json(enrollment(String(params.name)));
     }),
+    http.post("*/api/v1/runners/:name/retry-update", async ({ request, params }) => {
+      await record(request);
+      return HttpResponse.json(list.find((entry) => entry.name === params.name));
+    }),
     http.post("*/api/v1/runners/:name/revoke", async ({ request, params }) => {
       await record(request);
       list = list.filter((entry) => entry.name !== params.name);
@@ -183,6 +187,38 @@ test("disableAndRevokeActOnTheNamedRunner", async () => {
   await user.click(within(dialog).getByRole("button", { name: "Revoke" }));
   await waitFor(() => expect(screen.queryByRole("listitem", { name: "studio" })).toBeNull());
   expect(calls.at(-1)?.path).toBe("POST /runners/studio/revoke");
+});
+
+const commit = "0123456789abcdef0123456789abcdef01234567";
+
+test("aRunnerThatUpdatesShowsItsCommitAndTheJobsItWaitsFor", async () => {
+  list = [runner("local"), runner("studio", { update: { state: "draining", commit } })];
+  jobs.running = [
+    runnerJob("j1", { state: "running", runner: "studio" }),
+    runnerJob("j2", { state: "running", runner: "studio" }),
+    runnerJob("j3", { state: "running", runner: "local" }),
+  ];
+  renderApp("/preferences");
+  const studio = await row("studio");
+  expect(await within(studio).findByText("Updating: waiting for 2 jobs")).toBeInTheDocument();
+  expect(within(studio).getByText("0123456789ab")).toHaveAttribute("title", commit);
+  expect(within(studio).getAllByRole("button", { name: /^Cancel/ })).toHaveLength(2);
+  expect(within(studio).queryByRole("button", { name: /^Retry/ })).toBeNull();
+  expect(within(await row("This server")).queryByText(/Updating|Same as/)).toBeNull();
+});
+
+test("aFailedUpdateSaysWhyAndCanBeRetried", async () => {
+  const user = userEvent.setup();
+  list = [
+    runner("local"),
+    runner("studio", { update: { state: "failed", commit, message: "did not start" } }),
+  ];
+  renderApp("/preferences");
+  const studio = await row("studio");
+  expect(studio).toHaveTextContent("Update failed: did not start. Still on the old version");
+  await user.click(within(studio).getByRole("button", { name: "Retry the update of studio" }));
+  expect(await within(studio).findByRole("status")).toHaveTextContent("Retry requested");
+  expect(calls.at(-1)?.path).toBe("POST /runners/studio/retry-update");
 });
 
 test("sessionsLinkToTheirAgentTabAndJobsCanBeCanceled", async () => {

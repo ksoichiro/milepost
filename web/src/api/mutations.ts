@@ -1063,6 +1063,16 @@ export function useSetRunnerEnabled() {
   );
 }
 
+export function useRetryRunnerUpdate() {
+  return useReportedMutation(
+    async (name: string) =>
+      expectData(
+        await api.POST("/api/v1/runners/{name}/retry-update", { params: { path: { name } } }),
+      ),
+    settleRunners,
+  );
+}
+
 // 0 removes the limit.
 export function useSetRunnerLimit() {
   const qc = useQueryClient();

@@ -20,6 +20,11 @@ type addRunnerInput struct{ Body model.CreateRunnerInput }
 type runnerNameInput struct {
 	Name string `path:"name" doc:"Runner name"`
 }
+type retryRunnerUpdateInput struct {
+	Actor string `header:"X-Milepost-Actor" doc:"Who is asking; an agent actor is refused"`
+	Agent string `header:"X-Milepost-Agent" doc:"Set by agent sessions; any value is refused"`
+	Name  string `path:"name" doc:"Runner name"`
+}
 type updateRunnerInput struct {
 	Name string `path:"name" doc:"Runner name"`
 	Body model.UpdateRunnerInput
@@ -104,6 +109,19 @@ func (s *server) registerRunners(api huma.API) {
 			if err == nil && s.agent != nil {
 				s.agent.NotifyAll()
 			}
+			return &runnerOutput{Body: out}, mapErr(err)
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "retry-runner-update", Method: http.MethodPost,
+		Path: "/api/v1/runners/{name}/retry-update", Summary: "Let a runner try its failed update again",
+		Description: "The runner learns it from its next heartbeat. 409 when its last update did not fail.", Tags: tags},
+		func(ctx context.Context, in *retryRunnerUpdateInput) (*runnerOutput, error) {
+			// It replaces a program on another machine, so it takes a person, like
+			// the update of the server.
+			if !isHumanActor(actorFrom(in.Actor), in.Agent) {
+				return nil, huma.Error403Forbidden("only a person in the web UI may retry an update")
+			}
+			out, err := s.st.RetryRunnerUpdate(ctx, in.Name)
 			return &runnerOutput{Body: out}, mapErr(err)
 		})
 

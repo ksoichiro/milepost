@@ -35,6 +35,35 @@ export function runnerStatusText(
   return statusLabels[runner.status];
 }
 
+// How the runner follows the version of the server. Undefined when it says
+// nothing about it, as an older runner and this server do. While a runner is
+// offline its last report is old, so only what stays true is shown.
+export function updateText(runner: Pick<Runner, "online" | "update">, jobs: number) {
+  const { update, online } = runner;
+  if (update === undefined) return undefined;
+  const why = update.message === undefined ? "" : `: ${update.message}`;
+  if (update.state === "failed") return `Update failed${why}. Still on the old version`;
+  if (update.state === "off") return `Not updating${why}`;
+  if (!online) return undefined;
+  switch (update.state) {
+    case "current":
+      return "Same as the server";
+    case "downloading":
+      return "Updating: downloading";
+    case "waiting_for_build":
+      return "Waiting for the build";
+    case "draining":
+      return jobs === 0
+        ? "Updating: waiting for jobs to end"
+        : `Updating: waiting for ${jobs} ${jobs === 1 ? "job" : "jobs"}`;
+    case "restarting":
+      return "Updating: restarting";
+    default:
+      // A runner can be newer than this page.
+      return update.state;
+  }
+}
+
 // Why nothing happens yet, as a sentence. The reason comes from the server
 // without a period.
 export function waitReason(wait: RunnerWait, now: Date = new Date()): string {

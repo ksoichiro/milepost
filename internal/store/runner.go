@@ -139,16 +139,17 @@ func newRunnerSecret(prefix string) string {
 // runnerRow is a runner with the columns that never leave the store.
 type runnerRow struct {
 	model.Runner
-	instanceID string
+	instanceID  string
+	updateRetry int
 }
 
-const runnerCols = `id, name, enabled, protocol, version, os, arch, instance_id, capabilities, previews, last_seen_at, created_at, revoked_at, max_sessions, load`
+const runnerCols = `id, name, enabled, protocol, version, os, arch, instance_id, capabilities, previews, last_seen_at, created_at, revoked_at, max_sessions, load, update_report, update_retry`
 
 func scanRunner(r rowScanner) (*runnerRow, error) {
 	var v runnerRow
-	var caps, previews, created, load string
+	var caps, previews, created, load, update string
 	var seen, revoked sql.NullString
-	if err := r.Scan(&v.ID, &v.Name, &v.Enabled, &v.Protocol, &v.Version, &v.OS, &v.Arch, &v.instanceID, &caps, &previews, &seen, &created, &revoked, &v.MaxSessions, &load); err != nil {
+	if err := r.Scan(&v.ID, &v.Name, &v.Enabled, &v.Protocol, &v.Version, &v.OS, &v.Arch, &v.instanceID, &caps, &previews, &seen, &created, &revoked, &v.MaxSessions, &load, &update, &v.updateRetry); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(caps), &v.Capabilities); err != nil {
@@ -160,6 +161,11 @@ func scanRunner(r rowScanner) (*runnerRow, error) {
 	if load != "" {
 		if err := json.Unmarshal([]byte(load), &v.Load); err != nil {
 			return nil, fmt.Errorf("runner %s load: %w", v.Name, err)
+		}
+	}
+	if update != "" {
+		if err := json.Unmarshal([]byte(update), &v.Update); err != nil {
+			return nil, fmt.Errorf("runner %s update: %w", v.Name, err)
 		}
 	}
 	var err error
@@ -392,6 +398,33 @@ func (s *Store) UpdateRunner(ctx context.Context, name string, in model.UpdateRu
 				return fmt.Errorf("%w: a runner named %s already exists", ErrConflict, r.Name)
 			}
 			return fmt.Errorf("update runner: %w", err)
+		}
+		working, err := workingByRunnerTx(tx)
+		if err != nil {
+			return err
+		}
+		r.WorkingSessions = working[r.ID]
+		s.fillStatus(r)
+		out = &r.Runner
+		return nil
+	})
+	return out, err
+}
+
+// RetryRunnerUpdate tells a runner to try its failed update again. It learns it
+// from the answer to its next heartbeat.
+func (s *Store) RetryRunnerUpdate(ctx context.Context, name string) (*model.Runner, error) {
+	var out *model.Runner
+	err := s.withRunnerTx(ctx, func(tx *sql.Tx) error {
+		r, err := s.runnerByNameTx(tx, name)
+		if err != nil {
+			return err
+		}
+		if r.Update == nil || r.Update.State != model.RunnerUpdateFailed {
+			return fmt.Errorf("%w: the last update of %s did not fail", ErrConflict, r.Name)
+		}
+		if _, err := tx.Exec(`UPDATE runners SET update_retry = update_retry + 1 WHERE id = ?`, r.ID); err != nil {
+			return fmt.Errorf("retry update: %w", err)
 		}
 		working, err := workingByRunnerTx(tx)
 		if err != nil {

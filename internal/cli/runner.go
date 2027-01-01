@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -25,13 +26,15 @@ import (
 	"github.com/ksoichiro/milepost/internal/refine"
 	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/runner/ops"
+	"github.com/ksoichiro/milepost/internal/runner/selfupdate"
 	"github.com/ksoichiro/milepost/internal/runner/worker"
+	"github.com/ksoichiro/milepost/internal/updater"
 	"github.com/ksoichiro/milepost/internal/usageprobe"
 )
 
 func newRunnerCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "runner", Short: "Run work for a server on another machine, and manage such machines"}
-	cmd.AddCommand(newRunnerListCmd(a), newRunnerAddCmd(a), newRunnerRevokeCmd(a), newRunnerDefaultCmd(a), newRunnerJobsCmd(a), newRunnerCancelCmd(a), newRunnerRegisterCmd(), newRunnerRunCmd())
+	cmd.AddCommand(newRunnerListCmd(a), newRunnerAddCmd(a), newRunnerRevokeCmd(a), newRunnerDefaultCmd(a), newRunnerJobsCmd(a), newRunnerCancelCmd(a), newRunnerRegisterCmd(), newRunnerRunCmd(), newRunnerCheckCmd())
 	return cmd
 }
 
@@ -298,6 +301,15 @@ func newRunnerRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// Before anything that could fail in a new version: what fails below counts
+			// against it.
+			up, err := newSelfUpdater(cfg)
+			if err != nil {
+				return err
+			}
+			if up.Start() {
+				return nil
+			}
 			c, stop := notifyContext(ctx(cmd), syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
 			login := serverLoginEnv(cfg)
@@ -311,12 +323,83 @@ func newRunnerRunCmd() *cobra.Command {
 			err = worker.New(worker.Options{
 				API:      worker.Remote{Client: client.NewRunner(r.URL, r.Token)},
 				Exec:     exec,
-				StateDir: filepath.Join(cfg.DataDir, "runner"),
+				StateDir: runnerStateDir(cfg),
 				Version:  Version, MaxAI: r.MaxAI, MaxOps: r.MaxOps,
+				Updater: up,
 			}).Run(c)
+			if errors.Is(err, worker.ErrRunning) {
+				// A second start by hand says nothing about a version on trial.
+				up.Unreachable()
+			}
 			if errors.Is(err, worker.ErrRevoked) {
 				return fmt.Errorf("%w, register this machine again with `milepost runner register`", err)
 			}
+			return err
+		},
+	}
+}
+
+func runnerStateDir(cfg config.Config) string { return filepath.Join(cfg.DataDir, "runner") }
+
+// newSelfUpdater lets this process follow the version of the server.
+func newSelfUpdater(cfg config.Config) (*selfupdate.Updater, error) {
+	binary, err := os.Executable()
+	if err == nil {
+		// The swap has to replace the file, not a link to it.
+		binary, err = filepath.EvalSymlinks(binary)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find this binary: %w", err)
+	}
+	return selfupdate.New(selfupdate.Config{
+		Dir: runnerStateDir(cfg), Binary: binary, Commit: cleanCommit(), Enabled: cfg.Runner.AutoUpdate,
+		Source: updater.PublishedBuilds(), Platform: goruntime.GOOS + "-" + goruntime.GOARCH,
+	}), nil
+}
+
+// exitError ends the process with a code of its own.
+type exitError struct {
+	error
+	code int
+}
+
+func (e exitError) Unwrap() error { return e.error }
+
+// ExitCode is the exit code for an error of Execute.
+func ExitCode(err error) int {
+	var e exitError
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &e):
+		return e.code
+	}
+	return 1
+}
+
+func newRunnerCheckCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "check",
+		Short: "Check that this binary can run as the runner of this machine",
+		Long: "Read the configuration and the registration of this machine and ask the server\n" +
+			"for its health. Nothing is changed. A runner that updates itself runs this with\n" +
+			"the new version first. The exit code is 3 when only the server did not answer.",
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{noClientAnnotation: "true"},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if _, err := config.LoadWithoutToken(); err != nil {
+				return err
+			}
+			r, err := config.LoadRunner()
+			if err != nil {
+				return err
+			}
+			c, cancel := context.WithTimeout(ctx(cmd), 20*time.Second)
+			defer cancel()
+			if _, err := client.New(r.URL, "", "").Health(c); err != nil {
+				return exitError{fmt.Errorf("ask the server for its health: %w", err), selfupdate.ExitUnreachable}
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "milepost %s can run as %s for %s\n", Version, r.Name, r.URL)
 			return err
 		},
 	}

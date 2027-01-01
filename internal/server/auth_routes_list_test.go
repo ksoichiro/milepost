@@ -141,6 +141,7 @@ var ownerRoutes = map[string]bool{
 	"POST /api/v1/runners/{}/code":                         true,
 	"POST /api/v1/runners/{}/probes":                       true,
 	"POST /api/v1/runners/{}/revoke":                       true,
+	"POST /api/v1/runners/{}/retry-update":                 true,
 	"POST /api/v1/saved-filters":                           true,
 	"POST /api/v1/statuses/{}/move":                        true,
 	"POST /api/v1/task-types/{}/move":                      true,

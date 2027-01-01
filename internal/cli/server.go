@@ -280,6 +280,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	go schedule.New(st, time.Now).Run(sigCtx, time.Minute)
 	opts := server.Options{
 		Version:   Version,
+		Commit:    cleanCommit(),
 		Token:     cfg.Token,
 		BackupDir: filepath.Join(cfg.DataDir, "backups"),
 		PruneBackups: func() error {

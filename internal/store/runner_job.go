@@ -498,11 +498,15 @@ func acceptedPreviews(in []model.RunnerPreview) []model.RunnerPreview {
 	return out
 }
 
+// maxUpdateMessage bounds the reason a runner gives. A longer one is cut and not
+// refused, which would look like a broken update to the runner.
+const maxUpdateMessage = 1000
+
 // HeartbeatRunner records that a runner is alive and extends the leases of the
 // jobs it still holds.
 func (s *Store) HeartbeatRunner(ctx context.Context, runnerID string, in model.RunnerHeartbeat) (*model.RunnerHeartbeatReply, error) {
 	out := &model.RunnerHeartbeatReply{Lost: []string{}, Canceled: []string{}, Supported: model.RunnerProtocolSupported(in.Protocol),
-		ServerProtocol: model.RunnerProtocol, LeaseMS: s.runnerLease().Milliseconds(), HeartbeatMS: s.runnerHeartbeat().Milliseconds(), AcceptsLoad: true}
+		ServerProtocol: model.RunnerProtocol, LeaseMS: s.runnerLease().Milliseconds(), HeartbeatMS: s.runnerHeartbeat().Milliseconds(), AcceptsLoad: true, AcceptsUpdate: true}
 	caps, err := json.Marshal(in.Capabilities)
 	if err != nil {
 		return nil, err
@@ -518,6 +522,16 @@ func (s *Store) HeartbeatRunner(ctx context.Context, runnerID string, in model.R
 			return nil, err
 		}
 		load = string(raw)
+	}
+	update := ""
+	if in.Update != nil {
+		u := *in.Update
+		u.Message = u.Message[:min(len(u.Message), maxUpdateMessage)]
+		raw, err := json.Marshal(u)
+		if err != nil {
+			return nil, err
+		}
+		update = string(raw)
 	}
 	changed := false
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
@@ -545,9 +559,23 @@ func (s *Store) HeartbeatRunner(ctx context.Context, runnerID string, in model.R
 			return err
 		}
 		changed = changed || string(was) != string(caps) || r.Protocol != in.Protocol
+		if in.Update == nil && !in.Starting {
+			// It has not yet heard again that this server takes the field. A new
+			// process is another matter, since it ends a restart.
+			raw, err := json.Marshal(r.Update)
+			if err != nil {
+				return err
+			}
+			if r.Update != nil {
+				update = string(raw)
+			}
+		} else {
+			changed = changed || r.Update.TakesNoJobs() != in.Update.TakesNoJobs()
+		}
+		out.Retry = r.updateRetry
 		now := s.runnerNow()
-		if _, err := tx.Exec(`UPDATE runners SET instance_id = ?, protocol = ?, version = ?, os = ?, arch = ?, capabilities = ?, previews = ?, last_seen_at = ?, load = ? WHERE id = ?`,
-			in.InstanceID, in.Protocol, in.Version, in.OS, in.Arch, string(caps), string(previews), formatTime(now), load, r.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE runners SET instance_id = ?, protocol = ?, version = ?, os = ?, arch = ?, capabilities = ?, previews = ?, last_seen_at = ?, load = ?, update_report = ? WHERE id = ?`,
+			in.InstanceID, in.Protocol, in.Version, in.OS, in.Arch, string(caps), string(previews), formatTime(now), load, update, r.ID); err != nil {
 			return fmt.Errorf("record heartbeat: %w", err)
 		}
 		if err := countMissedHostsTx(tx, r.ID, in.Sessions); err != nil {
@@ -606,16 +634,29 @@ func (j *runnerJobRow) heldBy(runnerID, token string) bool {
 		subtle.ConstantTimeCompare([]byte(j.claimHash), []byte(hashSecret(token))) == 1
 }
 
+// updatingClaimWait is how long a claim of a runner that already updates stays
+// open. The update waits for it.
+const updatingClaimWait = time.Second
+
 // WaitRunnerJobs is ClaimRunnerJobs that waits up to wait for an answer that
-// is not empty.
+// is not empty. A claim for jobs also ends when its runner begins to update: the
+// update waits for the claims that could still bring one.
 func (s *Store) WaitRunnerJobs(ctx context.Context, runnerID string, in model.RunnerClaimRequest, wait time.Duration) (*model.RunnerClaimReply, error) {
 	timeout := time.NewTimer(wait)
 	defer timeout.Stop()
-	for {
+	for first := true; ; first = false {
 		wake := s.runnerWake()
-		out, err := s.ClaimRunnerJobs(ctx, runnerID, in)
+		out, updating, err := s.claimRunnerJobs(ctx, runnerID, in)
 		if err != nil || len(out.Jobs) > 0 || len(out.Canceled) > 0 {
 			return out, err
+		}
+		if updating && in.Slots > 0 {
+			if !first {
+				return out, nil
+			}
+			// It was sent just before the update began. Not answered at once, or a
+			// runner that asks on without knowing better would do so in a tight loop.
+			timeout.Reset(min(wait, updatingClaimWait))
 		}
 		select {
 		case <-ctx.Done():
@@ -630,8 +671,15 @@ func (s *Store) WaitRunnerJobs(ctx context.Context, runnerID string, in model.Ru
 // ClaimRunnerJobs gives a runner the oldest waiting jobs it may run, up to its
 // free slots, and names the jobs it has to stop.
 func (s *Store) ClaimRunnerJobs(ctx context.Context, runnerID string, in model.RunnerClaimRequest) (*model.RunnerClaimReply, error) {
-	out := &model.RunnerClaimReply{Jobs: []model.RunnerClaimedJob{}, Canceled: []string{}}
-	err := s.withTx(ctx, func(tx *sql.Tx) error {
+	out, _, err := s.claimRunnerJobs(ctx, runnerID, in)
+	return out, err
+}
+
+// claimRunnerJobs also returns whether the runner gets no jobs because it
+// updates itself.
+func (s *Store) claimRunnerJobs(ctx context.Context, runnerID string, in model.RunnerClaimRequest) (out *model.RunnerClaimReply, updating bool, err error) {
+	out = &model.RunnerClaimReply{Jobs: []model.RunnerClaimedJob{}, Canceled: []string{}}
+	err = s.withTx(ctx, func(tx *sql.Tx) error {
 		if err := ctx.Err(); err != nil {
 			// The runner has gone: a claim now would only lose the job.
 			return err
@@ -653,7 +701,8 @@ func (s *Store) ClaimRunnerJobs(ctx context.Context, runnerID string, in model.R
 				out.Canceled = append(out.Canceled, id)
 			}
 		}
-		if in.Slots <= 0 || !canTake(r, "") {
+		updating = r.Update.TakesNoJobs()
+		if in.Slots <= 0 || updating || !canTake(r, "") {
 			return nil
 		}
 		waiting, err := queryAll(tx, `SELECT `+runnerJobCols+` FROM runner_jobs WHERE state = 'waiting' AND class = ? ORDER BY created_at, id`, scanRunnerJobRow, in.Class)
@@ -704,13 +753,13 @@ func (s *Store) ClaimRunnerJobs(ctx context.Context, runnerID string, in model.R
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if len(out.Jobs) > 0 {
 		// Those who wait for a job's end also want to know that it has begun.
 		s.wakeRunners()
 	}
-	return out, nil
+	return out, updating, nil
 }
 
 // jobListTx returns the runners j may use, in order. The project of a
