@@ -5,6 +5,8 @@ import (
 	"runtime/debug"
 
 	"github.com/spf13/cobra"
+
+	"github.com/ksoichiro/milepost/internal/model"
 )
 
 // Version is overridden at build time via -ldflags. Builds without it fall
@@ -12,9 +14,49 @@ import (
 // tells which commit is running.
 var Version = "dev"
 
+// Commit and Tree are set at build time next to Version. Commit is the full
+// commit, and Tree is "clean" only when the build had no local changes: such a
+// build is the same as any other one of its commit, every other build is a
+// local one. Go's own stamp is only the fallback, because it was missing in
+// builds from a worktree.
+var (
+	Commit = ""
+	Tree   = ""
+)
+
+const treeClean = "clean"
+
 func init() {
 	info, _ := debug.ReadBuildInfo()
 	Version = resolveVersion(Version, info)
+	Commit, Tree = resolveCommit(Commit, Tree, info)
+}
+
+func resolveCommit(commit, tree string, info *debug.BuildInfo) (string, string) {
+	if commit != "" || info == nil {
+		return commit, tree
+	}
+	tree = ""
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			commit = s.Value
+		case "vcs.modified":
+			if s.Value == "false" {
+				tree = treeClean
+			}
+		}
+	}
+	return commit, tree
+}
+
+// buildInfo is what `milepost version --json` prints. The publish job reads it
+// from the binary it signs (internal/cmd/publish).
+type buildInfo struct {
+	Version  string `json:"version"`
+	Commit   string `json:"commit"`
+	Clean    bool   `json:"clean"`
+	Protocol int    `json:"protocol"`
 }
 
 func resolveVersion(ldflags string, info *debug.BuildInfo) string {
@@ -53,6 +95,12 @@ func newVersionCmd() *cobra.Command {
 		// (token_command may fail where the keychain is unavailable).
 		Annotations: map[string]string{noClientAnnotation: "true"},
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
+				return printJSON(cmd.OutOrStdout(), buildInfo{
+					Version: Version, Commit: Commit, Clean: Commit != "" && Tree == treeClean,
+					Protocol: model.RunnerProtocol,
+				})
+			}
 			_, err := fmt.Fprintf(cmd.OutOrStdout(), "milepost %s\n", Version)
 			return err
 		},

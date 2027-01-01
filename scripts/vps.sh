@@ -80,7 +80,7 @@ load_test() {
 	return "$status"
 }
 
-: "${VERSION:=$(git describe --tags --always --dirty)}"
+: "${VERSION:=$(git describe --tags --match 'v*' --always --dirty)}"
 
 case $action in
 install)
