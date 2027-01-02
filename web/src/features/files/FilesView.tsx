@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentChange } from "../../api/types";
 import { DialogContent } from "../../components/DialogContent";
 import { ToolbarAction } from "../../components/ToolbarAction";
+import { CommentsButton } from "./CommentsPanel";
 import { totals } from "./changeText";
 import { useDiffLayout } from "./diffLayout";
 import { FileCard } from "./FileCard";
@@ -11,12 +12,18 @@ import { FileTree } from "./FileTree";
 import { buildTree, readingOrder } from "./tree";
 import styles from "./FilesView.module.css";
 import { collapseReason } from "./initiallyCollapsed";
+import { useLineComments, type CommentAnchor } from "./lineComments";
 import { LineCounts } from "./LineCounts";
 import { usePinnedScroll } from "./usePinnedScroll";
 import { useViewed } from "./viewed";
 
 function findCard(cards: Element | null, path: string): Element | undefined {
   return [...(cards?.children ?? [])].find((card) => card.getAttribute("aria-label") === path);
+}
+
+function findComment(card: Element | undefined, { side, line }: CommentAnchor) {
+  const row = card?.querySelector(`[data-line="${side}:${line}"]`)?.closest('[role="row"]');
+  return row?.nextElementSibling?.querySelector("[data-comment]") ?? undefined;
 }
 
 // The changed files of a session: a tree to pick from and every diff below
@@ -46,6 +53,8 @@ export function FilesView({
   const [openByHand, setOpenByHand] = useState<Record<string, boolean>>(
     file === undefined ? {} : { [file]: true },
   );
+  const [rendered, setRendered] = useState<Record<string, boolean>>({});
+  const hasComments = useLineComments(sessionId).length > 0;
   const [treeOpen, setTreeOpen] = useState(false);
   const files = useMemo(() => readingOrder(buildTree(changes)), [changes]);
   const other = file !== undefined && !changes.some((c) => c.path === file) ? file : undefined;
@@ -55,10 +64,16 @@ export function FilesView({
   const cards = useRef<HTMLDivElement>(null);
   const scrollTo = usePinnedScroll(cards);
   // A new object for each pick, so picking the same file again scrolls again.
-  const [target, setTarget] = useState(file === undefined ? undefined : { path: file });
+  const [target, setTarget] = useState<{ path: string; comment?: CommentAnchor } | undefined>(
+    file === undefined ? undefined : { path: file },
+  );
   useEffect(() => {
-    const card = target && findCard(cards.current, target.path);
-    if (card) scrollTo(card);
+    if (target === undefined) return;
+    // The comment appears once its file is loaded. Until then it is the card.
+    scrollTo(() => {
+      const card = findCard(cards.current, target.path);
+      return (target.comment && findComment(card, target.comment)) ?? card;
+    });
   }, [target, scrollTo]);
 
   function setOpen(path: string, open: boolean) {
@@ -69,6 +84,14 @@ export function FilesView({
     setTreeOpen(false);
     setOpen(path, true);
     setTarget({ path });
+    onSelect(path);
+  }
+
+  function showComment(comment: CommentAnchor) {
+    const { path } = comment;
+    setRendered((prev) => ({ ...prev, [path]: false }));
+    setOpen(path, true);
+    setTarget({ path, comment });
     onSelect(path);
   }
 
@@ -100,8 +123,10 @@ export function FilesView({
         open={openByHand[path] ?? (!viewed && reason === null)}
         closedReason={reason}
         viewed={viewed}
+        rendered={rendered[path] ?? false}
         onOpenChange={(open) => setOpen(path, open)}
         onViewedChange={(next) => change && markViewed(change, next)}
+        onRenderedChange={(next) => setRendered((prev) => ({ ...prev, [path]: next }))}
       />
     );
   };
@@ -140,6 +165,12 @@ export function FilesView({
             {viewedCount}/{files.length} viewed
           </span>
         </span>
+        <CommentsButton
+          sessionId={sessionId}
+          paths={files.map((change) => change.path)}
+          className={styles.comments}
+          onShow={showComment}
+        />
         <span className={styles.switch} role="group" aria-label="Diff layout">
           <button
             type="button"
@@ -168,6 +199,9 @@ export function FilesView({
           </button>
         </ToolbarAction>
       </div>
+      {files.length > 0 && !hasComments && (
+        <p className={styles.hint}>Press a line number to write a comment for the agent.</p>
+      )}
       <div className={styles.columns} data-tree-beside={treeBeside || undefined}>
         {treeBeside && files.length > 0 && <div className={styles.side}>{tree}</div>}
         <div ref={cards} className={styles.cards}>

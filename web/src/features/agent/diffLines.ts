@@ -64,6 +64,22 @@ export function numberRows(rows: DiffRow[]): NumberedRow[] {
   }));
 }
 
+// One line of a changed file. A deleted line is counted in the old file, every
+// other line in the new one.
+export type LineRef = { side: "old" | "new"; line: number; text: string };
+
+export function lineRef(row: NumberedRow): LineRef {
+  return row.new === null
+    ? { side: "old", line: row.old ?? 0, text: row.text }
+    : { side: "new", line: row.new, text: row.text };
+}
+
+// The text is part of it: a line that changed is another line, even when its
+// number is the same.
+export function lineId({ side, line, text }: LineRef): string {
+  return `${side}:${line}:${text}`;
+}
+
 // Rows [from, to), shown or folded away.
 export type Segment = { folded: boolean; from: number; to: number };
 

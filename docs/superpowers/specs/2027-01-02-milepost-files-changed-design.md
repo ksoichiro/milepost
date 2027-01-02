@@ -30,7 +30,14 @@ change (section 7).
 - **The File tab stays** for paths in the conversation, which may name files
   that did not change. Old `?tab=file&file=<path>&session=<id>` links open it as
   before. It draws the file with the same component and links to the screen.
-- Comments on a line that go to the agent are not part of this.
+- **Comments go to the agent as one message.** The owner chose this over one
+  message per comment: each message starts a turn, and the agent should see all
+  of them before it changes anything.
+- **One comment is about one line**, not a range. The owner chose this too.
+- **The editor opens right below its line**, in both layouts and on a phone.
+- **Comments not sent yet are kept in the browser**, per session, with the text
+  of their line. They are not moved when the file changes: a comment whose
+  line is gone stands above the changes of its file and keeps its quote.
 - A session whose worktree is gone shows nothing, as before.
 
 ## 3. How the owner uses it
@@ -58,16 +65,28 @@ what it changed before merging or answering.
 6. Tick "Viewed" on a file that is done: it collapses and the counter at the
    top moves. If the agent changes the file later, the tick goes away. The arrow
    next to the path collapses a file without marking it.
-7. "Refresh" reads the list again. It is also read again when the window gets
+7. To tell the agent something about a line, press its number. An editor opens
+   below the line. "Add comment" (Cmd/Ctrl+Enter) keeps the comment in this
+   browser and sends nothing. It can be edited and deleted there. Added,
+   deleted and unchanged lines all work, in Unified and in Split.
+8. "Comments" with their number appears at the top once there is one. It lists
+   them in reading order with the line each is about. Pressing the place goes to
+   it. "Send to agent" sends all of them as one message, including text in an
+   editor that is still open. The comments then go away here, and the message is
+   in the conversation of the Agent tab. When sending fails the reason shows
+   there, the comments stay, and the same button tries again.
+9. "Refresh" reads the list again. It is also read again when the window gets
    the focus back.
-8. When done, "Back to Agent" returns to the session to answer or merge.
+10. When done, "Back to Agent" returns to the session to answer or merge.
 
 Large files (more than 500 changed lines), lock files and deleted files start
 collapsed and say why. Opening one loads it.
 
 A link may name a file that did not change. It is then shown whole, above the
 changed files. A finished session has no worktree any more: the screen says so
-and points to the pull request.
+and points to the pull request. Comments that were not sent are listed there,
+and "Continue with the comments" sends them, which continues the session as a
+message in the Agent tab does.
 
 ## 4. Server
 
@@ -132,9 +151,32 @@ FilesScreen        header, way back, source of the list
   added lines for split.
 - `viewed.ts` keeps path and digest per session in `localStorage`, for the 50
   sessions touched last.
+- `lineComments.ts` keeps the comments per session in `localStorage`, text in an
+  open editor included, and writes the message. `useLineNotes` turns those of a
+  file into notes that `HunkView` draws below the lines. `HunkView` knows
+  nothing about comments, and the File tab passes none.
+- `CommentsPanel` lists and sends them through the existing
+  `POST /api/v1/agent-sessions/{sid}/messages`. Offline the button is disabled,
+  as in the Agent tab. A comment is removed when the server took the message and
+  its text is still what was sent. A reload before the answer leaves the
+  comments in place although the agent may have got them.
 - A card loads its file when it comes near the view, and the query key holds the
   digest, so a file is read again exactly when it changed.
 - The File tab uses `FileBody` too.
+
+The message names the file, the side and the line, and quotes the line:
+
+```
+Comments on lines of your changes. The line numbers and the quoted lines are from when each comment was written.
+
+internal/a.go, old line 11:
+> left side
+
+Why did this go away?
+```
+
+"old line" is a deleted line, counted in the file before the changes. "line" is
+every other line, counted in the file as it was when the comment was written.
 
 ## 6. Extending CodeView or a diff library
 
@@ -165,6 +207,7 @@ The URL of a file does not change, and links to `?file=` keep working.
 
 ## 8. Not covered
 
-Comments to the agent, the whole worktree (section 7), editing, changes within a
+Comments on a range of lines or on a whole file, answers of the agent next to
+the line, syncing comments between browsers, the whole worktree (section 7), editing, changes within a
 line, ignoring whitespace, sessions whose worktree is gone, syncing Viewed
 between browsers.

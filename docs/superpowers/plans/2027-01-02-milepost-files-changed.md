@@ -19,3 +19,14 @@ Spec: `docs/superpowers/specs/2027-01-02-milepost-files-changed-design.md`
 - [x] End to end: read, split, pick, mark as viewed, go back, on a desktop and a
   phone (`web/e2e/files-changed.spec.ts`)
 - [x] `docs/web-ui.md` and the spec of the file viewer
+
+## Comments on lines
+
+- [x] Web: comments per session in the browser and the message
+  (`lineComments.test.ts`)
+- [x] Web: notes below lines in `HunkView`, the editor, the list that sends
+  (`FilesComments.test.tsx`)
+- [x] Both placements of the editor as screenshots, below the line built first
+- [x] End to end: comment in both layouts, reload, send
+  (`web/e2e/files-changed.spec.ts`)
+- [x] `docs/web-ui.md`

@@ -83,6 +83,73 @@
   padding: 0 var(--space-4);
 }
 
+/* The numbers are the button, and it takes the padding around them too. */
+.gutter {
+  display: flex;
+  flex: none;
+  margin: 0 -1ch 0 calc(var(--space-4) * -1);
+}
+
+.pick {
+  position: relative;
+  display: flex;
+  gap: 1ch;
+  padding: 0 1ch 0 var(--space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+}
+
+.pick[data-noted] .num {
+  color: var(--accent);
+  font-weight: var(--weight-strong);
+}
+
+.pick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.pick::after {
+  position: absolute;
+  top: 0;
+  right: -1.5ch;
+  z-index: var(--z-raised);
+  width: 2.5ch;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--bg);
+  text-align: center;
+}
+
+/* A touch leaves the hover behind, so only a real pointer shows it. */
+@media (hover: hover) {
+  .line:hover .pick::after {
+    content: "+";
+  }
+}
+
+/* As wide as the visible part of the card, also where split scrolls sideways. */
+.note {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: 100cqw;
+  padding: var(--space-4);
+  border-block: 1px solid var(--border);
+  background: var(--bg-raised);
+  font-family: var(--font-sans);
+  white-space: normal;
+}
+
+.lost {
+  margin: 0 0 var(--space-3);
+  color: var(--warn);
+}
+
 .cell {
   flex: 1;
   display: flex;

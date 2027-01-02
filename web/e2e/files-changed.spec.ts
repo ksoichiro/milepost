@@ -129,3 +129,46 @@ test("files changed: on a phone a file is picked from the sheet", async ({
   );
   expect(overflow).toBe(0);
 });
+
+test("files changed: comments on lines go to the agent as one message", async ({
+  page,
+  request,
+}, testInfo) => {
+  const { task } = await startSessionWithChanges(
+    page,
+    request,
+    `files changed comments ${Date.now()}-${testInfo.retry}`,
+  );
+  await page.getByRole("button", { name: "Changes (3)" }).click(timeout);
+  await page.getByRole("link", { name: "View all changes" }).click();
+
+  const rules = page.getByRole("region", { name: "rules.txt", exact: true });
+  await rules.getByRole("button", { name: "Comment on old line 20" }).click();
+  await rules.getByRole("textbox", { name: "Comment on old line 20" }).fill("Why was it changed?");
+  await rules.getByRole("button", { name: "Add comment" }).click();
+
+  // Split on a phone scrolls sideways, and the editor stays in the visible part.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Split" }).click();
+  await rules.getByRole("button", { name: "Comment on line 21", exact: true }).click();
+  const field = rules.getByRole("textbox", { name: "Comment on line 21" });
+  await field.fill("Keep this one.");
+  const box = await field.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  await page.reload();
+  await expect(field).toHaveValue("Keep this one.");
+
+  await page.getByRole("button", { name: "Comments (2)" }).click();
+  const list = page.getByRole("dialog", { name: "Comments for the agent" });
+  await expect(list.getByText("Why was it changed?")).toBeVisible();
+  await list.getByRole("button", { name: "Send to agent" }).click();
+  await expect(list).toHaveCount(0, timeout);
+  await expect(page.getByRole("button", { name: /^Comments/ })).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Back to Agent" }).click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task}\\?.*tab=agent`));
+  const message = page.getByText("rules.txt, old line 20:").first();
+  await expect(message).toContainText("> Rule 20", timeout);
+  await expect(message).toContainText("rules.txt, line 21:");
+});

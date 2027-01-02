@@ -1,5 +1,4 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useState } from "react";
 import { useAgentFile } from "../../api/queries";
 import type { AgentChange } from "../../api/types";
 import type { DiffLayout } from "../agent/diffLines";
@@ -7,6 +6,7 @@ import { FileBody, type FileView } from "../agent/FileBody";
 import { isMarkdownPath } from "../agent/filePaths";
 import { useNearViewport } from "../agent/useNearViewport";
 import { statusText } from "./changeText";
+import { useLineNotes } from "./useLineNotes";
 import { LineCounts } from "./LineCounts";
 import styles from "./FilesView.module.css";
 
@@ -19,8 +19,10 @@ export function FileCard({
   open,
   closedReason,
   viewed,
+  rendered,
   onOpenChange,
   onViewedChange,
+  onRenderedChange,
 }: {
   sessionId: string;
   path: string;
@@ -29,10 +31,12 @@ export function FileCard({
   open: boolean;
   closedReason: string | null;
   viewed: boolean;
+  // Whether a Markdown file is shown as the document instead of its diff.
+  rendered: boolean;
   onOpenChange: (open: boolean) => void;
   onViewedChange: (viewed: boolean) => void;
+  onRenderedChange: (rendered: boolean) => void;
 }) {
-  const [rendered, setRendered] = useState(false);
   // A deleted document has no text to render, only the lines it had.
   const canRender = change !== undefined && change.status !== "D" && isMarkdownPath(path);
   const view: FileView =
@@ -71,10 +75,14 @@ export function FileCard({
         <span className={styles.cardActions}>
           {canRender && open && (
             <span className={styles.switch} role="group" aria-label={`View of ${path}`}>
-              <button type="button" aria-pressed={!rendered} onClick={() => setRendered(false)}>
+              <button
+                type="button"
+                aria-pressed={!rendered}
+                onClick={() => onRenderedChange(false)}
+              >
                 Diff
               </button>
-              <button type="button" aria-pressed={rendered} onClick={() => setRendered(true)}>
+              <button type="button" aria-pressed={rendered} onClick={() => onRenderedChange(true)}>
                 Rendered
               </button>
             </span>
@@ -129,6 +137,7 @@ function CardBody({
   padded: boolean;
 }) {
   const [ref, near] = useNearViewport();
+  const notes = useLineNotes(sessionId, path, ref);
   const file = useAgentFile(sessionId, path, { digest: change?.digest, enabled: near });
   // About the height the diff will have, so the scroll bar and the files below
   // do not jump much when it arrives.
@@ -140,7 +149,7 @@ function CardBody({
       data-padded={padded || file.data === undefined || file.data.kind !== "text" || undefined}
       style={file.isPending ? { minHeight: `${lines * 1.5}em` } : undefined}
     >
-      <FileBody file={file} path={path} view={view} />
+      <FileBody file={file} path={path} view={view} notes={notes} />
     </div>
   );
 }

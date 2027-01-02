@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { allAdded, parseDiff, plainRows, sides, type DiffLayout, type DiffRow } from "./diffLines";
-import { HunkView } from "./HunkView";
+import { HunkView, type LineNotes } from "./HunkView";
 import { languageFor } from "./highlight";
 import { LineText } from "./LineText";
 import { useHighlight } from "./useHighlight";
@@ -19,12 +19,14 @@ export function CodeView({
   change,
   diff,
   hunks,
+  notes,
 }: {
   path: string;
   content: string;
   change: string;
   diff: string;
   hunks?: DiffLayout;
+  notes?: LineNotes | undefined;
 }) {
   const changed = change === "?" || diff !== "";
   const rows = useMemo<DiffRow[]>(() => {
@@ -34,7 +36,7 @@ export function CodeView({
   }, [change, content, diff]);
   const html = useRowHtml(rows, languageFor(path));
   if (hunks !== undefined && changed) {
-    return <HunkView path={path} rows={rows} html={html} layout={hunks} />;
+    return <HunkView path={path} rows={rows} html={html} layout={hunks} notes={notes} />;
   }
 
   // Line numbers are those of the new file; a deleted line has none. The

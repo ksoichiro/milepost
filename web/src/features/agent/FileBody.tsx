@@ -5,6 +5,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { Markdown } from "../task-detail/Markdown";
 import { ImageThumb } from "./AgentImage";
 import { CodeView } from "./CodeView";
+import type { LineNotes } from "./HunkView";
 import { missingNewline, parseDiff, type DiffLayout } from "./diffLines";
 import styles from "./FileBody.module.css";
 
@@ -60,10 +61,13 @@ export function FileBody({
   file,
   path,
   view,
+  notes,
 }: {
   file: ReturnType<typeof useAgentFile>;
   path: string;
   view: FileView;
+  // What stands below single lines of a diff.
+  notes?: LineNotes | undefined;
 }) {
   if (file.isPending) return <Skeleton rows={4} />;
   // A failed re-read keeps what was read before.
@@ -89,7 +93,14 @@ export function FileBody({
   const noNewline = missingNewline(diff);
   return (
     <>
-      <CodeView path={path} content={content} change={change} diff={diff} hunks={view.layout} />
+      <CodeView
+        path={path}
+        content={content}
+        change={change}
+        diff={diff}
+        hunks={view.layout}
+        notes={notes}
+      />
       {noNewline !== null && (
         <p className={styles.note}>
           {noNewline === "old"

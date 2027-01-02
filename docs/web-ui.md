@@ -796,13 +796,23 @@ shows what is not committed yet.
 5. Tick "Viewed" when you are done with a file. It collapses and the counter at
    the top moves. The tick goes away when the agent changes the file again.
    Ticks are kept in this browser only.
-6. "Refresh" reads the changes again. "Back to Agent" returns to the session, to
+6. To tell the agent something about a line, press its line number and write
+   below it. "Add comment" (Cmd/Ctrl+Enter) keeps the comment in this browser
+   and sends nothing yet. You can comment on added, deleted and unchanged lines.
+7. When you have read everything, press "Comments" at the top, check the list
+   and press "Send to agent". All comments go as one message with the file, the
+   line and its text, and show up in the Agent tab. If sending fails, they stay
+   and you can send them again.
+8. "Refresh" reads the changes again. "Back to Agent" returns to the session, to
    answer or to merge.
 
 Lock files, deleted files and files with more than 500 changed lines start
 collapsed. Press the arrow next to the path to open one. The screen never
 changes the worktree. Once a session is finished its worktree is gone and there
-is nothing to show, so look at the pull request instead.
+is nothing to show, so look at the pull request instead. Comments you
+did not send are listed there, and "Continue with the comments" sends them and
+continues the session. If the agent changes a line you commented on, the
+comment moves above the changes of that file.
 
 A path in the conversation still opens that one file in the File tab.
 
