@@ -1,0 +1,21 @@
+# Plan: files changed view
+
+Spec: `docs/superpowers/specs/2027-01-02-milepost-files-changed-design.md`
+
+- [x] Server: renames, line counts, `binary` and `digest` in the list of changes
+  (`internal/agent/worktree_test.go`)
+- [x] Server: a deleted file and the patch of a renamed one
+  (`internal/agent/worktree_test.go`, `internal/server/api_agent_test.go`)
+- [x] `web/openapi.json`, `schema.d.ts` and the runner protocol snapshot
+- [x] Web: numbering of both sides, folds and pairs for split
+  (`diffLines.test.ts`)
+- [x] Web: tree and reading order, Viewed (`tree.test.ts`, `viewed.test.ts`)
+- [x] Web: `HunkView` and `FileBody`, used by the File tab too
+  (`FileTab.test.tsx`)
+- [x] Prototype of the screen, shown to the owner with the File tab as the
+  alternative. Chosen: a screen of its own, unified by default
+- [x] Web: the screen and the links to it (`FilesScreen.test.tsx`,
+  `ChangesPopover.test.tsx`)
+- [x] End to end: read, split, pick, mark as viewed, go back, on a desktop and a
+  phone (`web/e2e/files-changed.spec.ts`)
+- [x] `docs/web-ui.md` and the spec of the file viewer

@@ -116,7 +116,19 @@
   color: var(--accent);
   font: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
+}
+
+.viewAll {
+  display: block;
+  margin-bottom: var(--space-3);
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.viewAll:hover {
+  text-decoration: underline;
 }
 
 .pathLink:hover .path {

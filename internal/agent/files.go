@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -38,8 +39,8 @@ type FileContent struct {
 	Size      int64  `json:"size" doc:"Size in bytes"`
 	Content   string `json:"content" doc:"The file text, or the image bytes in base64 when kind is image; empty otherwise"`
 	MediaType string `json:"media_type" doc:"The image media type; empty unless kind is image"`
-	Change    string `json:"change" doc:"Status against the session base: A, M, R or ? (untracked, every line new); empty when unchanged or not text"`
-	Diff      string `json:"diff" doc:"Unified patch against the session base with the whole file as context; empty unless the file is tracked and changed"`
+	Change    string `json:"change" doc:"Status against the session base: A, M, D (content is empty, the diff holds the old lines), R or ? (untracked, every line new); empty when unchanged or not read"`
+	Diff      string `json:"diff" doc:"Unified patch against the session base with the whole file as context; empty unless the file is tracked and changed, and when its earlier version is too large"`
 }
 
 // ReadFile returns a file of the session's worktree. Only paths inside the
@@ -63,6 +64,11 @@ func (m *Manager) ReadFile(ctx context.Context, sessionID, rel string) (FileCont
 		return FileContent{}, fmt.Errorf("%w: the worktree of this session is gone", store.ErrNotFound)
 	}
 	f, err := pl.worktrees.ReadFile(ctx, a.WorktreePath, rel)
+	if errors.Is(err, store.ErrNotFound) {
+		if f, ok := readDeletedFile(ctx, pl.worktrees, a, rel); ok {
+			return f, nil
+		}
+	}
 	if err != nil || f.Kind != FileText {
 		return f, err
 	}
@@ -75,6 +81,27 @@ func (m *Manager) ReadFile(ctx context.Context, sessionID, rel string) (FileCont
 		f.Change, f.Diff = change, diff
 	}
 	return f, nil
+}
+
+// readDeletedFile answers for a file the session deleted: there is no content,
+// but the patch holds the old lines. ok is false for any other missing file.
+func readDeletedFile(ctx context.Context, w WorktreeRunner, a *model.AgentSession, rel string) (f FileContent, ok bool) {
+	clean, err := cleanRelPath(rel)
+	if err != nil {
+		return FileContent{}, false
+	}
+	status, diff, err := w.FileDiff(ctx, a.WorktreePath, a.BaseCommit, clean)
+	if err != nil || status != "D" {
+		return FileContent{}, false
+	}
+	f = FileContent{Path: clean, Kind: FileText, Change: status, Diff: diff}
+	switch {
+	case diff == "":
+		f.Kind = FileTooLarge
+	case !strings.Contains(diff, "\n@@ ") && strings.Contains(diff, "\nBinary files "):
+		f.Kind, f.Diff = FileBinary, ""
+	}
+	return f, true
 }
 
 func readWorktreeFile(root, rel string) (FileContent, error) {

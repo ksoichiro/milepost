@@ -38,9 +38,16 @@ type Worktree struct {
 }
 
 // Change is one file that differs from a session's base (design 4.13).
+// The optional fields are missing in the answer of an older runner.
 type Change struct {
-	Path   string `json:"path"`
-	Status string `json:"status" doc:"A, M, D, R or ? (untracked)"`
+	Path    string `json:"path"`
+	Status  string `json:"status" doc:"A, M, D, R or ? (untracked)"`
+	OldPath string `json:"old_path,omitempty" doc:"The earlier path of a renamed file"`
+	// Nil when unknown, which is not the same as no changed line.
+	Additions *int   `json:"additions,omitempty" doc:"Added lines; absent when unknown or binary"`
+	Deletions *int   `json:"deletions,omitempty" doc:"Deleted lines; absent when unknown or binary"`
+	Binary    bool   `json:"binary,omitempty" doc:"The file is binary, so it has no line counts"`
+	Digest    string `json:"digest,omitempty" doc:"Opaque; differs once the content of the file does"`
 }
 
 // Worktrees creates and removes the worktrees of agent sessions under Root.
@@ -561,57 +568,6 @@ func (w Worktrees) RemoveForce(ctx context.Context, repo, path, branch string) e
 		}
 	}
 	return nil
-}
-
-// Changes lists the files that differ from base: committed and uncommitted
-// changes of tracked files, plus untracked files (design 4.13).
-func (w Worktrees) Changes(ctx context.Context, path, base string) ([]Change, error) {
-	out, err := w.git(ctx, path, "diff", "--name-status", "--no-renames", "-z", "--end-of-options", base, "--")
-	if err != nil {
-		return nil, err
-	}
-	changes := []Change{}
-	f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
-	for i := 0; out != "" && i+1 < len(f); i += 2 {
-		changes = append(changes, Change{Path: f[i+1], Status: f[i][:1]})
-	}
-	out, err = w.git(ctx, path, "ls-files", "--others", "--exclude-standard", "-z")
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
-		if p != "" {
-			changes = append(changes, Change{Path: p, Status: "?"})
-		}
-	}
-	return changes, nil
-}
-
-// fileDiffContext is the number of context lines asked of git. It is larger
-// than any file the viewer returns, so the single hunk holds the whole file
-// with the deleted lines in place, which is what the viewer draws.
-const fileDiffContext = 1000000
-
-// FileDiff returns the change status of one file against base (as in Changes)
-// and, for a tracked file that changed, its patch with the whole file as
-// context. An untracked file has status "?" and no patch: all its lines are
-// new. An unchanged file has an empty status. rel must already be cleaned.
-func (w Worktrees) FileDiff(ctx context.Context, path, base, rel string) (status, diff string, err error) {
-	changes, err := w.Changes(ctx, path, base)
-	if err != nil {
-		return "", "", err
-	}
-	for _, c := range changes {
-		if c.Path == rel {
-			status = c.Status
-		}
-	}
-	if status == "" || status == "?" {
-		return status, "", nil
-	}
-	diff, err = w.git(ctx, path, "diff", "--no-color", "--no-ext-diff", "--no-renames",
-		"-U"+strconv.Itoa(fileDiffContext), "--end-of-options", base, "--", rel)
-	return status, diff, err
 }
 
 // RecreatedWorktreeNote is what the host puts before the first message after

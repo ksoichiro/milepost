@@ -233,8 +233,14 @@ func testRunner(t *testing.T, serverBin, runnerBin string) {
 
 	t.Cleanup(studio.killHosts)
 	repo := filepath.Join(studio.home, "repo")
-	for _, args := range [][]string{{"init", "-q", "-b", "main", repo},
-		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "x"}} {
+	if err := os.MkdirAll(repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "old.txt"), []byte("old line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q", "-b", "main", repo}, {"-C", repo, "add", "."},
+		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "x"}} {
 		if out, err := studio.command(git, args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
@@ -355,6 +361,7 @@ func testRunner(t *testing.T, serverBin, runnerBin string) {
 		return slices.ContainsFunc(events(), func(e model.AgentEvent) bool { return strings.Contains(string(e.Payload), "Chosen: Blue") })
 	})
 	waitFor(t, "end of the turn", state(model.AgentIdle))
+	testChangesOnARunner(t, a, path, s.WorktreePath, serverBin == runnerBin)
 
 	// The agent outlives the runner, but finishing waits for it.
 	_ = stop()
@@ -388,5 +395,52 @@ func testRunner(t *testing.T, serverBin, runnerBin string) {
 	}
 	if took := time.Since(start); took > 4*time.Second {
 		t.Errorf("the server took %v to stop", took)
+	}
+}
+
+// testChangesOnARunner reads what the files changed screen shows of a session on
+// a runner: an added file and a deleted one. An older runner sends no counts.
+func testChangesOnARunner(t *testing.T, a api, session, worktree string, counts bool) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(worktree, "new.txt"), []byte("one\ntwo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(worktree, "old.txt")); err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		Changes []struct {
+			Path, Status, Digest string
+			Additions, Deletions *int
+		}
+	}
+	a.must(http.MethodGet, session+"/changes", nil, &out)
+	changes := out.Changes
+	status := map[string]string{}
+	for _, c := range changes {
+		status[c.Path] = c.Status
+		if counts && (c.Digest == "" || c.Additions == nil || c.Deletions == nil || *c.Additions+*c.Deletions == 0) {
+			t.Errorf("no counts or digest: %+v", c)
+		}
+	}
+	if len(changes) != 2 || status["new.txt"] != "?" || status["old.txt"] != "D" {
+		t.Errorf("changes = %+v", changes)
+	}
+	type content struct{ Kind, Content, Change, Diff string }
+	var added, deleted content
+	a.must(http.MethodGet, session+"/file?path=new.txt", nil, &added)
+	if added.Content != "one\ntwo\n" || added.Change != "?" {
+		t.Errorf("added file = %+v", added)
+	}
+	a.must(http.MethodGet, session+"/file?path=old.txt", nil, &deleted)
+	if deleted.Kind != "text" || deleted.Content != "" || deleted.Change != "D" || !strings.Contains(deleted.Diff, "-old line") {
+		t.Errorf("deleted file = %+v", deleted)
+	}
+	// The runner keeps a worktree with changes, and the caller waits for the cleanup.
+	if err := os.Remove(filepath.Join(worktree, "new.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(worktree, "old.txt"), []byte("old line\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

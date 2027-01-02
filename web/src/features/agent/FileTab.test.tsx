@@ -204,3 +204,17 @@ it("numbersTheNewSideOfAChangedFileAndLeavesDeletedLinesBlank", async () => {
   const nums = [...container.querySelectorAll("[role=row] > [aria-hidden=true]")];
   expect(nums.map((e) => e.textContent)).toEqual(["1", "", "2"]);
 });
+
+it("showsTheOldLinesOfADeletedMarkdownFile", async () => {
+  serve({
+    path: "a.md",
+    kind: "text",
+    size: 0,
+    content: "",
+    change: "D",
+    diff: "--- a/a.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-# Gone\n",
+    media_type: "",
+  });
+  renderWithProviders(<FileTab sessionId="s1" path="a.md" onClose={() => {}} />);
+  expect(await screen.findByText("# Gone")).toBeInTheDocument();
+});

@@ -4,6 +4,9 @@ export type FileOpener = {
   // Opens a worktree file (path relative to the worktree) in the File tab.
   open: (path: string) => void;
   worktree: string;
+  // Where the screen with every change of the session is. Without it the
+  // changed files open one by one.
+  changes?: { prefix: string; taskId: string; sessionId: string };
 };
 
 // The Agent tab provides it. Outside it there is no viewer, so a path stays

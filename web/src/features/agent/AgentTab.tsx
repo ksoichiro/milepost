@@ -12,10 +12,13 @@ import { OpenFileProvider } from "./openFile";
 // list, or a fresh start). The select overrides it until the URL asks again.
 export function AgentTab({
   taskId,
+  prefix,
   requested,
   onOpenFile,
 }: {
   taskId: string;
+  // The project in the URL, for the link to the files changed screen.
+  prefix?: string;
   requested?: string;
   // Opens a worktree file of the given session in the File tab.
   onOpenFile?: (path: string, sessionId: string) => void;
@@ -42,9 +45,13 @@ export function AgentTab({
   const opener = useMemo(
     () =>
       onOpenFile !== undefined && shown !== undefined && shown.kind !== "chat"
-        ? { open: (path: string) => onOpenFile(path, shown.id), worktree: shown.worktree_path }
+        ? {
+            open: (path: string) => onOpenFile(path, shown.id),
+            worktree: shown.worktree_path,
+            changes: prefix === undefined ? undefined : { prefix, taskId, sessionId: shown.id },
+          }
         : undefined,
-    [onOpenFile, shown],
+    [onOpenFile, prefix, shown, taskId],
   );
   return (
     <OpenFileProvider value={opener}>
