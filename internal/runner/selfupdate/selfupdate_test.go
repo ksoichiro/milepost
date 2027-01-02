@@ -204,8 +204,18 @@ func (m *machine) states() string {
 func (m *machine) run(u *Updater) (restarted <-chan bool, stop func()) {
 	ctx, cancel := context.WithCancel(m.t.Context())
 	out := make(chan bool, 1)
-	go func() { out <- u.Run(ctx, m) }()
-	m.t.Cleanup(cancel)
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		out <- u.Run(ctx, m)
+	}()
+	// Run still writes next to the binary for a moment after cancel, which would
+	// fail the removal of the temporary directory. The test may have taken the
+	// value of out, so the end has its own channel.
+	m.t.Cleanup(func() {
+		cancel()
+		<-ended
+	})
 	return out, cancel
 }
 
