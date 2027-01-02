@@ -116,7 +116,7 @@
   position: sticky;
   top: calc(var(--bar-top, 0px) + var(--files-bar));
   box-sizing: border-box;
-  max-height: calc(100vh - var(--files-bar));
+  max-height: calc(100vh - var(--files-bar) - var(--terminal-dock, 0px));
   padding-bottom: var(--space-6);
   overflow-y: auto;
 }
