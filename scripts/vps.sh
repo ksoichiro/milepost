@@ -44,7 +44,7 @@ put_units() {
 	local unit
 	on_vps mkdir -p .config/systemd/user
 	for unit in "$@"; do
-		put "deploy/systemd/$unit" ".config/systemd/user/$unit" 644
+		put "$unit" ".config/systemd/user/${unit##*/}" 644
 	done
 }
 
@@ -74,8 +74,9 @@ stage() {
 }
 
 units() {
-	put_units milepost.service milepost-backup.service milepost-backup.timer \
-		milepost-updater.path milepost-updater.service
+	put_units deploy/systemd/milepost.service deploy/systemd/milepost-backup.service \
+		deploy/systemd/milepost-backup.timer deploy/systemd/milepost-updater.path \
+		deploy/systemd/milepost-updater.service
 }
 
 # Copies the off-site backup to the VPS and starts it. The first copy of a large
@@ -84,7 +85,8 @@ offsite() {
 	remote check-offsite
 	on_vps mkdir -p .local/bin
 	put scripts/offsite.py .local/bin/milepost-offsite 755
-	put_units milepost-litestream.service milepost-offsite.service milepost-offsite.timer
+	put_units deploy/systemd/milepost-litestream.service deploy/systemd/milepost-offsite.service \
+		deploy/systemd/milepost-offsite.timer
 	remote offsite
 }
 
