@@ -413,7 +413,7 @@ systemctl --user stop milepost-runner        # stop it until the next boot
 ```
 
 - The service starts again whenever it exits, also after an update. A stop or a
-  restart ends only the runner. `systemctl` then lists the processes of the agent
+  restart ends only the runner. The log then names the processes of the agent
   sessions as left over, which is intended. A reboot ends them.
 - The tools are found through your login shell, which runs without a terminal
   (`$SHELL -l -c`). Many distributions leave `~/.bashrc` early in that case, so set
