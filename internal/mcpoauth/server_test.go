@@ -268,3 +268,39 @@ func TestOAuthInputValidation(t *testing.T) {
 	f.call(t, "POST", "/oauth/revoke", "", formType, "", "", 400)
 	f.call(t, "GET", "/oauth/grants", "", "", "", "", 401)
 }
+
+// The hosted callback must work through every step, and nothing near it may.
+func TestOAuthHostedCallback(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	const hosted = "https://claude.ai/api/mcp/auth_callback"
+	for _, raw := range []string{
+		"http://claude.ai/api/mcp/auth_callback", hosted + "/", hosted + "?x=1", hosted + "#x",
+		"https://claude.ai:8443/api/mcp/auth_callback", "https://x.claude.ai/api/mcp/auth_callback",
+		"https://claude.ai.example/api/mcp/auth_callback", "https://u@claude.ai/api/mcp/auth_callback",
+		"https://claude.ai/other",
+	} {
+		f.call(t, "POST", "/oauth/register", `{"redirect_uris":["`+raw+`"]}`, jsonType, "", "", 400)
+	}
+	w := f.call(t, "POST", "/oauth/register", `{"client_name":"Claude","redirect_uris":["`+hosted+`"]}`, jsonType, "", "", 201)
+	client := decode[struct {
+		ID string `json:"client_id"`
+	}](t, w).ID
+	params := authorization(client)
+	params.Set("redirect_uri", hosted)
+	w = f.call(t, "GET", "/oauth/authorize?"+params.Encode(), "", "", "", "", 200)
+	if got := w.Header().Get("Content-Security-Policy"); !strings.HasSuffix(got, "form-action 'self' https://claude.ai") {
+		t.Fatalf("consent form-action does not allow the hosted origin: %q", got)
+	}
+	approval := url.Values{"owner": {owner}, "projects": {"DEMO"}, "write": {"yes"}}
+	w = f.call(t, "POST", "/oauth/authorize?"+params.Encode(), approval.Encode(), formType, "", origin, 302)
+	loc, err := url.Parse(w.Header().Get("Location"))
+	if err != nil || !strings.HasPrefix(loc.String(), hosted+"?") || loc.Query().Get("code") == "" {
+		t.Fatal("unexpected authorization redirect")
+	}
+	got := f.exchange(t, url.Values{
+		"grant_type": {"authorization_code"}, "client_id": {client}, "resource": {resource},
+		"redirect_uri": {hosted}, "code": {loc.Query().Get("code")}, "code_verifier": {verifier},
+	})
+	f.call(t, "GET", "/mcp", "", "", got.Access, "", 204)
+}
