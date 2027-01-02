@@ -1297,7 +1297,8 @@ that tries.
 When all jobs of a push to `main` pass, the `publish` job in
 `.github/workflows/ci.yml` signs the binaries and adds them to the release
 [`builds`](https://github.com/ksoichiro/milepost/releases/tag/builds):
-`linux-amd64`, the file that the e2e flows tested, and `darwin-arm64`. A
+`linux-amd64`, the file that the e2e flows tested, `darwin-arm64` and
+`linux-arm64`. The last two are cross-compiled and not run in CI. A
 documentation-only push starts no jobs and gets no build. The newest 150 builds
 are kept, and so are the two that the `skew` job tests as runners: the last build of
 the runner protocol before the current one, and the first build of the current one.
@@ -1313,7 +1314,8 @@ go run ./internal/cmd/publish check -out DIR   # also unpack the binaries there
 ```
 
 It verifies the signature, the commit, the size and the SHA-256, and prints what
-the build is.
+the build is. A build from before a platform was added has no file for it. The
+check says so and passes.
 
 ### Create the signing key
 

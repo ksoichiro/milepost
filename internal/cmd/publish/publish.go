@@ -24,7 +24,7 @@ import (
 )
 
 // keepCommits is how many builds stay, besides those of generations. A release
-// holds at most 1000 files, and each build has four.
+// holds at most 1000 files, and each build has five.
 const keepCommits = 150
 
 // store is the release on GitHub.
