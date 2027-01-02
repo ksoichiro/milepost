@@ -68,7 +68,11 @@ export const queryKeys = {
     ["agent-rate-limit", runnerId, backend] as const,
   agentSession: (id: string) => ["agent-session", id] as const,
   agentChanges: (id: string) => ["agent-session", id, "changes"] as const,
-  agentFile: (id: string, path: string) => ["agent-session", id, "file", path] as const,
+  agentFiles: (id: string) => ["agent-session", id, "file"] as const,
+  agentFile: (id: string, path: string, digest?: string) =>
+    digest === undefined
+      ? (["agent-session", id, "file", path] as const)
+      : (["agent-session", id, "file", path, digest] as const),
   projectChats: (prefix: string) => ["projects", prefix, "chats"] as const,
   helpChats: ["help-chats"] as const,
   agentJobs: (taskId: string) => ["agent-jobs", taskId] as const,
@@ -926,10 +930,16 @@ export function useAgentChanges(id: string, enabled: boolean) {
 }
 
 // The file viewer reads a worktree file. A 404 (the file or the worktree is
-// gone) is an answer, not a flake, so it is not retried.
-export function useAgentFile(id: string, path: string) {
+// gone) is an answer, not a flake, so it is not retried. With the digest of a
+// change the file is read again when the digest differs, and only then; what
+// was read before stays on screen meanwhile.
+export function useAgentFile(
+  id: string,
+  path: string,
+  { digest, enabled = true }: { digest?: string; enabled?: boolean } = {},
+) {
   return useQuery({
-    queryKey: queryKeys.agentFile(id, path),
+    queryKey: queryKeys.agentFile(id, path, digest),
     queryFn: async ({ signal }) =>
       expectData(
         await api.GET("/api/v1/agent-sessions/{sid}/file", {
@@ -937,6 +947,10 @@ export function useAgentFile(id: string, path: string) {
           signal,
         }),
       ),
+    enabled,
+    ...(digest !== undefined && { staleTime: Infinity }),
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === id && query.queryKey[3] === path ? previous : undefined,
     retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
   });
 }

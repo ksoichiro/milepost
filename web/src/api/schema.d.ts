@@ -3237,6 +3237,22 @@ export interface components {
             tip: string;
         };
         Change: {
+            /**
+             * Format: int64
+             * @description Added lines; absent when unknown or binary
+             */
+            additions?: number;
+            /** @description The file is binary, so it has no line counts */
+            binary?: boolean;
+            /**
+             * Format: int64
+             * @description Deleted lines; absent when unknown or binary
+             */
+            deletions?: number;
+            /** @description Opaque; differs once the content of the file does */
+            digest?: string;
+            /** @description The earlier path of a renamed file */
+            old_path?: string;
             path: string;
             /** @description A, M, D, R or ? (untracked) */
             status: string;
@@ -3628,11 +3644,11 @@ export interface components {
              * @example https://example.com/schemas/FileContent.json
              */
             readonly $schema?: string;
-            /** @description Status against the session base: A, M, R or ? (untracked, every line new); empty when unchanged or not text */
+            /** @description Status against the session base: A, M, D (content is empty, the diff holds the old lines), R or ? (untracked, every line new); empty when unchanged or not read */
             change: string;
             /** @description The file text, or the image bytes in base64 when kind is image; empty otherwise */
             content: string;
-            /** @description Unified patch against the session base with the whole file as context; empty unless the file is tracked and changed */
+            /** @description Unified patch against the session base with the whole file as context; empty unless the file is tracked and changed, and when its earlier version is too large */
             diff: string;
             /**
              * @description text and image carry content; binary and too_large do not

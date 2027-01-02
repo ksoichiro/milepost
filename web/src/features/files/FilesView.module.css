@@ -1,0 +1,341 @@
+.view {
+  /* The bar has one height, so the file headers can stick right below it. */
+  --files-bar: 45px;
+
+  min-width: 0;
+}
+
+.bar {
+  position: sticky;
+  top: var(--bar-top, 0px);
+  z-index: calc(var(--z-raised) + 1);
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--files-bar);
+  background: var(--bg);
+}
+
+.summary {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-5);
+  min-width: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-md);
+  white-space: nowrap;
+}
+
+.counts {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.added {
+  color: var(--ok);
+}
+
+.deleted {
+  color: var(--danger);
+}
+
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--control-md);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.switch {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.switch button {
+  min-height: var(--control-sm);
+  padding: 0 var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.switch button + button {
+  border-left: 1px solid var(--border);
+}
+
+.switch button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg));
+  color: var(--fg);
+}
+
+.button:focus-visible,
+.arrow:focus-visible,
+.show:focus-visible,
+.switch button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.columns {
+  min-width: 0;
+}
+
+.columns[data-tree-beside] {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.side {
+  position: sticky;
+  top: calc(var(--bar-top, 0px) + var(--files-bar));
+  box-sizing: border-box;
+  max-height: calc(100vh - var(--files-bar));
+  padding-bottom: var(--space-6);
+  overflow-y: auto;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* No overflow: hidden on the card: it would stop the header from sticking. */
+.card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  scroll-margin-top: calc(var(--bar-top, 0px) + var(--files-bar));
+}
+
+.cardHead {
+  position: sticky;
+  top: calc(var(--bar-top, 0px) + var(--files-bar));
+  z-index: var(--z-raised);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: 36px;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+}
+
+.cardHead[data-open] {
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+.arrow {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.path {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: var(--weight-normal);
+  overflow-wrap: anywhere;
+}
+
+.oldPath {
+  color: var(--fg-muted);
+}
+
+.cardInfo,
+.cardActions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.badge {
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+
+.viewed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+
+.viewed input {
+  margin: 0;
+}
+
+/* Split on a phone is wider than the card, and only the body scrolls. */
+.cardBody {
+  min-width: 0;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  overflow-x: auto;
+}
+
+.cardBody[data-padded],
+/* A sentence in place of the diff, such as for a file that only moved. */
+.cardBody:not([data-padded]) > p:only-child {
+  padding: var(--space-5);
+}
+
+.reason {
+  margin: 0;
+  padding: var(--space-5);
+  border-top: 1px solid var(--border);
+  color: var(--fg-muted);
+  font-size: var(--text-md);
+}
+
+.show {
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.show:hover {
+  text-decoration: underline;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  background: var(--overlay);
+}
+
+.sheet {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: calc(var(--z-dialog) + 1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-height: 80vh;
+  padding: var(--space-5) var(--space-6);
+  padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom));
+  border: 1px solid var(--border);
+  border-width: 1px 0 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--bg);
+  color: var(--fg);
+  overflow-y: auto;
+}
+
+.sheetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sheetTitle {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+@media (max-width: 767px) {
+  .view {
+    --files-bar: 56px;
+  }
+
+  .button {
+    min-width: 44px;
+    height: var(--control-touch);
+  }
+
+  .bar .switch button,
+  .cardActions .switch button {
+    min-height: var(--control-touch);
+  }
+
+  /* Two lines next to the buttons. The progress names the number of files. */
+  .summary {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    font-size: var(--text-sm);
+  }
+
+  .fileCount {
+    display: none;
+  }
+
+  /* The path gets a line for itself, and the arrow is as high as both lines so
+     that its touch target does not add to the height of the header. */
+  .cardHead {
+    display: grid;
+    grid-template-columns: var(--control-touch) minmax(0, 1fr) auto;
+    gap: 0 var(--space-3);
+    padding: var(--space-3) var(--space-4) 0 0;
+  }
+
+  .arrow {
+    grid-row: 1 / 3;
+    width: var(--control-touch);
+    height: 100%;
+    min-height: var(--control-touch);
+  }
+
+  .path {
+    grid-column: 2 / 4;
+  }
+
+  .viewed {
+    min-height: var(--control-touch);
+  }
+
+  .show {
+    min-height: var(--control-touch);
+  }
+}

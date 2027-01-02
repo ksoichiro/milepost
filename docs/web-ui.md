@@ -827,6 +827,38 @@ cover a question it says so. The same documents print with `milepost docs`.
 
 ## Reviewing a task's changes
 
+### Read the changes yourself
+
+When an agent is done, or part way, read what it changed on the "Files changed"
+screen. It works like the tab of that name on a GitHub pull request, and it also
+shows what is not committed yet.
+
+1. In the task's Agent tab, press the changes button in the toolbar. "View all
+   changes" opens the screen at the top, and a file name opens it at that file.
+2. Scroll to read every file in order, or pick one in the tree on the left. On a
+   phone, "Files" opens the tree. "Filter files" narrows it. Picking a file
+   scrolls to it and hides nothing.
+3. Each file shows its changes with three lines around them. "Show N unchanged
+   lines" opens what was left out. "Split" puts the old and the new side next
+   to each other, and "Unified" goes back. The browser remembers the choice. On
+   a phone, swipe a file sideways to see the new side in Split.
+4. A Markdown file has "Rendered" to read the document as it is now, and "Diff"
+   to go back.
+5. Tick "Viewed" when you are done with a file. It collapses and the counter at
+   the top moves. The tick goes away when the agent changes the file again.
+   Ticks are kept in this browser only.
+6. "Refresh" reads the changes again. "Back to Agent" returns to the session, to
+   answer or to merge.
+
+Lock files, deleted files and files with more than 500 changed lines start
+collapsed. Press the arrow next to the path to open one. The screen never
+changes the worktree. Once a session is finished its worktree is gone and there
+is nothing to show, so look at the pull request instead.
+
+A path in the conversation still opens that one file in the File tab.
+
+### Ask for an independent review
+
 In a task's Agent tab and in the palette ("Review this task's changes") you
 can start an independent review: a separate chat in the task's Ask tab that
 challenges the implementation. It is started only on request and does not
