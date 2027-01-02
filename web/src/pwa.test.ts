@@ -56,16 +56,28 @@ function report(container: EventTarget, data: unknown) {
   container.dispatchEvent(new MessageEvent("message", { data }));
 }
 
+test("aLateAnswerToAnotherPageMarksOnlineWithoutRefetching", () => {
+  const container = new EventTarget();
+  const refetch = vi.fn();
+  followNetworkReports(container, refetch);
+  markNetworkError();
+
+  report(container, { type: networkReportType, ok: true, own: false, startedAt: 5 });
+
+  expect(isOnline()).toBe(true);
+  expect(refetch).not.toHaveBeenCalled();
+});
+
 test("aLateAnswerFromTheServerMarksOnlineAndRefetches", () => {
   const container = new EventTarget();
   const refetch = vi.fn();
   followNetworkReports(container, refetch);
   markNetworkError();
 
-  report(container, { type: networkReportType, ok: true });
+  report(container, { type: networkReportType, ok: true, own: true, startedAt: 5 });
 
   expect(isOnline()).toBe(true);
-  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(refetch).toHaveBeenCalledExactlyOnceWith(5);
 });
 
 test("aLateFailureMarksOffline", () => {

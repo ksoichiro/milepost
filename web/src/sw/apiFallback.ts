@@ -5,9 +5,11 @@
 
 export const networkReportType = "milepost-network";
 
-type State = { failed?: boolean; servedFromCache?: boolean };
+type State = { failed?: boolean; servedFromCache?: boolean; startedAt?: number };
+// The FetchEvent of the request. Workbox types it as its base class.
+type RequestEvent = { clientId?: string };
 type WorkerClients = {
-  clients: { matchAll(): Promise<Array<{ postMessage(message: unknown): void }>> };
+  clients: { matchAll(): Promise<Array<{ id: string; postMessage(message: unknown): void }>> };
 };
 
 // NetworkFirst reads the cache when the network failed or when it took longer
@@ -15,9 +17,15 @@ type WorkerClients = {
 // fallback is marked with the reason: "error" makes the API client show the
 // offline state, "timeout" does not. After a timeout the network request
 // keeps going; how it ends is posted to the pages, which mark themselves
-// online and refetch, or offline. Workbox shares `state` between the
-// callbacks of one request, and calls fetchDidFail before reading the cache.
+// online and refetch, or offline. A success also says when the request started
+// and whether the page that gets the message made it, so that a page does not
+// refetch for the answers to its own refetch (see src/lib/lateAnswers.ts).
+// Workbox shares `state` between the callbacks of one request, and calls
+// fetchDidFail before reading the cache.
 export const apiFallbackPlugin = {
+  handlerWillStart: async ({ state }: { state?: State }): Promise<void> => {
+    if (state) state.startedAt = Date.now();
+  },
   fetchDidFail: async ({ state }: { state?: State }): Promise<void> => {
     if (!state) return;
     if (!state.servedFromCache) {
@@ -28,16 +36,25 @@ export const apiFallbackPlugin = {
     for (const page of pages) page.postMessage({ type: "milepost-network", ok: false });
   },
   fetchDidSucceed: async ({
+    event,
     response,
     state,
   }: {
+    event: RequestEvent;
     request: Request;
     response: Response;
     state?: State;
   }): Promise<Response> => {
     if (state?.servedFromCache) {
       const pages = await (self as unknown as WorkerClients).clients.matchAll();
-      for (const page of pages) page.postMessage({ type: "milepost-network", ok: true });
+      for (const page of pages) {
+        page.postMessage({
+          type: "milepost-network",
+          ok: true,
+          own: page.id === event.clientId,
+          startedAt: state.startedAt,
+        });
+      }
     }
     return response;
   },

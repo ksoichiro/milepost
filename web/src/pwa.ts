@@ -68,19 +68,26 @@ export async function reloadOntoNewBuild(
 
 // The worker answers a slow read from its cache and later posts how the
 // network request ended (see src/sw/apiFallback.ts). A late success makes the
-// cached data stale, so the caller refetches.
+// cached data stale, so the caller refetches. Only for this page's own requests:
+// every open tab gets the report, and tabs that refetched for each other would
+// never stop while the server is slow.
 export function followNetworkReports(
   container: Pick<EventTarget, "addEventListener">,
-  refetch: () => void,
+  refetch: (startedAt: number) => void,
 ): void {
   container.addEventListener("message", (event) => {
     const data: unknown = (event as MessageEvent).data;
     if (typeof data !== "object" || data === null) return;
-    const { type, ok } = data as { type?: unknown; ok?: unknown };
+    const { type, ok, own, startedAt } = data as {
+      type?: unknown;
+      ok?: unknown;
+      own?: unknown;
+      startedAt?: unknown;
+    };
     if (type !== networkReportType) return;
     if (ok === true) {
       markNetworkOk();
-      refetch();
+      if (own === true && typeof startedAt === "number") refetch(startedAt);
     } else {
       markNetworkError();
     }

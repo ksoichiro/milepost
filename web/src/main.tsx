@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { instanceLabel, instanceTitle, isStandalone } from "./lib/base";
 import { applyFonts, applyFontStylesheets } from "./lib/fonts";
+import { createLateAnswerRefetch } from "./lib/lateAnswers";
 import { getPreferences } from "./lib/preferences";
 import { createQueryClient } from "./lib/queryClient";
 import { applyTheme } from "./lib/theme";
@@ -30,10 +31,7 @@ const router = createAppRouter(queryClient);
 
 // Present only in secure contexts, where pwa.ts registers the worker.
 if ("serviceWorker" in navigator) {
-  followNetworkReports(navigator.serviceWorker, () => {
-    // A burst of late answers must not keep restarting the same fetches.
-    void queryClient.invalidateQueries(undefined, { cancelRefetch: false });
-  });
+  followNetworkReports(navigator.serviceWorker, createLateAnswerRefetch(queryClient));
 }
 
 createRoot(root).render(

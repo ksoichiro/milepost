@@ -535,7 +535,10 @@ This section exists because of the anti-goals.
   Tailscale from a phone the first requests after opening the app often
   take longer than 3 seconds). The worker reports how the late network
   answer ended; on success the UI marks itself online and refetches, on
-  failure it shows the offline indicator.
+  failure it shows the offline indicator. The refetch happens once per late
+  answer: late answers to the refetch itself, and to requests of other tabs,
+  do not start another one. Otherwise an idle page would keep refetching
+  everything for as long as the server is slow.
 - The service worker is registered only in secure contexts; on plain
   `http://127.0.0.1` in development the app runs without it.
 
