@@ -308,6 +308,13 @@ command given by the server as text. The one place where configured text is run
 is the project's merge check command, which is a project setting and runs in a
 worktree as it does now.
 
+`terminal.open` is the one exception to the spirit of this rule. Its job has no
+command either, only a directory, but it starts a shell that the owner then
+types into from the web UI. The keys do not go through the queue: the shell's
+own host process connects out to the server for them, so the runner still opens
+no port. Only the server token opens a terminal, never a runner or session
+token. See `2027-01-02-milepost-terminal-design.md`.
+
 | Kind | Class | Repeatable | What it does |
 | --- | --- | --- | --- |
 | `ai.*` (refine run, difficulty, blank check, model check, analysis, relation scan, search, sort) | ai | yes | One CLI run. The runner builds the prompt from the typed input. |
@@ -315,6 +322,7 @@ worktree as it does now.
 | `gh.read.*` | ops | yes | Pull request state, checks, merge commit. |
 | `probe.*` | ops | yes | CLI versions, Codex models, usage. |
 | `gh.merge`, `gh.rerun`, `git.merge` | ops | no | The merge steps of today, behind the same gates on the server. |
+| `terminal.open` | ops | yes | Starts the host of a terminal in a worktree or repository. Protocol 5. |
 | `check.merge` | ops | yes | Test merge and check command in a temporary worktree. |
 | `worktree.create`, `worktree.clean`, `worktree.remove`, `repo.create` | ops | no | Worktree and repository changes. |
 | `disk.report` | ops | yes | Worktree sizes and free space. |
