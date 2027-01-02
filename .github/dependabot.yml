@@ -17,6 +17,12 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # Apart from the rest because Radix sits in the entry bundle: an update
+      # that exceeds the size budget (scripts/check-bundle-size.sh) must not hold
+      # back the others. A dependency goes to the first group that matches it.
+      radix-ui:
+        patterns:
+          - "@radix-ui/*"
       web-deps:
         patterns:
           - "*"
