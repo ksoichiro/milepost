@@ -101,11 +101,55 @@ on the Mac is changed.
   [web update design](2027-01-01-milepost-web-update-design.md) changed this, and
   the VPS can have an updater now.
 
-## 4. Tests
+## 4. Separate users on the VPS
+
+Added on 2027-01-02. The owner decided: SSH only from the tailnet and on another
+port, automatic security updates with a reboot at night, and that the owner
+applies the settings by following `deploy/README.md`.
+
+Whoever can run commands as the server's user must not be able to become root.
+That user runs the agent sessions on the VPS, and a hole in the server would give
+its rights away. So there are two users:
+
+| User | SSH | `sudo` | Password |
+| --- | --- | --- | --- |
+| login user | yes, with a key only | yes, with the password | strong, for `sudo` and the provider's console |
+| server user | no | no | locked |
+
+This does not protect the server token from an agent on the VPS, which is still
+the same user as the server.
+
+**How the owner uses it.** Once, the owner follows "Secure the VPS" in
+`deploy/README.md`, in a terminal on the VPS, step by step. Each step that could
+lock them out is checked in a second terminal before the old way in is closed.
+After that the `make` commands for the VPS need the name of the server user:
+`make deploy-vps VPS=my-vps VPS_RUN_AS=milepost`, or once
+`export VPS_RUN_AS=milepost` in the shell profile. They ask for no password. Without
+`VPS_RUN_AS` they work as before, for a VPS with one user. When it is forgotten, the
+command stops before the build and names it.
+
+- **The login user may become the server user without a password, and nobody else.**
+  The `make` commands have no terminal to ask for a password in. The rule names the
+  server user only, so root still needs the password.
+- **The existing server user stays and the login user is new.** The data, token and
+  units do not move.
+- **Files go through `ssh` into the switched user, not through `scp`.** `scp` can
+  write only as the login user, and a place that both users can reach would be one
+  more thing to protect. A VPS with one user is served the same way, so there
+  is one path to test.
+- **The firewall limits SSH to the tailnet, not `ListenAddress`.** `sshd` would fail
+  at boot when it starts before Tailscale has its address. The way in when Tailscale
+  is down is the console of the provider.
+- **No script applies the settings.** They depend on the image of the provider, and
+  a mistake locks the owner out. They are commands to read and check one by one.
+
+## 5. Tests
 
 - `internal/cli`: `config require-local` with local, remote and broken input.
 - `scripts/tests/test_vps.py`: `vps.sh` against a fake host (a temporary home and
-  stand-ins for `ssh`, `scp`, `systemctl` and the binary). Install, update, failed
+  stand-ins for `ssh`, `sudo`, `systemctl` and the binary), each with one user and
+  with two. Install, update, failed
   update, both rollbacks, and the refusals that must change nothing. Also that
   `make deploy` and `make deploy-nobackup` stop before any other step.
-- By hand on a Linux VM: install, reboot, timer, update, rollback.
+- By hand on a Linux VM: install, reboot, timer, update, rollback. The same after
+  "Secure the VPS".

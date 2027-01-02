@@ -15,14 +15,43 @@ action=${1:-}
 host=${2:-}
 [[ -n $host && $host != -* ]] || die "set VPS to the ssh host of the server, for example: make deploy-vps VPS=my-vps"
 
+# The user that runs the server, when it is not the one who logs in.
+run_as=${VPS_RUN_AS:-}
+[[ -z $run_as || $run_as =~ ^[a-z_][a-z0-9_-]*$ ]] || die "VPS_RUN_AS is \"$run_as\", which is not a user name"
+
+# Runs a command as the user of the server, in its home. The shell on the VPS reads
+# the words once more, as ssh always does. The keep-alive is for the minutes in
+# which a step prints nothing.
+on_vps() {
+	if [[ -n $run_as ]]; then
+		# sudo stays in the home of the login user, which the other one cannot read.
+		set -- sudo -n -H -u "$run_as" sh -c "'cd && exec \"\$0\" \"\$@\"'" "$@"
+	fi
+	ssh -o ServerAliveInterval=30 "$host" "$@"
+}
+
 remote() {
-	ssh "$host" bash -s -- "$@" <scripts/vps-remote.sh
+	on_vps bash -s -- "$@" <scripts/vps-remote.sh
+}
+
+# Copies the file $1 to $2 in the home of the user of the server, with the mode $3.
+# scp could write only as the user who logs in.
+put() {
+	on_vps sh -c "'cat >\"\$0\" && chmod \"\$1\" \"\$0\"'" "$2" "$3" <"$1"
+}
+
+put_units() {
+	local unit
+	on_vps mkdir -p .config/systemd/user
+	for unit in "$@"; do
+		put "$unit" ".config/systemd/user/${unit##*/}" 644
+	done
 }
 
 # Sets arch to the architecture of the VPS, in Go's words.
 find_arch() {
 	local platform
-	platform=$(ssh "$host" uname -sm)
+	platform=$(on_vps uname -sm)
 	case $platform in
 	"Linux x86_64") arch=amd64 ;;
 	"Linux aarch64") arch=arm64 ;;
@@ -40,26 +69,25 @@ stage() {
 	remote "check-$1" "$VERSION"
 	go test -count=1 -run TestMigrationsApplyToFreshDatabase ./internal/store/
 	make build-linux LINUX_ARCH="$arch" VERSION="$VERSION"
-	ssh "$host" mkdir -p .local/bin
-	scp "bin/milepost-linux-$arch" "$host:.local/bin/milepost.new"
+	on_vps mkdir -p .local/bin
+	put "bin/milepost-linux-$arch" .local/bin/milepost.new 755
 }
 
 units() {
-	ssh "$host" mkdir -p .config/systemd/user
-	scp deploy/systemd/milepost.service deploy/systemd/milepost-backup.service deploy/systemd/milepost-backup.timer \
-		deploy/systemd/milepost-updater.path deploy/systemd/milepost-updater.service \
-		"$host:.config/systemd/user/"
+	put_units deploy/systemd/milepost.service deploy/systemd/milepost-backup.service \
+		deploy/systemd/milepost-backup.timer deploy/systemd/milepost-updater.path \
+		deploy/systemd/milepost-updater.service
 }
 
 # Copies the off-site backup to the VPS and starts it. The first copy of a large
-# database takes minutes in which nothing is printed, hence the keep-alive.
+# database takes minutes.
 offsite() {
 	remote check-offsite
-	ssh "$host" mkdir -p .config/systemd/user .local/bin
-	scp scripts/offsite.py "$host:.local/bin/milepost-offsite"
-	scp deploy/systemd/milepost-litestream.service deploy/systemd/milepost-offsite.service \
-		deploy/systemd/milepost-offsite.timer "$host:.config/systemd/user/"
-	ssh -o ServerAliveInterval=30 "$host" bash -s -- offsite <scripts/vps-remote.sh
+	on_vps mkdir -p .local/bin
+	put scripts/offsite.py .local/bin/milepost-offsite 755
+	put_units deploy/systemd/milepost-litestream.service deploy/systemd/milepost-offsite.service \
+		deploy/systemd/milepost-offsite.timer
+	remote offsite
 }
 
 # Measures this checkout on the VPS with made-up data, next to the installed
@@ -69,19 +97,22 @@ load_test() {
 	find_arch
 	make build-linux LINUX_ARCH="$arch" VERSION="$VERSION"
 	CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -o "bin/loaddata-linux-$arch" ./internal/cmd/loaddata
-	ssh "$host" mkdir -p "$dir"
-	scp "bin/milepost-linux-$arch" "$host:$dir/milepost"
-	scp "bin/loaddata-linux-$arch" "$host:$dir/loaddata"
-	scp scripts/load-test.py "$host:$dir/load-test.py"
-	# LOAD_TEST_ARGS is split into words on purpose. The keep-alive is for the
-	# minutes in which a step prints nothing.
+	on_vps mkdir -p "$dir"
+	put "bin/milepost-linux-$arch" "$dir/milepost" 755
+	put "bin/loaddata-linux-$arch" "$dir/loaddata" 755
+	put scripts/load-test.py "$dir/load-test.py" 644
+	# LOAD_TEST_ARGS is split into words on purpose.
 	# shellcheck disable=SC2086
-	ssh -o ServerAliveInterval=30 "$host" python3 "$dir/load-test.py" --bin "$dir" ${LOAD_TEST_ARGS:-} || status=$?
-	ssh "$host" rm -r "$dir"
+	on_vps python3 "$dir/load-test.py" --bin "$dir" ${LOAD_TEST_ARGS:-} || status=$?
+	on_vps rm -r "$dir"
 	return "$status"
 }
 
 : "${VERSION:=$(git describe --tags --match 'v*' --always --dirty)}"
+
+if [[ -n $run_as ]]; then
+	on_vps true || die "cannot switch to $run_as on $host: see \"Secure the VPS\" in deploy/README.md"
+fi
 
 case $action in
 install)
@@ -90,6 +121,7 @@ install)
 	remote install "$VERSION"
 	;;
 units)
+	remote check-server
 	units
 	remote units
 	;;

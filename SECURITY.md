@@ -70,7 +70,8 @@ Git and `gh` work that belongs to them. The reasoning is in section 8 of
   of the user that runs `milepost runner run`. That includes an agent on the
   server machine, which can read the server token. Treat the host of the server
   like your own machine, also when it is a cloud host, and register a machine
-  only if you accept this.
+  only if you accept this. "Secure the VPS" in
+  [`deploy/README.md`](deploy/README.md) has the steps for a cloud host.
 - The runner connects to the server and opens no port for it. It refuses a server
   URL that is neither `https` nor loopback. milepost does not check that the
   connection stays inside the tailnet. That depends on how you expose the server.

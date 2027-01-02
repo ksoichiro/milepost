@@ -420,6 +420,11 @@ You need a VPS on x86_64 or aarch64 with systemd that you reach with `ssh`, and
 Tailscale on it. Below, `my-vps` is the name `ssh` knows it by. Run the `make`
 commands in the main checkout on the Mac, on `main`.
 
+One user can log in and run the server, but two are safer:
+[Secure the VPS](#secure-the-vps) separates them. In this document `milepost` is then the
+server user. With two users every `make` command for the VPS also needs
+`VPS_RUN_AS=milepost`. With one, leave out `sudo -iu milepost` where a command has it.
+
 ### Prepare the VPS
 
 Log in as the user that will run the server. It does not have to be root. Your
@@ -455,6 +460,288 @@ Mac:
   updates this server without a Mac. See [Remote update](#remote-update).
 - Leave `url` out, or keep it at `http://127.0.0.1:3832`. The backup, the update and
   the restore ask the server through it.
+
+### Secure the VPS
+
+Whoever gets into the VPS controls the server, and through it every runner. This
+section closes what milepost does not need:
+
+- SSH only from your tailnet, on another port, with a key and for one user.
+- Two users, so that the server and the agents on the VPS cannot become root:
+
+  | User | SSH | `sudo` | Password |
+  | --- | --- | --- | --- |
+  | login user | yes, with a key only | yes, with the password | strong, used nowhere else, in your password manager |
+  | server user | no | no | locked |
+
+- A firewall, and automatic security updates with a reboot at night.
+
+Do it once, after [Prepare the VPS](#prepare-the-vps) or later on a VPS that has been
+running for a while. The user that runs the server now stays the server user, and the
+login user is new, so no data moves. If that user is root, start with
+[When root runs the server](#when-root-runs-the-server). The commands are for
+Debian 13 and work on Ubuntu with the difference named in step 3.
+
+The server user can still read the server token, and so can an agent that runs on the
+VPS ([`SECURITY.md`](../SECURITY.md)). The two users protect root, not the token.
+
+**Before you start:**
+
+- Log in through the console of the provider. It is the only way in when SSH or
+  Tailscale does not work. Do not go on until this works.
+- In the admin console of Tailscale, turn off key expiry for the VPS. Otherwise it leaves
+  the tailnet after some months, and SSH with it. The Mac must be in the tailnet too.
+- Back up: `systemctl --user start milepost-backup`, and a snapshot at the provider if it
+  has them.
+- Write down how it is now, in case you have to go back:
+
+  ```sh
+  cat /etc/os-release; id; systemctl --user status milepost --no-pager
+  sudo sshd -T; sudo ss -tulpn; sudo ufw status verbose; sudo nft list ruleset
+  ```
+
+Keep this session open until step 7. Set these names in every shell on the VPS in which
+you run the commands below. Use a port of your own between 1024 and 32767:
+
+```sh
+LOGIN_USER=alice
+SERVER_USER=milepost   # the user that runs the server now
+SSH_PORT=2222
+```
+
+**1. Create the login user.** `adduser` asks for the password. The second part gives it
+the keys that you use now:
+
+```sh
+sudo adduser "$LOGIN_USER"
+sudo usermod -aG sudo "$LOGIN_USER"
+sudo install -d -m 700 -o "$LOGIN_USER" -g "$LOGIN_USER" "/home/$LOGIN_USER/.ssh"
+sudo install -m 600 -o "$LOGIN_USER" -g "$LOGIN_USER" ~/.ssh/authorized_keys \
+  "/home/$LOGIN_USER/.ssh/authorized_keys"
+sudo nano "/home/$LOGIN_USER/.ssh/authorized_keys"   # delete the keys you do not need
+```
+
+**2. Let it switch to the server user**, without a password and to this user only. The
+`make` commands need this. The last line lets `systemctl --user` work after the switch:
+
+```sh
+echo "$LOGIN_USER ALL=($SERVER_USER) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/90-milepost
+sudo chmod 440 /etc/sudoers.d/90-milepost
+sudo visudo -c
+echo 'export XDG_RUNTIME_DIR=/run/user/$(id -u)' | sudo tee -a "/home/$SERVER_USER/.profile"
+```
+
+**3. Turn on the firewall and open the new port next to the old one.** The firewall
+refuses what comes in, except SSH. Port 22 stays open until step 5:
+
+```sh
+sudo apt-get install -y ufw
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow 22/tcp
+sudo ufw allow in on tailscale0 to any port "$SSH_PORT" proto tcp
+sudo ufw enable
+printf 'Port 22\nPort %s\n' "$SSH_PORT" | sudo tee /etc/ssh/sshd_config.d/00-milepost.conf
+sudo sshd -t && sudo systemctl restart ssh
+sudo ss -tlpn | grep ssh
+```
+
+The last command must show both ports. On Ubuntu, systemd opens the ports: run
+`sudo systemctl daemon-reload && sudo systemctl restart ssh.socket` too.
+
+Turn off Tailscale SSH and the right of other users to change Tailscale. Both would be a
+way around these settings:
+
+```sh
+sudo tailscale set --ssh=false --operator=
+```
+
+**4. Try the new way in.** Put this into `~/.ssh/config` on the Mac, with the name of the
+VPS in the tailnet. The name `my-vps` stays, so nothing changes for the `make` commands:
+
+```
+Host my-vps
+  HostName my-vps.my-tailnet.ts.net
+  Port 2222
+  User alice
+```
+
+In a second terminal on the Mac, each of these must work. The first asks for the password
+of the login user, the others for none:
+
+```sh
+ssh -t my-vps sudo true
+ssh my-vps sudo -n -u milepost true
+ssh my-vps sudo -iu milepost systemctl --user is-active milepost
+```
+
+If you have not installed milepost yet, leave out the last one.
+
+**5. Close the old way in.** Only after step 4 worked. Log in with `ssh my-vps`, set the
+three names again and run:
+
+```sh
+sudo tee /etc/ssh/sshd_config.d/00-milepost.conf <<END
+Port $SSH_PORT
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AllowUsers $LOGIN_USER
+END
+sudo sshd -t && sudo systemctl restart ssh
+sudo ufw delete allow 22/tcp
+sudo sshd -T | grep -E '^(port|pubkeyauth|passwordauth|kbdinter|permitroot|allowusers)'
+```
+
+The last command shows what is in force. It must show one port, one user and the values
+above. Another file that also sets `Port` or `AllowUsers` adds to them: find it with
+`grep -rE '^\s*(Port|AllowUsers)' /etc/ssh` and remove the line there. On Ubuntu restart
+`ssh.socket` again as in step 3. If the provider has a firewall of its own, let it refuse
+all incoming connections too.
+
+Check in another terminal that `ssh my-vps` still works before you go on.
+
+**6. Take the rights from the server user.** First look where it has them. Images of
+providers often allow `sudo` without a password in a file of their own, such as
+`90-cloud-init-users`:
+
+```sh
+id "$SERVER_USER"
+sudo grep -rnE "NOPASSWD|$SERVER_USER" /etc/sudoers /etc/sudoers.d
+```
+
+Delete the file or line that gives rights to the server user, but not `90-milepost`. Take
+the user out of every group that is as good as root: `sudo`, `adm`, `docker`, `lxd` and
+`disk`, as far as `id` shows them. Then lock the password and remove the keys:
+
+```sh
+sudo rm /etc/sudoers.d/90-cloud-init-users   # if it is the one
+sudo deluser "$SERVER_USER" sudo             # once per group
+sudo passwd -l "$SERVER_USER"
+sudo rm -f "/home/$SERVER_USER/.ssh/authorized_keys" /root/.ssh/authorized_keys
+sudo visudo -c
+sudo -l -U "$SERVER_USER"
+```
+
+The last command must say that the user is not allowed to run sudo. Do not use
+`usermod --expiredate` or `chage -E` to lock it, because its services would not start any
+more.
+
+Only the server user may read its files:
+
+```sh
+sudo chmod 700 "/home/$SERVER_USER" "/home/$SERVER_USER/.config/milepost"
+sudo find "/home/$SERVER_USER/.config/milepost" -type f -exec chmod 600 {} +
+```
+
+Then look for other users and services that you do not need. The first command lists
+the users who can have a password or a shell, the second what listens for connections:
+
+```sh
+awk -F: '$3 == 0 || ($3 >= 1000 && $3 < 65534)' /etc/passwd
+sudo ss -tulpn
+```
+
+Remove such a user with `sudo deluser NAME`, and stop such a service with
+`sudo systemctl disable --now NAME`. `sshd`, `tailscaled`, `milepost` on 127.0.0.1, and
+the DNS, DHCP and time services of the system belong there.
+
+**7. Install security updates by themselves.** When one needs a reboot, the VPS restarts
+at 04:30, and milepost is away for a minute. This is an hour after the nightly backup, so
+choose another time if your backup takes longer:
+
+```sh
+sudo apt-get install -y unattended-upgrades
+sudo tee /etc/apt/apt.conf.d/20auto-upgrades <<'END'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+END
+sudo tee /etc/apt/apt.conf.d/52milepost <<'END'
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+END
+sudo unattended-upgrade --dry-run --debug | tail
+sudo tailscale set --auto-update
+```
+
+This covers the packages of the distribution. Tailscale updates itself with the last
+line. Litestream from the off-site backup stays as it is until you install a newer one.
+
+Then restart with `sudo reboot` and check, from the Mac:
+
+| Check | Expected |
+| --- | --- |
+| `ssh my-vps` | works |
+| `ssh -p 22 my-vps` | fails |
+| `ssh milepost@my-vps`, `ssh root@my-vps` | `Permission denied (publickey)` |
+| `ssh -o PubkeyAuthentication=no my-vps` | `Permission denied (publickey)` |
+| `nc -vz -w 5 <public address> 2222`, and the same with 22 | fails |
+| `ssh my-vps sudo -iu milepost sudo -n true` | fails |
+| `ssh my-vps sudo -iu milepost systemctl --user is-active milepost milepost-backup.timer milepost-updater.path` | `active` three times |
+| the same with `milepost-litestream milepost-offsite.timer`, if you have the off-site backup | `active` twice |
+| the web UI and the runners in Preferences | as before |
+
+#### Work with two users
+
+From now on:
+
+- The `make` commands need the server user. Put it into the profile of your shell on the
+  Mac, or at the end of each command:
+
+  ```sh
+  export VPS_RUN_AS=milepost
+  make deploy-vps VPS=my-vps
+  ```
+
+  This goes for all of them: `install-vps`, `install-vps-units`, `install-vps-offsite`,
+  `deploy-vps`, `deploy-vps-nobackup`, `rollback-vps`, `rollback-vps-db` and
+  `load-test-vps`. They log in as the login user and switch. When you forget the name,
+  they stop before they change anything.
+- For the commands "on the VPS" in this document, open a shell of the server user with
+  `ssh -t my-vps sudo -iu milepost`. Those that begin with `sudo` are for the login user.
+
+#### When you are locked out
+
+Log in on the console of the provider as the login user, with its password.
+
+- **Tailscale does not work.** See `tailscale status` and
+  `journalctl -u tailscaled -n 50`. To get in over the internet meanwhile, run
+  `sudo ufw allow 2222/tcp`, open the port at the provider and connect to the public
+  address. The key is still needed. Undo it with `sudo ufw delete allow 2222/tcp`.
+- **SSH refuses you.** `journalctl -u ssh -n 50` says why. `sudo sshd -t` checks the
+  files, and `sudo sshd -T` shows what is in force. Correct
+  `/etc/ssh/sshd_config.d/00-milepost.conf` and run `sudo systemctl restart ssh`.
+- **The password is lost.** Use the rescue mode of the provider, or restore the
+  [off-site backup](#recover-from-the-off-site-backup) on a new VPS.
+
+After you restored a snapshot or an image of the provider, check step 6 again. The
+setup of a new machine can give the first user its rights back.
+
+#### When root runs the server
+
+Move it to a user of its own first. Everything here runs as root on the VPS, except the
+`make` command. Back up before you start, and leave out the units you do not have:
+
+```sh
+systemctl --user disable --now milepost-offsite.timer milepost-backup.timer \
+  milepost-updater.path milepost-updater.service milepost milepost-litestream
+loginctl disable-linger root
+adduser --disabled-password --comment "" milepost
+loginctl enable-linger milepost
+install -d -m 700 -o milepost -g milepost /home/milepost/.config \
+  /home/milepost/.local /home/milepost/.local/share
+cp -a /root/.config/milepost /home/milepost/.config/
+cp -a /root/.local/share/milepost /home/milepost/.local/share/
+chown -R milepost:milepost /home/milepost/.config /home/milepost/.local
+grep -rn /root /home/milepost/.config/milepost   # correct these paths
+```
+
+Do steps 1 and 2 above, with `SERVER_USER=milepost`. Run
+`make install-vps VPS=my-vps VPS_RUN_AS=milepost` on the Mac with `User alice` in
+`~/.ssh/config`, and `make install-vps-offsite` if you had the off-site backup. When the
+web UI works, go on with step 3. Delete `/root/.local/share/milepost` and
+`/root/.config/milepost` at the end.
 
 ### Install
 
@@ -649,10 +936,16 @@ macOS is too old.
 
 On a new VPS, restore before you start the off-site backup there:
 
-1. [Prepare the VPS](#prepare-the-vps) and [install](#install) milepost, with the
-   token from your password manager.
+1. [Prepare the VPS](#prepare-the-vps), [secure it](#secure-the-vps) and
+   [install](#install) milepost, with the token from your password manager.
 2. Install the two tools and write `offsite.toml` as above, with the same `prefix`.
-3. From the Mac: `scp scripts/offsite.py my-vps:.local/bin/milepost-offsite`
+3. From the Mac, copy the script:
+
+   ```sh
+   ssh my-vps 'sudo -iu milepost sh -c "cat > .local/bin/milepost-offsite && chmod 755 .local/bin/milepost-offsite"' \
+     < scripts/offsite.py
+   ```
+
 4. On the VPS, replace the empty data directory:
 
    ```sh
@@ -719,16 +1012,17 @@ and agent processes do not.
    ```sh
    COPYFILE_DISABLE=1 tar --no-xattrs -C ~/.local/share/milepost -cf - \
      milepost.db task-images agent-images agent-images-pending |
-     ssh my-vps 'tar -C ~/.local/share/milepost -xf -'
+     ssh my-vps 'sudo -iu milepost tar -C .local/share/milepost -xf -'
    ```
 
 5. Compare the two sides from the main checkout. `diff` prints nothing when they are
    equal:
 
    ```sh
-   scp scripts/offsite.py my-vps:.local/bin/milepost-offsite
+   ssh my-vps 'sudo -iu milepost sh -c "cat > .local/bin/milepost-offsite && chmod 755 .local/bin/milepost-offsite"' \
+     < scripts/offsite.py
    python3.13 scripts/offsite.py summary ~/.local/share/milepost > mac.txt
-   ssh my-vps '~/.local/bin/milepost-offsite summary ~/.local/share/milepost' > vps.txt
+   ssh my-vps 'sudo -iu milepost .local/bin/milepost-offsite summary .local/share/milepost' > vps.txt
    diff mac.txt vps.txt
    ```
 
@@ -768,7 +1062,7 @@ The same in the other direction, with everything that was written on the VPS:
    ```sh
    mv ~/.local/share/milepost ~/.local/share/milepost.before-vps
    mkdir -m 700 ~/.local/share/milepost
-   ssh my-vps 'tar -C ~/.local/share/milepost -cf - \
+   ssh my-vps 'sudo -iu milepost tar -C .local/share/milepost -cf - \
      milepost.db task-images agent-images agent-images-pending' |
      tar -C ~/.local/share/milepost -xf -
    ```

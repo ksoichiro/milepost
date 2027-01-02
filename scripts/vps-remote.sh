@@ -69,15 +69,20 @@ wait_health() {
 	return 1
 }
 
+# Asked before anything is written, or a forgotten VPS_RUN_AS would leave files in
+# the home of the login user.
+check_server() {
+	[[ -x $BIN ]] || die "$BIN is missing: install the server first with make install-vps, or set VPS_RUN_AS when another user than $(id -un) runs it"
+}
+
 check_install() {
 	[[ ! -e $BIN ]] || die "$BIN exists already: update it with make deploy-vps"
 	# Without it the user's units stop at logout and do not start at boot.
 	[[ $(loginctl show-user "$(id -un)" --property=Linger --value 2>/dev/null) == yes ]] ||
-		die "lingering is off for $(id -un): turn it on with loginctl enable-linger (deploy/README.md)"
+		die "lingering is off for $(id -un): turn it on with loginctl enable-linger, or set VPS_RUN_AS when another user is to run the server (deploy/README.md)"
 }
 
 check_update() {
-	[[ -x $BIN ]] || die "$BIN is missing: install it first with make install-vps"
 	# Going on would replace the previous version with the running one.
 	[[ $(version_of "$BIN") != "$1" ]] || die "$1 is installed already. To restart it: systemctl --user restart milepost"
 }
@@ -165,7 +170,6 @@ roll_back() {
 
 check_offsite() {
 	local tool config=${XDG_CONFIG_HOME:-$HOME/.config}/milepost/offsite.toml
-	[[ -x $BIN ]] || die "$BIN is missing: install the server first with make install-vps"
 	"$BIN" push send --help >/dev/null 2>&1 ||
 		die "the installed milepost cannot send notifications yet: update it first with make deploy-vps"
 	for tool in litestream rclone; do
@@ -188,6 +192,11 @@ install_offsite() {
 
 main() {
 	case $1 in
+	install | check-install) ;;
+	*) check_server ;;
+	esac
+	case $1 in
+	check-server) ;;
 	check-install) check_install ;;
 	check-update)
 		lock
