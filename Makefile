@@ -108,8 +108,8 @@ LINUX_ARCH ?= amd64
 build-linux: web
 	CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) go build -ldflags "$(LDFLAGS)" -o bin/milepost-linux-$(LINUX_ARCH) ./cmd/milepost
 
-# The other binary that CI publishes. The Go linker signs it ad hoc, so it also
-# starts on a Mac when Linux built it.
+# CI publishes this one too, and linux-arm64 from build-linux. The Go linker
+# signs it ad hoc, so it also starts on a Mac when Linux built it.
 build-darwin: web
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o bin/milepost-darwin-arm64 ./cmd/milepost
 

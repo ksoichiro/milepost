@@ -28,8 +28,10 @@ const (
 	Format = 1
 )
 
-// Platforms are the builds of each commit, as GOOS-GOARCH.
-var Platforms = []string{"linux-amd64", "darwin-arm64"}
+// Platforms are the builds of each commit, as GOOS-GOARCH. The publish job runs
+// the first one to read its version, so that has to be the platform of the job.
+// Builds from before a platform was added have no file for it.
+var Platforms = []string{"linux-amd64", "darwin-arm64", "linux-arm64"}
 
 // The failures of a check, for errors.Is.
 var (
