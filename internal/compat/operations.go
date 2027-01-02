@@ -166,6 +166,7 @@ func clientCalls() ([]string, error) {
 	for _, c := range []any{
 		client.New("http://server", "compat", "token").WithHTTPClient(hc),
 		client.NewRunner("http://server", "token").WithHTTPClient(hc),
+		client.NewTerminal("http://server", "token").WithHTTPClient(hc),
 	} {
 		v := reflect.ValueOf(c)
 		for i := range v.NumMethod() {

@@ -56,6 +56,8 @@ export class RunnerMachine {
   readonly dir = mkdtempSync(join(tmpdir(), "milepost-e2e-runner-"));
   readonly repo = join(this.dir, "studio/src/demo");
   url = "";
+  // What a terminal on either machine runs. Nothing else here needs a shell.
+  shell = "/usr/bin/false";
   private server?: ChildProcess;
   private runner?: ChildProcess;
 
@@ -67,7 +69,7 @@ export class RunnerMachine {
       HOME: join(this.dir, home),
       XDG_CONFIG_HOME: join(this.dir, home, "config"),
       MILEPOST_DATA_DIR: join(this.dir, home, "data"),
-      SHELL: "/usr/bin/false",
+      SHELL: this.shell,
       MILEPOST_URL: this.url,
       ...extra,
     };

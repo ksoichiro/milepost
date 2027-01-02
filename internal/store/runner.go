@@ -460,6 +460,9 @@ func (s *Store) RevokeRunner(ctx context.Context, name string) (*model.Runner, e
 		if err := s.endSessionTokensTx(tx, `runner_id = ?`, r.ID); err != nil {
 			return err
 		}
+		if err := s.endRunnerTerminalsTx(tx, r.ID, runnerRevokedReason); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`UPDATE runner_cleanups SET closed_at = ?, note = ? WHERE runner_id = ? AND closed_at IS NULL`,
 			formatTime(now), runnerRevokedReason, r.ID); err != nil {
 			return fmt.Errorf("close runner cleanups: %w", err)

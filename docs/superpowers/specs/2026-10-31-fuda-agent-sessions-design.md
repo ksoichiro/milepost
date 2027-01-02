@@ -83,7 +83,7 @@ Feasibility was checked with throwaway spikes on 2026-10-30 and
 - Notifications when an agent needs the owner. Done: open tabs in
   `2026-10-31-fuda-agent-notifications-design.md`, Web Push for the PWA in
   `2026-11-01-fuda-web-push-design.md`.
-- A terminal in fuda.
+- A terminal in fuda. Done: `2027-01-02-milepost-terminal-design.md`.
 - "Always allow" answers that write permission rules.
 - Sessions in the JSON export.
 - Other agents (Codex and others).

@@ -36,14 +36,14 @@ func (p *place) remote() bool { return p.q != nil }
 
 // here is the server's own machine.
 func (m *Manager) here(repo string) *place {
-	return &place{repo: repo, worktrees: m.cfg.Worktrees, repos: m.cfg.RepoReader, git: m.localGit(), github: m.github(), check: m.cfg.MergeCheck}
+	return &place{repo: repo, worktrees: m.withClosing(m.cfg.Worktrees, func() string { return model.LocalRunnerID }), repos: m.cfg.RepoReader, git: m.localGit(), github: m.github(), check: m.cfg.MergeCheck}
 }
 
 // there is a Remote Runner. An empty runnerID leaves it to the project's list
 // which one does the work.
 func (m *Manager) there(projectID, runnerID, repo string) *place {
 	q := &remoteCalls{st: m.st, projectID: projectID, runnerID: runnerID, wait: m.cfg.RemoteWait}
-	return &place{repo: repo, worktrees: RemoteWorktrees{q}, repos: RemoteRepo{q}, git: RemoteGit{q}, github: RemoteGitHub{q}, check: RemoteCheck{q}, q: q}
+	return &place{repo: repo, worktrees: m.withClosing(RemoteWorktrees{q}, q.runner), repos: RemoteRepo{q}, git: RemoteGit{q}, github: RemoteGitHub{q}, check: RemoteCheck{q}, q: q}
 }
 
 // sessionPlace is where a session's worktree and host are.

@@ -18,6 +18,7 @@ export type CommandId =
   | "saved-filter"
   | "settings"
   | "disk"
+  | "terminal"
   | "preferences"
   | "preferences-section"
   | "toggle-theme"
@@ -38,6 +39,7 @@ export type Command = {
   needsReview?: boolean;
   // Hidden when the project turned Merged review off.
   needsMergedReview?: boolean;
+  needsTerminal?: boolean;
   // The chat an "open-chat" command opens.
   sessionId?: string;
   // The Preferences section a "preferences-section" command scrolls to.
@@ -67,6 +69,7 @@ const all: readonly Command[] = [
   { id: "review", label: "Review this task's changes", scoped: true, needsReview: true },
   { id: "help", label: "Ask about milepost", scoped: false },
   { id: "settings", label: "Settings", scoped: true },
+  { id: "terminal", label: "Open terminal", scoped: true, needsTerminal: true },
   { id: "disk", label: "Disk", scoped: false },
   { id: "preferences", label: "Preferences", scoped: false },
   { id: "toggle-theme", label: "Toggle theme", scoped: false },
@@ -99,6 +102,7 @@ export function commandsFor(
   }[] = [],
   mergedReview = true,
   updaterConfigured = true,
+  terminals = false,
 ): Command[] {
   const needle = text.trim().toLowerCase();
   const chatCommands: Command[] = chats
@@ -136,6 +140,7 @@ export function commandsFor(
       (!command.needsOverride || overrideActive) &&
       (!command.needsInbox || hasInbox) &&
       (!command.needsReview || canReview) &&
+      (!command.needsTerminal || terminals) &&
       (!command.needsMergedReview || mergedReview) &&
       command.label.toLowerCase().includes(needle),
   );

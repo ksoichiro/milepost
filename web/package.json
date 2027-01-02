@@ -31,6 +31,8 @@
     "@radix-ui/react-tooltip": "1.5.3",
     "@tanstack/react-query": "5.109.0",
     "@tanstack/react-router": "1.172.1",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "highlight.js": "11.13.0",
     "lucide-react": "1.96.0",
     "mdast-util-from-markdown": "2.1.0",

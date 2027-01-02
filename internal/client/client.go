@@ -124,6 +124,9 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	if c.hostToken != "" {
 		req.Header.Set("X-Milepost-Host-Token", c.hostToken)
+		// Only an agent host has this token. It can run for days, over several
+		// updates of the server.
+		req.Header.Set("X-Milepost-Host-Protocol", strconv.Itoa(model.RunnerProtocol))
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)

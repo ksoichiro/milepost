@@ -13,10 +13,10 @@ const LocalRunnerID = "local"
 // RunnerProtocol is the version of the runner API this build speaks. Raise it
 // when a runner has to know something new to do its work, such as a job kind.
 // 1 has the checks and probes, 2 adds the AI jobs, 3 adds the operations of
-// agent sessions, 4 the files of a merge, 5 the files of a worktree.
+// agent sessions, 4 the files of a merge, 5 the files of a worktree, 6 terminals.
 // CONTRIBUTING.md ("Compatibility with older runners") says which changes need
 // it, and internal/compat finds breaks.
-const RunnerProtocol = 5
+const RunnerProtocol = 6
 
 // RunnerProtocolSupported reports whether the server gives jobs to a runner
 // that speaks protocol p: its own number and the one before, so that the
@@ -110,6 +110,9 @@ const (
 	RunnerJobSessionLaunch = "session.launch"
 	RunnerJobSessionStop   = "session.stop"
 	RunnerJobSessionHosts  = "session.hosts"
+	// RunnerJobTerminalOpen starts the host of a terminal. It carries a directory,
+	// never a command.
+	RunnerJobTerminalOpen = "terminal.open"
 )
 
 // RunnerJobKind describes how the queue treats a kind of job.
@@ -192,6 +195,7 @@ var RunnerJobKinds = map[string]RunnerJobKind{
 	RunnerJobSessionLaunch: {Class: RunnerClassOps, MinProtocol: 3},
 	RunnerJobSessionStop:   {Class: RunnerClassOps, MinProtocol: 3},
 	RunnerJobSessionHosts:  {Class: RunnerClassOps, Repeatable: true, MinProtocol: 3},
+	RunnerJobTerminalOpen:  {Class: RunnerClassOps, Repeatable: true, MinProtocol: 6},
 }
 
 // RunnerProbeKinds are the kinds the owner can start on a runner.

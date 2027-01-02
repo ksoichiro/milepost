@@ -90,6 +90,7 @@ type agentEventsOutput struct {
 type agentPollInput struct {
 	SID       string `path:"sid" doc:"Agent session ID"`
 	HostToken string `header:"X-Milepost-Host-Token" doc:"The host_token from the host's start parameters; a host that was replaced gets 409"`
+	Protocol  int    `header:"X-Milepost-Host-Protocol" doc:"The runner protocol the host speaks; a host from before this header sends none"`
 	Wait      string `query:"wait" doc:"How long to wait for a command, as a Go duration (at most 60s; default 25s)"`
 }
 
@@ -188,6 +189,7 @@ func (s *server) registerAgentHost(api huma.API) {
 					return nil, huma.Error422UnprocessableEntity("wait must be a duration between 0s and 60s")
 				}
 			}
+			s.hostProtocols.Store(in.SID, in.Protocol)
 			cmds, err := m.PollCommands(ctx, in.SID, wait)
 			// A newer host may have claimed the session while this poll
 			// waited. The commands it just took are failed so their senders

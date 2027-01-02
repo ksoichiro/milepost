@@ -872,6 +872,8 @@ export const handlers = [
   // No Remote Runner: everything runs on the server.
   http.get("*/api/v1/runners", () => HttpResponse.json([])),
   http.get("*/api/v1/runner-jobs", () => HttpResponse.json([])),
+  // No server token, so no way to open a terminal.
+  http.get("*/api/v1/terminals", () => HttpResponse.json({ available: false, terminals: [] })),
   http.get("*/api/v1/runner-defaults", () => HttpResponse.json([])),
   http.get("*/api/v1/projects/:prefix/runners", () => HttpResponse.json([])),
   ...lookupHandlers,

@@ -2255,6 +2255,115 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/terminal-host/exit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say that the shell is over */
+        post: operations["exit-terminal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terminal-host/output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hand over what the terminal printed */
+        post: operations["send-terminal-output"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terminal-host/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Wait for what was typed into the terminal
+         * @description 410 means that the terminal has ended.
+         */
+        post: operations["poll-terminal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terminals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the open terminals, and whether terminals are available */
+        get: operations["list-terminals"];
+        put?: never;
+        /**
+         * Open a shell in the worktree of a session or in the repository of a project
+         * @description 503 has the reason when the machine cannot open one now.
+         */
+        post: operations["create-terminal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terminals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** End a terminal and what runs in it */
+        delete: operations["end-terminal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terminals/{id}/input": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Type into a terminal, or set its size */
+        post: operations["send-terminal-input"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/updater": {
         parameters: {
             query?: never;
@@ -5378,6 +5487,151 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        Terminal: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Terminal.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            created_at: string;
+            dir: string;
+            end_reason?: string;
+            /** Format: date-time */
+            ended_at?: string;
+            /** Format: int64 */
+            exit_code?: number;
+            id: string;
+            /** @description Prefix of the project */
+            project: string;
+            project_id: string;
+            /** @description Name of the machine, local for the server's own */
+            runner: string;
+            runner_id: string;
+            session_id?: string;
+            /** @description The machine has not answered for a while */
+            silent: boolean;
+            /** @enum {string} */
+            state: "starting" | "running" | "ended";
+            /** @description Display ID of the session's task */
+            task_id?: string;
+        };
+        TerminalEvent: {
+            close?: boolean;
+            /** Format: int64 */
+            cols?: number;
+            data?: string;
+            /** Format: int64 */
+            rows?: number;
+            /** Format: int64 */
+            seq: number;
+        };
+        TerminalExit: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/TerminalExit.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            code: number;
+            error?: string;
+        };
+        TerminalInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/TerminalInput.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            cols?: number;
+            /** @description What is typed, in base64 */
+            data?: string;
+            /** Format: int64 */
+            rows?: number;
+        };
+        TerminalList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/TerminalList.json
+             */
+            readonly $schema?: string;
+            available: boolean;
+            /** @description Why terminals are not available */
+            reason?: string;
+            /** @description The open ones */
+            terminals: components["schemas"]["Terminal"][] | null;
+        };
+        TerminalOpen: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/TerminalOpen.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            cols?: number;
+            /** @description Open it in the repository of the project with this prefix */
+            project?: string;
+            /** Format: int64 */
+            rows?: number;
+            /** @description Open it in the worktree of this agent session */
+            session_id?: string;
+        };
+        TerminalOutput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/TerminalOutput.json
+             */
+            readonly $schema?: string;
+            data: string;
+            epoch?: string;
+            /** Format: int64 */
+            offset: number;
+        };
+        TerminalOutputReply: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/TerminalOutputReply.json
+             */
+            readonly $schema?: string;
+            epoch: string;
+            /** Format: int64 */
+            next: number;
+        };
+        TerminalPoll: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/TerminalPoll.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            after?: number;
+            epoch?: string;
+            /**
+             * Format: int64
+             * @description Seconds to wait for an event
+             */
+            wait?: number;
+        };
+        TerminalPollReply: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/TerminalPollReply.json
+             */
+            readonly $schema?: string;
+            epoch: string;
+            events: components["schemas"]["TerminalEvent"][] | null;
+            /** Format: int64 */
+            next: number;
+        };
         UpdateCommentInput: {
             /**
              * Format: uri
@@ -6350,6 +6604,8 @@ export interface operations {
             header?: {
                 /** @description The host_token from the host's start parameters; a host that was replaced gets 409 */
                 "X-Milepost-Host-Token"?: string;
+                /** @description The runner protocol the host speaks; a host from before this header sends none */
+                "X-Milepost-Host-Protocol"?: number;
             };
             path: {
                 /** @description Agent session ID */
@@ -11712,6 +11968,236 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "exit-terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerminalExit"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "send-terminal-output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerminalOutput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerminalOutputReply"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "poll-terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerminalPoll"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerminalPollReply"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-terminals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerminalList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-terminal": {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Milepost-Actor"?: string;
+                "X-Milepost-Agent"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerminalOpen"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Terminal"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "end-terminal": {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Milepost-Actor"?: string;
+                "X-Milepost-Agent"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "send-terminal-input": {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Milepost-Actor"?: string;
+                "X-Milepost-Agent"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerminalInput"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {

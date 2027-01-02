@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -178,6 +180,59 @@ func buildMilepost(t *testing.T) string {
 	return bin
 }
 
+// openTerminal opens a shell in the worktree of a session and returns what types
+// a command there and waits for its output. A runner that is too old has none,
+// and the reason says so.
+func openTerminal(a api, s model.AgentSession, protocol int) func(command, want string) {
+	a.t.Helper()
+	var term model.Terminal
+	err := a.call(http.MethodPost, "/terminals", model.TerminalOpen{SessionID: s.ID, Cols: 200, Rows: 20}, &term)
+	if protocol < model.RunnerJobKinds[model.RunnerJobTerminalOpen].MinProtocol {
+		if err == nil || !strings.Contains(err.Error(), "503") {
+			a.t.Errorf("a terminal on a runner with protocol %d: %v", protocol, err)
+		}
+		return nil
+	}
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.t.Cleanup(cancel)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.url+"/api/v1/terminals/"+term.ID+"/stream", nil)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer secret")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	a.t.Cleanup(func() { _ = resp.Body.Close() })
+	var mu sync.Mutex
+	var printed []byte
+	go func() {
+		for dec := bufio.NewScanner(resp.Body); dec.Scan(); {
+			var out struct{ Data []byte }
+			if line, ok := bytes.CutPrefix(dec.Bytes(), []byte("data: ")); ok && json.Unmarshal(line, &out) == nil {
+				mu.Lock()
+				printed = append(printed, out.Data...)
+				mu.Unlock()
+			}
+		}
+	}()
+	run := func(command, want string) {
+		a.t.Helper()
+		a.must(http.MethodPost, "/terminals/"+term.ID+"/input", map[string]any{"data": []byte(command + "\r")}, nil)
+		waitFor(a.t, want+" in the terminal", func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			return bytes.Contains(printed, []byte(want))
+		})
+	}
+	run(`echo "$((40+2)) $(pwd -P | sed 's/.*worktrees//') [$MILEPOST_TERMINAL_TOKEN$MILEPOST_TOKEN]"`, filepath.Base(s.WorktreePath)+" []")
+	return run
+}
+
 func TestSessionOnARunnerEndToEnd(t *testing.T) {
 	// A runner tells its hosts apart by the start time ps prints.
 	if err := exec.Command("ps", "-p", "1").Run(); err != nil {
@@ -229,7 +284,7 @@ func testRunner(t *testing.T, serverBin, runnerBin string) {
 	studio := newMachine(t, runnerBin, filepath.Dir(git)+":/usr/bin:/bin", "MILEPOST_URL="+a.url, "MILEPOST_AGENT_STUB=1",
 		// Or a published build would replace itself by that of the server's commit.
 		"MILEPOST_RUNNER_AUTO_UPDATE=0",
-		"MILEPOST_REFINE_CLAUDE_PATH="+claude)
+		"MILEPOST_REFINE_CLAUDE_PATH="+claude, "SHELL=/bin/sh")
 
 	t.Cleanup(studio.killHosts)
 	repo := filepath.Join(studio.home, "repo")
@@ -363,8 +418,12 @@ func testRunner(t *testing.T, serverBin, runnerBin string) {
 	waitFor(t, "end of the turn", state(model.AgentIdle))
 	testChangesOnARunner(t, a, path, s.WorktreePath, serverBin == runnerBin, version.Protocol)
 
-	// The agent outlives the runner, but finishing waits for it.
+	// The agent and a terminal outlive the runner, but finishing waits for it.
+	term := openTerminal(a, s, version.Protocol)
 	_ = stop()
+	if term != nil {
+		term("echo again-$((40+3))", "again-43")
+	}
 	a.must(http.MethodPost, "/tasks/ABC-1/finish", map[string]any{"merge": []string{}}, nil)
 	waitFor(t, "waiting job", func() bool {
 		var jobs []model.RunnerJob

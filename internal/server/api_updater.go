@@ -131,6 +131,14 @@ func errUpdaterNotConfigured() error {
 // which one it speaks.
 const unmarkedHostProtocol = 4
 
+// hostProtocol returns the protocol the host of a session speaks.
+func (s *server) hostProtocol(sessionID string) int {
+	if p, ok := s.hostProtocols.Load(sessionID); ok && p.(int) > 0 {
+		return p.(int)
+	}
+	return unmarkedHostProtocol
+}
+
 // leftBehind reports whether a server that speaks protocol next no longer
 // serves a client that speaks old.
 func leftBehind(old, next int) bool { return old < next-1 }
@@ -160,10 +168,10 @@ func (s *server) fillLeftBehind(ctx context.Context, info *UpdaterInfo, next int
 		if r.ID != model.LocalRunnerID && r.Enabled && r.RevokedAt == nil && r.Protocol > 0 && leftBehind(r.Protocol, next) {
 			info.WaitingRunners = append(info.WaitingRunners, r.Name)
 		}
-		if !leftBehind(unmarkedHostProtocol, next) {
-			continue
-		}
 		for _, a := range r.Sessions {
+			if !leftBehind(s.hostProtocol(a.SessionID), next) {
+				continue
+			}
 			info.RestartSessions = append(info.RestartSessions, UpdaterSession{
 				SessionID: a.SessionID, DisplayID: a.DisplayID, Title: a.Title, Runner: r.Name})
 		}

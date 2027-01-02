@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -68,7 +69,10 @@ func TestUpdateContract(t *testing.T) {
 	if _, err := c.ProbeRunner(t.Context(), "studio", model.RunnerProbeInput{Kind: model.RunnerJobProbeVersions}); err != nil {
 		t.Fatal(err)
 	}
-	if status, body := post("/api/v1/runner/heartbeat", reg.Token, heartbeat); status != http.StatusOK {
+	// Only a supported protocol gets a job to claim, so this one follows
+	// RunnerProtocol. It is setup, not a part of the contract.
+	current := strings.Replace(heartbeat, `"protocol":4`, `"protocol":`+strconv.Itoa(model.RunnerProtocol), 1)
+	if status, body := post("/api/v1/runner/heartbeat", reg.Token, current); status != http.StatusOK {
 		t.Fatalf("heartbeat = %d %s", status, body)
 	}
 	r := client.NewRunner(ts.URL, reg.Token).WithHTTPClient(testHTTPClient(t))

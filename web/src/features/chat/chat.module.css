@@ -61,7 +61,7 @@
 @media (min-width: 1024px) {
   .screen {
     box-sizing: border-box;
-    height: calc(100dvh - 32px);
+    height: calc(100dvh - 32px - var(--terminal-dock, 0px));
     grid-template-rows: minmax(0, 1fr);
   }
 

@@ -5,6 +5,7 @@ import {
   useAgentStatus,
   useRunningFinish,
   useTask,
+  useTerminalsAvailable,
 } from "../../api/queries";
 import { useRefreshPullRequests } from "../../api/mutations";
 import { PRStatusIcon } from "../pull-requests/PRStatusIcon";
@@ -21,6 +22,7 @@ import { ReviewDialog } from "./ReviewDialog";
 import { takeReviewRequest, useReviewRequested } from "./reviewRequest";
 import { FINISH_RUNNING, START_RUNNING } from "./useAgentStart";
 import { stateLabel } from "./stateLabel";
+import { openTerminal } from "../terminal/terminalState";
 import styles from "./AgentToolbar.module.css";
 import { formatDateTime } from "../../lib/dateTime";
 import { Select } from "../../components/Select";
@@ -33,6 +35,7 @@ import {
   GitMerge,
   GitPullRequestArrow,
   SearchCheck,
+  SquareTerminal,
 } from "lucide-react";
 
 const MERGE_HINT = "Merge pull requests (keep sessions)";
@@ -57,6 +60,7 @@ function startedAt(session: AgentSession): string {
 export function AgentToolbar({ taskId, sessions, session, question = false, onSelect }: Props) {
   const online = useOnline();
   const status = useAgentStatus();
+  const terminals = useTerminalsAvailable();
   const [finishing, setFinishing] = useState(false);
   const [merging, setMerging] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -154,6 +158,18 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
             onClick={() => void copyText(session.worktree_path)}
           >
             <Clipboard size={14} aria-hidden />
+          </button>
+        </ToolbarAction>
+      )}
+      {!finished && terminals && (
+        <ToolbarAction label="Terminal in this worktree">
+          <button
+            type="button"
+            aria-label="Terminal"
+            className={styles.button}
+            onClick={() => openTerminal({ sessionId: session.id })}
+          >
+            <SquareTerminal size={14} aria-hidden />
           </button>
         </ToolbarAction>
       )}

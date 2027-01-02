@@ -22,6 +22,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/repos"
 	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/terminal"
 )
 
 // newAgentManager builds the agent session manager. Missing claude or git
@@ -72,6 +73,8 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *b
 		Repos:              rp,
 		RemoteSessions:     true,
 		LocalReason:        reason,
+		Terminals:          terminal.NewHub(nil),
+		SpawnTerminal:      terminalSpawner(exe, filepath.Join(cfg.DataDir, "terminals.log"), hostServerURL(cfg)),
 	}), nil
 }
 

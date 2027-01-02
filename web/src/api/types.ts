@@ -55,6 +55,9 @@ export type ProjectRunner = Schemas["ProjectRunner"];
 export type ProjectRunnerInput = Schemas["ProjectRunnerInput"];
 export type AgentMessage = Schemas["AgentMessage"];
 
+export type Terminal = Schemas["Terminal"];
+export type TerminalList = Schemas["TerminalList"];
+
 export type DiskReport = Schemas["DiskReport"];
 export type DiskRunner = Schemas["DiskRunner"];
 export type DiskWorktree = Schemas["DiskWorktree"];

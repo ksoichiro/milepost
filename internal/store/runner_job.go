@@ -862,6 +862,15 @@ func (s *Store) claimRunnerJobTx(tx *sql.Tx, j *runnerJobRow, runnerID string) (
 			return nil, s.finishRunnerJobTx(tx, j, model.RunnerJobFailed, nil, "The agent session is over")
 		}
 	}
+	if j.kind == model.RunnerJobTerminalOpen {
+		ok, err := terminalClaimedTx(tx, out)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, s.finishRunnerJobTx(tx, j, model.RunnerJobFailed, nil, "The terminal is over")
+		}
+	}
 	return out, nil
 }
 

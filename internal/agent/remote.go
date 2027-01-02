@@ -37,6 +37,8 @@ type RemoteExecutor struct {
 	// Hosts is nil on the server's own machine, whose sessions the manager
 	// starts itself.
 	Hosts *HostSet
+	// Terminals starts the hosts of terminals, nil like Hosts.
+	Terminals *HostSet
 }
 
 // The payloads. Each kind reads the fields it needs and nothing else: none of
@@ -417,6 +419,12 @@ var remoteOps = map[string]*remoteOp{
 			return nil, errNoHosts
 		}
 		return e.Hosts.Live()
+	}),
+	model.RunnerJobTerminalOpen: op(func(e *RemoteExecutor, ctx context.Context, in terminalLaunch) (none, error) {
+		if e.Terminals == nil {
+			return none{}, errors.New("this runner does not open terminals")
+		}
+		return none{}, e.Terminals.Launch(ctx, SessionLaunch{SessionID: in.TerminalID, Dir: in.Dir, Token: in.Token})
 	}),
 }
 

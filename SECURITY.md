@@ -59,6 +59,24 @@ adds to them.
   answers 403. See "Starting agents from milepost" in
   [`deploy/README.md`](deploy/README.md).
 
+### Terminal
+
+- **Commands can be run directly from the web UI.** The terminal is a login shell
+  on the server machine, or on a runner when the project lists one, with the
+  rights of the user that runs milepost there. Whoever has the server token can
+  open one. Starting an agent already allowed the same, but the terminal needs no
+  agent and has no permission checks in between.
+- It is available only when a token is configured. Without one the buttons are
+  hidden and the API answers 403. Runner tokens, the tokens of agent sessions and
+  requests that name an agent as their actor are refused too. The actor is only
+  a name, so that last check does not stop a process that has the server token.
+- A shell starts only in the worktree of a session or the repository of a project.
+  That is where it starts, not a limit: the shell can go anywhere the user can.
+- milepost does not write what is typed or printed to the database, a file or a
+  log. The server and the process that runs the shell keep the last 256 KiB in
+  memory, so that the browser can show it again. The output passes through the
+  server also when the shell is on a runner.
+
 ### Runners on other machines
 
 A runner runs Refine and the other AI jobs, Ask and agent sessions, and does the

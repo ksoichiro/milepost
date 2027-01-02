@@ -6,7 +6,10 @@
 .shell {
   display: grid;
   grid-template-columns: 180px minmax(0, 1fr);
-  grid-template-areas: "rail main";
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "rail main"
+    "rail terminal";
   min-height: 100vh;
 }
 
