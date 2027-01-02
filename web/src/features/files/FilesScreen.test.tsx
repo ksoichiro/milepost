@@ -147,7 +147,7 @@ it("numbersBothSidesAndOpensTheLinesLeftOut", async () => {
     within(table).getAllByRole("button", { name: "Show 7 unchanged lines" })[0]!,
   );
   expect(numbers("line7")).toEqual(["7", "7"]);
-  expect(within(table).getAllByRole("button")).toHaveLength(1);
+  expect(within(table).getAllByRole("button", { name: /unchanged lines/ })).toHaveLength(1);
 });
 
 it("showsTheSidesNextToEachOtherAndRemembersIt", async () => {

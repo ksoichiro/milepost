@@ -30,3 +30,14 @@ Files that did not change (spec section 7):
 - [x] End to end: read an unchanged file on a desktop and a phone
   (`web/e2e/files-changed.spec.ts`)
 - [x] `docs/web-ui.md`
+
+## Comments on lines
+
+- [x] Web: comments per session in the browser and the message
+  (`lineComments.test.ts`)
+- [x] Web: notes below lines in `HunkView`, the editor, the list that sends
+  (`FilesComments.test.tsx`)
+- [x] Both placements of the editor as screenshots, below the line built first
+- [x] End to end: comment in both layouts, reload, send
+  (`web/e2e/files-changed.spec.ts`)
+- [x] `docs/web-ui.md`

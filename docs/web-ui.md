@@ -796,7 +796,14 @@ shows what is not committed yet.
 5. Tick "Viewed" when you are done with a file. It collapses and the counter at
    the top moves. The tick goes away when the agent changes the file again.
    Ticks are kept in this browser only.
-6. "Refresh" reads the changes again. "Back to Agent" returns to the session, to
+6. To tell the agent something about a line, press its line number and write
+   below it. "Add comment" (Cmd/Ctrl+Enter) keeps the comment in this browser
+   and sends nothing yet. You can comment on added, deleted and unchanged lines.
+7. When you have read everything, press "Comments" at the top, check the list
+   and press "Send to agent". All comments go as one message with the file, the
+   line and its text, and show up in the Agent tab. If sending fails, they stay
+   and you can send them again.
+8. "Refresh" reads the changes again. "Back to Agent" returns to the session, to
    answer or to merge.
 
 To read a file the agent did not change, for example the code around a change,
@@ -804,7 +811,8 @@ press "All files" at the top, or "Browse all files" under the changes button in 
 Agent tab. The tree then has every file of the worktree, with a mark on the ones
 that changed. Folders start closed, and "Filter files" finds a file by any part
 of its path. Pick one to read it: an unchanged file is shown whole, a changed one
-as its changes. Only the picked file is on the screen. "Changes" goes back to
+as its changes, where you can comment on lines as above. Only the picked file is
+on the screen. "Changes" goes back to
 reading the changes one after the other. Ignored files (by `.gitignore`) are not
 listed, and a file over 512 KiB is not shown. A session on a runner that runs an
 older milepost cannot list its files. The screen says so, and "Changes" still
@@ -813,7 +821,10 @@ works. Update the runner to use it.
 Lock files, deleted files and files with more than 500 changed lines start
 collapsed. Press the arrow next to the path to open one. The screen never
 changes the worktree. Once a session is finished its worktree is gone and there
-is nothing to show, so look at the pull request instead.
+is nothing to show, so look at the pull request instead. Comments you
+did not send are listed there, and "Continue with the comments" sends them and
+continues the session. If the agent changes a line you commented on, the
+comment moves above the changes of that file.
 
 A path in the conversation still opens that one file in the File tab.
 

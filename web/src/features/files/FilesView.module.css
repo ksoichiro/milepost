@@ -60,6 +60,20 @@
   cursor: pointer;
 }
 
+/* Comments wait to be sent, so it stands out from the other buttons. */
+.comments {
+  composes: button;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.hint {
+  margin: 0 0 var(--space-4);
+  color: var(--fg-muted);
+  font-size: var(--text-md);
+}
+
 .button:disabled {
   opacity: 0.5;
   cursor: default;
@@ -219,6 +233,7 @@
 
 /* Split on a phone is wider than the card, and only the body scrolls. */
 .cardBody {
+  container-type: inline-size;
   min-width: 0;
   border-radius: 0 0 var(--radius-md) var(--radius-md);
   overflow-x: auto;

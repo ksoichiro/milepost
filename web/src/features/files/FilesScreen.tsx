@@ -10,6 +10,7 @@ import {
 import { ApiError } from "../../api/client";
 import { Skeleton } from "../../components/Skeleton";
 import { useViewport } from "../../lib/useViewport";
+import { LeftComments } from "./CommentsPanel";
 import { FilesView } from "./FilesView";
 import styles from "./FilesScreen.module.css";
 import viewStyles from "./FilesView.module.css";
@@ -116,10 +117,13 @@ export function FilesScreen({
             : "Could not load the session."}
         </p>
       ) : finished ? (
-        <p className={styles.message}>
-          This session is finished and its worktree is gone, so there is nothing to show. Its pull
-          request has the changes.
-        </p>
+        <>
+          <p className={styles.message}>
+            This session is finished and its worktree is gone, so there is nothing to show. Its pull
+            request has the changes.
+          </p>
+          <LeftComments sessionId={sessionId} />
+        </>
       ) : failed !== undefined ? (
         <p role="alert" className={styles.message}>
           {failed}{" "}
