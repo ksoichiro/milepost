@@ -80,7 +80,11 @@ export function FilesScreen({
       <div className={styles.header}>
         <h1 className={styles.heading}>Files changed</h1>
         {hasWorktree && (
-          <span className={viewStyles.switch} role="group" aria-label="Files to list">
+          <span
+            className={`${viewStyles.switch} ${styles.list}`}
+            role="group"
+            aria-label="Files to list"
+          >
             <button type="button" aria-pressed={list === undefined} onClick={showChanges}>
               Changes
             </button>
