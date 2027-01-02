@@ -82,6 +82,7 @@ func NewRootCmd() *cobra.Command {
 		newRunnerCmd(a),
 		newMCPCmd(a),
 		newAgentCmd(a),
+		newTerminalCmd(),
 		newSortGuardCmd(),
 	)
 	return root

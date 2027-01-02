@@ -326,6 +326,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerUpdater(api)
 	s.registerRunner(api, opts.RunnerLogDir, opts.SessionFiles, opts.Commit)
 	s.registerRunners(api)
+	s.registerTerminals(api, r)
 	return api
 }
 

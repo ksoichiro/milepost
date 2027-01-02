@@ -9273,6 +9273,368 @@
         ],
         "type": "object"
       },
+      "Terminal": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/Terminal.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dir": {
+            "type": "string"
+          },
+          "end_reason": {
+            "type": "string"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "exit_code": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "project": {
+            "description": "Prefix of the project",
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "runner": {
+            "description": "Name of the machine, local for the server's own",
+            "type": "string"
+          },
+          "runner_id": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "silent": {
+            "description": "The machine has not answered for a while",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "starting",
+              "running",
+              "ended"
+            ],
+            "type": "string"
+          },
+          "task_id": {
+            "description": "Display ID of the session's task",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project",
+          "runner_id",
+          "runner",
+          "dir",
+          "state",
+          "silent",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "TerminalEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "close": {
+            "type": "boolean"
+          },
+          "cols": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "data": {
+            "contentEncoding": "base64",
+            "type": "string"
+          },
+          "rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq"
+        ],
+        "type": "object"
+      },
+      "TerminalExit": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/TerminalExit.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "TerminalInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/TerminalInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "cols": {
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "data": {
+            "contentEncoding": "base64",
+            "description": "What is typed, in base64",
+            "maxLength": 349528,
+            "type": "string"
+          },
+          "rows": {
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TerminalList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/TerminalList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why terminals are not available",
+            "type": "string"
+          },
+          "terminals": {
+            "description": "The open ones",
+            "items": {
+              "$ref": "#/components/schemas/Terminal"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "available",
+          "terminals"
+        ],
+        "type": "object"
+      },
+      "TerminalOpen": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/TerminalOpen.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "cols": {
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project": {
+            "description": "Open it in the repository of the project with this prefix",
+            "type": "string"
+          },
+          "rows": {
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "session_id": {
+            "description": "Open it in the worktree of this agent session",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TerminalOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/TerminalOutput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "contentEncoding": "base64",
+            "maxLength": 262144,
+            "type": "string"
+          },
+          "epoch": {
+            "type": "string"
+          },
+          "offset": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offset",
+          "data"
+        ],
+        "type": "object"
+      },
+      "TerminalOutputReply": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/TerminalOutputReply.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "epoch": {
+            "type": "string"
+          },
+          "next": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "epoch",
+          "next"
+        ],
+        "type": "object"
+      },
+      "TerminalPoll": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/TerminalPoll.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "after": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "epoch": {
+            "type": "string"
+          },
+          "wait": {
+            "description": "Seconds to wait for an event",
+            "format": "int64",
+            "maximum": 60,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TerminalPollReply": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/TerminalPollReply.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "epoch": {
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TerminalEvent"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "epoch",
+          "events",
+          "next"
+        ],
+        "type": "object"
+      },
       "UpdateCommentInput": {
         "additionalProperties": false,
         "properties": {
@@ -19078,6 +19440,316 @@
         "summary": "Unlink two tasks",
         "tags": [
           "relations"
+        ]
+      }
+    },
+    "/api/v1/terminal-host/exit": {
+      "post": {
+        "operationId": "exit-terminal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalExit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say that the shell is over",
+        "tags": [
+          "terminal-host"
+        ]
+      }
+    },
+    "/api/v1/terminal-host/output": {
+      "post": {
+        "operationId": "send-terminal-output",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalOutput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalOutputReply"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Hand over what the terminal printed",
+        "tags": [
+          "terminal-host"
+        ]
+      }
+    },
+    "/api/v1/terminal-host/poll": {
+      "post": {
+        "description": "410 means that the terminal has ended.",
+        "operationId": "poll-terminal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalPoll"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalPollReply"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Wait for what was typed into the terminal",
+        "tags": [
+          "terminal-host"
+        ]
+      }
+    },
+    "/api/v1/terminals": {
+      "get": {
+        "operationId": "list-terminals",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the open terminals, and whether terminals are available",
+        "tags": [
+          "terminals"
+        ]
+      },
+      "post": {
+        "description": "503 has the reason when the machine cannot open one now.",
+        "operationId": "create-terminal",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Milepost-Actor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Milepost-Agent",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalOpen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Terminal"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open a shell in the worktree of a session or in the repository of a project",
+        "tags": [
+          "terminals"
+        ]
+      }
+    },
+    "/api/v1/terminals/{id}": {
+      "delete": {
+        "operationId": "end-terminal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Milepost-Actor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Milepost-Agent",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "End a terminal and what runs in it",
+        "tags": [
+          "terminals"
+        ]
+      }
+    },
+    "/api/v1/terminals/{id}/input": {
+      "post": {
+        "operationId": "send-terminal-input",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Milepost-Actor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Milepost-Agent",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Type into a terminal, or set its size",
+        "tags": [
+          "terminals"
         ]
       }
     },

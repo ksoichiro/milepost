@@ -1,5 +1,5 @@
 {
- "protocol": 3,
+ "protocol": 5,
  "operations": {
   "DELETE /api/v1/agent-auto-start/override": {
    "parameters": {
@@ -721,6 +721,15 @@
    }
   },
   "GET /api/v1/refine/status": {
+   "parameters": {
+    "query project": {
+     "schema": {
+      "types": [
+       "string"
+      ]
+     }
+    }
+   },
    "answer": {
     "error default application/problem+json": {
      "ref": "ErrorModel"
@@ -1625,6 +1634,31 @@
     }
    }
   },
+  "POST /api/v1/project-launches": {
+   "parameters": {
+    "header X-Milepost-Actor": {
+     "schema": {
+      "types": [
+       "string"
+      ]
+     }
+    }
+   },
+   "body": {
+    "application/json": {
+     "ref": "LaunchProjectInput"
+    }
+   },
+   "body_required": true,
+   "answer": {
+    "error default application/problem+json": {
+     "ref": "ErrorModel"
+    },
+    "ok application/json": {
+     "ref": "ProjectLaunch"
+    }
+   }
+  },
   "POST /api/v1/projects": {
    "parameters": {
     "header X-Milepost-Actor": {
@@ -1852,6 +1886,28 @@
     },
     "ok application/json": {
      "ref": "Task"
+    }
+   }
+  },
+  "POST /api/v1/push/notifications": {
+   "body": {
+    "application/json": {
+     "ref": "SendPushNotificationInputBody"
+    }
+   },
+   "body_required": true,
+   "answer": {
+    "error 422 application/problem+json": {
+     "ref": "ErrorModel"
+    },
+    "error 500 application/problem+json": {
+     "ref": "ErrorModel"
+    },
+    "error 503 application/problem+json": {
+     "ref": "ErrorModel"
+    },
+    "ok application/json": {
+     "ref": "SendPushNotificationOutputBody"
     }
    }
   },
@@ -2572,6 +2628,51 @@
     }
    }
   },
+  "POST /api/v1/terminal-host/exit": {
+   "body": {
+    "application/json": {
+     "ref": "TerminalExit"
+    }
+   },
+   "body_required": true,
+   "answer": {
+    "error default application/problem+json": {
+     "ref": "ErrorModel"
+    }
+   }
+  },
+  "POST /api/v1/terminal-host/output": {
+   "body": {
+    "application/json": {
+     "ref": "TerminalOutput"
+    }
+   },
+   "body_required": true,
+   "answer": {
+    "error default application/problem+json": {
+     "ref": "ErrorModel"
+    },
+    "ok application/json": {
+     "ref": "TerminalOutputReply"
+    }
+   }
+  },
+  "POST /api/v1/terminal-host/poll": {
+   "body": {
+    "application/json": {
+     "ref": "TerminalPoll"
+    }
+   },
+   "body_required": true,
+   "answer": {
+    "error default application/problem+json": {
+     "ref": "ErrorModel"
+    },
+    "ok application/json": {
+     "ref": "TerminalPollReply"
+    }
+   }
+  },
   "POST /api/v1/work-kinds": {
    "parameters": {
     "header X-Milepost-Actor": {
@@ -3227,6 +3328,26 @@
     "ref": "gitstate.MergedResult"
    }
   },
+  "git.read.merged_files": {
+   "min_protocol": 4,
+   "payload": {
+    "ref": "agent.stateInput"
+   },
+   "result": {
+    "ref": "agent.remoteReply"
+   },
+   "output": {
+    "types": [
+     "array"
+    ],
+    "nullable": true,
+    "items": {
+     "types": [
+      "string"
+     ]
+    }
+   }
+  },
   "git.read.merged_shas": {
    "min_protocol": 3,
    "payload": {
@@ -3336,7 +3457,7 @@
   "repo.create": {
    "min_protocol": 3,
    "payload": {
-    "ref": "agent.RepoCreate"
+    "ref": "model.RepoCreate"
    },
    "result": {
     "ref": "agent.remoteReply"
@@ -3383,6 +3504,18 @@
    "min_protocol": 3,
    "payload": {
     "ref": "agent.sessionInput"
+   },
+   "result": {
+    "ref": "agent.remoteReply"
+   },
+   "output": {
+    "ref": "agent.none"
+   }
+  },
+  "terminal.open": {
+   "min_protocol": 5,
+   "payload": {
+    "ref": "agent.terminalLaunch"
    },
    "result": {
     "ref": "agent.remoteReply"
@@ -5607,6 +5740,62 @@
     "updated_at"
    ]
   },
+  "LaunchIncomplete": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "reason": {
+     "types": [
+      "string"
+     ]
+    },
+    "step": {
+     "types": [
+      "string"
+     ],
+     "enum": [
+      "auto_start",
+      "repository"
+     ]
+    }
+   },
+   "required": [
+    "reason",
+    "step"
+   ]
+  },
+  "LaunchProjectInput": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "description": {
+     "types": [
+      "string"
+     ]
+    },
+    "name": {
+     "types": [
+      "string"
+     ]
+    },
+    "prefix": {
+     "types": [
+      "string"
+     ]
+    },
+    "refine_language": {
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "required": [
+    "name",
+    "prefix"
+   ]
+  },
   "LinkPullRequestInput": {
    "types": [
     "object"
@@ -6280,6 +6469,9 @@
       "string"
      ]
     },
+    "repo_creation": {
+     "ref": "RepoCreation"
+    },
     "repo_managed": {
      "types": [
       "boolean"
@@ -6454,6 +6646,22 @@
     "branches",
     "next_cursor",
     "repo_path"
+   ]
+  },
+  "ProjectLaunch": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "incomplete": {
+     "ref": "LaunchIncomplete"
+    },
+    "project": {
+     "ref": "Project"
+    }
+   },
+   "required": [
+    "project"
    ]
   },
   "ProjectRunner": {
@@ -6758,6 +6966,9 @@
      "types": [
       "string"
      ]
+    },
+    "repo_creation": {
+     "ref": "RepoCreation"
     },
     "repo_managed": {
      "types": [
@@ -7067,6 +7278,9 @@
      "types": [
       "string"
      ]
+    },
+    "repo_creation": {
+     "ref": "RepoCreation"
     },
     "repo_managed": {
      "types": [
@@ -7403,6 +7617,11 @@
       "string"
      ]
     },
+    "runner_list": {
+     "types": [
+      "boolean"
+     ]
+    },
     "running": {
      "types": [
       "array"
@@ -7695,6 +7914,45 @@
     "other"
    ]
   },
+  "RepoCreation": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "error": {
+     "types": [
+      "string"
+     ]
+    },
+    "job_id": {
+     "types": [
+      "string"
+     ]
+    },
+    "runner": {
+     "types": [
+      "string"
+     ]
+    },
+    "state": {
+     "types": [
+      "string"
+     ],
+     "enum": [
+      "failed",
+      "running",
+      "waiting"
+     ]
+    },
+    "wait": {
+     "ref": "RunnerWait"
+    }
+   },
+   "required": [
+    "job_id",
+    "state"
+   ]
+  },
   "Runner": {
    "types": [
     "object"
@@ -7729,6 +7987,15 @@
       "string"
      ],
      "format": "date-time"
+    },
+    "load": {
+     "ref": "RunnerLoad"
+    },
+    "max_sessions": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64"
     },
     "name": {
      "types": [
@@ -7789,10 +8056,19 @@
       "server_older"
      ]
     },
+    "update": {
+     "ref": "RunnerUpdate"
+    },
     "version": {
      "types": [
       "string"
      ]
+    },
+    "working_sessions": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64"
     }
    },
    "required": [
@@ -7801,13 +8077,15 @@
     "created_at",
     "enabled",
     "id",
+    "max_sessions",
     "name",
     "online",
     "os",
     "previews",
     "protocol",
     "status",
-    "version"
+    "version",
+    "working_sessions"
    ]
   },
   "RunnerCapabilities": {
@@ -8006,6 +8284,9 @@
      },
      "max_items": 200
     },
+    "load": {
+     "ref": "RunnerLoad"
+    },
     "os": {
      "types": [
       "string"
@@ -8044,6 +8325,9 @@
       "boolean"
      ]
     },
+    "update": {
+     "ref": "RunnerUpdate"
+    },
     "version": {
      "types": [
       "string"
@@ -8065,6 +8349,16 @@
     "object"
    ],
    "properties": {
+    "accepts_load": {
+     "types": [
+      "boolean"
+     ]
+    },
+    "accepts_update": {
+     "types": [
+      "boolean"
+     ]
+    },
     "canceled": {
      "types": [
       "array"
@@ -8098,6 +8392,17 @@
        "string"
       ]
      }
+    },
+    "retry": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64"
+    },
+    "server_commit": {
+     "types": [
+      "string"
+     ]
     },
     "server_protocol": {
      "types": [
@@ -8352,6 +8657,35 @@
     "outcome"
    ]
   },
+  "RunnerLoad": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "cpu_percent": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64",
+     "minimum": 0,
+     "maximum": 100
+    },
+    "memory_total": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64",
+     "minimum": 0
+    },
+    "memory_used": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64",
+     "minimum": 0
+    }
+   }
+  },
   "RunnerPath": {
    "types": [
     "object"
@@ -8582,6 +8916,31 @@
    },
    "required": [
     "found"
+   ]
+  },
+  "RunnerUpdate": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "commit": {
+     "types": [
+      "string"
+     ]
+    },
+    "message": {
+     "types": [
+      "string"
+     ]
+    },
+    "state": {
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "required": [
+    "state"
    ]
   },
   "RunnerWait": {
@@ -8873,6 +9232,46 @@
    },
    "required": [
     "hits"
+   ]
+  },
+  "SendPushNotificationInputBody": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "body": {
+     "types": [
+      "string"
+     ],
+     "max_length": 1000
+    },
+    "title": {
+     "types": [
+      "string"
+     ],
+     "pattern": "\\S",
+     "min_length": 1,
+     "max_length": 200
+    }
+   },
+   "required": [
+    "title"
+   ]
+  },
+  "SendPushNotificationOutputBody": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "subscriptions": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64"
+    }
+   },
+   "required": [
+    "subscriptions"
    ]
   },
   "SetAutoStartOverrideInput": {
@@ -10419,6 +10818,178 @@
     "updated_at"
    ]
   },
+  "TerminalEvent": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "close": {
+     "types": [
+      "boolean"
+     ]
+    },
+    "cols": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64"
+    },
+    "data": {
+     "types": [
+      "string"
+     ],
+     "encoding": "base64"
+    },
+    "rows": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64"
+    },
+    "seq": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64"
+    }
+   },
+   "required": [
+    "seq"
+   ]
+  },
+  "TerminalExit": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "code": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64"
+    },
+    "error": {
+     "types": [
+      "string"
+     ],
+     "max_length": 2000
+    }
+   },
+   "required": [
+    "code"
+   ]
+  },
+  "TerminalOutput": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "data": {
+     "types": [
+      "string"
+     ],
+     "encoding": "base64",
+     "max_length": 262144
+    },
+    "epoch": {
+     "types": [
+      "string"
+     ]
+    },
+    "offset": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64",
+     "minimum": 0
+    }
+   },
+   "required": [
+    "data",
+    "offset"
+   ]
+  },
+  "TerminalOutputReply": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "epoch": {
+     "types": [
+      "string"
+     ]
+    },
+    "next": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64"
+    }
+   },
+   "required": [
+    "epoch",
+    "next"
+   ]
+  },
+  "TerminalPoll": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "after": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64",
+     "minimum": 0
+    },
+    "epoch": {
+     "types": [
+      "string"
+     ]
+    },
+    "wait": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64",
+     "minimum": 0,
+     "maximum": 60
+    }
+   }
+  },
+  "TerminalPollReply": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "epoch": {
+     "types": [
+      "string"
+     ]
+    },
+    "events": {
+     "types": [
+      "array"
+     ],
+     "nullable": true,
+     "items": {
+      "ref": "TerminalEvent"
+     }
+    },
+    "next": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64"
+    }
+   },
+   "required": [
+    "epoch",
+    "events",
+    "next"
+   ]
+  },
   "UpdateCommentInput": {
    "types": [
     "object"
@@ -10670,6 +11241,14 @@
      "types": [
       "boolean"
      ]
+    },
+    "max_sessions": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64",
+     "minimum": 0,
+     "maximum": 100
     },
     "name": {
      "types": [
@@ -11342,43 +11921,6 @@
     "size"
    ]
   },
-  "agent.RepoCreate": {
-   "types": [
-    "object"
-   ],
-   "properties": {
-    "clone_url": {
-     "types": [
-      "string"
-     ]
-    },
-    "description": {
-     "types": [
-      "string"
-     ]
-    },
-    "name": {
-     "types": [
-      "string"
-     ]
-    },
-    "owner": {
-     "types": [
-      "string"
-     ]
-    },
-    "prefix": {
-     "types": [
-      "string"
-     ]
-    }
-   },
-   "required": [
-    "name",
-    "owner",
-    "prefix"
-   ]
-  },
   "agent.SessionLaunch": {
    "types": [
     "object"
@@ -11670,6 +12212,32 @@
    },
    "required": [
     "repo"
+   ]
+  },
+  "agent.terminalLaunch": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "dir": {
+     "types": [
+      "string"
+     ]
+    },
+    "terminal_id": {
+     "types": [
+      "string"
+     ]
+    },
+    "token": {
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "required": [
+    "dir",
+    "terminal_id"
    ]
   },
   "agent.wirePR": {
@@ -12956,6 +13524,43 @@
    "required": [
     "Reason",
     "Text"
+   ]
+  },
+  "model.RepoCreate": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "clone_url": {
+     "types": [
+      "string"
+     ]
+    },
+    "description": {
+     "types": [
+      "string"
+     ]
+    },
+    "name": {
+     "types": [
+      "string"
+     ]
+    },
+    "owner": {
+     "types": [
+      "string"
+     ]
+    },
+    "prefix": {
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "required": [
+    "name",
+    "owner",
+    "prefix"
    ]
   },
   "model.RunnerAIPayload": {

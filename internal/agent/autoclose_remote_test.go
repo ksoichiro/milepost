@@ -65,8 +65,10 @@ func TestAutoCloseKeepsLocalMergeOnARunner(t *testing.T) {
 		"files that cannot be read": {"main.go", "could not read the changed files", func(r *remoteRig, _ func()) {
 			r.exec.Git = struct{ LocalGit }{GitMerger{}}
 		}},
-		"older runner": {"main.go", "could not read the changed files: unavailable: Runner studio needs a newer milepost", func(r *remoteRig, _ func()) {
-			r.beatAs(model.RunnerProtocol - 1)
+		"older runner": {"main.go", "Runner studio needs a newer milepost", func(r *remoteRig, _ func()) {
+			// The last protocol without the files of a merge. The server gives such
+			// a runner no jobs at all, so an earlier step may say it.
+			r.beatAs(model.RunnerJobKinds[model.RunnerJobGitReadMergeFiles].MinProtocol - 1)
 		}},
 		"runner away": {"main.go", "studio", func(r *remoteRig, stop func()) { r.away(stop) }},
 	} {

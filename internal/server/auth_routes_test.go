@@ -19,9 +19,10 @@ import (
 type opens string
 
 const (
-	byNobody opens = "open"
-	byServer opens = "server"
-	byRunner opens = "runner"
+	byNobody   opens = "open"
+	byServer   opens = "server"
+	byRunner   opens = "runner"
+	byTerminal opens = "terminal"
 )
 
 // notServerToken lists the routes that need another token than the server's, or
@@ -36,6 +37,9 @@ var notServerToken = map[string]opens{
 	"POST /api/v1/runner/jobs/{}/log":      byRunner,
 	"GET /api/v1/runner/jobs/{}/images/{}": byRunner,
 	"POST /api/v1/runner/jobs/{}/result":   byRunner,
+	"POST /api/v1/terminal-host/poll":      byTerminal,
+	"POST /api/v1/terminal-host/output":    byTerminal,
+	"POST /api/v1/terminal-host/exit":      byTerminal,
 }
 
 func TestEveryRouteHasItsToken(t *testing.T) {
@@ -50,6 +54,19 @@ func TestEveryRouteHasItsToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg, err := st.RegisterRunner(t.Context(), e.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := st.CreateProject(t.Context(), "owner", model.CreateProjectInput{Prefix: "TRM", Name: "Terminals"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	term, err := st.CreateTerminal(t.Context(), "owner", model.TerminalCreate{ProjectID: p.ID, RunnerID: model.LocalRunnerID, Dir: "/work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	termToken, err := st.IssueTerminalToken(t.Context(), term.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,12 +101,13 @@ func TestEveryRouteHasItsToken(t *testing.T) {
 		url := strings.ReplaceAll(path, "{}", "x")
 		for token, allowed := range map[string]bool{
 			"":        want == byNobody,
-			"secret":  want != byRunner,
-			reg.Token: want != byServer,
+			"secret":  want == byNobody || want == byServer,
+			reg.Token: want == byNobody || want == byRunner,
+			termToken: want == byNobody || want == byTerminal,
 			"wrong":   want == byNobody,
 		} {
 			if got := passes(method, url, token); got != allowed {
-				name := map[string]string{"": "no", "secret": "the server", reg.Token: "the runner", "wrong": "a wrong"}[token]
+				name := map[string]string{"": "no", "secret": "the server", reg.Token: "the runner", termToken: "the terminal", "wrong": "a wrong"}[token]
 				t.Errorf("%s with %s token: passes = %v, want %v", key, name, got, allowed)
 			}
 		}

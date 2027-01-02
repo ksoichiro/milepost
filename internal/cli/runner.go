@@ -319,6 +319,9 @@ func newRunnerRunCmd() *cobra.Command {
 			if exec.Agent.Hosts, err = newHostSet(cfg, det, r.URL); err != nil {
 				return err
 			}
+			if exec.Agent.Terminals, err = newTerminalSet(cfg, r.URL); err != nil {
+				return err
+			}
 			slog.Info("milepost runner started", "version", Version, "name", r.Name, "server", r.URL)
 			err = worker.New(worker.Options{
 				API:      worker.Remote{Client: client.NewRunner(r.URL, r.Token)},

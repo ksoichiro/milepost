@@ -76,6 +76,9 @@ func (m *Manager) RunSweeper(ctx context.Context, every time.Duration) {
 			if err := m.Sweep(ctx); err != nil && ctx.Err() == nil {
 				slog.Error("sweep agent sessions", "err", err)
 			}
+			if err := m.SweepTerminals(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("sweep terminals", "err", err)
+			}
 		}
 	}
 }

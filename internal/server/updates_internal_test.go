@@ -39,7 +39,7 @@ func TestFillLeftBehind(t *testing.T) {
 		sessions      bool
 	}{
 		{model.RunnerProtocol, 0, false},
-		{model.RunnerProtocol + 1, 0, false},
+		{model.RunnerProtocol + 1, 0, unmarkedHostProtocol < model.RunnerProtocol},
 		{model.RunnerProtocol + 2, 1, unmarkedHostProtocol < model.RunnerProtocol+1},
 	} {
 		var info UpdaterInfo

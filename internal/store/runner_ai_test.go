@@ -319,7 +319,7 @@ func TestAutoRefineFollowsTheRunnerList(t *testing.T) {
 
 func TestRunnerUnavailable(t *testing.T) {
 	e := newRunnerEnv(t)
-	const kind = model.RunnerJobGitReadMergeFiles
+	const kind = model.RunnerJobTerminalOpen
 	want := func(pinned, want string) {
 		t.Helper()
 		got, err := e.s.RunnerUnavailable(e.ctx, e.projectID(), pinned, kind)

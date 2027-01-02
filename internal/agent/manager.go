@@ -20,6 +20,7 @@ import (
 	"github.com/ksoichiro/milepost/internal/preview"
 	"github.com/ksoichiro/milepost/internal/runner"
 	"github.com/ksoichiro/milepost/internal/store"
+	"github.com/ksoichiro/milepost/internal/terminal"
 )
 
 // DefaultStartWait is how long Start waits for claude's system/init event.
@@ -118,6 +119,11 @@ type ManagerConfig struct {
 	// runner.Local{}.
 	RepoReader runner.RepoReader
 	Spawn      Spawner
+	// Terminals passes what is typed and printed in terminals; nil means that
+	// this server has none. SpawnTerminal starts the host of one on the
+	// server's own machine.
+	Terminals     *terminal.Hub
+	SpawnTerminal func(in SessionLaunch) (HostProcess, error)
 	// Kill sends a signal to a host pid; nil means syscall.Kill. StopGrace
 	// zero means DefaultStopGrace.
 	Kill      func(pid int, sig syscall.Signal)
@@ -234,7 +240,8 @@ type Manager struct {
 	// finishHook is called after a finish job is completed.
 	finishHook func(job model.AgentJob)
 	// am is the gated auto-merge's bookkeeping.
-	am autoMergeState
+	am    autoMergeState
+	terms terminals
 }
 
 // NewManager returns a manager over st.
