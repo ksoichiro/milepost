@@ -11779,6 +11779,33 @@
     "object"
    ],
    "properties": {
+    "additions": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64"
+    },
+    "binary": {
+     "types": [
+      "boolean"
+     ]
+    },
+    "deletions": {
+     "types": [
+      "integer"
+     ],
+     "format": "int64"
+    },
+    "digest": {
+     "types": [
+      "string"
+     ]
+    },
+    "old_path": {
+     "types": [
+      "string"
+     ]
+    },
     "path": {
      "types": [
       "string"
