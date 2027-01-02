@@ -1,6 +1,6 @@
 import { Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { useProjects, useServerVersion } from "../../api/queries";
 import { UpdatedNotice } from "./UpdatedNotice";
 import { InstanceBadge } from "../../components/InstanceBadge";
@@ -9,7 +9,6 @@ import { instanceLabel, instanceTitle, isStandalone } from "../../lib/base";
 import { lastProject } from "../../lib/lastVisited";
 import { QueueBadge } from "../../offline/QueueBadge";
 import { useOfflineSync } from "../../offline/useOfflineSync";
-import { ShortcutOverlay } from "../../components/ShortcutOverlay";
 import { ToastHost } from "../../components/Toast";
 import { TokenPrompt } from "../../components/TokenPrompt";
 import { getPreferences, setPreferences, usePreferences } from "../../lib/preferences";
@@ -20,7 +19,6 @@ import { ShortcutProvider, useShortcuts } from "../../lib/useShortcuts";
 import { useAppBadge } from "../../lib/useAppBadge";
 import { useViewport } from "../../lib/useViewport";
 import { useAgentPushAlerts } from "../agent/agentPushAlerts";
-import { CommandPalette } from "../palette/CommandPalette";
 import { useFinishJobAlerts } from "../agent/useFinishJobAlerts";
 import { UsageButton } from "../usage/UsageButton";
 import { RefineIndicator } from "../refine/RefineIndicator";
@@ -39,6 +37,19 @@ import styles from "./AppLayout.module.css";
 import { HistoryNav } from "./HistoryNav";
 import { ProjectMenu } from "./ProjectMenu";
 import { Rail } from "./Rail";
+
+// Out of the entry bundle, but always rendered (closed), so that each chunk
+// loads right after the first render and is there before the first key or click.
+// An open request that comes earlier is kept in paletteState and shows once the
+// chunk arrives.
+const CommandPalette = lazy(() =>
+  import("../palette/CommandPalette").then((module) => ({ default: module.CommandPalette })),
+);
+const ShortcutOverlay = lazy(() =>
+  import("../../components/ShortcutOverlay").then((module) => ({
+    default: module.ShortcutOverlay,
+  })),
+);
 
 function toggleRail() {
   setPreferences({ railCollapsed: !getPreferences().railCollapsed });
@@ -84,7 +95,11 @@ function GlobalShortcuts({
           },
         ]),
   ]);
-  return <ShortcutOverlay open={overlayOpen} onOpenChange={setShortcutOverlayOpen} />;
+  return (
+    <Suspense fallback={null}>
+      <ShortcutOverlay open={overlayOpen} onOpenChange={setShortcutOverlayOpen} />
+    </Suspense>
+  );
 }
 
 export function AppLayout() {
@@ -143,7 +158,9 @@ export function AppLayout() {
   return (
     <ShortcutProvider>
       <GlobalShortcuts railToggles={wide} prefix={prefix} />
-      <CommandPalette />
+      <Suspense fallback={null}>
+        <CommandPalette />
+      </Suspense>
       <div
         className={styles.shell}
         data-rail-collapsed={iconRail || undefined}
