@@ -88,6 +88,9 @@ async function startServer(
       join(demoRepo, "rules.txt"),
       Array.from({ length: 40 }, (_, i) => `Rule ${i + 1}\n`).join(""),
     );
+    // Nothing changes this one, so only the list of all files has it.
+    mkdirSync(join(demoRepo, "docs"));
+    writeFileSync(join(demoRepo, "docs/scoring.md"), "# Scoring\n\nTen points a round.\n");
     const identity = ["-c", "user.name=milepost", "-c", "user.email=milepost@example.invalid"];
     for (const args of [
       ["init", "-q", "-b", "main"],

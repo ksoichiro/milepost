@@ -298,6 +298,8 @@ func TestRemoteAnswersAreTheLocalOnes(t *testing.T) {
 		add(str, err)
 		changes, err := w.Changes(ctx, wt.Path, wt.BaseCommit)
 		add(changes, err)
+		listed, err := w.Files(ctx, wt.Path)
+		add(listed, err)
 		status, diff, err := w.FileDiff(ctx, wt.Path, wt.BaseCommit, "b.txt")
 		add(status, diff, err)
 		file, err := w.ReadFile(ctx, wt.Path, "b.txt")

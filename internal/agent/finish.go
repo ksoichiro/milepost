@@ -60,14 +60,7 @@ func (m *Manager) PreviewURL(worktree string) *string {
 // Changes lists the files that differ from the session's base. A session
 // whose worktree is gone has none.
 func (m *Manager) Changes(ctx context.Context, sessionID string) ([]Change, error) {
-	a, err := m.st.GetAgentSession(ctx, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	if a.Kind == model.AgentKindChat {
-		return nil, fmt.Errorf("%w: agent session %s is a chat, it has no worktree", store.ErrInvalid, sessionID)
-	}
-	pl, there, err := m.worktreeThere(ctx, a)
+	a, pl, there, err := m.sessionWorktree(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -75,6 +68,32 @@ func (m *Manager) Changes(ctx context.Context, sessionID string) ([]Change, erro
 		return []Change{}, nil
 	}
 	return pl.worktrees.Changes(ctx, a.WorktreePath, a.BaseCommit)
+}
+
+// Files lists every file of the session's worktree, changed or not. A session
+// whose worktree is gone has none.
+func (m *Manager) Files(ctx context.Context, sessionID string) (WorktreeFiles, error) {
+	a, pl, there, err := m.sessionWorktree(ctx, sessionID)
+	if err != nil {
+		return WorktreeFiles{}, err
+	}
+	if !there {
+		return WorktreeFiles{Files: []string{}}, nil
+	}
+	return pl.worktrees.Files(ctx, a.WorktreePath)
+}
+
+// sessionWorktree is worktreeThere for a session ID. A chat is an error.
+func (m *Manager) sessionWorktree(ctx context.Context, sessionID string) (*model.AgentSession, *place, bool, error) {
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if a.Kind == model.AgentKindChat {
+		return nil, nil, false, fmt.Errorf("%w: agent session %s is a chat, it has no worktree", store.ErrInvalid, sessionID)
+	}
+	pl, there, err := m.worktreeThere(ctx, a)
+	return a, pl, there, err
 }
 
 // worktreeThere reports whether the session still has a worktree to read, and

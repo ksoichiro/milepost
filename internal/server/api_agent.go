@@ -288,6 +288,8 @@ type agentChangesOutput struct {
 	}
 }
 
+type agentFilesOutput struct{ Body agent.WorktreeFiles }
+
 type agentFileInput struct {
 	SID  string `path:"sid" doc:"Agent session ID"`
 	Path string `query:"path" required:"true" doc:"File path relative to the session's worktree"`
@@ -995,6 +997,22 @@ func (s *server) registerAgent(api huma.API) {
 			out := &agentChangesOutput{}
 			out.Body.Changes = c
 			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "list-agent-files", Method: http.MethodGet,
+		Path: agentSessionsBasePath + "/files", Summary: "List every file of a session's worktree", Tags: tags,
+		Description: "Tracked files and untracked ones that are not ignored, changed or not. " +
+			"503 with the reason when the session's runner is away or too old to list them."},
+		func(ctx context.Context, in *agentSessionInput) (*agentFilesOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			f, err := m.Files(ctx, in.SID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentFilesOutput{Body: f}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "get-agent-file", Method: http.MethodGet,

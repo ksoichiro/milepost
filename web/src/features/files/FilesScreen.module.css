@@ -63,8 +63,13 @@
     padding: 0 var(--space-5);
   }
 
+  .list,
   .task {
     flex-basis: 100%;
     order: 1;
+  }
+
+  .list button {
+    flex: 1;
   }
 }
