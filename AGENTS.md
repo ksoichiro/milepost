@@ -161,6 +161,13 @@ to get green: ask the owner instead.
 - Commits: English, Conventional Commits (`feat(store): ...`,
   `fix(cli): ...`, `docs: ...`). Files end with a newline. Comments
   explain why, not what.
+- Details of the owner's real environment (hosting provider, specs, host names,
+  ports) are recorded in the owner's private repository, never in files, commit
+  messages, or pull request titles and bodies here. The hooks in
+  `scripts/githooks` stop listed terms (see "Private terms" in
+  `CONTRIBUTING.md`). Never bypass them with `--no-verify`: remove the term, or
+  ask the owner. They cannot see pull requests or unlisted descriptions, so
+  check those yourself.
 - On darwin/arm64, run race tests with Go 1.26.10 or later. Earlier 1.26
   patch releases can crash a forked child before `exec`.
 - The owner's visual check comes after the merge, never before it. Only the
