@@ -29,9 +29,9 @@ export function renderMermaid(source: string, mode: DiagramMode): Promise<string
         // shown as an image as well (svgImageUrl), so even markup that gets
         // through never runs.
         securityLevel: "strict",
-        // Plain SVG text: an image cannot show the HTML labels drawn in a
+        // Labels are plain SVG text because no HTML label plugin is registered.
+        // Keep it that way: an image cannot show labels drawn in a
         // foreignObject with the page's fonts.
-        htmlLabels: false,
         suppressErrorRendering: true,
         theme: mode === "dark" ? "dark" : "default",
         darkMode: mode === "dark",
@@ -71,7 +71,10 @@ export function svgImageUrl(svg: string): string | null {
   if (box.length === 4 && box.every(Number.isFinite) && box[2]! > 0 && box[3]! > 0) {
     root.setAttribute("width", String(Math.ceil(box[2]!)));
     root.setAttribute("height", String(Math.ceil(box[3]!)));
-    root.removeAttribute("style");
+    // Only the width limit goes. The rest of the style holds the custom
+    // properties that the shapes take their colors, lines and font from.
+    root.style.removeProperty("max-width");
+    if (root.style.length === 0) root.removeAttribute("style");
   }
   const text = new XMLSerializer().serializeToString(root);
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`;

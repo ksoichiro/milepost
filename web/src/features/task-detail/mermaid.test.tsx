@@ -178,6 +178,19 @@ test("svgImageUrlSizesTheRootFromItsViewBox", () => {
   expect(root.hasAttribute("style")).toBe(false);
 });
 
+// Mermaid 13 keeps its colors, line widths and font in custom properties on the
+// root. Without them every shape is black and the lines are gone.
+test("svgImageUrlKeepsTheCustomPropertiesOfTheRoot", () => {
+  const url = svgImageUrl(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 120 40" style="max-width:120px;--_mb:var(--mermaid-mainBkg,#f0f1fe)"><rect fill="var(--_mb)"/></svg>',
+  )!;
+  const text = decodeURIComponent(url.slice(url.indexOf(",") + 1));
+  const root = new DOMParser().parseFromString(text, "image/svg+xml").documentElement;
+
+  expect(root.style.getPropertyValue("--_mb")).toBe("var(--mermaid-mainBkg,#f0f1fe)");
+  expect(root.style.maxWidth).toBe("");
+});
+
 test("svgImageUrlRejectsWhatIsNotAnSvg", () => {
   expect(svgImageUrl("<div>not svg</div>")).toBeNull();
   expect(svgImageUrl("<svg")).toBeNull();

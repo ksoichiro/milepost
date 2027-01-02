@@ -44,8 +44,8 @@ side.
   `<img>` with a `data:image/svg+xml` URL. A browser runs no script, event
   handler or external load inside an SVG image, so markup that got past
   Mermaid still cannot reach the page. Labels are drawn as SVG text
-  (`htmlLabels: false`), because an image cannot use the page's fonts for
-  HTML labels.
+  (Mermaid's HTML label plugin is not registered), because an image cannot
+  use the page's fonts for HTML labels.
 - The diagram follows the light or dark color scheme and is drawn again
   when it changes.
 - While the library loads, the fence stays an ordinary code block. When the
