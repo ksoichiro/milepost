@@ -10,10 +10,10 @@ const delayMs = 4_000;
 // back once `slow` is set. A proxy, because the requests of the service worker
 // have to be slow, not those of the page.
 async function startProxy(target: string) {
-  const state = { slow: false, projects: 0 };
+  const state = { slow: false, lastProjects: 0 };
   const server: Server = createServer((incoming, outgoing) => {
     const held = incoming.method === "GET" && incoming.url === "/api/v1/projects";
-    if (held) state.projects++;
+    if (held) state.lastProjects = Date.now();
     const forward = () => {
       const upstream = httpRequest(
         new URL(incoming.url ?? "/", target),
@@ -79,13 +79,12 @@ test("slow API: idle tabs show the late answer and do not keep refetching", asyn
     await expect(page).toHaveTitle(new RegExp(name), { timeout: 15_000 });
     await expect(page.getByRole("status").filter({ hasText: "Offline" })).toHaveCount(0);
 
-    // Let the refetch end, then watch for less time than the 30 second poll.
-    // Without an end to the chain, a request would come every 4 seconds. Not a
-    // total: Chromium merges the same request of two tabs into one.
-    await page.waitForTimeout(5_000);
-    proxy.state.projects = 0;
-    await page.waitForTimeout(9_000);
-    expect(proxy.state.projects).toBe(0);
+    // The requests end. In a chain the next one would come every 4 seconds for
+    // as long as the server is slow. Not a count: Chromium queues the same
+    // request of two tabs, so how many there are depends on the timing.
+    await expect
+      .poll(() => Date.now() - proxy.state.lastProjects, { timeout: 30_000 })
+      .toBeGreaterThan(9_000);
   } finally {
     await request.patch(`${projects}/MOD`, { headers, data: { name: before?.name } });
     await proxy.close();
