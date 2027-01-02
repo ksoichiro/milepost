@@ -72,8 +72,10 @@ restart:
 	launchctl kickstart -k gui/$$(id -u)/$(LAUNCHD_LABEL)
 
 # The server on a Linux VPS, managed from this machine (deploy/README.md, "Server
-# on a Linux VPS"). VPS is a host name ssh knows. Skipping the backup and restoring
+# on a Linux VPS"). VPS is a host name ssh knows. VPS_RUN_AS is the user that runs the
+# server, when it is not the one ssh logs in as. Skipping the backup and restoring
 # the database are targets of their own, for the reason deploy-nobackup is one.
+export VPS_RUN_AS
 install-vps:
 	VERSION="$(VERSION)" scripts/vps.sh install "$(VPS)"
 

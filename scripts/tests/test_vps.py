@@ -1,5 +1,5 @@
 """scripts/vps.sh against a fake VPS: a temporary home, with stand-ins for ssh,
-scp, systemctl and the milepost binary. Nothing leaves this machine."""
+sudo, systemctl and the milepost binary. Nothing leaves this machine."""
 
 import fcntl
 import os
@@ -11,18 +11,22 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
-# Runs the command "on the host": its home, and its tools before the real ones.
+# Runs the command "on the host": the home of the user who logs in, and its tools
+# before the real ones.
 SSH = """#!/bin/sh
 [ "$1" != -o ] || shift 2
 echo "$1" >> "$FAKE/ssh-hosts"
 shift
-cd "$FAKE/home" && HOME="$FAKE/home" PATH="$FAKE/remote-bin:$PATH" exec /bin/sh -c "$*"
+cd "$FAKE/$LOGIN_HOME" && HOME="$FAKE/$LOGIN_HOME" PATH="$FAKE/remote-bin:$PATH" exec /bin/sh -c "$*"
 """
 
-SCP = """#!/bin/sh
-for last; do :; done
-dest="$FAKE/home/${last#*:}"
-while [ $# -gt 1 ]; do cp "$1" "$dest" || exit 1; shift; done
+# Like the real one it changes HOME but stays in the directory of the caller, and
+# never asks for a password.
+SUDO = """#!/bin/sh
+[ "$1 $2 $3" = "-n -H -u" ] || exit 2
+if [ "$4" != milepost ]; then echo "sudo: a password is required" >&2; exit 1; fi
+shift 4
+HOME="$FAKE/home" exec "$@"
 """
 
 # The server "runs" while the file running exists. Starting a version writes its
@@ -118,6 +122,11 @@ def script(path, body):
 
 
 class VPSTest(unittest.TestCase):
+    """One user who logs in and runs the server."""
+
+    login_home = "home"
+    run_as = ""
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -136,10 +145,10 @@ class VPSTest(unittest.TestCase):
         (self.repo / "scripts/load-test.py").write_text(LOAD_TEST)
         (self.fake / "milepost.in").write_text(MILEPOST)
         script(self.fake / "bin/ssh", SSH)
-        script(self.fake / "bin/scp", SCP)
         script(self.fake / "bin/make", MAKE)
         script(self.fake / "bin/go", GO)
         script(self.fake / "bin/git", '#!/bin/sh\ncat "$FAKE/branch"\n')
+        script(self.fake / "remote-bin/sudo", SUDO)
         script(self.fake / "remote-bin/systemctl", SYSTEMCTL)
         script(self.fake / "remote-bin/loginctl", '#!/bin/sh\ncat "$FAKE/linger"\n')
         script(self.fake / "remote-bin/journalctl", "#!/bin/sh\necho the server log\n")
@@ -152,7 +161,8 @@ class VPSTest(unittest.TestCase):
 
     def vps(self, action, version="v2", host="my-vps", ok=True, **variables):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "MILEPOST_"))}
-        env.update(FAKE=str(self.fake), VERSION=version, PATH=f"{self.fake}/bin:{env['PATH']}", **variables)
+        env.update(FAKE=str(self.fake), VERSION=version, PATH=f"{self.fake}/bin:{env['PATH']}")
+        env.update({"LOGIN_HOME": self.login_home, "VPS_RUN_AS": self.run_as, **variables})
         result = subprocess.run(
             [str(self.repo / "scripts/vps.sh"), action, host], env=env, capture_output=True, text=True, timeout=60
         )
@@ -409,6 +419,53 @@ class VPSTest(unittest.TestCase):
         self.assertFalse((self.home / ".local/bin/milepost-offsite").exists())
         self.vps("update", "old")
         self.assertIn("make deploy-vps", self.vps("offsite", ok=False))
+
+
+class SeparateUsersTest(VPSTest):
+    """The same with a login user who switches to the user of the server."""
+
+    login_home = "login"
+    run_as = "milepost"
+
+    def setUp(self):
+        super().setUp()
+        self.login = self.fake / "login"
+        self.login.mkdir()
+
+    def vps(self, *args, **kwargs):
+        output = super().vps(*args, **kwargs)
+        self.assertEqual(list(self.login.iterdir()), [], "nothing may land in the home of the login user")
+        return output
+
+    def test_a_user_it_may_not_switch_to_stops_before_the_build(self):
+        for action in ("install", "units", "offsite", "update", "load-test", "rollback"):
+            with self.subTest(action):
+                out = self.vps(action, ok=False, VPS_RUN_AS="other")
+                self.assertIn("cannot switch to other", out)
+                self.assertFalse((self.fake / "make.log").exists())
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_a_name_that_the_shell_would_read_is_refused(self):
+        for name in ("a b", "x;reboot", "-i", "#0"):
+            with self.subTest(name):
+                self.assertIn("VPS_RUN_AS", self.vps("update", ok=False, VPS_RUN_AS=name))
+        self.assertFalse((self.fake / "ssh-hosts").exists())
+
+    def test_a_forgotten_user_is_named(self):
+        self.installed()
+        self.assertIn("VPS_RUN_AS", self.vps("update", "v2", ok=False, VPS_RUN_AS=""))
+        (self.fake / "linger").write_text("no\n")
+        self.assertIn("VPS_RUN_AS", self.vps("install", "v2", ok=False, VPS_RUN_AS=""))
+        self.assert_untouched()
+
+    def test_make_passes_the_user_on(self):
+        for args in (["VPS_RUN_AS=a b"], []):
+            with self.subTest(args):
+                env = {**os.environ, "VPS_RUN_AS": "a b"}
+                result = subprocess.run(
+                    ["make", "rollback-vps", "VPS=my-vps", *args], cwd=ROOT, env=env, capture_output=True, text=True
+                )
+                self.assertIn("VPS_RUN_AS", result.stderr)
 
 
 class DeployGuardTest(unittest.TestCase):
