@@ -1,8 +1,8 @@
 # milepost: a terminal in the web UI
 
-Status: built. The owner chose an interactive terminal. Where it opens
-(section 3.1) is built as a panel and waits for the owner's look at the
-screenshots.
+Status: built. The owner chose an interactive terminal, and, from screenshots,
+a panel opened from a task or a project (section 3.1) over a separate terminal
+page.
 
 ## 1. Intent
 
