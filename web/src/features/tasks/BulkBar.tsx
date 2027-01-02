@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Popover from "@radix-ui/react-popover";
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import type { Label, Task } from "../../api/types";
 import { useViewport } from "../../lib/useViewport";
 import listStyles from "../../components/Listbox.module.css";
@@ -135,7 +136,7 @@ function Chrome({
         <Dialog.Root open={open} onOpenChange={onOpenChange}>
           <Dialog.Portal>
             <Dialog.Overlay className={fieldStyles.overlay} />
-            <Dialog.Content
+            <DialogContent
               className={fieldStyles.sheet}
               data-sheet=""
               aria-describedby={undefined}
@@ -143,7 +144,7 @@ function Chrome({
             >
               <Dialog.Title className={fieldStyles.sheetTitle}>{title}</Dialog.Title>
               {children}
-            </Dialog.Content>
+            </DialogContent>
           </Dialog.Portal>
         </Dialog.Root>
       </>

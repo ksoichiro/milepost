@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Play } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import { errorMessage, useStartAgent } from "../../api/mutations";
 import { useSettings, useWorkKinds } from "../../api/queries";
 import type { AgentStartInput, Task } from "../../api/types";
@@ -153,7 +154,7 @@ export function BulkStartDialog({
     >
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content
+        <DialogContent
           ref={contentRef}
           className={phone ? styles.sheet : styles.dialog}
           aria-describedby={undefined}
@@ -243,7 +244,7 @@ export function BulkStartDialog({
               </button>
             </div>
           </form>
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );

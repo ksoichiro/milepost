@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import { errorMessage, useFinishTask } from "../../api/mutations";
 import { useFinishCandidates, useLookups, useRunners } from "../../api/queries";
 import type { AgentSession, MergeMethod } from "../../api/types";
@@ -99,7 +100,7 @@ export function FinishDialog({ taskId, sessions = [], onClose }: Props) {
     >
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content
+        <DialogContent
           className={phone ? styles.sheet : styles.dialog}
           aria-describedby={undefined}
         >
@@ -210,7 +211,7 @@ export function FinishDialog({ taskId, sessions = [], onClose }: Props) {
               )}
             </div>
           </div>
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );

@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import { api, expectData } from "../../api/client";
 import { queryKeys } from "../../api/queries";
 import { Select } from "../../components/Select";
@@ -61,7 +62,7 @@ export function ReviewDialog({
     >
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content
+        <DialogContent
           className={`${phone ? styles.sheet : styles.dialog} ${styles.reviewDialog}`}
           aria-describedby={undefined}
         >
@@ -145,7 +146,7 @@ export function ReviewDialog({
               </button>
             </div>
           </form>
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );

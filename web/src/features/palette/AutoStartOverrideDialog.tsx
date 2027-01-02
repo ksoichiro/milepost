@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type SubmitEvent } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import { useSetAutoStartOverride } from "../../api/mutations";
 import { getPreferences } from "../../lib/preferences";
 import { HoursInput } from "../preferences/AutoStartOverride";
@@ -22,9 +23,9 @@ export function AutoStartOverrideDialog({ mode, onClose }: Props) {
     <Dialog.Root open={mode !== null} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content className={styles.dialog}>
+        <DialogContent className={styles.dialog}>
           {mode !== null && <Body key={mode} mode={mode} onClose={onClose} />}
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );

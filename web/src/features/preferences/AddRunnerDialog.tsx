@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Check, Copy } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import { errorMessage, useCreateRunner, useRenewRunnerCode } from "../../api/mutations";
 import type { Runner, RunnerEnrollment } from "../../api/types";
 import { toast } from "../../components/Toast";
@@ -65,7 +66,7 @@ export function AddRunnerDialog({
     <Dialog.Root open onOpenChange={(open) => !open && !pending && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className={dialog.overlay} />
-        <Dialog.Content
+        <DialogContent
           className={phone ? dialog.sheet : dialog.dialog}
           aria-describedby={undefined}
           // The code is shown once, so a stray click must not lose it.
@@ -156,7 +157,7 @@ export function AddRunnerDialog({
               </div>
             </div>
           )}
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );

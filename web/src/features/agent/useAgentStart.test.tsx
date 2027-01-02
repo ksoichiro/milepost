@@ -82,6 +82,17 @@ test("startAllowedOnFinishedTask", async () => {
   expect(await screen.findByText("Start MOD-1 agent")).toBeInTheDocument();
 });
 
+test("closingTheDialogReturnsFocusToTheButton", async () => {
+  const user = userEvent.setup();
+  setup("/repo");
+  renderWithProviders(<Harness category="todo" />, { route: "/" });
+  await waitFor(() => expect(screen.getByText("reason: none")).toBeInTheDocument());
+  await user.click(screen.getByRole("button", { name: "go" }));
+  await screen.findByText("Start MOD-1 agent");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.getByRole("button", { name: "go" })).toHaveFocus());
+});
+
 test("startOnWaitingTaskAsksFirst", async () => {
   const user = userEvent.setup();
   setup("/repo");

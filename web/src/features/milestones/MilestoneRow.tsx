@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, GripVertical, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import { useDeleteMilestone, useMoveMilestone, useUpdateMilestone } from "../../api/mutations";
 import type { components } from "../../api/schema";
 import { DatePicker } from "../../components/DatePicker";
@@ -186,7 +187,7 @@ export function MilestoneRow({
       <Dialog.Root open={confirming} onOpenChange={setConfirming}>
         <Dialog.Portal>
           <Dialog.Overlay className={styles.overlay} />
-          <Dialog.Content className={styles.dialog} role="alertdialog">
+          <DialogContent className={styles.dialog} role="alertdialog">
             <Dialog.Title className={styles.dialogTitle}>Delete milestone</Dialog.Title>
             <Dialog.Description className={styles.dialogText}>
               {milestone.name} is removed from its tasks. The tasks are kept.
@@ -206,7 +207,7 @@ export function MilestoneRow({
                 Delete milestone
               </button>
             </div>
-          </Dialog.Content>
+          </DialogContent>
         </Dialog.Portal>
       </Dialog.Root>
     </li>

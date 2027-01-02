@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { DialogContent } from "../../components/DialogContent";
 import { useClearAutoStartOverride, useStartAISearch } from "../../api/mutations";
 import {
   queryKeys,
@@ -442,14 +443,14 @@ export function CommandPalette() {
       <Dialog.Root open={open} onOpenChange={(next) => !next && closePalette()}>
         <Dialog.Portal>
           <Dialog.Overlay className={styles.overlay} />
-          <Dialog.Content className={styles.dialog} aria-describedby={undefined}>
+          <DialogContent className={styles.dialog} aria-describedby={undefined}>
             <Dialog.Title className={styles.visuallyHidden}>Command palette</Dialog.Title>
             <PaletteBody
               onNewProject={() => setNewProjectOpen(true)}
               onAutoStartOverride={setOverrideMode}
               onAddToInbox={() => setAddingToInbox(true)}
             />
-          </Dialog.Content>
+          </DialogContent>
         </Dialog.Portal>
       </Dialog.Root>
       <NewProjectDialog open={newProjectOpen} onOpenChange={setNewProjectOpen} />

@@ -45,6 +45,19 @@
 }
 
 @media (max-width: 767px) {
+  /* The actions do not fit one line on a phone, and a running refine makes
+     them wider still. They wrap as whole buttons, kept at the right edge like
+     the ones on the first line. */
+  .bar {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: var(--space-2);
+  }
+
+  .action {
+    white-space: nowrap;
+  }
+
   .back {
     display: inline-flex;
   }

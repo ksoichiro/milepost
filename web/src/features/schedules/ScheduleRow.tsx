@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import { useDeleteSchedule, useUpdateSchedule } from "../../api/mutations";
 import { useCronPreview } from "../../api/queries";
 import type { Schedule, Status } from "../../api/types";
@@ -104,7 +105,7 @@ export function ScheduleRow({ prefix, schedule, statuses }: Props) {
       <Dialog.Root open={confirming} onOpenChange={setConfirming}>
         <Dialog.Portal>
           <Dialog.Overlay className={styles.overlay} />
-          <Dialog.Content className={styles.dialog} role="alertdialog">
+          <DialogContent className={styles.dialog} role="alertdialog">
             <Dialog.Title className={styles.dialogTitle}>Delete schedule</Dialog.Title>
             <Dialog.Description className={styles.dialogText}>
               The template task {schedule.template.display_id} is deleted too. Tasks the schedule
@@ -125,7 +126,7 @@ export function ScheduleRow({ prefix, schedule, statuses }: Props) {
                 Delete schedule
               </button>
             </div>
-          </Dialog.Content>
+          </DialogContent>
         </Dialog.Portal>
       </Dialog.Root>
     </li>

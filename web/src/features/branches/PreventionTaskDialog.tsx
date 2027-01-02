@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type FormEvent } from "react";
+import { DialogContent } from "../../components/DialogContent";
 import { useCreateTask } from "../../api/mutations.tasks";
 import { usePreventionDraft } from "../../api/queries";
 import type { components } from "../../api/schema";
@@ -26,7 +27,7 @@ export function PreventionTaskDialog({ prefix, sha, note, onClose, onCreated }: 
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content className={styles.dialog}>
+        <DialogContent className={styles.dialog}>
           <Dialog.Title className={styles.title}>Create prevention task</Dialog.Title>
           <Dialog.Description className={styles.description}>
             Edit the draft and save it as a new task in {prefix}.
@@ -45,7 +46,7 @@ export function PreventionTaskDialog({ prefix, sha, note, onClose, onCreated }: 
           ) : (
             <p className={styles.description}>Loading the draft…</p>
           )}
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );

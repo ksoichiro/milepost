@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
+import { DialogContent } from "./DialogContent";
 import styles from "./ShortcutOverlay.module.css";
 
 // The keyboard map of the web design spec (4.7), including keys whose
@@ -115,7 +116,7 @@ export function ShortcutOverlay({ open, onOpenChange }: Props) {
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content className={styles.dialog} aria-describedby={undefined}>
+        <DialogContent className={styles.dialog} aria-describedby={undefined}>
           <div className={styles.header}>
             <Dialog.Title className={styles.title}>Keyboard shortcuts</Dialog.Title>
             <Dialog.Close className={styles.close} aria-label="Close">
@@ -142,7 +143,7 @@ export function ShortcutOverlay({ open, onOpenChange }: Props) {
               ))}
             </tbody>
           </table>
-        </Dialog.Content>
+        </DialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );
