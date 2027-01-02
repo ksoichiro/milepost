@@ -50,7 +50,7 @@ Measured or read on 2027-01-01.
 
 | Subject | Finding |
 | --- | --- |
-| VPS | Debian 13, x86_64, 1 CPU, 961 MB memory (436 MB available) and 2 GB swap, 85 GB of disk free. `curl`, `python3` and `sha256sum` are there. `git`, `go`, `node` and `gh` are not |
+| VPS | Linux with about 1 GB of memory, part of it in use by the server. No tools to build with (`git`, `go`, `node`, `gh`) |
 | VPS reaches GitHub | Yes, over HTTPS |
 | Memory of a build, on a Mac | 1.06 GB peak for the Vite build alone, 0.76 GB for a cold Go build with `-p 1` |
 | Disk of a build | 572 MB `node_modules` and 264 MB Go cache |

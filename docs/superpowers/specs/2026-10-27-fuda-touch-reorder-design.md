@@ -12,7 +12,7 @@ Escape and key guard behavior.
 ## 1. Intent
 
 The owner does the morning triage on an Android phone (Chrome) as well
-as on the MacBook. The part of the triage that does not work on the phone today is
+as on a laptop. The part of the triage that does not work on the phone today is
 ordering tasks inside a priority group: deciding which P1 comes first.
 On a touch screen the task list has no way to reorder at all. Drag and
 drop is mouse-only, and the keyboard moves (`Alt+↑/↓`,

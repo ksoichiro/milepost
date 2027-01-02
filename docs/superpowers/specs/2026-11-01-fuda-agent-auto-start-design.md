@@ -61,7 +61,7 @@ the morning there are pull requests to review or agents waiting with
 ### 3.1 Windows
 
 A window is a set of weekdays, a start time and an end time, in the
-server's local time zone (the MacBook's). The start is inclusive, the
+server's local time zone. The start is inclusive, the
 end exclusive. An end at or before the start means the window runs past
 midnight, and it belongs to the weekday it starts on: "Fri 23:00 to
 05:00" runs from Friday 23:00 to Saturday 05:00. A window occurrence is

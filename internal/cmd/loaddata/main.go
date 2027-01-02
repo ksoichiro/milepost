@@ -36,7 +36,7 @@ type options struct {
 func main() {
 	var o options
 	dir := flag.String("dir", "", "data directory to fill, without a database in it (required)")
-	flag.IntVar(&o.dbMiB, "db-mib", 1118, "size of the database; agent events fill what the rest leaves")
+	flag.IntVar(&o.dbMiB, "db-mib", 1024, "size of the database; agent events fill what the rest leaves")
 	flag.IntVar(&o.imagesMiB, "images-mib", 128, "size of all task images together")
 	flag.IntVar(&o.imageKiB, "image-kib", 200, "size of one image")
 	flag.IntVar(&o.projects, "projects", 8, "number of projects")

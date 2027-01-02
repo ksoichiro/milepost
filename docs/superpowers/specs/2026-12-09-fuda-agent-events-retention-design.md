@@ -95,16 +95,15 @@ not depend on the clock.
 
 ## Baseline before the rule ran
 
-Measured on the newest production backup of 2026-12-09, taken at 23:26 UTC
-(776,892,416 bytes, 189,671 pages), before any event was omitted. Compare a later backup against
-these numbers to see the effect.
+Measured on a production backup of 2026-12-09, before any event was omitted.
+Compare the shares in a later backup against these to see the effect.
 
-- `agent_events`: 209,287 rows, 552,028,772 bytes of `payload`, 172,750 pages
-  (91.1% of the database). The two indexes add about 2%.
+- `agent_events` takes 91.1% of the pages of the database. Its two indexes add
+  about 2%.
 - By `source` and `type`, the largest are `claude`/`user` (53.1% of the payload
-  bytes, 47,288 of 50,691 rows over 512 bytes) and `claude`/`assistant` (28.1%,
-  72,115 of 81,993 rows over 512 bytes). Together they are about 81%, so the
-  types and the 512 byte limit above cover most of the weight.
+  bytes, and 93% of its rows are over 512 bytes) and `claude`/`assistant`
+  (28.1%, and 88% of its rows). Together they are about 81%, so the types and
+  the 512 byte limit above cover most of the weight.
 - Not covered: `system/init` (5.9%), `system/hook_response` (3.3%),
   `result/success` (2.1%) and smaller types, about 19% in total. Add them only
   if the database is still large after the first runs. `host/shell` is

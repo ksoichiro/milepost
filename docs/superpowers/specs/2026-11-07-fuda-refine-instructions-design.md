@@ -10,7 +10,7 @@ differ, this document wins.
 The refine prompt is fixed in the binary (`internal/refine/prompt.tmpl`). The
 owner cannot tell refine which blanks (`**[TBD: ...]**`) are worth asking and
 which are not, for example "never ask about the test framework" or "the
-deployment target is always the MacBook". The same questions come back on every
+deployment target is always a Mac". The same questions come back on every
 task.
 
 This is the first slice of a larger idea: analyse past blanks and answers, show

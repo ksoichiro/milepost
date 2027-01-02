@@ -70,8 +70,8 @@ read transaction that makes an export consistent.
 | Export, error in the middle | the client gets half a document with status 200 | a normal error response |
 | Import, check before writing | not possible without the whole document in memory | the file is read more than once |
 
-The file is in the data directory and not in `/tmp`, which is in memory on
-Debian 13. It is removed from the directory as soon as it is open, so nothing is
+The file is in the data directory and not in `/tmp`, which some Linux
+distributions keep in memory. It is removed from the directory as soon as it is open, so nothing is
 left after a crash.
 
 ### 3.3 The checks of an import stay

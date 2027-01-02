@@ -925,7 +925,7 @@ bucket are not in the copy. Keep them in a password manager.
 
 1. Create a private bucket, and a key that can read, write and delete in this bucket
    only. Plan for about 5 times the size of the database plus the images: a database
-   of 1.1 GB made a daily snapshot of 0.7 GB, and 7 days of them are kept.
+   of about 1 GB made a daily snapshot of 0.7 GB, and 7 days of them are kept.
 2. Create a check at a monitoring service with the URL format of
    [healthchecks.io](https://healthchecks.io), with a period of 1 hour and a grace time
    of 2 hours.
@@ -1021,8 +1021,8 @@ On a new VPS, restore before you start the off-site backup there:
    you forget step 4, it refuses, because an empty database would become the newest copy.
 
 On a VPS with 1 GB of memory and the storage on the same machine, restoring a database of
-1.1 GB and 655 images took between 17 and 46 seconds. Over a network the download comes on
-top.
+about 1 GB and several hundred images took between 17 and 46 seconds. Over a network the
+download comes on top.
 
 ### Move the server to the VPS
 
@@ -1146,8 +1146,8 @@ If the VPS is lost, fill the data directory from the storage instead of step 2, 
 `python3.13 scripts/offsite.py restore ~/.local/share/milepost`. Before you move to a VPS
 again, set a new `prefix`.
 
-With a database of 1.1 GB and 134 MB of images, copying to and from a virtual machine on
-the same Mac took 3 to 4 seconds. Over the internet it depends on the line.
+With a database of about 1 GB and over 100 MB of images, copying to and from a virtual
+machine on the same Mac took 3 to 4 seconds. Over the internet it depends on the line.
 
 ### Check that the VPS is large enough
 
@@ -1160,7 +1160,7 @@ make load-test-vps VPS=my-vps LOAD_TEST_ARGS="-- -db-mib 2000 -images-mib 300"
 ```
 
 It fills a new directory on the VPS with made-up data, by default a database of
-about 1.1 GB and 128 MB of images. Then it starts a second server on port 3942 and
+about 1 GB and 128 MB of images. Then it starts a second server on port 3942 and
 measures the time, memory and swap of a start, an idle server with a runner, common
 requests, a backup, an export, an import and a start that migrates every agent event.
 The report is a Markdown table. The installed server keeps running and its data is not
@@ -1219,7 +1219,7 @@ newest backup always stays. It also deletes `milepost.db.replaced-*` files older
 than 30 days.
 
 Each backup is a full copy of the database, so the kept files take about 34 times its
-size: roughly 37 GiB for a database of 1.1 GiB. Lower the numbers in `config.toml` when
+size: roughly 34 GiB for a database of 1 GiB. Lower the numbers in `config.toml` when
 the disk is too small for that:
 
 ```toml

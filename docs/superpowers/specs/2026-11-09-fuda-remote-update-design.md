@@ -18,7 +18,7 @@ production server.
 ## 1. Goal
 
 Today the owner updates the production server by running `make deploy` on the
-MacBook. To develop fuda entirely from a remote device, the same update must be
+server's Mac. To develop fuda entirely from a remote device, the same update must be
 startable from the Web UI. Distribution stays "build main from source". There
 is no GitHub Release and no prebuilt artifact.
 
@@ -71,7 +71,7 @@ new restore command, `fuda data restore <backup>` (section 3.4).
 
 If the second health check also fails, the updater stops, marks the update
 `failed`, and leaves the backup and both binaries in place for a manual
-recovery from the MacBook. It never loops.
+recovery on that Mac. It never loops.
 
 ### 2.2 Who runs the update: a separate launchd agent, same binary
 
@@ -133,7 +133,7 @@ The updater:
 
 "Check for updates" (a button next to "Update", `POST /api/v1/updater/check`,
 human actor only) is how local `main` follows `origin/main` without a hand on
-the MacBook. It runs `git fetch origin` in `repo_path`, then moves local `main`
+the server's Mac. It runs `git fetch origin` in `repo_path`, then moves local `main`
 to `origin/main` only when that is a fast-forward: `git merge --ff-only` when
 `main` is checked out (git refuses if local changes are in the way), and
 `git branch -f main origin/main` otherwise. A `main` with local commits that
@@ -348,4 +348,4 @@ running-work list), `internal/cli/data.go` (restore), `deploy/README.md`,
 - Updating `cmd/fuda-preview`'s binary (it keeps `make deploy-preview`).
 - A strict identity check for the update API (section 2.3).
 - Waiting for running work to finish (section 2.6).
-- Updating hosts other than the owner's MacBook.
+- Updating hosts other than the Mac the server runs on.

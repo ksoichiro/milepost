@@ -15,7 +15,7 @@ The owner opens the project they care about today, scans the open tasks
 roughly in priority order, opens the promising ones, fixes a body or a
 priority where needed, decides which tasks to hand to an agent, copies
 the task ID into Claude Code (or Paseo), and moves on to the next
-project. Ten to twenty minutes, mostly on a MacBook, occasionally a
+project. Ten to twenty minutes, mostly on a laptop, occasionally a
 glance from a phone.
 
 Two facts from the conversation shape everything below:
@@ -509,7 +509,7 @@ This section exists because of the anti-goals.
   refresh; the refreshed body is applied only when the textarea is not
   dirty. Turning compare-and-set on in the UI is left to a later slice.
 - **Budget.** Initial JS under 250KB gzipped. List render of 300 rows
-  under one frame on a MacBook; virtualization is not needed at this
+  under one frame on a laptop; virtualization is not needed at this
   scale and is explicitly not added.
 
 ### 4.11 PWA and offline
