@@ -232,7 +232,6 @@ func New(st *store.Store, opts Options) http.Handler {
 	legacy := tokenAuth(opts.Token)(mcpHandler)
 	mounted := legacy
 	if opts.MCPOAuth != nil && opts.Token != "" && opts.MCPAllowRemote {
-		root.Use(traceMCPTrial)
 		opts.MCPOAuth.Mount(root)
 		scoped := milepostmcp.NewScopedServer(opts.Version, opts.RepoReader)
 		protected := opts.MCPOAuth.Protect(mcp.NewStreamableHTTPHandler(func(_ *http.Request) *mcp.Server {
@@ -403,21 +402,6 @@ func logRequests(next http.Handler) http.Handler {
 		}
 		slog.Log(r.Context(), level, "request",
 			"method", r.Method, "path", r.URL.Path, "status", sw.status, "duration", time.Since(start))
-	})
-}
-
-// traceMCPTrial logs what a remote MCP client sends, without its credentials.
-func traceMCPTrial(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p := r.URL.Path
-		if p != mcpPrefix && !strings.HasPrefix(p, "/oauth/") && !strings.HasPrefix(p, "/.well-known/") {
-			next.ServeHTTP(w, r)
-			return
-		}
-		attrs := mcpoauth.TraceAttrs(r)
-		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
-		next.ServeHTTP(sw, r)
-		mcpoauth.Trace(p, r.Method, sw.status, attrs)
 	})
 }
 

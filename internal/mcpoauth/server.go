@@ -60,7 +60,7 @@ func New(s *store.Store, origin, ownerToken string) (*Server, error) {
 	m.SetAuthorizeCodeTokenCfg(&manage.Config{AccessTokenExp: accessLifetime, RefreshTokenExp: refreshLifetime, IsGenerateRefresh: true})
 	m.SetRefreshTokenCfg(&manage.RefreshingConfig{AccessTokenExp: accessLifetime, RefreshTokenExp: refreshLifetime, IsGenerateRefresh: true, IsRemoveAccess: true, IsRemoveRefreshing: true})
 	m.SetValidateURIHandler(func(base, callback string) error {
-		if base != callback || !allowedCallback(callback) {
+		if base != callback || !localCallback(callback) {
 			return errors.New("invalid redirect URI")
 		}
 		return nil
@@ -111,14 +111,6 @@ func invalid(w http.ResponseWriter, code string) {
 	writeJSON(w, http.StatusBadRequest, map[string]string{"error": code})
 }
 
-// hostedCallback is where claude.ai receives the authorization code. It is the
-// only callback outside loopback, and it is compared as an exact string.
-const hostedCallback = "https://claude.ai/api/mcp/auth_callback"
-
-func allowedCallback(raw string) bool {
-	return raw == hostedCallback || localCallback(raw)
-}
-
 func localCallback(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "http" || u.User != nil || u.Fragment != "" || u.RawQuery != "" || u.ForceQuery || u.Path == "" || u.Opaque != "" {
@@ -136,7 +128,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		Redirect []string `json:"redirect_uris"`
 		Auth     string   `json:"token_endpoint_auth_method"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || len(in.Redirect) != 1 || !allowedCallback(in.Redirect[0]) || len(in.Name) > 120 || (in.Auth != "" && in.Auth != "none") {
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || len(in.Redirect) != 1 || !localCallback(in.Redirect[0]) || len(in.Name) > 120 || (in.Auth != "" && in.Auth != "none") {
 		invalid(w, "invalid_client_metadata")
 		return
 	}
@@ -197,14 +189,14 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.Method == http.MethodGet {
-		if !allowedCallback(c.RedirectURI) {
+		if !localCallback(c.RedirectURI) {
 			invalid(w, "invalid_request")
 			return
 		}
 		// Chromium applies form-action to the redirect too. Allow only this
-		// client's registered callback origin in addition to the form's origin.
-		callback, _ := url.Parse(c.RedirectURI) // Validated by allowedCallback.
-		callbackOrigin := callback.Scheme + "://" + callback.Host
+		// client's registered loopback origin in addition to the form's origin.
+		callback, _ := url.Parse(c.RedirectURI) // Validated by localCallback.
+		callbackOrigin := "http://" + net.JoinHostPort(callback.Hostname(), callback.Port())
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' "+callbackOrigin)
 		// no-referrer serializes Origin as null on the browser's form POST.
 		// Keep the expected Origin without sending a referrer to other sites.
