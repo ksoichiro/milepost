@@ -799,6 +799,17 @@ shows what is not committed yet.
 6. "Refresh" reads the changes again. "Back to Agent" returns to the session, to
    answer or to merge.
 
+To read a file the agent did not change, for example the code around a change,
+press "All files" at the top, or "Browse all files" under the changes button in the
+Agent tab. The tree then has every file of the worktree, with a mark on the ones
+that changed. Folders start closed, and "Filter files" finds a file by any part
+of its path. Pick one to read it: an unchanged file is shown whole, a changed one
+as its changes. Only the picked file is on the screen. "Changes" goes back to
+reading the changes one after the other. Ignored files (by `.gitignore`) are not
+listed, and a file over 512 KiB is not shown. A session on a runner that runs an
+older milepost cannot list its files. The screen says so, and "Changes" still
+works. Update the runner to use it.
+
 Lock files, deleted files and files with more than 500 changed lines start
 collapsed. Press the arrow next to the path to open one. The screen never
 changes the worktree. Once a session is finished its worktree is gone and there

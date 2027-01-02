@@ -55,3 +55,24 @@ it("linksToTheScreenWithEveryChange", async () => {
     "/p/ABC/files/s1?task=ABC-1&file=old.go",
   );
 });
+
+it("offersAllFilesEvenWithoutChanges", async () => {
+  renderWithProviders(
+    <OpenFileProvider
+      value={{
+        open: () => {},
+        worktree: "/w",
+        changes: { prefix: "ABC", taskId: "ABC-1", sessionId: "s1" },
+      }}
+    >
+      <ChangesPopover changes={[]} />
+    </OpenFileProvider>,
+    { route: "/" },
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Changes (0)" }));
+  expect(await screen.findByText("No changes yet.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Browse all files" })).toHaveAttribute(
+    "href",
+    "/p/ABC/files/s1?task=ABC-1&list=all",
+  );
+});
