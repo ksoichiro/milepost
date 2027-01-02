@@ -399,6 +399,57 @@ used as before. These things differ:
 - **Branches and Merged** read the repository on the runner. While it is away
   they give the reason in place of the state.
 
+## Terminal
+
+A shell in the browser, for looking at a file, a log or the state of a worktree
+without changing to a terminal app. It needs a server token
+([Access token](#preferences) in Preferences). Without one on the server the
+buttons are not there.
+
+Open it from one of these places:
+
+- **A task**: press the terminal icon in the toolbar of the Agent tab. The shell
+  starts in the worktree of the session, on the machine the session is on. The
+  agent does not have to be running.
+- **A project**: press the terminal icon next to the project's name in the Rail,
+  or choose "Terminal" in the project menu on a phone. The shell starts in the
+  repository of the project, on the first connected machine of its runner list,
+  or on the server.
+- **The palette**: "Open terminal" is the one of the current project.
+
+The panel lies at the bottom of the window, and covers the screen on a phone. It
+stays while you go to other pages. Its header has a tab for each open terminal,
+the machine and directory, and three buttons:
+
+- **New** starts one more shell in the same place.
+- **End** stops the shell and what runs in it, as `exit` does.
+- **Hide** puts the panel away. The shell goes on, also when you close the
+  browser. The same button as before shows it again with its last output.
+
+On a phone, the row of keys at the bottom has Esc, Tab, Ctrl, the arrows and
+Ctrl-C. Ctrl applies to the next key. Move a finger over the output to scroll.
+
+Use `!` in the message box of the Agent tab when the agent should see the result.
+Use the terminal when it should not (the output has a secret, say), when a
+program asks something or fills the screen, or when it runs longer than 2
+minutes. milepost does not store what you type or what is printed, and the agent
+is not told. Both work in the same files.
+
+A terminal also ends when the worktree is removed, when its machine restarts and
+after 24 hours in which no browser had it open. At most 10 are open at a time.
+When a machine is offline or its milepost is too old, the panel gives the reason
+with "Try again".
+
+The shell reads your startup files. If they always start tmux, the panel shows
+that tmux session and not the directory it was opened for. Leave it out when
+`TERM_PROGRAM` is `milepost`, for example in `~/.zshrc`:
+
+```sh
+if [[ -z "$TMUX" && "$TERM_PROGRAM" != "milepost" ]]; then
+  exec tmux new-session -A -s main
+fi
+```
+
 ## Usage
 
 How much of the Claude Code and Codex plans is used. Look at it before you start
