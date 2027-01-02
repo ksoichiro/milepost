@@ -58,7 +58,7 @@ The owner's decisions (task description, 2026-11-01 and 2026-11-02):
 - Rename and delete a chat.
 - Let the agent read tasks (MCP) and the repository (Read, Grep, Glob, git
   and gh through approved Bash), and create or comment on tasks.
-- Work the same from the MacBook browser and the phone.
+- Work the same from a desktop browser and the phone.
 - Be told (browser notification, Web Push) when a chat waits for an
   approval or an answer, or failed.
 

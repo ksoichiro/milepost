@@ -35,7 +35,7 @@ repositories it tracks.
 
 ### Goals
 
-- One place for human triage and agent bookkeeping, usable from a MacBook
+- One place for human triage and agent bookkeeping, usable from a laptop
   (web), a phone over Tailscale (PWA), a terminal (CLI), and AI agents
   (MCP).
 - Fast. Linear-like responsiveness: no page transitions for routine edits,
@@ -71,7 +71,7 @@ repositories it tracks.
 
 ## 3. Constraints and environment
 
-- Runs on the owner's always-on MacBook, reached from other devices over
+- Runs on an always-on Mac of the owner, reached from other devices over
   Tailscale. No cloud hosting. (Agents can run on other machines
   since the [remote runner](2026-12-27-milepost-remote-runner-design.md) design,
   so the server could move to a small cloud host. That has no design yet, and

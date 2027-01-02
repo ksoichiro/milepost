@@ -8,8 +8,8 @@ milepost. Keep this file short; details live in the linked documents.
 milepost is a personal, agent-first issue tracker: one Go binary that owns a
 SQLite database and serves a JSON API, an embedded web UI, a CLI client,
 and an MCP server. One human triages tasks in the morning; AI agents are
-the main writers during the day. It runs on the owner's always-on
-MacBook behind Tailscale, and other machines can be registered as runners that
+the main writers during the day. The server runs on an always-on machine (Mac
+or Linux) behind Tailscale, and other machines can be registered as runners that
 run the AI jobs and agent sessions for it (`milepost runner run`). It is
 published as open source under the MIT license, so identifiers, comments, and
 docs are in English.
@@ -134,7 +134,7 @@ to get green: ask the owner instead.
 - Only `milepost server run` opens the SQLite file for normal work. Everything
   else talks HTTP. There are two exceptions. `milepost data restore` is an
   offline maintenance command that replaces the file while the server is
-  stopped. The off-site backup of the VPS (`scripts/offsite.py`, which runs
+  stopped. The off-site backup (`scripts/offsite.py`, which runs
   Litestream) opens the file next to the running server to copy it, and never
   changes milepost's data. Do not add a second code path to the database.
 - Business rules live in `internal/store` inside transactions; HTTP
@@ -152,6 +152,12 @@ to get green: ask the owner instead.
   `internal/compat/snapshots/` by hand to make the test pass.
 - Every write carries an actor (`X-Milepost-Actor`). When you call the API as
   an agent, send your own name (for example `claude-code`).
+- This repository is public. Never write details of the owner's real
+  environment into it (files, commit messages, pull requests): the hosting
+  provider, machine models and specs, host names, addresses, ports, or the
+  exact size of the production data. Write the condition a design depends on
+  instead ("Linux with about 1 GB of memory"), and use placeholders such as
+  `my-vps` in examples.
 - Commits: English, Conventional Commits (`feat(store): ...`,
   `fix(cli): ...`, `docs: ...`). Files end with a newline. Comments
   explain why, not what.

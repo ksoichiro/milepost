@@ -129,6 +129,6 @@ server on the other machine and change the address in the clients.
   `rclone`, `systemctl`, `milepost` and the monitoring service. Success, every way to
   fail, one push per failure, the refusals, restore and summary.
 - `scripts/tests/test_vps.py`: `make install-vps-offsite` on the fake host.
-- By hand on a Linux VM, with an S3 server and a database of the size of the real
-  one: backup, storage down and up again, restore from the storage alone with the
+- By hand on a Linux VM, with an S3 server and a database of about 1 GB:
+  backup, storage down and up again, restore from the storage alone with the
   time, the move from the Mac and the move back.

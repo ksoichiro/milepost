@@ -26,7 +26,7 @@ type Policy struct {
 }
 
 // Default keeps about 34 backups. Each is a full copy, so they take about 34
-// times the size of the database: roughly 37 GiB for one of 1.1 GiB.
+// times the size of the database: roughly 34 GiB for one of 1 GiB.
 func Default() Policy {
 	return Policy{Daily: 14, Weekly: 8, Monthly: 12, ReplacedRetention: 30 * 24 * time.Hour}
 }

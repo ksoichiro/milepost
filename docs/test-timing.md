@@ -6,7 +6,7 @@ each, so treat differences under about 10 percent as noise.
 
 ## Conditions
 
-- Apple silicon MacBook (darwin/arm64), Go 1.26.10, run outside the Claude Code
+- Apple silicon Mac (darwin/arm64), Go 1.26.10, run outside the Claude Code
   sandbox, from a clean worktree at `41326bdd`.
 - Steps ran one after another, not through `make ci`, so each has its own time.
   The set is the one `make ci` runs (`test-load-check`, `lint`, `test`,

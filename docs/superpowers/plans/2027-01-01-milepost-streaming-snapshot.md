@@ -14,5 +14,5 @@ Spec: `docs/superpowers/specs/2027-01-01-milepost-streaming-snapshot-design.md`
   (`internal/cli/data_test.go`)
 - [x] `deploy/README.md`, `README.md`, 4.11 of the main design, 4.5 of the polish
   design
-- [x] Measure with 10000 tasks of 10 comments on Linux with 1 GB of memory and
-  2 GB of swap, and compare the content after a round trip
+- [x] Measure with 10000 tasks of 10 comments on Linux with 1 GB of memory,
+  and compare the content after a round trip

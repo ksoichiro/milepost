@@ -91,7 +91,7 @@ Superseded by [the touch reorder design](2026-10-27-fuda-touch-reorder-design.md
 
 Dragging is enabled when the primary pointer is fine
 (`matchMedia("(pointer: fine)")`), independent of viewport width. A
-MacBook at a narrow window still drags; a phone or tablet does not, and
+laptop at a narrow window still drags; a phone or tablet does not, and
 keeps the buttons from slice 2. The decision is evaluated once per
 session; a hybrid device that changes pointer kind mid-session is not a
 case the owner has.

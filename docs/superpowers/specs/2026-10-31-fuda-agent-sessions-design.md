@@ -71,7 +71,7 @@ Feasibility was checked with throwaway spikes on 2026-10-30 and
 - Merge the PR and finish the task with one button.
 - Continue a conversation later, also after the task was finished and
   its worktree removed, and start a fresh conversation on the same task.
-- Work the same from the MacBook browser and the iPhone.
+- Work the same from a desktop browser and the phone.
 - Keep agents running when the fuda server restarts (`make deploy`).
 
 ### Later stages (not in this plan, recorded so stage 1 does not block them)
@@ -137,12 +137,12 @@ Feasibility was checked with throwaway spikes on 2026-10-30 and
 - Only `fuda server run` opens the SQLite file (AGENTS.md). Other fuda
   processes talk HTTP.
 - The owner's Claude Code sandbox allows reads under
-  `~/src/github.com/ksoichiro` and `~/.paseo/worktrees` but not the rest
+  the directory of the checkouts and `~/.paseo/worktrees` but not the rest
   of the home directory. The worktree root of fuda (4.5) has to be added
   to that list, as was done for Paseo.
 - fuda may become open source. Nothing may depend on the owner's personal
   git settings, such as a global ignore of `.worktrees/`.
-- Endpoints that run commands on the MacBook require a server token, as
+- Endpoints that run commands on the server's machine require a server token, as
   the Paseo endpoints do (Paseo launch design 4.6).
 - The task detail pane is 420px wide on desktop today
   (`TaskListPage.module.css`). Agent replies are long and need more room.
@@ -327,7 +327,7 @@ spool and the seq numbers. A request without a token is accepted, so a host
 that started before this rule existed keeps working until it ends.
 
 A host can vanish without a `host/exit` event (killed, crashed, or the
-MacBook restarted). The server sweeps every 30 seconds and once at start:
+machine restarted). The server sweeps every 30 seconds and once at start:
 a session in `starting`, `running` or `requires_action` with no host
 becomes `failed` ("The agent process ended unexpectedly"), and one in
 `idle` becomes `stopped`. Pending approval and question cards of a swept
