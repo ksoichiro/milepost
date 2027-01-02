@@ -9,6 +9,11 @@ import {
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { createAppRouter } from "../router";
+// The shell loads these two lazily. Imported here, they are transformed while
+// the test file is imported and not inside a test's findBy wait (see
+// autoCodeSplitting in vite.config.ts).
+import "../components/ShortcutOverlay";
+import "../features/palette/CommandPalette";
 
 export function createTestQueryClient() {
   return new QueryClient({
