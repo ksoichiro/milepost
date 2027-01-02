@@ -325,7 +325,7 @@ subject = "mailto:you@example.com"   # or MILEPOST_PUSH_SUBJECT, default mailto:
 A runner is another machine of yours that runs Refine, Ask and agent sessions for
 this server. What it does and how a project uses it is in the
 [configuration reference](../docs/configuration.md#runners-on-other-machines).
-This section sets one up on a Mac and keeps it running. Read "Runners on other
+This section sets one up on a Mac or on Linux and keeps it running. Read "Runners on other
 machines" in [SECURITY.md](../SECURITY.md) first: whoever controls the server can
 run commands on the runner.
 
@@ -352,7 +352,8 @@ On the runner machine:
    milepost runner register --url https://<machine>.<tailnet>.ts.net
    ```
 
-4. Load the launchd agent:
+4. Keep it running. On Linux, follow [Run it with systemd](#run-it-with-systemd)
+   instead. On a Mac, load the launchd agent:
 
    ```sh
    mkdir -p ~/Library/LaunchAgents ~/Library/Logs
@@ -372,12 +373,59 @@ The agent starts at login and again when it exits. It writes to
 as described in [Agent sessions](#agent-sessions). While the Mac sleeps the runner
 is offline and its work waits. milepost does not keep the Mac awake.
 
+### Run it with systemd
+
+On a Linux machine with systemd the runner is a user service. Run these commands as
+the user that registered the runner, without `sudo` except where it is shown, in the
+checkout you installed from:
+
+```sh
+mkdir -p ~/.config/systemd/user
+cp deploy/systemd/milepost-runner.service ~/.config/systemd/user/
+sudo loginctl enable-linger "$USER"
+systemctl --user daemon-reload
+systemctl --user enable --now milepost-runner
+```
+
+Lingering starts the service at boot and keeps it running after you log out. Without
+it, logging out also ends the agent sessions.
+
+The unit starts `~/.local/bin/milepost`. If you installed to another `INSTALL_DIR`, run
+`systemctl --user edit milepost-runner` before the last command and set the path. The
+empty line removes the first value:
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/absolute/path/to/bin/milepost runner run
+```
+
+If `systemctl --user` says that it cannot connect to the bus, which happens after
+`sudo -iu` or `su`, run `export XDG_RUNTIME_DIR=/run/user/$(id -u)` first.
+
+Look after it with:
+
+```sh
+systemctl --user status milepost-runner      # is it running
+journalctl --user -u milepost-runner -f      # log of the runner
+systemctl --user restart milepost-runner     # restart it, agent sessions go on
+systemctl --user stop milepost-runner        # stop it until the next boot
+```
+
+- The service starts again whenever it exits, also after an update. A stop or a
+  restart ends only the runner. The log then names the processes of the agent
+  sessions as left over, which is intended. A reboot ends them.
+- The tools are found through your login shell, which runs without a terminal
+  (`$SHELL -l -c`). Many distributions leave `~/.bashrc` early in that case, so set
+  `PATH` in `~/.profile` (or `~/.bash_profile` if you have one). Restart the service
+  after a change. `milepost runner list` on a machine with the CLI shows what was found.
+
 ### Update a runner
 
 A runner follows the version of the server, newer or older. After the server was
 updated it downloads the signed build of the same commit, checks it, lets its
-running jobs end, replaces its binary and exits, and launchd starts the new one.
-Agent sessions go on, because each has a process of its own. A machine that was off
+running jobs end, replaces its binary and exits, and launchd or systemd starts the new
+one. Agent sessions go on, because each has a process of its own. A machine that was off
 or asleep does this when it is back. Preferences, "Runners" shows where each one is.
 
 When the new version does not start, or the server refuses it, the runner puts the
@@ -386,7 +434,9 @@ not try that commit again until you press "Retry" or the server gets another ver
 
 - `milepost runner run` started directly in a terminal does not come back after an
   update. It exits, and the next start runs the new version. The restart is the work
-  of launchd, which starts the agent again whenever it exits.
+  of launchd or systemd, which starts the runner again whenever it exits.
+- A runner can only follow on a platform that has [signed builds](#signed-builds). On
+  another one, update it by hand.
 - A runner does not update when it is a local build (changed files, or a build
   without a commit), when its user cannot write to the folder of the binary, when
   `auto_update = false` is set under `[runner]` in its `config.toml`, or when the
@@ -396,18 +446,30 @@ not try that commit again until you press "Retry" or the server gets another ver
 To update a runner by hand, pull, run `make install` and restart the agent:
 
 ```sh
-launchctl kickstart -k gui/$(id -u)/com.ksoichiro.milepost-runner
+launchctl kickstart -k gui/$(id -u)/com.ksoichiro.milepost-runner   # Mac
+systemctl --user restart milepost-runner                            # Linux
 ```
 
 ### Stop using a runner
 
 To stop using the machine, press "Revoke" in Preferences and unload the agent.
-Without the second step launchd keeps starting a runner that the server refuses:
+Without the second step launchd or systemd keeps starting a runner that the server refuses:
 
 ```sh
 launchctl bootout gui/$(id -u)/com.ksoichiro.milepost-runner
 rm ~/Library/LaunchAgents/com.ksoichiro.milepost-runner.plist
 ```
+
+On Linux the second step is:
+
+```sh
+systemctl --user disable --now milepost-runner
+rm ~/.config/systemd/user/milepost-runner.service
+systemctl --user daemon-reload
+```
+
+If no other service of this user needs it, turn lingering off with
+`sudo loginctl disable-linger "$USER"`.
 
 ## Server on a Linux VPS
 
