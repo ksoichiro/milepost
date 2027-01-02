@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,7 +16,9 @@ import (
 )
 
 // check downloads a published build without a login, as a machine would, and
-// verifies it. With out, it also unpacks the binaries there.
+// verifies it. With out, it also unpacks the binaries there. A platform that the
+// manifest does not name is only reported: the build can be older than the
+// support for it, and the skew job runs such builds.
 func check(ctx context.Context, base, commit, out string, keys []ed25519.PublicKey, log io.Writer) error {
 	raw, err := download(ctx, base+release.ManifestName(commit), 1<<20)
 	if err != nil {
@@ -35,11 +38,14 @@ func check(ctx context.Context, base, commit, out string, keys []ed25519.PublicK
 		return err
 	}
 	_, _ = fmt.Fprintf(log, "%s\nsequence %d, version %s, protocol %d, built %s\n%s\n", m.Commit, m.Sequence, m.Version, m.Protocol, m.BuiltAt, m.Subject)
+	found := false
 	for _, platform := range release.Platforms {
 		f, ok := m.Files[platform]
 		if !ok {
-			return fmt.Errorf("the manifest has no file for %s", platform)
+			_, _ = fmt.Fprintf(log, "%s: not in this build\n", platform)
+			continue
 		}
+		found = true
 		// One byte more than expected, so that Check sees a file that is too long.
 		gz, err := download(ctx, base+f.Name, f.Size+1)
 		if err != nil {
@@ -54,6 +60,9 @@ func check(ctx context.Context, base, commit, out string, keys []ed25519.PublicK
 				return err
 			}
 		}
+	}
+	if !found {
+		return errors.New("the manifest has no file for any known platform")
 	}
 	return nil
 }

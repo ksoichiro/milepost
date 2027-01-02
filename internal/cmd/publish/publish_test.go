@@ -69,7 +69,7 @@ func historyTo(n int) []string {
 func buildNo(i int) build {
 	return build{
 		manifest: release.Manifest{Commit: commitNo(i), Sequence: i, Version: "v", Protocol: 4},
-		binaries: map[string][]byte{"linux-amd64": []byte("linux"), "darwin-arm64": []byte("darwin")},
+		binaries: map[string][]byte{"linux-amd64": []byte("linux"), "darwin-arm64": []byte("darwin"), "linux-arm64": []byte("linux-arm")},
 	}
 }
 
@@ -95,15 +95,9 @@ func latest(t *testing.T, p publisher, s *fakeStore) int {
 	return m.Sequence
 }
 
-func TestPublishedBuildPassesTheCheck(t *testing.T) {
-	p, s := newPublisher(t)
-	if err := p.publish(t.Context(), buildNo(3), historyTo(3)); err != nil {
-		t.Fatal(err)
-	}
-	// A machine takes the manifest as the sign that the build is complete.
-	if got := s.puts[3]; got != commitNo(3)+".json" {
-		t.Errorf("the manifest is not the last file of the build: %v", s.puts)
-	}
+// serve offers the files of the store for download, as GitHub does.
+func serve(t *testing.T, s *fakeStore) *httptest.Server {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, ok := s.files[strings.TrimPrefix(r.URL.Path, "/")]
 		if !ok {
@@ -112,14 +106,82 @@ func TestPublishedBuildPassesTheCheck(t *testing.T) {
 		}
 		_, _ = w.Write(b)
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// A build from before a platform was added has no file for it. The skew job
+// still has to get the rest.
+func TestCheckOfABuildWithFewerPlatforms(t *testing.T) {
+	p, s := newPublisher(t)
+	if err := p.publish(t.Context(), buildNo(3), historyTo(3)); err != nil {
+		t.Fatal(err)
+	}
+	m, err := p.open(t.Context(), commitNo(3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := serve(t, s)
+	resign := func() {
+		raw, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.files[commitNo(3)+".json"], s.files[commitNo(3)+".json.sig"] = raw, release.Sign(raw, p.private...)
+	}
+
+	delete(m.Files, "linux-arm64")
+	resign()
+	out := t.TempDir()
+	var log bytes.Buffer
+	if err := check(t.Context(), srv.URL+"/", commitNo(3), out, p.public, &log); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(log.String(), "linux-arm64: not in this build") {
+		t.Errorf("log = %q, want the platform that is missing", log.String())
+	}
+	if b, err := os.ReadFile(filepath.Join(out, "milepost-linux-amd64")); err != nil || string(b) != "linux" {
+		t.Errorf("unpacked = %q, %v", b, err)
+	}
+
+	clear(m.Files)
+	resign()
+	if err := check(t.Context(), srv.URL+"/", commitNo(3), "", p.public, io.Discard); err == nil {
+		t.Error("a build without any file passed")
+	}
+}
+
+func TestBuildWithoutAPlatformIsNotPublished(t *testing.T) {
+	p, s := newPublisher(t)
+	b := buildNo(1)
+	delete(b.binaries, "linux-arm64")
+	if err := p.publish(t.Context(), b, historyTo(1)); err == nil || !strings.Contains(err.Error(), "linux-arm64") {
+		t.Fatalf("publish() = %v, want an error with linux-arm64", err)
+	}
+	if len(s.files) != 0 {
+		t.Errorf("published %v", s.puts)
+	}
+}
+
+func TestPublishedBuildPassesTheCheck(t *testing.T) {
+	p, s := newPublisher(t)
+	if err := p.publish(t.Context(), buildNo(3), historyTo(3)); err != nil {
+		t.Fatal(err)
+	}
+	// A machine takes the manifest as the sign that the build is complete.
+	if got := s.puts[4]; got != commitNo(3)+".json" {
+		t.Errorf("the manifest is not the last file of the build: %v", s.puts)
+	}
+	srv := serve(t, s)
 	for _, commit := range []string{release.Latest, commitNo(3)} {
 		out := t.TempDir()
 		if err := check(t.Context(), srv.URL+"/", commit, out, p.public, io.Discard); err != nil {
 			t.Fatalf("check(%s): %v", commit, err)
 		}
-		if b, err := os.ReadFile(filepath.Join(out, "milepost-darwin-arm64")); err != nil || string(b) != "darwin" {
-			t.Errorf("unpacked = %q, %v", b, err)
+		for platform, want := range buildNo(3).binaries {
+			if b, err := os.ReadFile(filepath.Join(out, "milepost-"+platform)); err != nil || !bytes.Equal(b, want) {
+				t.Errorf("unpacked %s = %q, %v", platform, b, err)
+			}
 		}
 	}
 
@@ -271,7 +333,7 @@ func TestBuildsForSkewAreNotRemoved(t *testing.T) {
 	}
 	for i := 1; i <= n+1; i++ {
 		want := i == 5 || i == 6 || i > n+1-keepCommits
-		for _, suffix := range []string{".json", ".json.sig", "-linux-amd64.gz", "-darwin-arm64.gz"} {
+		for _, suffix := range []string{".json", ".json.sig", "-linux-amd64.gz", "-darwin-arm64.gz", "-linux-arm64.gz"} {
 			if _, ok := s.files[commitNo(i)+suffix]; ok != want {
 				t.Errorf("build %d%s there = %v, want %v", i, suffix, ok, want)
 			}

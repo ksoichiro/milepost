@@ -79,8 +79,7 @@ func hostConfig(sessionID string) (host.Config, error) {
 		}
 		idle = d
 	}
-	shell := envOr("SHELL", "/bin/zsh")
-	base, err := host.LoginEnv(shell)
+	base, err := host.LoginEnv(loginShell())
 	warning := ""
 	if err != nil {
 		base = os.Environ()

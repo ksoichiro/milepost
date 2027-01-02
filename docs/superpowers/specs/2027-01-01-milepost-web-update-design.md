@@ -108,6 +108,7 @@ many commits:
 <commit>.json.sig             signature of the manifest
 <commit>-linux-amd64.gz
 <commit>-darwin-arm64.gz
+<commit>-linux-arm64.gz
 latest.json, latest.json.sig  copy of the newest manifest
 ```
 
@@ -116,12 +117,20 @@ everyone who watches the repository. With one release a machine that knows the
 commit also knows the address, so it needs neither the GitHub API nor its rate
 limit. The price is that GitHub's immutable releases cannot be used, since files
 are added all the time. The signature covers what they would protect.
-`linux/arm64` and `darwin/amd64` are added when a machine needs them.
+`darwin/amd64` is added when a machine needs it.
+
+`linux-arm64` was added later, for runners on Arm Linux machines. Builds from
+before that have no file for it, and their signed manifests stay as they are. So
+`publish check` verifies the files that the manifest names and prints the
+platforms it does not name. It fails on a missing platform only when the
+manifest names none at all. The publish job still refuses to publish a build
+that lacks a platform.
 
 The publish job keeps the newest 150 commits, because a release holds at most
-1000 files. The last build of protocol N-1 and the first of N stay longer, for the
-`skew` job (section 6). A runner that is away for so long that its target is gone
-says so, and the next server update solves it.
+1000 files and each commit has five, 750 in all. The last build of protocol N-1
+and the first of N stay longer, for the `skew` job (section 6). A runner that is
+away for so long that its target is gone says so, and the next server update
+solves it.
 
 ### Which commits are published
 
@@ -136,6 +145,7 @@ A `publish` job in `ci.yml` needs every other job and runs only for a push to
 - Two runs can end in the wrong order. Publishing runs one at a time and
   replaces `latest.json` only with a higher `sequence`.
 - The Linux binary is the file that the e2e job tested, not a second build.
+  The other two are built in the same job and only cross-compiled, never run there.
 
 ### How a false file is caught
 
@@ -156,7 +166,8 @@ The manifest:
 ```json
 {"format": 1, "commit": "<40 hex>", "sequence": 1234, "version": "4863d7331a2b",
  "subject": "fix(usage): ...", "built_at": "2027-01-01T02:20:00Z", "protocol": 4,
- "files": {"linux-amd64": {"name": "...", "sha256": "...", "size": 20676143}}}
+ "files": {"linux-amd64": {"name": "...", "sha256": "...", "size": 20676143},
+           "darwin-arm64": {...}, "linux-arm64": {...}}}
 ```
 
 `sequence` is the number of first-parent commits up to this one. A machine

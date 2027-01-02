@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"os/exec"
+	"runtime"
 	"sync"
 
 	"github.com/ksoichiro/milepost/internal/agent/host"
@@ -33,12 +34,31 @@ func newDetector(rc config.Refine) *binaries.Detector {
 // a CLI installed by mise or npm from being usable in one feature only.
 func serverLookPath() func(string) (string, error) {
 	return newLookPath(exec.LookPath, func() ([]string, error) {
-		shell := os.Getenv("SHELL")
-		if shell == "" {
-			shell = "/bin/zsh"
-		}
-		return host.LoginEnv(shell)
+		return host.LoginEnv(loginShell())
 	})
+}
+
+// loginShell returns the shell that LoginEnv runs. A service manager may start
+// milepost without SHELL.
+func loginShell() string {
+	if shell := os.Getenv("SHELL"); shell != "" {
+		return shell
+	}
+	return defaultShell(runtime.GOOS, func(path string) bool {
+		_, err := os.Stat(path)
+		return err == nil
+	})
+}
+
+// defaultShell guesses the login shell of a user. Most Linux machines have no zsh.
+func defaultShell(goos string, exists func(string) bool) string {
+	if goos == "darwin" {
+		return "/bin/zsh"
+	}
+	if exists("/bin/bash") {
+		return "/bin/bash"
+	}
+	return "/bin/sh"
 }
 
 func newLookPath(own func(string) (string, error), loginEnv func() ([]string, error)) func(string) (string, error) {

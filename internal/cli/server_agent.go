@@ -253,11 +253,7 @@ func serverLoginEnv(cfg config.Config) []string {
 	if cfg.Agent.Stub {
 		return nil
 	}
-	shell := os.Getenv("SHELL")
-	if shell == "" {
-		shell = "/bin/zsh"
-	}
-	login, err := host.LoginEnv(shell)
+	login, err := host.LoginEnv(loginShell())
 	if err != nil {
 		slog.Warn("run gh and git with the server environment", "err", err)
 		return nil

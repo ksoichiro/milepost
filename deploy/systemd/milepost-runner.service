@@ -1,0 +1,20 @@
+# User unit of a runner, for a machine that does work for a server elsewhere. It is
+# copied by hand (deploy/README.md, "Runner on another machine"). Change it with
+# `systemctl --user edit milepost-runner`.
+[Unit]
+Description=milepost runner
+# Never give up: the server may be away for hours.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/bin/milepost runner run
+# Also after a clean exit: a runner that updated itself exits to be started as the
+# new version.
+Restart=always
+RestartSec=5
+# Agent sessions are separate processes that outlive a restart of the runner.
+# The default kills everything in the unit's control group, them included.
+KillMode=process
+
+[Install]
+WantedBy=default.target

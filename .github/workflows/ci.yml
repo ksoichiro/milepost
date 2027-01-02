@@ -89,8 +89,8 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       # `publish` ships these files, so the flows below test what is delivered.
       # Without cgo, because the server may have an older glibc than the runner.
-      # One make call, so that both binaries are stamped before anything is built.
-      - run: make build build-darwin
+      # One make call, so that all binaries are stamped before anything is built.
+      - run: make build build-darwin build-linux LINUX_ARCH=arm64
         env:
           CGO_ENABLED: "0"
       - run: ./scripts/check-bundle-size.sh
@@ -125,6 +125,7 @@ jobs:
           path: |
             bin/milepost-linux-amd64
             bin/milepost-darwin-arm64
+            bin/milepost-linux-arm64
           if-no-files-found: error
           retention-days: 7
 
