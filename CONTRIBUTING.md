@@ -61,6 +61,45 @@ The jobs run on every pull request. A change that touches only documentation
 templates, or the pull request template) starts no jobs and does not need the
 local checks either. See "Pull requests and checks" in [AGENTS.md](AGENTS.md).
 
+## Private terms
+
+This repository is public, so details of the owner's real environment (host
+names, ports and so on) must not get into it. Git hooks in `scripts/githooks`
+compare your changes with a list of terms that is kept outside the repository.
+Without a list they let everything pass, so as an outside contributor you can
+skip this section.
+
+Turn the hooks on once per clone. The setting also covers its worktrees. The
+hooks need `python3` and Git 2.35 or later.
+
+```sh
+git config core.hooksPath scripts/githooks
+```
+
+Put the terms in `~/.config/milepost/private-terms`, one per line. Empty lines
+and lines that start with `#` are ignored. To keep the list somewhere else:
+
+```sh
+git config milepost.privateTermsFile ~/path/to/private-terms
+```
+
+| Hook | What it checks |
+| --- | --- |
+| `pre-commit` | Added lines and the names of new files |
+| `commit-msg` | The commit message |
+| `pre-push` | The same things in every commit the remote does not have yet |
+
+Upper and lower case are treated as the same. A term matches inside a longer
+word too, except for a term of digits only, which has to stand alone. On a match
+the hook stops and prints the file and line, and which line of the list
+matched. It does not print the term. Remove the term and try again. When
+`pre-push` stops, the term is in a commit you already made, so amend or rebase
+that commit. Do not use `--no-verify`.
+
+The hooks do not see binary files, branch and tag names, pull request titles and
+bodies, or descriptions without a listed term, such as the memory size of a
+machine. Check those yourself.
+
 ## Compatibility with older runners
 
 The server is updated first. Runners, agent hosts, the CLI and the MCP server
