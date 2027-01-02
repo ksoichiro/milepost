@@ -18,3 +18,13 @@ test("savedFiltersBecomeScopedCommands", () => {
   ]);
   expect(commandsFor(undefined, "bug", false, [], false, false, filters)).toEqual([]);
 });
+
+test("openTerminalNeedsAProjectAndAServerThatAllowsIt", () => {
+  const ids = (prefix: string | undefined, terminals: boolean) =>
+    commandsFor(prefix, "terminal", false, [], false, false, [], true, true, terminals).map(
+      (command) => command.id,
+    );
+  expect(ids("MOD", true)).toEqual(["terminal"]);
+  expect(ids("MOD", false)).toEqual([]);
+  expect(ids(undefined, true)).toEqual([]);
+});

@@ -8,6 +8,7 @@ import {
 import { useEffect, useState } from "react";
 import { ApiError, api, expectData } from "./client";
 import { overlayTask, overlayTasks } from "../offline/overlay";
+import { useOnline } from "../lib/online";
 import type { components } from "./schema";
 
 type Schemas = components["schemas"];
@@ -47,6 +48,7 @@ export const queryKeys = {
   binaries: ["binaries"] as const,
   runners: ["runners"] as const,
   runnerJobs: ["runner-jobs"] as const,
+  terminals: ["terminals"] as const,
   runnerDefaults: ["runner-defaults"] as const,
   projectRunners: (prefix: string) => ["projects", prefix, "runners"] as const,
   agentMessages: (id: string) => ["agent-session", id, "messages"] as const,
@@ -821,6 +823,20 @@ export function useAgentStatus() {
       expectData(await api.GET("/api/v1/agent-sessions/status", { signal })),
     staleTime: 60_000,
   });
+}
+
+export const terminalsQueryOptions = queryOptions({
+  queryKey: queryKeys.terminals,
+  queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/terminals", { signal })),
+  staleTime: 60_000,
+});
+
+// Whether the server lets this browser open a terminal: it has a token and runs
+// agent sessions. Not while offline, when nothing could be opened.
+export function useTerminalsAvailable(): boolean {
+  const online = useOnline();
+  const { data } = useQuery(terminalsQueryOptions);
+  return online && data?.available === true;
 }
 
 // The running server's version. It comes from the health endpoint rather than

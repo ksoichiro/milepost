@@ -170,3 +170,12 @@ test.each([
   const names = screen.getAllByRole("menuitem").map((item) => item.textContent);
   expect(names.indexOf("Preferences")).toBe(names.indexOf("Disk") + 1);
 });
+
+test("terminalIsListedWhenTheServerAllowsIt", async () => {
+  server.use(
+    http.get("*/api/v1/terminals", () => HttpResponse.json({ available: true, terminals: [] })),
+  );
+  renderWithProviders(<ProjectMenu currentPrefix="MOD" />, { route: "/p/MOD" });
+  await userEvent.click(await screen.findByRole("button", { name: "Project menu" }));
+  expect(await screen.findByRole("menuitem", { name: "Terminal" })).toBeInTheDocument();
+});

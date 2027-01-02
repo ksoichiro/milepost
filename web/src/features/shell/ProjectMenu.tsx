@@ -12,10 +12,17 @@ import {
   Settings,
   SlidersHorizontal,
   Sparkles,
+  SquareTerminal,
   Tag,
 } from "lucide-react";
-import { useAttentionCounts, useProjects, useWorkingCounts } from "../../api/queries";
+import {
+  useAttentionCounts,
+  useProjects,
+  useTerminalsAvailable,
+  useWorkingCounts,
+} from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
+import { openTerminal } from "../terminal/terminalState";
 import { AttentionBadge } from "./AttentionBadge";
 import { WorkingBadge } from "./WorkingBadge";
 import { inboxFirst } from "./inboxFirst";
@@ -37,6 +44,7 @@ export function ProjectMenu({
   const { data } = useProjects();
   const projects = inboxFirst((data ?? []).filter((project) => project.archived_at === null));
   const attention = useAttentionCounts();
+  const terminals = useTerminalsAvailable();
   const here = attention.get(currentPrefix ?? "");
   const working = useWorkingCounts().get(currentPrefix ?? "");
   const current = projects.find((project) => project.prefix === currentPrefix);
@@ -151,6 +159,14 @@ export function ProjectMenu({
                   Settings
                 </Link>
               </DropdownMenu.Item>
+              {terminals && (
+                <DropdownMenu.Item
+                  className={styles.item}
+                  onSelect={() => openTerminal({ project: currentPrefix })}
+                >
+                  <SquareTerminal size={14} aria-hidden /> Terminal
+                </DropdownMenu.Item>
+              )}
             </>
           )}
           <DropdownMenu.Separator className={styles.separator} />

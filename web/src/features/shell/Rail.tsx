@@ -15,6 +15,7 @@ import {
   PanelLeftOpen,
   Sparkles,
   Search,
+  SquareTerminal,
   Settings,
   SlidersHorizontal,
   HardDrive,
@@ -28,7 +29,12 @@ import {
   type ReactElement,
   type RefObject,
 } from "react";
-import { useAttentionCounts, useProjects, useWorkingCounts } from "../../api/queries";
+import {
+  useAttentionCounts,
+  useProjects,
+  useTerminalsAvailable,
+  useWorkingCounts,
+} from "../../api/queries";
 import { InstanceBadge } from "../../components/InstanceBadge";
 import { OfflineBadge } from "../../components/OfflineBadge";
 import { instanceLabel } from "../../lib/base";
@@ -37,6 +43,7 @@ import { openPalette } from "../palette/paletteState";
 import { RefineIndicator } from "../refine/RefineIndicator";
 import { WaitingSessionsIndicator } from "../agent/WaitingSessionsIndicator";
 import { WorkingAgentsIndicator } from "../agent/WorkingAgentsIndicator";
+import { openTerminal } from "../terminal/terminalState";
 import { UsageButton } from "../usage/UsageButton";
 import { AttentionBadge } from "./AttentionBadge";
 import { WorkingBadge } from "./WorkingBadge";
@@ -133,6 +140,7 @@ export function Rail({
   const { data } = useProjects();
   const projects = inboxFirst((data ?? []).filter((project) => project.archived_at === null));
   const attention = useAttentionCounts();
+  const terminals = useTerminalsAvailable();
   const here = attention.get(currentPrefix ?? "");
   const taskAttention = here?.tasks ?? 0;
   const chatAttention = here?.chats ?? 0;
@@ -194,7 +202,7 @@ export function Rail({
             <QueueBadge />
           </div>
 
-          <nav aria-label="Projects" className={styles.group}>
+          <nav aria-label="Projects" className={`${styles.group} ${styles.project}`}>
             <DropdownMenu.Root onOpenChange={(open) => open && focusCurrent(projectMenu)}>
               <RailTip label={attentionLabel(switcherLabel, otherNeeds, needsLabel)}>
                 <DropdownMenu.Trigger
@@ -267,6 +275,18 @@ export function Rail({
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
+            {currentProject && terminals && (
+              <RailTip label={`Terminal in ${currentProject.name}`} extra>
+                <button
+                  type="button"
+                  className={styles.terminal}
+                  aria-label="Terminal"
+                  onClick={() => openTerminal({ project: currentProject.prefix })}
+                >
+                  <SquareTerminal size={16} aria-hidden />
+                </button>
+              </RailTip>
+            )}
           </nav>
 
           {currentPrefix !== undefined && (

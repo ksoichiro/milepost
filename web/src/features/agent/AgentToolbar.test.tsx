@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { expect, test, vi } from "vitest";
@@ -403,3 +403,16 @@ test("newly linked pull requests appear without reloading", async () => {
     await screen.findByRole("link", { name: "Pull request #9" }, { timeout: 7000 }),
   ).toBeInTheDocument();
 }, 10000);
+
+test("terminalIsOfferedWhileTheWorktreeExistsAndTheServerAllowsIt", async () => {
+  serve();
+  server.use(
+    http.get("*/api/v1/terminals", () => HttpResponse.json({ available: true, terminals: [] })),
+  );
+  renderToolbar(session({ state: "exited" } as Partial<Schemas["AgentSession"]>));
+  expect(await screen.findByRole("button", { name: "Terminal" })).toBeInTheDocument();
+  cleanup();
+  renderToolbar(session({ state: "finished" }));
+  await screen.findByRole("button", { name: "Copy link" });
+  expect(screen.queryByRole("button", { name: "Terminal" })).not.toBeInTheDocument();
+});

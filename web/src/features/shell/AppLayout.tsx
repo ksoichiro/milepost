@@ -34,6 +34,7 @@ import {
   useShortcutOverlayOpen,
 } from "../palette/paletteState";
 import styles from "./AppLayout.module.css";
+import { useTerminalState } from "../terminal/terminalState";
 import { HistoryNav } from "./HistoryNav";
 import { ProjectMenu } from "./ProjectMenu";
 import { Rail } from "./Rail";
@@ -49,6 +50,11 @@ const ShortcutOverlay = lazy(() =>
   import("../../components/ShortcutOverlay").then((module) => ({
     default: module.ShortcutOverlay,
   })),
+);
+
+// On first use: the terminal library is larger than the rest of the screen.
+const TerminalPanel = lazy(() =>
+  import("../terminal/TerminalPanel").then((module) => ({ default: module.TerminalPanel })),
 );
 
 function toggleRail() {
@@ -121,6 +127,7 @@ export function AppLayout() {
   const wide = viewport === "desktop";
   const phone = viewport === "phone";
   const serverVersion = useServerVersion();
+  const terminalOpen = useTerminalState().open;
   const iconRail = wide && railCollapsed;
   // Wider screens have no top bar to move, so the preference is ignored there.
   const barBottom = phone && topbarBottom;
@@ -204,6 +211,11 @@ export function AppLayout() {
         <main className={styles.main}>
           <Outlet />
         </main>
+        {terminalOpen && (
+          <Suspense fallback={null}>
+            <TerminalPanel />
+          </Suspense>
+        )}
         <ToastHost />
         <TokenPrompt />
       </div>

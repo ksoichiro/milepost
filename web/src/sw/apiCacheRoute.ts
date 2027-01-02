@@ -9,7 +9,8 @@
 // page keeps them as blob URLs; in this cache they would evict the task list
 // and detail entries (maxEntries) and bloat Cache Storage. The state of a server
 // update is left out because the server is down for part of it: a saved answer
-// would show an old step instead of "Reconnecting".
+// would show an old step instead of "Reconnecting". Terminals are left out because
+// what they print may hold secrets and is kept nowhere.
 export const cachedApiRequest = ({ url, request }: { url: URL; request: Request }): boolean => {
   // The worker's own URL carries the base, so the API prefix is derived
   // from it.
@@ -19,6 +20,7 @@ export const cachedApiRequest = ({ url, request }: { url: URL; request: Request 
   return (
     !/^agent-sessions\/.+\/stream$/.test(rest) &&
     !/^agent-sessions\/[^/]+\/images\/[^/]+$/.test(rest) &&
-    !/^updater(\/|$)/.test(rest)
+    !/^updater(\/|$)/.test(rest) &&
+    !/^terminals(\/|$)/.test(rest)
   );
 };

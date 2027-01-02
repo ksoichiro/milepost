@@ -1,0 +1,169 @@
+/* A row of the shell's grid under the main area, held at the bottom of the
+   window. The panes that fill the window leave --terminal-dock free. */
+:global(html):has(.panel) {
+  --terminal-dock: clamp(180px, 42dvh, 480px);
+}
+
+.panel {
+  grid-area: terminal;
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--terminal-dock);
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-raised);
+}
+
+.tabs {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  flex: none;
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.tab[aria-current="true"] {
+  border-color: var(--border);
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* The end of the path says which directory it is, so the start is cut. */
+.where {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-muted);
+  direction: rtl;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-align: left;
+  text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+  white-space: nowrap;
+}
+
+.header > :nth-last-child(1):nth-child(2) {
+  margin-left: auto;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.notice,
+.failure {
+  flex: none;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.failure p {
+  margin: 0 0 var(--space-3);
+  color: var(--fg);
+}
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  margin: var(--space-2) var(--space-4);
+  overflow: hidden;
+  font-family: var(--font-mono);
+  /* The terminal turns a moving finger into scrolling itself. */
+  touch-action: none;
+}
+
+/* Nobody sees this field, but Safari on a phone zooms into one with smaller
+   text when it gets the focus. */
+.screen :global(.xterm-helper-textarea) {
+  font-size: var(--text-xl);
+}
+
+.keys {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-top: 1px solid var(--border);
+  background: var(--bg-raised);
+}
+
+.keys button {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.keys button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* A phone has no room for both: the panel covers the page, less what the
+   on-screen keyboard takes (set by the component). */
+@media (max-width: 767px) {
+  .panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: auto;
+    left: 0;
+    height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 0;
+  }
+}

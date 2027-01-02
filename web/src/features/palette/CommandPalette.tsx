@@ -14,6 +14,7 @@ import {
   useProjects,
   useSearch,
   useSettings,
+  useTerminalsAvailable,
 } from "../../api/queries";
 import { useOnline } from "../../lib/online";
 import { ApiError } from "../../api/client";
@@ -26,6 +27,7 @@ import { byRecentActivity } from "../chat/byRecentActivity";
 import { NewProjectDialog } from "../shell/NewProjectDialog";
 import { AddToInboxSheet } from "./AddToInboxSheet";
 import { AutoStartOverrideDialog } from "./AutoStartOverrideDialog";
+import { openTerminal } from "../terminal/terminalState";
 import { requestCreate } from "../tasks/createRequest";
 import styles from "./CommandPalette.module.css";
 import { commandsFor, nextTheme, type Command } from "./commands";
@@ -70,6 +72,7 @@ function PaletteBody({
   const { prefix, id: taskId } = useParams({ strict: false });
   const task = useQuery({ ...taskQueryOptions(taskId ?? ""), enabled: taskId !== undefined }).data;
   const online = useOnline();
+  const terminals = useTerminalsAvailable();
   const agentStatus = useAgentStatus().data;
   const latestSession = [...(task?.agent_sessions ?? [])].sort((a, b) =>
     b.created_at.localeCompare(a.created_at),
@@ -157,6 +160,7 @@ function PaletteBody({
           // Read from the cache, not queried: the updater query polls, and the
           // palette must not start that on every screen. Unknown counts as present.
           queryClient.getQueryData<{ configured: boolean }>(queryKeys.updater)?.configured ?? true,
+          terminals,
         );
     for (const command of listedCommands) {
       // Commands of one kind (chats, sections) share an id, so the key needs the
@@ -223,6 +227,9 @@ function PaletteBody({
     } else if (prefix === undefined) {
       // The remaining commands are scoped and are not offered without a project.
       closePalette();
+    } else if (command.id === "terminal") {
+      closePalette();
+      openTerminal({ project: prefix });
     } else if (command.id === "new-task") {
       requestCreate();
       openList(prefix);

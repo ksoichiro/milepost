@@ -31,3 +31,8 @@ test("theStateOfAServerUpdateIsNotCached", () => {
   expect(matches("api/v1/updater")).toBe(false);
   expect(matches("api/v1/updater/logs/20270101T000000Z.log")).toBe(false);
 });
+
+test("terminalsAreNotCached", () => {
+  expect(matches("api/v1/terminals")).toBe(false);
+  expect(matches("api/v1/terminals/01JABCDEF/stream?offset=0")).toBe(false);
+});
