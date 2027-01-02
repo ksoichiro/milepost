@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -272,6 +273,101 @@ func TestChangesIncludesUntracked(t *testing.T) {
 	for _, c := range got {
 		if want[c.Path] != c.Status {
 			t.Errorf("%s = %q, want %q", c.Path, c.Status, want[c.Path])
+		}
+	}
+}
+
+func TestFilesListsTheWholeWorktree(t *testing.T) {
+	t.Parallel()
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	ctx := t.Context()
+	wt, err := w.Create(ctx, repo, "mod-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, s string) {
+		t.Helper()
+		p := filepath.Join(wt.Path, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".gitignore", "secret.txt\n")
+	write("dir/gone.txt", "gone\n")
+	write("dir/日本 語.txt", "kept\n")
+	gitIn(t, wt.Path, "add", ".")
+	gitIn(t, wt.Path, "commit", "-q", "-m", "files")
+	if err := os.Remove(filepath.Join(wt.Path, "dir/gone.txt")); err != nil {
+		t.Fatal(err)
+	}
+	write("secret.txt", "ignored\n")
+	write("new\nline.txt", "untracked\n")
+	if err := os.Symlink("a.txt", filepath.Join(wt.Path, "link")); err != nil {
+		t.Fatal(err)
+	}
+	// A repository inside the worktree is one entry to git, a directory.
+	gitIn(t, wt.Path, "init", "-q", "nested")
+	write("nested/inner.txt", "inner\n")
+
+	got, err := w.Files(ctx, wt.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{".gitignore", "a.txt", "dir/日本 語.txt", "link", "new\nline.txt"}
+	if !slices.Equal(got.Files, want) || got.Truncated {
+		t.Errorf("Files = %q, truncated %v, want %q", got.Files, got.Truncated, want)
+	}
+	if _, err := w.Files(ctx, filepath.Join(wt.Path, "none")); err == nil {
+		t.Error("no error for a directory that is not there")
+	}
+}
+
+// An unmerged file has up to three entries in the index.
+func TestFilesListsAnUnmergedFileOnce(t *testing.T) {
+	t.Parallel()
+	repo := newRepo(t)
+	commit := func(s string) {
+		if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		gitIn(t, repo, "commit", "-q", "-am", s)
+	}
+	gitIn(t, repo, "checkout", "-q", "-b", "side")
+	commit("side")
+	gitIn(t, repo, "checkout", "-q", "-")
+	commit("main")
+	w := Worktrees{}
+	if _, err := w.git(t.Context(), repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "side"); err == nil {
+		t.Fatal("the merge has no conflict")
+	}
+	got, err := w.Files(t.Context(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Files, []string{"a.txt"}) {
+		t.Errorf("Files = %q", got.Files)
+	}
+}
+
+func TestCutFiles(t *testing.T) {
+	t.Parallel()
+	all := []string{"aa", "bb", "cc"}
+	for _, tc := range []struct {
+		name         string
+		count, bytes int
+		want         int
+	}{
+		{"all fit", 3, 6, 3},
+		{"too many", 2, 100, 2},
+		{"too long", 100, 5, 2},
+	} {
+		got := cutFiles(all, tc.count, tc.bytes)
+		if !slices.Equal(got.Files, all[:tc.want]) || got.Truncated != (tc.want < len(all)) {
+			t.Errorf("%s: %+v", tc.name, got)
 		}
 	}
 }

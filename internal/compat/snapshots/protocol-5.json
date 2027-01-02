@@ -2628,51 +2628,6 @@
     }
    }
   },
-  "POST /api/v1/terminal-host/exit": {
-   "body": {
-    "application/json": {
-     "ref": "TerminalExit"
-    }
-   },
-   "body_required": true,
-   "answer": {
-    "error default application/problem+json": {
-     "ref": "ErrorModel"
-    }
-   }
-  },
-  "POST /api/v1/terminal-host/output": {
-   "body": {
-    "application/json": {
-     "ref": "TerminalOutput"
-    }
-   },
-   "body_required": true,
-   "answer": {
-    "error default application/problem+json": {
-     "ref": "ErrorModel"
-    },
-    "ok application/json": {
-     "ref": "TerminalOutputReply"
-    }
-   }
-  },
-  "POST /api/v1/terminal-host/poll": {
-   "body": {
-    "application/json": {
-     "ref": "TerminalPoll"
-    }
-   },
-   "body_required": true,
-   "answer": {
-    "error default application/problem+json": {
-     "ref": "ErrorModel"
-    },
-    "ok application/json": {
-     "ref": "TerminalPollReply"
-    }
-   }
-  },
   "POST /api/v1/work-kinds": {
    "parameters": {
     "header X-Milepost-Actor": {
@@ -3412,6 +3367,18 @@
     "ref": "agent.WorktreeState"
    }
   },
+  "git.read.worktree_files": {
+   "min_protocol": 5,
+   "payload": {
+    "ref": "agent.gitInput"
+   },
+   "result": {
+    "ref": "agent.remoteReply"
+   },
+   "output": {
+    "ref": "agent.WorktreeFiles"
+   }
+  },
   "git.read.worktrees": {
    "min_protocol": 3,
    "payload": {
@@ -3504,18 +3471,6 @@
    "min_protocol": 3,
    "payload": {
     "ref": "agent.sessionInput"
-   },
-   "result": {
-    "ref": "agent.remoteReply"
-   },
-   "output": {
-    "ref": "agent.none"
-   }
-  },
-  "terminal.open": {
-   "min_protocol": 5,
-   "payload": {
-    "ref": "agent.terminalLaunch"
    },
    "result": {
     "ref": "agent.remoteReply"
@@ -10818,178 +10773,6 @@
     "updated_at"
    ]
   },
-  "TerminalEvent": {
-   "types": [
-    "object"
-   ],
-   "properties": {
-    "close": {
-     "types": [
-      "boolean"
-     ]
-    },
-    "cols": {
-     "types": [
-      "integer"
-     ],
-     "format": "int64"
-    },
-    "data": {
-     "types": [
-      "string"
-     ],
-     "encoding": "base64"
-    },
-    "rows": {
-     "types": [
-      "integer"
-     ],
-     "format": "int64"
-    },
-    "seq": {
-     "types": [
-      "integer"
-     ],
-     "format": "int64"
-    }
-   },
-   "required": [
-    "seq"
-   ]
-  },
-  "TerminalExit": {
-   "types": [
-    "object"
-   ],
-   "properties": {
-    "code": {
-     "types": [
-      "integer"
-     ],
-     "format": "int64"
-    },
-    "error": {
-     "types": [
-      "string"
-     ],
-     "max_length": 2000
-    }
-   },
-   "required": [
-    "code"
-   ]
-  },
-  "TerminalOutput": {
-   "types": [
-    "object"
-   ],
-   "properties": {
-    "data": {
-     "types": [
-      "string"
-     ],
-     "encoding": "base64",
-     "max_length": 262144
-    },
-    "epoch": {
-     "types": [
-      "string"
-     ]
-    },
-    "offset": {
-     "types": [
-      "integer"
-     ],
-     "format": "int64",
-     "minimum": 0
-    }
-   },
-   "required": [
-    "data",
-    "offset"
-   ]
-  },
-  "TerminalOutputReply": {
-   "types": [
-    "object"
-   ],
-   "properties": {
-    "epoch": {
-     "types": [
-      "string"
-     ]
-    },
-    "next": {
-     "types": [
-      "integer"
-     ],
-     "format": "int64"
-    }
-   },
-   "required": [
-    "epoch",
-    "next"
-   ]
-  },
-  "TerminalPoll": {
-   "types": [
-    "object"
-   ],
-   "properties": {
-    "after": {
-     "types": [
-      "integer"
-     ],
-     "format": "int64",
-     "minimum": 0
-    },
-    "epoch": {
-     "types": [
-      "string"
-     ]
-    },
-    "wait": {
-     "types": [
-      "integer"
-     ],
-     "format": "int64",
-     "minimum": 0,
-     "maximum": 60
-    }
-   }
-  },
-  "TerminalPollReply": {
-   "types": [
-    "object"
-   ],
-   "properties": {
-    "epoch": {
-     "types": [
-      "string"
-     ]
-    },
-    "events": {
-     "types": [
-      "array"
-     ],
-     "nullable": true,
-     "items": {
-      "ref": "TerminalEvent"
-     }
-    },
-    "next": {
-     "types": [
-      "integer"
-     ],
-     "format": "int64"
-    }
-   },
-   "required": [
-    "epoch",
-    "events",
-    "next"
-   ]
-  },
   "UpdateCommentInput": {
    "types": [
     "object"
@@ -12000,6 +11783,32 @@
     "Path"
    ]
   },
+  "agent.WorktreeFiles": {
+   "types": [
+    "object"
+   ],
+   "properties": {
+    "files": {
+     "types": [
+      "array"
+     ],
+     "nullable": true,
+     "items": {
+      "types": [
+       "string"
+      ]
+     }
+    },
+    "truncated": {
+     "types": [
+      "boolean"
+     ]
+    }
+   },
+   "required": [
+    "files"
+   ]
+  },
   "agent.WorktreeState": {
    "types": [
     "object"
@@ -12239,32 +12048,6 @@
    },
    "required": [
     "repo"
-   ]
-  },
-  "agent.terminalLaunch": {
-   "types": [
-    "object"
-   ],
-   "properties": {
-    "dir": {
-     "types": [
-      "string"
-     ]
-    },
-    "terminal_id": {
-     "types": [
-      "string"
-     ]
-    },
-    "token": {
-     "types": [
-      "string"
-     ]
-    }
-   },
-   "required": [
-    "dir",
-    "terminal_id"
    ]
   },
   "agent.wirePR": {

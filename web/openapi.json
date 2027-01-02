@@ -10713,6 +10713,38 @@
         ],
         "type": "object"
       },
+      "WorktreeFiles": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/WorktreeFiles.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "files": {
+            "description": "Paths relative to the worktree, in order",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "truncated": {
+            "description": "The worktree has more files than the list",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "type": "object"
+      },
       "WorktreePathInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -11516,6 +11548,16 @@
             }
           },
           {
+            "description": "The runner protocol the host speaks; a host from before this header sends none",
+            "in": "header",
+            "name": "X-Milepost-Host-Protocol",
+            "schema": {
+              "description": "The runner protocol the host speaks; a host from before this header sends none",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
             "description": "How long to wait for a command, as a Go duration (at most 60s; default 25s)",
             "explode": false,
             "in": "query",
@@ -11875,6 +11917,50 @@
           }
         },
         "summary": "Read a file of a session's worktree",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/files": {
+      "get": {
+        "description": "Tracked files and untracked ones that are not ignored, changed or not. 503 with the reason when the session's runner is away or too old to list them.",
+        "operationId": "list-agent-files",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorktreeFiles"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List every file of a session's worktree",
         "tags": [
           "agent-sessions"
         ]

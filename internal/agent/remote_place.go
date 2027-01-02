@@ -229,6 +229,11 @@ func (r RemoteWorktrees) ReadFile(ctx context.Context, path, rel string) (FileCo
 	return ask[FileContent](ctx, r.q, model.RunnerJobGitReadFile, gitInput{Path: path, File: rel})
 }
 
+// Files implements WorktreeRunner.
+func (r RemoteWorktrees) Files(ctx context.Context, path string) (WorktreeFiles, error) {
+	return ask[WorktreeFiles](ctx, r.q, model.RunnerJobGitReadTree, gitInput{Path: path})
+}
+
 // ListLinked implements WorktreeRunner.
 func (r RemoteWorktrees) ListLinked(ctx context.Context, repo string) ([]Worktree, error) {
 	return ask[[]Worktree](ctx, r.q, model.RunnerJobGitReadWorktrees, gitInput{Repo: repo})

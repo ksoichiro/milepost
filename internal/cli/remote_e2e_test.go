@@ -187,7 +187,7 @@ func openTerminal(a api, s model.AgentSession, protocol int) func(command, want 
 	a.t.Helper()
 	var term model.Terminal
 	err := a.call(http.MethodPost, "/terminals", model.TerminalOpen{SessionID: s.ID, Cols: 200, Rows: 20}, &term)
-	if protocol < 5 {
+	if protocol < model.RunnerJobKinds[model.RunnerJobTerminalOpen].MinProtocol {
 		if err == nil || !strings.Contains(err.Error(), "503") {
 			a.t.Errorf("a terminal on a runner with protocol %d: %v", protocol, err)
 		}
@@ -416,7 +416,7 @@ func testRunner(t *testing.T, serverBin, runnerBin string) {
 		return slices.ContainsFunc(events(), func(e model.AgentEvent) bool { return strings.Contains(string(e.Payload), "Chosen: Blue") })
 	})
 	waitFor(t, "end of the turn", state(model.AgentIdle))
-	testChangesOnARunner(t, a, path, s.WorktreePath, serverBin == runnerBin)
+	testChangesOnARunner(t, a, path, s.WorktreePath, serverBin == runnerBin, version.Protocol)
 
 	// The agent and a terminal outlive the runner, but finishing waits for it.
 	term := openTerminal(a, s, version.Protocol)
@@ -459,7 +459,7 @@ func testRunner(t *testing.T, serverBin, runnerBin string) {
 
 // testChangesOnARunner reads what the files changed screen shows of a session on
 // a runner: an added file and a deleted one. An older runner sends no counts.
-func testChangesOnARunner(t *testing.T, a api, session, worktree string, counts bool) {
+func testChangesOnARunner(t *testing.T, a api, session, worktree string, counts bool, protocol int) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(worktree, "new.txt"), []byte("one\ntwo\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -494,6 +494,16 @@ func testChangesOnARunner(t *testing.T, a api, session, worktree string, counts 
 	a.must(http.MethodGet, session+"/file?path=old.txt", nil, &deleted)
 	if deleted.Kind != "text" || deleted.Content != "" || deleted.Change != "D" || !strings.Contains(deleted.Diff, "-old line") {
 		t.Errorf("deleted file = %+v", deleted)
+	}
+	// The list of every file came with protocol 5. An older runner says so.
+	var all struct{ Files []string }
+	err := a.call(http.MethodGet, session+"/files", nil, &all)
+	if protocol >= model.RunnerJobKinds[model.RunnerJobGitReadTree].MinProtocol {
+		if err != nil || !slices.Contains(all.Files, "new.txt") || slices.Contains(all.Files, "old.txt") {
+			t.Errorf("files = %q, %v", all.Files, err)
+		}
+	} else if err == nil || !strings.Contains(err.Error(), ": 503 ") || !strings.Contains(err.Error(), "needs a newer milepost") {
+		t.Errorf("files of an older runner = %q, %v", all.Files, err)
 	}
 	// The runner keeps a worktree with changes, and the caller waits for the cleanup.
 	if err := os.Remove(filepath.Join(worktree, "new.txt")); err != nil {

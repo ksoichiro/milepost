@@ -307,6 +307,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-sessions/{sid}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List every file of a session's worktree
+         * @description Tracked files and untracked ones that are not ignored, changed or not. 503 with the reason when the session's runner is away or too old to list them.
+         */
+        get: operations["list-agent-files"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-sessions/{sid}/host": {
         parameters: {
             query?: never;
@@ -6016,6 +6036,18 @@ export interface components {
             presets: components["schemas"]["WorkKindPreset"][] | null;
             work_kinds: components["schemas"]["WorkKind"][] | null;
         };
+        WorktreeFiles: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/WorktreeFiles.json
+             */
+            readonly $schema?: string;
+            /** @description Paths relative to the worktree, in order */
+            files: string[] | null;
+            /** @description The worktree has more files than the list */
+            truncated?: boolean;
+        };
         WorktreePathInputBody: {
             /**
              * Format: uri
@@ -6572,6 +6604,8 @@ export interface operations {
             header?: {
                 /** @description The host_token from the host's start parameters; a host that was replaced gets 409 */
                 "X-Milepost-Host-Token"?: string;
+                /** @description The runner protocol the host speaks; a host from before this header sends none */
+                "X-Milepost-Host-Protocol"?: number;
             };
             path: {
                 /** @description Agent session ID */
@@ -6777,6 +6811,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileContent"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-agent-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorktreeFiles"];
                 };
             };
             /** @description Error */

@@ -382,8 +382,8 @@ has to find the rest.
 
 ### Long sessions
 
-A host can run for days, over several updates. New hosts send their protocol as a
-header, which they do not do today. One that sends none counts as protocol 4.
+A host can run for days, over several updates. Hosts send their protocol as a
+header since protocol 6. One that sends none counts as protocol 4.
 When an update would leave a host more than one generation behind, the
 dialog lists its session with "Restart this session after the update". Nothing
 is stopped.

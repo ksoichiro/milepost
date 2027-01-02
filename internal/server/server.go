@@ -180,6 +180,10 @@ type server struct {
 	imageGrace      time.Duration
 	version         string
 	updates         *updates
+	// hostProtocols holds the protocol each agent host sent with its last poll,
+	// by session, 0 when it sent none. Not stored: after a restart the next poll
+	// brings it back.
+	hostProtocols sync.Map
 }
 
 // New builds the HTTP handler: logging, optional token auth, then the API.

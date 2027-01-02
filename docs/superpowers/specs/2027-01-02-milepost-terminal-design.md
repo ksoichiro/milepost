@@ -175,7 +175,7 @@ first opened, because the entry bundle has a limit.
 ### 4.3 On a runner
 
 A new job kind `terminal.open` carries the ID and the directory, and the runner
-protocol becomes 5. An older runner does not get the job, and the panel says
+protocol becomes 6. An older runner does not get the job, and the panel says
 that the runner has to be updated.
 
 Section 6 of the runner design says that no kind runs a command given by

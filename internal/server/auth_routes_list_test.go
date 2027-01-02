@@ -41,6 +41,7 @@ var ownerRoutes = map[string]bool{
 	"GET /api/v1/agent-sessions/{}/commands":               true,
 	"GET /api/v1/agent-sessions/{}/events":                 true,
 	"GET /api/v1/agent-sessions/{}/file":                   true,
+	"GET /api/v1/agent-sessions/{}/files":                  true,
 	"GET /api/v1/agent-sessions/{}/host":                   true,
 	"GET /api/v1/agent-sessions/{}/images/{}":              true,
 	"GET /api/v1/agent-sessions/{}/messages":               true,

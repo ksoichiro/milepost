@@ -62,17 +62,30 @@ const bodies: Record<string, object> = {
 };
 
 let listed: AgentChange[];
+let all: { files: string[]; truncated?: boolean };
 let read: string[];
 
 beforeEach(() => {
   localStorage.clear();
   listed = changes;
+  // README.md is changed, internal/gone.go is not in the worktree any more.
+  all = {
+    files: [
+      "README.md",
+      "docs/deep/one.md",
+      "docs/other.md",
+      "internal/a.go",
+      "internal/new.go",
+      "pnpm-lock.yaml",
+    ],
+  };
   read = [];
   server.use(
     http.get("*/api/v1/agent-sessions/s1", () =>
       HttpResponse.json({ id: "s1", kind: "task", state: "idle", branch: "b" }),
     ),
     http.get("*/api/v1/agent-sessions/s1/changes", () => HttpResponse.json({ changes: listed })),
+    http.get("*/api/v1/agent-sessions/s1/files", () => HttpResponse.json(all)),
     http.get("*/api/v1/agent-sessions/s1/file", ({ request }) => {
       const path = new URL(request.url).searchParams.get("path") ?? "";
       read.push(path);
@@ -84,10 +97,15 @@ beforeEach(() => {
   );
 });
 
-const show = (file?: string) =>
-  renderWithProviders(<FilesScreen prefix="ABC" sessionId="s1" taskId={undefined} file={file} />, {
-    route: "/p/ABC/files/s1",
-  });
+const show = (file?: string, list?: "all") =>
+  renderWithProviders(
+    <FilesScreen prefix="ABC" sessionId="s1" taskId={undefined} file={file} list={list} />,
+    {
+      route: `/p/ABC/files/s1?${new URLSearchParams({ ...(file && { file }), ...(list && { list }) })}`,
+    },
+  );
+const search = (shown: ReturnType<typeof show>) =>
+  "router" in shown && shown.router.state.location.search;
 const card = (path: string) => screen.findByRole("region", { name: path });
 const tree = () => screen.findByRole("navigation", { name: "Files" });
 
@@ -289,4 +307,97 @@ it("opensTheTreeFromAButtonWithoutRoomForAColumn", async () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("listsEveryFileAndShowsOnlyTheOnePicked", async () => {
+  const shown = show(undefined, "all");
+  const files = within(await tree());
+  expect(screen.getByText("Pick a file to read it.")).toBeInTheDocument();
+  expect(screen.getByText("6 files")).toBeInTheDocument();
+  expect(screen.queryByText(/viewed$/)).toBeNull();
+  expect(screen.queryByRole("group", { name: "Diff layout" })).toBeNull();
+  expect(screen.getByRole("button", { name: "All files" })).toHaveAttribute("aria-pressed", "true");
+
+  // Closed at first, and only what changed has a mark.
+  expect(files.queryByRole("button", { name: /other\.md/ })).toBeNull();
+  expect(files.getByRole("button", { name: /README\.md/ })).toHaveAccessibleName(/^Modified/);
+  await userEvent.click(files.getByRole("button", { name: "docs" }));
+  await userEvent.click(files.getByRole("button", { name: "other.md" }));
+
+  const other = within(await card("docs/other.md"));
+  expect(await other.findByRole("heading", { name: "Other" })).toBeInTheDocument();
+  expect(other.getByText("Not changed")).toBeInTheDocument();
+  expect(search(shown)).toEqual({ file: "docs/other.md", list: "all" });
+  expect(read).toEqual(["docs/other.md"]);
+
+  // A changed file is the card of the changes, and takes the place of the other.
+  await userEvent.click(files.getByRole("button", { name: /README\.md/ }));
+  const readme = within(await card("README.md"));
+  expect(await readme.findByText("# Hi")).toBeInTheDocument();
+  expect(readme.getByRole("checkbox", { name: "Viewed" })).toBeInTheDocument();
+  expect(screen.getByRole("group", { name: "Diff layout" })).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "docs/other.md" })).toBeNull();
+});
+
+it("opensTheDirectoriesAboveTheFileOfTheUrl", async () => {
+  show("docs/other.md", "all");
+  const files = within(await tree());
+  expect(files.getByRole("button", { name: "other.md" })).toHaveAttribute("aria-current", "true");
+  expect(files.getByRole("button", { name: "internal" })).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(files.getByRole("button", { name: "docs" }));
+  expect(files.queryByRole("button", { name: "other.md" })).toBeNull();
+});
+
+it("drawsNotMoreThan300MatchesOfAFilter", async () => {
+  all = { files: Array.from({ length: 320 }, (_, i) => `src/f${i}.ts`), truncated: true };
+  show(undefined, "all");
+  const files = within(await tree());
+  expect(screen.getByText(/more files than this list/)).toBeInTheDocument();
+  await userEvent.type(files.getByRole("searchbox"), "s");
+  expect(files.getAllByRole("button", { name: /\.ts$/ })).toHaveLength(300);
+  expect(files.getByText("20 more files match.")).toBeInTheDocument();
+});
+
+it("goesBetweenTheListsAndKeepsOnlyAChangedFile", async () => {
+  const fromChanges = show("README.md");
+  await card("README.md");
+  await userEvent.click(screen.getByRole("button", { name: "All files" }));
+  await waitFor(() => expect(search(fromChanges)).toEqual({ file: "README.md", list: "all" }));
+  fromChanges.unmount();
+
+  const changed = show("README.md", "all");
+  await card("README.md");
+  await userEvent.click(screen.getByRole("button", { name: "Changes" }));
+  await waitFor(() => expect(search(changed)).toEqual({ file: "README.md" }));
+  changed.unmount();
+
+  const other = show("docs/other.md", "all");
+  await card("docs/other.md");
+  await userEvent.click(screen.getByRole("button", { name: "Changes" }));
+  await waitFor(() => expect(search(other)).toEqual({}));
+});
+
+it("saysWhyAnOlderRunnerCannotListItsFiles", async () => {
+  const detail = "runner studio needs a newer milepost for this";
+  server.use(
+    http.get(
+      "*/api/v1/agent-sessions/s1/files",
+      () => HttpResponse.json({ status: 503, title: "x", detail }, { status: 503 }),
+      { once: true },
+    ),
+  );
+  show(undefined, "all");
+  expect(await screen.findByRole("alert")).toHaveTextContent(detail);
+  expect(screen.getByRole("button", { name: "Changes" })).toBeEnabled();
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await tree()).toBeInTheDocument();
+});
+
+it("readsTheListAndTheFileAgainOnRefresh", async () => {
+  show("docs/other.md", "all");
+  await within(await card("docs/other.md")).findByRole("heading", { name: "Other" });
+  all = { files: [...all.files, "zebra.txt"] };
+  await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await within(await tree()).findByRole("button", { name: "zebra.txt" })).toBeVisible();
+  await waitFor(() => expect(read).toEqual(["docs/other.md", "docs/other.md"]));
 });

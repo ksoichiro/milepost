@@ -13,9 +13,10 @@ const LocalRunnerID = "local"
 // RunnerProtocol is the version of the runner API this build speaks. Raise it
 // when a runner has to know something new to do its work, such as a job kind.
 // 1 has the checks and probes, 2 adds the AI jobs, 3 adds the operations of
-// agent sessions, 4 the files of a merge, 5 terminals. CONTRIBUTING.md ("Compatibility with
-// older runners") says which changes need it, and internal/compat finds breaks.
-const RunnerProtocol = 5
+// agent sessions, 4 the files of a merge, 5 the files of a worktree, 6 terminals.
+// CONTRIBUTING.md ("Compatibility with older runners") says which changes need
+// it, and internal/compat finds breaks.
+const RunnerProtocol = 6
 
 // RunnerProtocolSupported reports whether the server gives jobs to a runner
 // that speaks protocol p: its own number and the one before, so that the
@@ -74,6 +75,7 @@ const (
 	RunnerJobGitReadChanges    = "git.read.changes"
 	RunnerJobGitReadFileDiff   = "git.read.file_diff"
 	RunnerJobGitReadFile       = "git.read.file"
+	RunnerJobGitReadTree       = "git.read.worktree_files"
 	RunnerJobGitReadReason     = "git.read.merge_reason"
 	RunnerJobGitReadFiles      = "git.read.branch_files"
 	RunnerJobGitReadDiffSize   = "git.read.diff_size"
@@ -161,6 +163,7 @@ var RunnerJobKinds = map[string]RunnerJobKind{
 	RunnerJobGitReadChanges:    {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
 	RunnerJobGitReadFileDiff:   {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
 	RunnerJobGitReadFile:       {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
+	RunnerJobGitReadTree:       {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 5},
 	RunnerJobGitReadReason:     {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
 	RunnerJobGitReadFiles:      {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
 	RunnerJobGitReadDiffSize:   {Class: RunnerClassOps, Repeatable: true, Tool: "git", MinProtocol: 3},
@@ -192,7 +195,7 @@ var RunnerJobKinds = map[string]RunnerJobKind{
 	RunnerJobSessionLaunch: {Class: RunnerClassOps, MinProtocol: 3},
 	RunnerJobSessionStop:   {Class: RunnerClassOps, MinProtocol: 3},
 	RunnerJobSessionHosts:  {Class: RunnerClassOps, Repeatable: true, MinProtocol: 3},
-	RunnerJobTerminalOpen:  {Class: RunnerClassOps, Repeatable: true, MinProtocol: 5},
+	RunnerJobTerminalOpen:  {Class: RunnerClassOps, Repeatable: true, MinProtocol: 6},
 }
 
 // RunnerProbeKinds are the kinds the owner can start on a runner.

@@ -279,6 +279,9 @@ var remoteOps = map[string]*remoteOp{
 	model.RunnerJobGitReadFile: op(func(e *RemoteExecutor, ctx context.Context, in gitInput) (FileContent, error) {
 		return e.Worktrees.ReadFile(ctx, in.Path, in.File)
 	}),
+	model.RunnerJobGitReadTree: op(func(e *RemoteExecutor, ctx context.Context, in gitInput) (WorktreeFiles, error) {
+		return e.Worktrees.Files(ctx, in.Path)
+	}),
 	model.RunnerJobGitReadReason: op(func(e *RemoteExecutor, ctx context.Context, in gitInput) (string, error) {
 		return e.Git.Reason(ctx, in.Repo, in.Branch)
 	}),

@@ -451,6 +451,10 @@ func TestFinishEndpoints(t *testing.T) {
 	if c, ok := out["changes"].([]any); status != http.StatusOK || !ok || len(c) != 0 {
 		t.Errorf("changes = %d %v", status, out)
 	}
+	status, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID+"/files", agentToken, nil)
+	if f, ok := out["files"].([]any); status != http.StatusOK || !ok || len(f) != 0 {
+		t.Errorf("files = %d %v", status, out)
+	}
 	status, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID, agentToken, nil)
 	if _, ok := out["preview_url"]; status != http.StatusOK || !ok {
 		t.Errorf("session = %d %v", status, out)
@@ -1212,6 +1216,7 @@ func TestChatSessionEndpoints(t *testing.T) {
 		{"upload events", http.MethodPost, base + "/events", map[string]any{
 			"events": []map[string]any{{"seq": 2, "source": "claude", "type": "assistant", "payload": map[string]any{"type": "assistant"}}}}, http.StatusOK},
 		{"changes", http.MethodGet, base + "/changes", nil, http.StatusUnprocessableEntity},
+		{"files", http.MethodGet, base + "/files", nil, http.StatusUnprocessableEntity},
 		{"cancel auto resume", http.MethodDelete, base + "/auto-resume", nil, http.StatusUnprocessableEntity},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

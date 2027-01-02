@@ -68,6 +68,7 @@ export const queryKeys = {
     ["agent-rate-limit", runnerId, backend] as const,
   agentSession: (id: string) => ["agent-session", id] as const,
   agentChanges: (id: string) => ["agent-session", id, "changes"] as const,
+  agentTree: (id: string) => ["agent-session", id, "files"] as const,
   agentFiles: (id: string) => ["agent-session", id, "file"] as const,
   agentFile: (id: string, path: string, digest?: string) =>
     digest === undefined
@@ -926,6 +927,25 @@ export function useAgentChanges(id: string, enabled: boolean) {
         }),
       ).changes ?? [],
     enabled,
+  });
+}
+
+// Every file of the worktree, as paths. An error the server explains (a runner
+// that is too old for it) is an answer, so it is not retried.
+export function useAgentTree(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.agentTree(id),
+    queryFn: async ({ signal }) => {
+      const { files, truncated } = expectData(
+        await api.GET("/api/v1/agent-sessions/{sid}/files", {
+          params: { path: { sid: id } },
+          signal,
+        }),
+      );
+      return { files: files ?? [], truncated: truncated ?? false };
+    },
+    enabled,
+    retry: (count, error) => !(error instanceof ApiError) && count < 2,
   });
 }
 

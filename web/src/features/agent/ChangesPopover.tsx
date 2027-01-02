@@ -19,15 +19,22 @@ export function ChangesPopover({ changes }: { changes: AgentChange[] }) {
       </ToolbarAction>
       <Popover.Portal>
         <Popover.Content className={styles.popover} align="start" sideOffset={4}>
-          {changes.length === 0 ? (
-            <p className={styles.empty}>No changes yet.</p>
-          ) : (
-            <>
-              {screen !== undefined && (
+          {screen !== undefined && (
+            <div className={styles.viewLinks}>
+              {changes.length > 0 && (
                 <ChangesLink screen={screen} className={styles.viewAll}>
                   View all changes
                 </ChangesLink>
               )}
+              <ChangesLink screen={screen} list="all" className={styles.viewAll}>
+                Browse all files
+              </ChangesLink>
+            </div>
+          )}
+          {changes.length === 0 ? (
+            <p className={styles.empty}>No changes yet.</p>
+          ) : (
+            <>
               <ul className={styles.changes}>
                 {changes.map((change) => (
                   <li key={change.path} className={styles.change}>
@@ -64,15 +71,18 @@ export function ChangesPopover({ changes }: { changes: AgentChange[] }) {
   );
 }
 
-// Opens the files changed screen, at one file when given.
+// Opens the files changed screen, at one file when given. With list "all" it
+// has the files that did not change too.
 export function ChangesLink({
   screen,
   file,
+  list,
   className,
   children,
 }: {
   screen: NonNullable<FileOpener["changes"]>;
   file?: string;
+  list?: "all";
   className?: string;
   children: ReactNode;
 }) {
@@ -80,7 +90,11 @@ export function ChangesLink({
     <Link
       to="/p/$prefix/files/$sessionId"
       params={{ prefix: screen.prefix, sessionId: screen.sessionId }}
-      search={{ task: screen.taskId, ...(file !== undefined && { file }) }}
+      search={{
+        task: screen.taskId,
+        ...(file !== undefined && { file }),
+        ...(list !== undefined && { list }),
+      }}
       className={className}
     >
       {children}

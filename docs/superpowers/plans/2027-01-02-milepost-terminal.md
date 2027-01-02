@@ -13,7 +13,7 @@ first in each task.
   `milepost terminal host`. Tests with a real PTY.
 - [x] 4. Manager: open in a session or project, local and remote, end before the
   worktree is removed, sweep. `internal/agent/terminal.go`.
-- [x] 5. Runner: kind `terminal.open`, protocol 5, token at claim, second host set,
+- [x] 5. Runner: kind `terminal.open`, protocol 6, token at claim, second host set,
   `make compat`.
 - [x] 6. API: owner and host routes, authentication, `auth_routes` tables, SSE.
   `make openapi`.
