@@ -2211,6 +2211,28 @@
       "Change": {
         "additionalProperties": false,
         "properties": {
+          "additions": {
+            "description": "Added lines; absent when unknown or binary",
+            "format": "int64",
+            "type": "integer"
+          },
+          "binary": {
+            "description": "The file is binary, so it has no line counts",
+            "type": "boolean"
+          },
+          "deletions": {
+            "description": "Deleted lines; absent when unknown or binary",
+            "format": "int64",
+            "type": "integer"
+          },
+          "digest": {
+            "description": "Opaque; differs once the content of the file does",
+            "type": "string"
+          },
+          "old_path": {
+            "description": "The earlier path of a renamed file",
+            "type": "string"
+          },
           "path": {
             "type": "string"
           },
@@ -3188,7 +3210,7 @@
             "type": "string"
           },
           "change": {
-            "description": "Status against the session base: A, M, R or ? (untracked, every line new); empty when unchanged or not text",
+            "description": "Status against the session base: A, M, D (content is empty, the diff holds the old lines), R or ? (untracked, every line new); empty when unchanged or not read",
             "type": "string"
           },
           "content": {
@@ -3196,7 +3218,7 @@
             "type": "string"
           },
           "diff": {
-            "description": "Unified patch against the session base with the whole file as context; empty unless the file is tracked and changed",
+            "description": "Unified patch against the session base with the whole file as context; empty unless the file is tracked and changed, and when its earlier version is too large",
             "type": "string"
           },
           "kind": {

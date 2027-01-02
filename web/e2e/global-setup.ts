@@ -83,6 +83,11 @@ async function startServer(
     mkdirSync(configDir);
     mkdirSync(demoRepo);
     writeFileSync(join(demoRepo, "README.md"), "# Demo repository\n");
+    // Long enough that a change in the middle leaves lines to fold away.
+    writeFileSync(
+      join(demoRepo, "rules.txt"),
+      Array.from({ length: 40 }, (_, i) => `Rule ${i + 1}\n`).join(""),
+    );
     const identity = ["-c", "user.name=milepost", "-c", "user.email=milepost@example.invalid"];
     for (const args of [
       ["init", "-q", "-b", "main"],

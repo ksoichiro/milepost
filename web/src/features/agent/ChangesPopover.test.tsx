@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
+import { renderWithProviders } from "../../test/render";
 import { ChangesPopover } from "./ChangesPopover";
 import { OpenFileProvider } from "./openFile";
 
@@ -28,4 +29,29 @@ it("listsPathsAsTextWithoutAViewer", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Changes (2)" }));
   expect(await screen.findByText("a.go")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "a.go" })).toBeNull();
+});
+
+it("linksToTheScreenWithEveryChange", async () => {
+  renderWithProviders(
+    <OpenFileProvider
+      value={{
+        open: () => {},
+        worktree: "/w",
+        changes: { prefix: "ABC", taskId: "ABC-1", sessionId: "s1" },
+      }}
+    >
+      <ChangesPopover changes={changes} />
+    </OpenFileProvider>,
+    { route: "/" },
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Changes (2)" }));
+  expect(await screen.findByRole("link", { name: "View all changes" })).toHaveAttribute(
+    "href",
+    "/p/ABC/files/s1?task=ABC-1",
+  );
+  // A deleted file has a diff to show there.
+  expect(screen.getByRole("link", { name: "old.go" })).toHaveAttribute(
+    "href",
+    "/p/ABC/files/s1?task=ABC-1&file=old.go",
+  );
 });

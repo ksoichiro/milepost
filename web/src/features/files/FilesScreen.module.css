@@ -1,0 +1,70 @@
+.screen {
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-5);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--text-2xl);
+}
+
+.task {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.back {
+  flex: none;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font-size: var(--text-md);
+  text-decoration: none;
+}
+
+.message {
+  color: var(--fg-muted);
+}
+
+.retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (max-width: 767px) {
+  .header {
+    align-items: center;
+  }
+
+  /* The way back stands next to the heading, the task takes the line below. */
+  .heading {
+    flex: 1;
+  }
+
+  .back {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--control-touch);
+    padding: 0 var(--space-5);
+  }
+
+  .task {
+    flex-basis: 100%;
+    order: 1;
+  }
+}

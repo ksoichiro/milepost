@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -492,6 +493,50 @@ func TestAgentFileEndpoint(t *testing.T) {
 	}
 	if status, _ := e.do(t, http.MethodGet, base+"?path=a.md", agentToken, nil); status != http.StatusNotFound {
 		t.Errorf("finished session = %d", status)
+	}
+}
+
+func TestAgentFileEndpointReadsADeletedFile(t *testing.T) {
+	t.Parallel()
+	e := newAgentAPI(t, nil)
+	id, _ := model.ParseDisplayID("MOD-1")
+	wt := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", wt, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q", "-b", "main")
+	for name, content := range map[string]string{"gone.md": "# Old\n", "gone.bin": "a\x00b", "huge.txt": strings.Repeat("x\n", agent.MaxFileBytes)} {
+		if err := os.WriteFile(filepath.Join(wt, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("add", ".")
+	git("commit", "-q", "-m", "init")
+	sha := git("rev-parse", "HEAD")
+	git("rm", "-q", "gone.md", "gone.bin", "huge.txt")
+	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
+		ConversationID: "44444444-4444-4444-8444-444444444444", WorktreePath: wt, Branch: "b", BaseCommit: sha, Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/v1/agent-sessions/" + a.ID + "/file?path="
+	status, out := e.do(t, http.MethodGet, base+"gone.md", agentToken, nil)
+	if diff, _ := out["diff"].(string); status != http.StatusOK || out["kind"] != "text" || out["change"] != "D" || !strings.Contains(diff, "-# Old") {
+		t.Errorf("deleted = %d %v", status, out)
+	}
+	for name, kind := range map[string]string{"gone.bin": "binary", "huge.txt": "too_large"} {
+		if status, out := e.do(t, http.MethodGet, base+name, agentToken, nil); status != http.StatusOK || out["kind"] != kind || out["change"] != "D" {
+			t.Errorf("%s = %d %v", name, status, out)
+		}
+	}
+	if status, _ := e.do(t, http.MethodGet, base+"never.md", agentToken, nil); status != http.StatusNotFound {
+		t.Errorf("a file that never was = %d", status)
 	}
 }
 

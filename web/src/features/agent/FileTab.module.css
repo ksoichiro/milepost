@@ -33,6 +33,7 @@
   background: none;
   color: inherit;
   font: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -40,9 +41,4 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-}
-
-.message {
-  margin: 0;
-  color: var(--fg-muted);
 }

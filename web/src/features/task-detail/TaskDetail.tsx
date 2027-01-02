@@ -312,13 +312,19 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         className={activeTab === "detail" ? styles.detailPanel : styles.fillPanel}
       >
         {hasSessions && tab === "agent" ? (
-          <AgentTab taskId={task.display_id} requested={session} onOpenFile={openFile} />
+          <AgentTab
+            taskId={task.display_id}
+            prefix={prefix}
+            requested={session}
+            onOpenFile={openFile}
+          />
         ) : tab === "file" && fileOpen ? (
           <FileTab
             key={`${session}:${file}`}
             sessionId={session}
             path={file}
             onClose={() => selectTab("agent")}
+            changes={{ prefix, taskId: task.display_id, sessionId: session }}
           />
         ) : tab === "ask" ? (
           <AskTab

@@ -1,7 +1,8 @@
 # fuda agent file viewer
 
 Status: implemented. First item of the "Later stages" list in
-`2026-10-31-fuda-agent-sessions-design.md`.
+`2026-10-31-fuda-agent-sessions-design.md`. Reading all changes of a session at
+once is described in `2027-01-02-milepost-files-changed-design.md`.
 
 ## 1. Goal
 
@@ -23,7 +24,7 @@ enough. It stays read only: editing is out of scope.
   tinted, and the code of both is highlighted. Fenced code blocks of the
   `Markdown` component use the same highlighting.
 - Links to a file come from three places: the rows of the Changes popover
-  (a deleted file, status `D`, is shown as "(deleted)" and not linked), the
+  (they open the files changed screen, also for a deleted file), the
   expanded body of a Read / Edit / Write / MultiEdit / NotebookEdit tool call,
   and paths written in the assistant's text (plain or in inline code, not in
   fenced blocks).
@@ -42,7 +43,8 @@ Response: `{path, kind, size, content, change, diff}`. `kind` is `text` (content
 two return no content.
 
 For a `text` file, `change` is its status against the session's base commit
-(`A`, `M`, `R`, or `?` for an untracked file) and empty when unchanged. `diff`
+(`A`, `M`, `R`, `D`, or `?` for an untracked file) and empty when unchanged. A
+deleted file is `text` with empty content and its old lines in `diff`. `diff`
 is `git diff <base> -U<large> -- <path>`, so the single hunk holds the whole
 file with deleted lines in place. An untracked file has no `diff`: every line
 is new. A git failure leaves both empty and does not fail the read.
@@ -61,7 +63,7 @@ relative links inside work.
 | Case | Status |
 | --- | --- |
 | absolute path, `..`, empty, `.git`, a directory, a chat session | 422 |
-| missing file, a link that leaves the worktree, finished session, worktree gone | 404 |
+| missing file that the session did not delete, a link that leaves the worktree, finished session, worktree gone | 404 |
 
 A link that leaves the worktree is a 404 so the response does not tell whether
 its target exists.
@@ -88,5 +90,5 @@ reconnect, scroll position) when the owner goes back. This is accepted.
 
 ## 5. Not covered
 
-Editing, side by side diffs, following a file as it changes, files outside the
+Editing, following a file as it changes, files outside the
 worktree, relative links between rendered Markdown files.

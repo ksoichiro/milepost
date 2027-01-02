@@ -25,6 +25,7 @@ import { Route as PPrefixSchedulesRouteImport } from './routes/p.$prefix.schedul
 import { Route as PPrefixSettingsRouteImport } from './routes/p.$prefix.settings'
 import { Route as PPrefixTasksIndexRouteImport } from './routes/p.$prefix._tasks.index'
 import { Route as PPrefixAskSessionIdRouteImport } from './routes/p.$prefix.ask.$sessionId'
+import { Route as PPrefixFilesSessionIdRouteImport } from './routes/p.$prefix.files.$sessionId'
 import { Route as PPrefixTasksTasksIdRouteImport } from './routes/p.$prefix._tasks.tasks.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -106,6 +107,11 @@ const PPrefixAskSessionIdRoute = PPrefixAskSessionIdRouteImport.update({
   path: '/$sessionId',
   getParentRoute: () => PPrefixAskRoute,
 } as any)
+const PPrefixFilesSessionIdRoute = PPrefixFilesSessionIdRouteImport.update({
+  id: '/files/$sessionId',
+  path: '/files/$sessionId',
+  getParentRoute: () => PPrefixRoute,
+} as any)
 const PPrefixTasksTasksIdRoute = PPrefixTasksTasksIdRouteImport.update({
   id: '/tasks/$id',
   path: '/tasks/$id',
@@ -127,6 +133,7 @@ export interface FileRoutesByFullPath {
   '/p/$prefix/schedules': typeof PPrefixSchedulesRoute
   '/p/$prefix/settings': typeof PPrefixSettingsRoute
   '/p/$prefix/ask/$sessionId': typeof PPrefixAskSessionIdRoute
+  '/p/$prefix/files/$sessionId': typeof PPrefixFilesSessionIdRoute
   '/p/$prefix/': typeof PPrefixTasksIndexRoute
   '/p/$prefix/tasks/$id': typeof PPrefixTasksTasksIdRoute
 }
@@ -145,6 +152,7 @@ export interface FileRoutesByTo {
   '/p/$prefix/schedules': typeof PPrefixSchedulesRoute
   '/p/$prefix/settings': typeof PPrefixSettingsRoute
   '/p/$prefix/ask/$sessionId': typeof PPrefixAskSessionIdRoute
+  '/p/$prefix/files/$sessionId': typeof PPrefixFilesSessionIdRoute
   '/p/$prefix/tasks/$id': typeof PPrefixTasksTasksIdRoute
 }
 export interface FileRoutesById {
@@ -164,6 +172,7 @@ export interface FileRoutesById {
   '/p/$prefix/schedules': typeof PPrefixSchedulesRoute
   '/p/$prefix/settings': typeof PPrefixSettingsRoute
   '/p/$prefix/ask/$sessionId': typeof PPrefixAskSessionIdRoute
+  '/p/$prefix/files/$sessionId': typeof PPrefixFilesSessionIdRoute
   '/p/$prefix/_tasks/': typeof PPrefixTasksIndexRoute
   '/p/$prefix/_tasks/tasks/$id': typeof PPrefixTasksTasksIdRoute
 }
@@ -184,6 +193,7 @@ export interface FileRouteTypes {
     | '/p/$prefix/schedules'
     | '/p/$prefix/settings'
     | '/p/$prefix/ask/$sessionId'
+    | '/p/$prefix/files/$sessionId'
     | '/p/$prefix/'
     | '/p/$prefix/tasks/$id'
   fileRoutesByTo: FileRoutesByTo
@@ -202,6 +212,7 @@ export interface FileRouteTypes {
     | '/p/$prefix/schedules'
     | '/p/$prefix/settings'
     | '/p/$prefix/ask/$sessionId'
+    | '/p/$prefix/files/$sessionId'
     | '/p/$prefix/tasks/$id'
   id:
     | '__root__'
@@ -220,6 +231,7 @@ export interface FileRouteTypes {
     | '/p/$prefix/schedules'
     | '/p/$prefix/settings'
     | '/p/$prefix/ask/$sessionId'
+    | '/p/$prefix/files/$sessionId'
     | '/p/$prefix/_tasks/'
     | '/p/$prefix/_tasks/tasks/$id'
   fileRoutesById: FileRoutesById
@@ -346,6 +358,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PPrefixAskSessionIdRouteImport
       parentRoute: typeof PPrefixAskRoute
     }
+    '/p/$prefix/files/$sessionId': {
+      id: '/p/$prefix/files/$sessionId'
+      path: '/files/$sessionId'
+      fullPath: '/p/$prefix/files/$sessionId'
+      preLoaderRoute: typeof PPrefixFilesSessionIdRouteImport
+      parentRoute: typeof PPrefixRoute
+    }
     '/p/$prefix/_tasks/tasks/$id': {
       id: '/p/$prefix/_tasks/tasks/$id'
       path: '/tasks/$id'
@@ -401,6 +420,7 @@ interface PPrefixRouteChildren {
   PPrefixRefineRoute: typeof PPrefixRefineRoute
   PPrefixSchedulesRoute: typeof PPrefixSchedulesRoute
   PPrefixSettingsRoute: typeof PPrefixSettingsRoute
+  PPrefixFilesSessionIdRoute: typeof PPrefixFilesSessionIdRoute
 }
 
 const PPrefixRouteChildren: PPrefixRouteChildren = {
@@ -412,6 +432,7 @@ const PPrefixRouteChildren: PPrefixRouteChildren = {
   PPrefixRefineRoute: PPrefixRefineRoute,
   PPrefixSchedulesRoute: PPrefixSchedulesRoute,
   PPrefixSettingsRoute: PPrefixSettingsRoute,
+  PPrefixFilesSessionIdRoute: PPrefixFilesSessionIdRoute,
 }
 
 const PPrefixRouteWithChildren =

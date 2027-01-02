@@ -1,0 +1,120 @@
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.filter {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--control-md);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-md);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list .list {
+  margin-left: var(--space-4);
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--border);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--control-sm);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:disabled {
+  cursor: default;
+}
+
+.row:hover:enabled {
+  background: var(--bg-raised);
+}
+
+.row[aria-current="true"] {
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg));
+}
+
+.row:focus-visible,
+.filter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.row[data-viewed] .name {
+  color: var(--fg-muted);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.arrow,
+.check {
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.status {
+  flex: none;
+  width: 14px;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.status[data-status="A"],
+.status[data-status="?"] {
+  color: var(--ok);
+}
+
+.status[data-status="D"] {
+  color: var(--danger);
+}
+
+.empty {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-md);
+}
+
+@media (max-width: 767px) {
+  .filter,
+  .row {
+    min-height: var(--control-touch);
+  }
+}
+
+/* Only iOS Safari zooms the page when a field under 16px gets focus. */
+@supports (-webkit-touch-callout: none) {
+  .filter {
+    font-size: var(--text-xl);
+  }
+}

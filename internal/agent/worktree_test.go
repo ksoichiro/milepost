@@ -706,6 +706,154 @@ func TestFileDiff(t *testing.T) {
 	}
 }
 
+// changesRepo is a worktree with one file of every kind of change against its
+// base: modified, renamed with an edit, deleted, binary, added and untracked.
+func changesRepo(t *testing.T) (Worktrees, Worktree) {
+	t.Helper()
+	repo := newRepo(t)
+	writeFile(t, filepath.Join(repo, "old.txt"), strings.Repeat("same line\n", 20))
+	writeFile(t, filepath.Join(repo, "gone.txt"), "one\ntwo\n")
+	writeFile(t, filepath.Join(repo, "data.bin"), "a\x00b")
+	writeFile(t, filepath.Join(repo, "gone.bin"), "c\x00d")
+	writeFile(t, filepath.Join(repo, "huge.txt"), strings.Repeat("x\n", MaxFileBytes))
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-q", "-m", "files")
+	w := Worktrees{Root: t.TempDir()}
+	wt, err := w.Create(context.Background(), repo, "mod-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(wt.Path, "a.txt"), "b\nc\n")
+	gitIn(t, wt.Path, "mv", "old.txt", "new name.txt")
+	writeFile(t, filepath.Join(wt.Path, "new name.txt"), strings.Repeat("same line\n", 20)+"more\n")
+	gitIn(t, wt.Path, "rm", "-q", "gone.txt", "gone.bin", "huge.txt")
+	writeFile(t, filepath.Join(wt.Path, "data.bin"), "a\x00c")
+	writeFile(t, filepath.Join(wt.Path, "fresh.txt"), "1\n2\n3")
+	return w, wt
+}
+
+func changeOf(t *testing.T, changes []Change, path string) Change {
+	t.Helper()
+	var found []Change
+	for _, c := range changes {
+		if c.Path == path {
+			found = append(found, c)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("%d changes of %s in %+v, want 1", len(found), path, changes)
+	}
+	return found[0]
+}
+
+func TestChangesCountsLinesAndFindsRenames(t *testing.T) {
+	t.Parallel()
+	w, wt := changesRepo(t)
+	got, err := w.Changes(context.Background(), wt.Path, wt.BaseCommit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 7 {
+		t.Errorf("%d changes, want 7: %+v", len(got), got)
+	}
+	n := func(v *int) int {
+		if v == nil {
+			return -1
+		}
+		return *v
+	}
+	for _, tc := range []struct {
+		path, status, old string
+		add, del          int
+		binary            bool
+	}{
+		{"a.txt", "M", "", 2, 1, false},
+		{"new name.txt", "R", "old.txt", 1, 0, false},
+		{"gone.txt", "D", "", 0, 2, false},
+		{"gone.bin", "D", "", -1, -1, true},
+		{"data.bin", "M", "", -1, -1, true},
+		{"fresh.txt", "?", "", 3, 0, false},
+	} {
+		c := changeOf(t, got, tc.path)
+		if c.Status != tc.status || c.OldPath != tc.old || n(c.Additions) != tc.add || n(c.Deletions) != tc.del || c.Binary != tc.binary {
+			t.Errorf("%s = %+v (+%d -%d), want %+v", tc.path, c, n(c.Additions), n(c.Deletions), tc)
+		}
+		if c.Digest == "" {
+			t.Errorf("%s has no digest", tc.path)
+		}
+	}
+}
+
+func TestChangesDigestFollowsTheContent(t *testing.T) {
+	t.Parallel()
+	w, wt := changesRepo(t)
+	if err := os.Symlink("/etc/hosts", filepath.Join(wt.Path, "link")); err != nil {
+		t.Fatal(err)
+	}
+	read := func() []Change {
+		got, err := w.Changes(context.Background(), wt.Path, wt.BaseCommit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	first, again := read(), read()
+	for _, path := range []string{"a.txt", "fresh.txt", "link", "gone.txt"} {
+		if a, b := changeOf(t, first, path).Digest, changeOf(t, again, path).Digest; a != b || a == "" {
+			t.Errorf("%s: digest %q then %q without an edit", path, a, b)
+		}
+	}
+	// A link is not followed, so nothing outside the worktree is counted.
+	if c := changeOf(t, first, "link"); c.Additions != nil {
+		t.Errorf("link has a line count: %+v", c)
+	}
+	writeFile(t, filepath.Join(wt.Path, "a.txt"), "b\nd\n")
+	after := read()
+	if changeOf(t, after, "a.txt").Digest == changeOf(t, first, "a.txt").Digest {
+		t.Error("an edit kept the digest of a.txt")
+	}
+	if changeOf(t, after, "fresh.txt").Digest != changeOf(t, first, "fresh.txt").Digest {
+		t.Error("an edit of a.txt moved the digest of fresh.txt")
+	}
+}
+
+// A file removed from the index but left on disk is both deleted and untracked
+// to git. The list holds it once.
+func TestChangesListsAnUnindexedFileOnce(t *testing.T) {
+	t.Parallel()
+	w, wt := changesRepo(t)
+	gitIn(t, wt.Path, "rm", "-q", "--cached", "-f", "a.txt")
+	got, err := w.Changes(context.Background(), wt.Path, wt.BaseCommit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := changeOf(t, got, "a.txt"); c.Status != "?" {
+		t.Errorf("a.txt = %+v, want ?", c)
+	}
+	if status, diff, err := w.FileDiff(context.Background(), wt.Path, wt.BaseCommit, "a.txt"); status != "?" || diff != "" || err != nil {
+		t.Errorf("FileDiff = %q %q %v", status, diff, err)
+	}
+}
+
+func TestFileDiffOfRenamedAndDeletedFiles(t *testing.T) {
+	t.Parallel()
+	w, wt := changesRepo(t)
+	ctx := context.Background()
+	status, diff, err := w.FileDiff(ctx, wt.Path, wt.BaseCommit, "new name.txt")
+	if err != nil || status != "R" || !strings.Contains(diff, "+more") || strings.Contains(diff, "+same line") {
+		t.Errorf("renamed = %q %q %v", status, diff, err)
+	}
+	status, diff, err = w.FileDiff(ctx, wt.Path, wt.BaseCommit, "gone.txt")
+	if err != nil || status != "D" || !strings.Contains(diff, "-one\n-two") {
+		t.Errorf("deleted = %q %q %v", status, diff, err)
+	}
+	// An old version over the limit is not sent.
+	status, diff, err = w.FileDiff(ctx, wt.Path, wt.BaseCommit, "huge.txt")
+	if err != nil || status != "D" || diff != "" {
+		t.Errorf("huge = %q (%d bytes) %v", status, len(diff), err)
+	}
+}
+
 // Hooks of the agent that ran in a worktree can write into its path again
 // right after git removed it. Such a directory is no worktree and must not
 // stop the recreate; what it holds goes into the new worktree.
