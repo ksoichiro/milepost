@@ -49,6 +49,8 @@ type WorktreeRunner interface {
 	BranchTip(ctx context.Context, path, branch string) (string, error)
 	Changes(ctx context.Context, path, base string) ([]Change, error)
 	FileDiff(ctx context.Context, path, base, rel string) (status, diff string, err error)
+	// Files lists every file of the worktree at path that git does not ignore.
+	Files(ctx context.Context, path string) (WorktreeFiles, error)
 	// ReadFile reads the file rel of the worktree at path, and nothing outside
 	// the worktree. Change and Diff stay empty.
 	ReadFile(ctx context.Context, path, rel string) (FileContent, error)

@@ -7,23 +7,35 @@ import styles from "./FileTree.module.css";
 // A file without a status (one that did not change) is listed without a mark.
 type Listed = TreeFile & { status?: string };
 
+// A filter of one letter can match a whole worktree, and nobody reads that.
+const maxMatches = 300;
+
 // Any list of files as a tree. It does not know where the list comes from nor
 // what picking a file does.
 export function FileTree<T extends Listed>({
   files,
   selected,
+  startClosed = false,
   isViewed,
   onSelect,
 }: {
   files: T[];
   selected: string | undefined;
+  // For a list too long to open at once. What leads to the selected file is
+  // open all the same.
+  startClosed?: boolean;
   isViewed: (file: T) => boolean;
   onSelect: (path: string) => void;
 }) {
   const [filter, setFilter] = useState("");
-  const [closed, setClosed] = useState<string[]>([]);
-  const tree = useMemo(() => buildTree(filterFiles(files, filter)), [files, filter]);
+  // What the owner opened or closed by hand, which wins over the default.
+  const [openByHand, setOpenByHand] = useState<Record<string, boolean>>({});
   const filtering = filter.trim() !== "";
+  const { tree, more } = useMemo(() => {
+    const matches = filterFiles(files, filter);
+    const drawn = filtering ? matches.slice(0, maxMatches) : matches;
+    return { tree: buildTree(drawn), more: matches.length - drawn.length };
+  }, [files, filter, filtering]);
 
   const list = (nodes: TreeNode<T>[]) => (
     <ul className={styles.list}>
@@ -57,7 +69,10 @@ export function FileTree<T extends Listed>({
           );
         }
         // A match inside a closed directory would be out of sight.
-        const open = filtering || !closed.includes(node.path);
+        const open =
+          filtering ||
+          (openByHand[node.path] ??
+            (!startClosed || (selected?.startsWith(`${node.path}/`) ?? false)));
         const Arrow = open ? ChevronDown : ChevronRight;
         return (
           <li key={node.path}>
@@ -66,9 +81,7 @@ export function FileTree<T extends Listed>({
               className={styles.row}
               aria-expanded={open}
               disabled={filtering}
-              onClick={() =>
-                setClosed(open ? [...closed, node.path] : closed.filter((p) => p !== node.path))
-              }
+              onClick={() => setOpenByHand((prev) => ({ ...prev, [node.path]: !open }))}
             >
               <Arrow size={14} className={styles.arrow} aria-hidden />
               <span className={styles.name}>{node.name}</span>
@@ -91,6 +104,11 @@ export function FileTree<T extends Listed>({
         onChange={(event) => setFilter(event.target.value)}
       />
       {tree.length === 0 ? <p className={styles.empty}>No file matches.</p> : list(tree)}
+      {more > 0 && (
+        <p className={styles.empty}>
+          {more} more {more === 1 ? "file matches" : "files match"}.
+        </p>
+      )}
     </nav>
   );
 }

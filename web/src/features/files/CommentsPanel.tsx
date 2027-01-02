@@ -139,7 +139,7 @@ export function CommentsButton({
   onShow,
 }: {
   sessionId: string;
-  // The files on the screen, in their order.
+  // The changed files, in reading order.
   paths: string[];
   className: string | undefined;
   onShow: (comment: LineComment) => void;

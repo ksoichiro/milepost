@@ -20,6 +20,17 @@ Spec: `docs/superpowers/specs/2027-01-02-milepost-files-changed-design.md`
   phone (`web/e2e/files-changed.spec.ts`)
 - [x] `docs/web-ui.md` and the spec of the file viewer
 
+Files that did not change (spec section 7):
+
+- [x] Runner, server: the list of every file in the worktree, runner protocol 5
+  (`internal/agent/worktree_test.go`, `internal/agent/remote_test.go`,
+  `internal/server/api_agent_test.go`, `internal/cli/remote_e2e_test.go`)
+- [x] Web: "All files" on the screen and the links to it
+  (`FilesScreen.test.tsx`, `ChangesPopover.test.tsx`)
+- [x] End to end: read an unchanged file on a desktop and a phone
+  (`web/e2e/files-changed.spec.ts`)
+- [x] `docs/web-ui.md`
+
 ## Comments on lines
 
 - [x] Web: comments per session in the browser and the message

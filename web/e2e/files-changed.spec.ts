@@ -98,6 +98,54 @@ test("files changed: read, split, expand, mark as viewed and go back", async ({
   await expect(page).toHaveURL(new RegExp(`/tasks/${task}\\?.*tab=agent`));
 });
 
+test("all files: read one that did not change and go back to the changes", async ({
+  page,
+  request,
+}, testInfo) => {
+  await startSessionWithChanges(page, request, `all files ${Date.now()}-${testInfo.retry}`);
+  await page.getByRole("button", { name: "Changes (3)" }).click(timeout);
+  await page.getByRole("link", { name: "Browse all files" }).click();
+
+  // The deleted README.md is not in the worktree.
+  await expect(page.getByText("3 files", { exact: true })).toBeVisible();
+  const tree = page.getByRole("navigation", { name: "Files" });
+  await expect(tree.getByText("README.md")).toHaveCount(0);
+  await tree.getByRole("button", { name: "docs" }).click();
+  await tree.getByRole("button", { name: "scoring.md" }).click();
+  const scoring = page.getByRole("region", { name: "docs/scoring.md", exact: true });
+  await expect(scoring.getByText("Ten points a round.")).toBeVisible();
+  await expect(scoring.getByText("Not changed")).toBeVisible();
+
+  // The file outlives a reload, and its directory is open.
+  await page.reload();
+  await expect(scoring.getByText("Ten points a round.")).toBeVisible();
+  await expect(tree.getByRole("button", { name: "scoring.md" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  await expect(page.getByText("0/3 viewed")).toBeVisible();
+  await expect(scoring).toHaveCount(0);
+  await expect(page).not.toHaveURL(/list=|file=/);
+});
+
+test("all files: on a phone a file is found by its name", async ({ page, request }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startSessionWithChanges(page, request, `all files phone ${Date.now()}-${testInfo.retry}`);
+  await page.getByRole("button", { name: "Changes (3)" }).click(timeout);
+  await page.getByRole("link", { name: "View all changes" }).click();
+  await page.getByRole("button", { name: "All files" }).click();
+  await page.getByRole("button", { name: "Files", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Files" });
+  await sheet.getByRole("searchbox", { name: "Filter files" }).fill("scoring");
+  await sheet.getByRole("button", { name: "scoring.md" }).click();
+  await expect(sheet).toHaveCount(0);
+  const scoring = page.getByRole("region", { name: "docs/scoring.md", exact: true });
+  await expect(scoring.getByText("Ten points a round.")).toBeInViewport();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
+});
+
 test("files changed: on a phone a file is picked from the sheet", async ({
   page,
   request,

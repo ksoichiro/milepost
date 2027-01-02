@@ -17,6 +17,9 @@ import { LineCounts } from "./LineCounts";
 import { usePinnedScroll } from "./usePinnedScroll";
 import { useViewed } from "./viewed";
 
+// A file of the worktree, with what the change says when it has one.
+type ListedFile = { path: string; status?: string; digest?: string };
+
 function findCard(cards: Element | null, path: string): Element | undefined {
   return [...(cards?.children ?? [])].find((card) => card.getAttribute("aria-label") === path);
 }
@@ -27,10 +30,12 @@ function findComment(card: Element | undefined, { side, line }: CommentAnchor) {
 }
 
 // The changed files of a session: a tree to pick from and every diff below
-// each other, in the order of the tree.
+// each other, in the order of the tree. With paths the tree has all of those,
+// and only the file picked in it is shown.
 export function FilesView({
   sessionId,
   changes,
+  paths,
   file,
   onSelect,
   onRefresh,
@@ -39,6 +44,8 @@ export function FilesView({
 }: {
   sessionId: string;
   changes: AgentChange[];
+  // Every file of the worktree, or undefined to list only the changes.
+  paths?: string[] | undefined;
   // The path in the URL. It may name a file that did not change.
   file: string | undefined;
   onSelect: (path: string) => void;
@@ -58,6 +65,11 @@ export function FilesView({
   const [treeOpen, setTreeOpen] = useState(false);
   const files = useMemo(() => readingOrder(buildTree(changes)), [changes]);
   const other = file !== undefined && !changes.some((c) => c.path === file) ? file : undefined;
+  const all = useMemo(() => {
+    if (paths === undefined) return undefined;
+    const byPath = new Map(changes.map((change) => [change.path, change]));
+    return paths.map((path): ListedFile => byPath.get(path) ?? { path });
+  }, [paths, changes]);
   const total = totals(changes);
   const viewedCount = files.filter(isViewed).length;
 
@@ -130,14 +142,36 @@ export function FilesView({
       />
     );
   };
-  const tree = (
-    <FileTree files={files} selected={target?.path} isViewed={isViewed} onSelect={pick} />
-  );
+  const picked = changes.find((change) => change.path === target?.path);
+  const count = (all ?? files).length;
+  const shown: { path: string; change?: AgentChange | undefined }[] =
+    all === undefined
+      ? [
+          ...(other === undefined ? [] : [{ path: other }]),
+          ...files.map((change) => ({ path: change.path, change })),
+        ]
+      : target === undefined
+        ? []
+        : [{ path: target.path, change: picked }];
+  const tree =
+    all === undefined ? (
+      <FileTree files={files} selected={target?.path} isViewed={isViewed} onSelect={pick} />
+    ) : (
+      <FileTree
+        files={all}
+        selected={target?.path}
+        startClosed
+        isViewed={(listed) =>
+          listed.status !== undefined && isViewed({ ...listed, status: listed.status })
+        }
+        onSelect={pick}
+      />
+    );
 
   return (
     <div className={styles.view}>
       <div className={styles.bar}>
-        {!treeBeside && files.length > 0 && (
+        {!treeBeside && count > 0 && (
           <Dialog.Root open={treeOpen} onOpenChange={setTreeOpen}>
             <Dialog.Trigger className={styles.button}>
               <FolderTree size={14} aria-hidden /> Files
@@ -157,13 +191,17 @@ export function FilesView({
           </Dialog.Root>
         )}
         <span className={styles.summary}>
-          <span className={styles.fileCount}>
-            {files.length} {files.length === 1 ? "file" : "files"}
+          <span className={all === undefined ? styles.fileCount : undefined}>
+            {count} {count === 1 ? "file" : "files"}
           </span>
-          {total !== null && <LineCounts {...total} />}
-          <span className={styles.progress}>
-            {viewedCount}/{files.length} viewed
-          </span>
+          {all === undefined && (
+            <>
+              {total !== null && <LineCounts {...total} />}
+              <span className={styles.progress}>
+                {viewedCount}/{files.length} viewed
+              </span>
+            </>
+          )}
         </span>
         <CommentsButton
           sessionId={sessionId}
@@ -171,22 +209,24 @@ export function FilesView({
           className={styles.comments}
           onShow={showComment}
         />
-        <span className={styles.switch} role="group" aria-label="Diff layout">
-          <button
-            type="button"
-            aria-pressed={layout === "unified"}
-            onClick={() => setLayout("unified")}
-          >
-            Unified
-          </button>
-          <button
-            type="button"
-            aria-pressed={layout === "split"}
-            onClick={() => setLayout("split")}
-          >
-            Split
-          </button>
-        </span>
+        {(all === undefined || picked !== undefined) && (
+          <span className={styles.switch} role="group" aria-label="Diff layout">
+            <button
+              type="button"
+              aria-pressed={layout === "unified"}
+              onClick={() => setLayout("unified")}
+            >
+              Unified
+            </button>
+            <button
+              type="button"
+              aria-pressed={layout === "split"}
+              onClick={() => setLayout("split")}
+            >
+              Split
+            </button>
+          </span>
+        )}
         <ToolbarAction label="Refresh">
           <button
             type="button"
@@ -199,14 +239,18 @@ export function FilesView({
           </button>
         </ToolbarAction>
       </div>
-      {files.length > 0 && !hasComments && (
+      {(all === undefined ? files.length > 0 : picked !== undefined) && !hasComments && (
         <p className={styles.hint}>Press a line number to write a comment for the agent.</p>
       )}
       <div className={styles.columns} data-tree-beside={treeBeside || undefined}>
-        {treeBeside && files.length > 0 && <div className={styles.side}>{tree}</div>}
+        {treeBeside && count > 0 && <div className={styles.side}>{tree}</div>}
         <div ref={cards} className={styles.cards}>
-          {other !== undefined && card(other, undefined)}
-          {files.map((change) => card(change.path, change))}
+          {all !== undefined && target === undefined && (
+            <p className={styles.pick}>
+              {count === 0 ? "There are no files." : "Pick a file to read it."}
+            </p>
+          )}
+          {shown.map(({ path, change }) => card(path, change))}
         </div>
       </div>
     </div>

@@ -60,9 +60,9 @@ beforeEach(() => {
   );
 });
 
-const show = () =>
+const show = (list?: "all", file?: string) =>
   renderWithProviders(
-    <FilesScreen prefix="ABC" sessionId="s1" taskId={undefined} file={undefined} />,
+    <FilesScreen prefix="ABC" sessionId="s1" taskId={undefined} file={file} list={list} />,
     { route: "/p/ABC/files/s1" },
   );
 
@@ -213,4 +213,40 @@ it("showsACommentWhoseLineChangedAndOneInLeftOutLines", async () => {
   expect(lost).toHaveTextContent("This line changed after the comment was written.");
   const far = screen.getByText("far one").closest('[role="row"]');
   expect(far?.previousElementSibling).toHaveTextContent("line2");
+});
+
+it("commentsOnAChangedFileInAllFilesAndGoesToItFromAnother", async () => {
+  server.use(
+    http.get("*/api/v1/agent-sessions/s1/files", () =>
+      HttpResponse.json({ files: ["a.go", "same.go"], truncated: false }),
+    ),
+  );
+  const first = show("all", "a.go");
+  await comment("line 11", "from all files");
+  first.unmount();
+
+  server.use(
+    http.get("*/api/v1/agent-sessions/s1/file", ({ request }) => {
+      const path = new URL(request.url).searchParams.get("path");
+      const same = path === "same.go";
+      return HttpResponse.json({
+        path,
+        kind: "text",
+        size: 10,
+        media_type: "",
+        content: "unchanged content\n",
+        change: same ? "" : "M",
+        diff: same ? "" : diff,
+      });
+    }),
+  );
+  show("all", "same.go");
+  expect(await screen.findByText("unchanged content")).toBeInTheDocument();
+  expect(screen.queryByText("from all files")).toBeNull();
+  // A file shown whole has no lines to comment on.
+  expect(screen.queryByRole("button", { name: /^Comment on/ })).toBeNull();
+  const list = await openList(1);
+  await userEvent.click(list.getByRole("button", { name: "a.go, line 11" }));
+  expect(await screen.findByText("from all files")).toBeInTheDocument();
+  expect(screen.queryByText("unchanged content")).toBeNull();
 });

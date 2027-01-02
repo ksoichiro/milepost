@@ -8,21 +8,22 @@ still describes how a single file is read and the path safety.
 Read everything an agent session changed in one place, the way the "Files
 changed" tab of a pull request works: pick files from a tree, read all diffs in
 order, and tick off what has been read, without going back to the Agent tab for
-each file. The screen is built so that it can later show files that did not
-change (section 7).
+each file. The same screen can list every file of the worktree, to read the code
+around a change (section 7).
 
 ## 2. Decisions
 
 - **Three separate parts.** The list of files, the selected file, and how a
-  file is drawn (diff or whole) do not know about each other. Today the list is
-  the changed files. Section 7 swaps it for the whole worktree.
+  file is drawn (diff or whole) do not know about each other. The list is the
+  changed files or the whole worktree (section 7).
 - **A screen of its own**, not a wider File tab. The owner chose it from
   screenshots of both: next to the task list, split leaves about 300 px per
   side, and on a phone the task header takes the first third of the page.
 - **Unified is the default**, also on a wide screen. The owner chose this too.
 - **No diff library.** See section 6.
-- **No new endpoint.** The list and the file are already served, for a local
-  session and for one on a runner. Both answers get more optional fields.
+- **No new endpoint for the changes.** The list and the file are already served,
+  for a local session and for one on a runner. Both answers get more optional
+  fields. Only the list of all files has an endpoint of its own (section 7).
 - **The whole file travels with its diff.** The browser folds the unchanged
   lines away, so "expand" needs no request.
 - **Viewed is kept in the browser**, per session and per file content. A file
@@ -77,7 +78,15 @@ what it changed before merging or answering.
    there, the comments stay, and the same button tries again.
 9. "Refresh" reads the list again. It is also read again when the window gets
    the focus back.
-10. When done, "Back to Agent" returns to the session to answer or merge.
+10. To read code that did not change, for example the caller of a changed
+    function, press "All files" next to "Changes" at the top. The tree then lists
+    every file of the worktree, with the same marks on the changed ones, and its
+    directories start closed. Type a part of the path in "Filter files" or open the
+    directories, and pick a file. Only that file is shown: whole when it did not
+    change, with its changes when it did. "Changes" goes back to the list of
+    changes. When nothing changed yet, the changes popover has "Browse all files".
+    Comments work on the changes of a file here too, but not on a file shown whole.
+11. When done, "Back to Agent" returns to the session to answer or merge.
 
 Large files (more than 500 changed lines), lock files and deleted files start
 collapsed and say why. Opening one loads it.
@@ -123,16 +132,18 @@ it as a literal pathspec after `--`.
 
 ### Runners
 
-The fields are optional and the job kinds are the same, so the runner protocol
-is not raised. An older runner reports no counts and no digest, and a rename as
+For the changes, the fields are optional and the job kinds are the same, so they
+need no newer runner. The list of all files does (section 7). An older runner reports no counts and no digest, and a rename as
 a deletion and an addition. The screen then leaves the counts out, and Viewed
 holds until the status of the file changes. A deleted file on an older runner is
 served too, since the server asks that runner for the patch the same way.
 
 ## 5. Web
 
-Route: `/p/$prefix/files/$sessionId?task=<display ID>&file=<path>`. `task` is for
-the title and the way back. The URL names a session and a path, not "changes", so it can also name a file that did not change. It is a
+Route: `/p/$prefix/files/$sessionId?task=<display ID>&file=<path>&list=all`.
+`task` is for the title and the way back. `list=all` lists the whole worktree, and
+without it the list is the changes. The URL names a session and a path, not
+"changes", so it can also name a file that did not change. It is a
 lazy route, so the entry bundle does not grow.
 
 ```
@@ -192,22 +203,56 @@ every other line, counted in the file as it was when the comment was written.
 small and pure functions, and section 7 needs a component that draws unchanged
 files anyway.
 
-## 7. Adding files that did not change
+## 7. Files that did not change
 
-1. Add an operation that lists the worktree (`git ls-files --cached --others
-   --exclude-standard`), and a runner job for it. A new job kind raises
-   `RunnerProtocol`.
-2. Give `FilesScreen` a second source, for example `?list=all`. `FileTree` takes
-   any list of paths, and an entry without a status has no mark.
-3. With that source show only the selected file instead of every card.
-   `FileBody` already draws an unchanged file whole, and the file endpoint
-   already serves it with the same path checks.
+### The list
+
+`GET /api/v1/agent-sessions/{sid}/files` answers `files`, the paths of the
+worktree in order, and `truncated` when the list was cut. It holds the tracked
+files and the untracked ones that are not ignored (`git ls-files --cached --others
+--exclude-standard -z`), so an ignored file is not listed. Listed are regular
+files and links. A file that is still in the index but deleted from the worktree,
+a submodule and a nested repository are left out. Nothing below `.git` is ever
+listed.
+
+The list stops at 50,000 files or 4 MiB of paths, which keeps the answer of a runner
+below the size the server takes. The screen says that files are missing.
+
+The list has paths only. What changed comes from the list of changes, which the
+screen has already, and the content from `GET .../file`, whose path checks and
+512 KiB limit are the same for every file.
+
+A chat has no worktree, which is 422. A session whose worktree is gone has an
+empty list, as with the changes.
+
+### Runners
+
+The job kind `git.read.worktree_files` needs runner protocol 5. For a session on a
+runner that speaks 4 the endpoint answers 503 with the reason of the job queue
+("Runner studio needs a newer milepost for this"). The screen shows that reason in the place
+of the list. "Changes" stays there and works as before.
+
+### The screen
+
+- "Changes" and "All files" are in the header, above whatever the list answers, so
+  the way back does not depend on it. They replace the history entry, as picking a
+  file does.
+- `FileTree` gets every path, and the status of the changed ones. Its directories start
+  closed, except those above the selected file. At most 300 matches of a filter are
+  drawn, with a note of how many more there are.
+- Only the selected file is shown. Without one the screen asks to pick one. A changed
+  file is the same card as in the changes, with Viewed and comments. "Comments" lists
+  those of every file, and going to one picks its file. A file deleted by the session is
+  not in the worktree, so it is only in the changes.
+- Going to "Changes" keeps the selected file when it changed and drops it otherwise.
+- "Refresh" reads both lists and the selected file.
 
 The URL of a file does not change, and links to `?file=` keep working.
 
 ## 8. Not covered
 
-Comments on a range of lines or on a whole file, answers of the agent next to
-the line, syncing comments between browsers, the whole worktree (section 7), editing, changes within a
+Comments on a range of lines, on a whole file or on a file that did not change,
+answers of the agent next to the line, syncing comments between browsers, search
+in the content of files, ignored files, editing, changes within a
 line, ignoring whitespace, sessions whose worktree is gone, syncing Viewed
 between browsers.
